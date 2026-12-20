@@ -1,3 +1,4 @@
+import type { ClimateView } from '../climate/climate';
 import type { RgbaImage } from '../render/terrain';
 import type { World } from '../world/world';
 
@@ -27,4 +28,12 @@ export interface WorldMessage {
   terrainScale: number;
 }
 
-export type FromWorker = Snapshot | WorldMessage;
+/** État du climat (saisons, neige, végétation, gibier), envoyé quand il a changé. */
+export interface ClimateMessage {
+  type: 'climate';
+  seed: number;
+  tick: number;
+  climate: ClimateView;
+}
+
+export type FromWorker = Snapshot | WorldMessage | ClimateMessage;

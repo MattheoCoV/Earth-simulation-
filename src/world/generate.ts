@@ -57,6 +57,7 @@ export function generateWorld(seed: number, width: number, height: number): Worl
 
   // Distance à l'océan (en cases), pour l'humidité et les côtes.
   const coastDist = distanceToOcean(world);
+  world.coastDistance.set(coastDist);
 
   // 2 et 3. Température et humidité
   for (let y = 0; y < height; y++) {

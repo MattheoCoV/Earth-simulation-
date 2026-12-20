@@ -6,6 +6,7 @@ import { MapView } from './render/mapView';
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
 import { renderInspector } from './ui/inspector';
+import type { ClimateView } from './climate/climate';
 import type { World } from './world/world';
 import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
 
@@ -26,6 +27,8 @@ const mapView = new MapView();
 let camera: Camera | null = null;
 let world: World | null = null;
 let latest: Snapshot | null = null;
+let climate: ClimateView | null = null;
+let currentSeed = -1;
 let selected: [number, number] | null = null;
 let dirty = true;
 
@@ -33,6 +36,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const msg = e.data;
   if (msg.type === 'world') {
     world = msg.world;
+    currentSeed = msg.seed;
+    climate = null;
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
     if (!camera) {
       camera = new Camera(world.width, world.height);
@@ -43,6 +48,12 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     selected = null;
     inspectorEl.hidden = true;
     loadingEl.hidden = true;
+    dirty = true;
+  } else if (msg.type === 'climate') {
+    if (!world || msg.seed !== currentSeed) return;
+    climate = msg.climate;
+    mapView.setClimate(world, climate);
+    if (selected) renderInspector(inspectorEl, world, climate, selected[0], selected[1]);
     dirty = true;
   } else {
     latest = msg;
@@ -63,7 +74,7 @@ function onTap(sx: number, sy: number) {
   const x = ((Math.floor(wx) % world.width) + world.width) % world.width;
   const y = Math.floor(wy);
   selected = [x, y];
-  renderInspector(inspectorEl, world, x, y);
+  renderInspector(inspectorEl, world, climate, x, y);
   dirty = true;
 }
 
