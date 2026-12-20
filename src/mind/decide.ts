@@ -1,7 +1,9 @@
-import { Action, CAMP_RADIUS, NEAR, WATER_MIN, countNear, dist, findNear, hungriestNear, type People, type Tribe } from '../agents/people';
+import { Action, CAMP_RADIUS, FireFirst, NEAR, WATER_MIN, countNear, dist, findNear, hungriestNear, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import type { Fire } from '../climate/fire';
 import { KNOWS, fireValue } from './learning';
+import { FIELD_PER_PERSON, growingSeason } from './farm';
+import { STORE_PER_PERSON, storePerPerson } from './store';
 import type { Rng } from '../core/rng';
 import type { World } from '../world/world';
 
@@ -106,12 +108,33 @@ export function decide(i: number, ctx: DecideContext): Choice {
   const plantsHere = climate.plants[tile] * (world.plants[tile] / 255);
   const gameHere = climate.game[tile];
   if (p.provisions[i] > 0.05 && hungry > 0) add(0.35 + hungry * 1.1, Action.EatProvisions, 'a faim et porte des provisions');
+  // --- Réserves du camp ---
+  const dries = p.kDry[i] >= KNOWS;
+  const reserve = storePerPerson(tribe);
+  // Une tribu qui sèche sa viande la garde pour les temps maigres : tant qu'il y a à manger dehors, on n'y touche pas.
+  const rationed = (tribe.fireFirsts & FireFirst.Dried) !== 0;
+  const lean = plantsHere + gameHere < 0.2 || climate.temperature[tile] < 4 || hungry > 0.6;
+  if (tribe.store + tribe.grain > 0.05 && hungry > 0 && (!rationed || lean)) {
+    if (atCamp) add(0.4 + hungry * 1.1, Action.TakeStore, 'a faim, mange dans les réserves du camp');
+    else {
+      const d = dist(x, y, tribe.campX, tribe.campY, W);
+      if (d < 3 && reserve > 0.5) add(0.15 + hungry * 1.0 - d * 0.08, Action.GoCamp, 'a faim, rentre manger les réserves', [tribe.campX, tribe.campY]);
+    }
+  }
+  if (p.age[i] >= 8 && p.provisions[i] > 0.6 && hungry < 0.3 && reserve < STORE_PER_PERSON) {
+    // Ceux qui savent sécher la viande font des réserves, surtout quand le froid arrive.
+    const coming = climate.temperature[tile] < 14 ? 1 : 0.4;
+    const want = (p.provisions[i] - 0.4) * (0.25 + 0.3 * ge + 0.2 * dr + (dries ? 0.5 * coming : 0)) * (1 - reserve / STORE_PER_PERSON);
+    if (atCamp) add(want, Action.Store, dries ? 'met de la viande à sécher au-dessus du feu' : 'dépose ce qu’il reste au camp');
+    else if (dries && p.provisions[i] > 0.85 && !night) add(want * 0.7, Action.GoCamp, 'rapporte ses provisions au camp', [tribe.campX, tribe.campY]);
+  }
   // Affamé, on cherche à manger même la nuit (moins efficacement) et on se contente de peu.
   const starving = clamp01((p.hunger[i] - 0.75) / 0.25);
   if (!night || starving > 0) {
     const nightFactor = night ? 0.7 : 1;
     // Les travailleurs remplissent leurs provisions même sans avoir faim.
-    const stock = night ? 0 : dr * 0.45 * (1 - p.provisions[i]);
+    // Ceux qui savent sécher la viande chassent aussi pour les réserves de la tribu.
+    const stock = night ? 0 : dr * 0.45 * (1 - p.provisions[i]) + (dries && reserve < 3 ? 0.2 * (1 - reserve / 3) * (climate.temperature[tile] < 14 ? 1 : 0.5) : 0);
     if (plantsHere > 0.08 * (1 - 0.6 * starving))
       add((hungry * 1.1 + stock + starving * 0.6) * (0.5 + 0.5 * Math.min(1, plantsHere * 1.5)) * nightFactor, Action.Gather, hungry > 0.3 ? 'a faim, il y a de quoi manger ici' : `travailleu${male ? 'r' : 'se'}, fait des provisions`);
     if (gameHere > 0.08 && !child && !elder) {
@@ -211,6 +234,19 @@ export function decide(i: number, ctx: DecideContext): Choice {
     } else if (p.kKnap[i] < KNOWS && stoneHere >= 0.3 && hungry < 0.3 && thirsty < 0.2) {
       // Les curieux désœuvrés cassent des pierres pour voir.
       add(cu * (0.12 + 0.2 * p.boredom[i]), Action.Knap, `curieu${male ? 'x' : 'se'}, casse des pierres pour voir`);
+    }
+  }
+
+  // --- Champs ---
+  if (!night && p.age[i] >= 10) {
+    const d = atCamp ? 0 : dist(x, y, tribe.campX, tribe.campY, W);
+    if (tribe.crop >= 1 && tribe.field > 0) {
+      // La moisson n'attend pas : tout le monde s'y met.
+      if (atCamp) add(0.55 + 0.4 * dr - hungry * 0.2, Action.Harvest, 'le grain est mûr, récolte le champ');
+      else if (d < 3) add(0.35 + 0.3 * dr - d * 0.05, Action.GoCamp, 'rentre pour la moisson', [tribe.campX, tribe.campY]);
+    } else if (p.kSow[i] >= KNOWS && tribe.crop < 0.3 && tribe.field < FIELD_PER_PERSON * tribe.population && growingSeason(climate, tile) && p.provisions[i] > 0.1) {
+      if (atCamp) add(0.25 + 0.4 * dr + 0.15 * ca - hungry * 0.4, Action.Sow, 'sème des graines pour la saison prochaine');
+      else if (d < 2 && p.provisions[i] > 0.5) add(0.15 + 0.25 * dr - d * 0.05, Action.GoCamp, 'rentre semer au camp', [tribe.campX, tribe.campY]);
     }
   }
 

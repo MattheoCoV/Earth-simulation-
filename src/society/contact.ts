@@ -1,0 +1,133 @@
+import { dist, type People, type Tribe } from '../agents/people';
+import type { Rng } from '../core/rng';
+import type { Chronicle } from '../events/chronicle';
+import { KNOWS, SKILLS, skill, type Skill } from '../mind/learning';
+
+/**
+ * Rencontres entre tribus. Rien n'est décidé d'avance : quand deux personnes de tribus
+ * différentes se croisent, leur caractère (sociable, généreux, prudent…), leur faim et ce qui
+ * s'est déjà passé entre les deux tribus font pencher la relation vers l'amitié ou l'hostilité.
+ * Entre amis, on apprend les uns des autres et on se marie ; entre ennemis, on se bat.
+ */
+
+/** Distance (en cases) à laquelle deux groupes se remarquent. */
+const SIGHT = 0.8;
+
+/** Relation d'une tribu envers une autre (-1 hostile .. 1 amicale), undefined = jamais rencontrée. */
+export function relation(a: Tribe, b: Tribe): number | undefined {
+  return a.relations[b.id];
+}
+
+function setRelation(a: Tribe, b: Tribe, v: number) {
+  const r = Math.max(-1, Math.min(1, v));
+  a.relations[b.id] = r;
+  b.relations[a.id] = r;
+}
+
+const VERB: Partial<Record<Skill, string>> = {
+  carry: 'transporter le feu',
+  feed: 'entretenir le feu',
+  make: 'allumer le feu',
+  knap: 'tailler la pierre',
+  wear: 'se vêtir de peaux',
+  build: 'bâtir des abris',
+};
+
+/** Les dernières personnes étrangères croisées (pour les mariages entre tribus). */
+function remember(p: People, i: number, j: number, tick: number) {
+  p.lastForeign[i] = j;
+  p.lastForeignTick[i] = tick;
+}
+
+/** Toutes les trois heures : qui croise qui, entre tribus voisines ? */
+export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
+  const tribes = p.tribes.filter((t) => t.population > 0);
+  for (let a = 0; a < tribes.length; a++) {
+    for (let b = a + 1; b < tribes.length; b++) {
+      const A = tribes[a], B = tribes[b];
+      if (dist(A.campX, A.campY, B.campX, B.campY, W) > 9) continue;
+      const ma = p.members[A.id] ?? [], mb = p.members[B.id] ?? [];
+      let meetings = 0;
+      for (const i of ma) {
+        if (meetings >= 4) break;
+        for (const j of mb) {
+          // On se voit de loin dans la plaine (une case fait des dizaines de km : c'est « dans les parages »).
+          if (Math.abs(p.x[j] - p.x[i]) > SIGHT || Math.abs(p.y[j] - p.y[i]) > SIGHT) continue;
+          if (p.age[i] < 8 || p.age[j] < 8) continue;
+          meet(p, i, j, A, B, rng, chronicle, tick, W);
+          meetings++;
+          break;
+        }
+      }
+    }
+  }
+}
+
+function friendliness(p: People, i: number): number {
+  // Les sociables et les généreux vont vers l'autre ; les prudents se méfient ; la faim rend égoïste.
+  return 0.6 * p.sociability[i] + 0.4 * p.generosity[i] - 0.35 * p.caution[i] - 0.4 * p.hunger[i] * (1 - p.generosity[i]) - 0.3;
+}
+
+function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chronicle: Chronicle, tick: number, W: number) {
+  const first = relation(A, B) === undefined;
+  const r = relation(A, B) ?? (A.language === B.language ? 0.4 : 0);
+  remember(p, i, j, tick);
+  remember(p, j, i, tick);
+  if (first) {
+    chronicle.add(
+      tick,
+      A.language === B.language
+        ? `Des gens des tribus ${A.name} et ${B.name}, issues des mêmes ancêtres, se retrouvent : ils parlent presque la même langue.`
+        : `Pour la première fois, ${p.names[i]} (${A.name}) croise des inconnus : des gens de la tribu ${B.name}, qui parlent une autre langue.`,
+      A.id,
+    );
+  }
+  // Deux camps trop proches se disputent la nourriture quand elle manque.
+  const crowded = dist(A.campX, A.campY, B.campX, B.campY, W) < 1.5 ? (p.hunger[i] + p.hunger[j]) * 0.4 : 0;
+  const mood = friendliness(p, i) + friendliness(p, j) + r * 0.3 - crowded;
+  let next = r + mood * 0.02;
+
+  // Hostiles et affamés, deux téméraires peuvent en venir aux mains.
+  const bold = (1 - p.caution[i]) * (1 - p.caution[j]);
+  if (next < -0.25 && rng.chance(0.15 * bold * (0.3 + Math.max(p.hunger[i], p.hunger[j])))) {
+    const loser = rng.chance(0.5) ? i : j;
+    p.health[loser] -= 0.25 + rng.next() * 0.5;
+    p.woundedAt[loser] = tick;
+    next -= 0.15;
+    if ((A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
+      A.fightTold[B.id] = tick;
+      chronicle.add(tick, `Affrontement entre ${p.names[i]} (${A.name}) et ${p.names[j]} (${B.name}) : ${p.names[loser]} est blessé${p.sex[loser] ? '' : 'e'}.`, A.id);
+    }
+  }
+  setRelation(A, B, next);
+
+  // Entre gens bien disposés, on se montre ce qu'on sait faire.
+  if (next > 0.1) {
+    exchange(p, i, j, A, B, chronicle, tick);
+    exchange(p, j, i, B, A, chronicle, tick);
+  }
+}
+
+/** j (de la tribu To) apprend de i (tribu From) ce que i sait mieux que lui. */
+function exchange(p: People, i: number, j: number, From: Tribe, To: Tribe, chronicle: Chronicle, tick: number) {
+  for (const s of SKILLS) {
+    const k = skill(p, s);
+    if (k[i] < KNOWS || k[j] >= k[i]) continue;
+    const before = k[j];
+    k[j] += (k[i] - k[j]) * 0.15 * (0.5 + p.sociability[j] + p.curiosity[j] * 0.5);
+    const verb = VERB[s];
+    if (verb && before < KNOWS && k[j] >= KNOWS && !(p.members[To.id] ?? []).some((m) => m !== j && k[m] >= KNOWS)) {
+      chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}.`, To.id);
+    }
+  }
+}
+
+/** Pour déplacer un camp : se tenir loin des tribus hostiles. */
+export function hostileNear(p: People, tribe: Tribe, x: number, y: number, W: number): boolean {
+  for (const t of p.tribes) {
+    if (t === tribe || t.population <= 0) continue;
+    const r = tribe.relations[t.id];
+    if (r !== undefined && r < -0.2 && dist(x, y, t.campX, t.campY, W) < 3) return true;
+  }
+  return false;
+}

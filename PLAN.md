@@ -104,8 +104,8 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
 9. **Outils en pierre** : en cassant des pierres, un éclat coupant ; tailler devient un savoir. Chasse plus efficace, découpe (plus de viande par bête), outils qui s'usent. *Tu vois : des tribus outillées et d'autres non.*
 10. **Peaux, vêtements et abris** : les peaux des bêtes chassées protègent du froid, les abris de branches protègent du vent et le feu de la pluie. Les tribus peuvent alors vivre plus au nord. *Tu vois : l'humanité s'étendre vers le froid.*
 11. **Rencontres entre tribus** : territoires, méfiance ou curiosité selon le caractère, échanges de savoirs (une tribu apprend le feu d'une autre), mariages entre tribus, conflits pour les bons coins. *Tu vois : les savoirs voyager.*
-12. **Conservation et stocks** : viande séchée ou fumée près du feu, réserves pour l'hiver. *Tu vois : des tribus qui passent l'hiver sans famine.*
-13. **Agriculture** : des graines tombées près du camp repoussent ; certains le remarquent et replantent ; la tribu se fixe. *Tu vois : les premiers villages.*
+12. **Conservation et stocks** : un tas de nourriture au camp pourrit en quelques jours ; posée dans la fumée du feu, la viande sèche et se garde des mois. Celui qui le remarque l'apprend aux autres, la tribu fait des réserves et n'y touche qu'en temps maigre (icône 🍖). *Tu vois : des tribus qui passent l'hiver sans famine.*
+13. **Agriculture** : en mangeant au camp ce qu'on a cueilli, on jette des graines qui germent à la belle saison. Un curieux finit par remarquer que les plantes poussent là où on jette les graines et en enterre exprès. Le champ mûrit en trois mois environ, gèle l'hiver, rend 3 à 8 fois ce qui a été semé, et le grain se garde. Un champ retient la tribu : après trois ans sans partir, c'est un village (champ 🌾 dessiné à côté du camp). *Tu vois : les premiers villages.*
 14. **Populations agrégées** : au-delà de quelques centaines d'habitants, les groupes lointains passent en mode « chiffres » pour garder la simulation fluide.
 
 Plus tard (à décider) : élevage, langage, croyances, échanges de biens…

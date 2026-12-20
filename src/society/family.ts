@@ -37,7 +37,7 @@ export function updateFamilies(people: People, world: World, rng: Rng, chronicle
     const pa = people.partner[i];
     if (pa >= 0 && !people.alive[pa]) people.partner[i] = -1;
 
-    if (people.partner[i] < 0) tryPairing(people, i, rng);
+    if (people.partner[i] < 0) tryPairing(people, i, rng, chronicle, tick);
 
     // Grossesse et naissance.
     if (people.pregnantSince[i] >= 0) {
@@ -58,7 +58,7 @@ function isAdult(people: People, i: number): boolean {
 }
 
 /** Deux adultes libres de la même tribu, souvent ensemble, peuvent former un couple. */
-function tryPairing(people: People, i: number, rng: Rng) {
+function tryPairing(people: People, i: number, rng: Rng, chronicle: Chronicle, tick: number) {
   if (!isAdult(people, i) || people.sex[i] !== 0) return; // on regarde depuis les femmes, pour ne compter chaque couple qu'une fois
   // Les sociables se mettent en couple plus vite.
   if (!rng.chance(0.01 + 0.03 * people.sociability[i])) return;
@@ -79,9 +79,29 @@ function tryPairing(people: People, i: number, rng: Rng) {
     const affinity = 0.5 * alike + 0.3 * rng.next() + 0.2 - ageGap * 0.3;
     if (affinity > bestAffinity) (bestAffinity = affinity), (best = j);
   }
+  // Quelqu'un d'une tribu amie, croisé ces derniers jours, peut aussi plaire.
+  const f = people.lastForeign[i];
+  let foreign = false;
+  if (f >= 0 && people.alive[f] && people.sex[f] === 1 && people.partner[f] < 0 && isAdult(people, f) && tick - people.lastForeignTick[i] < 48) {
+    const A = people.tribes[people.tribe[i]], B = people.tribes[people.tribe[f]];
+    const r = A.relations[B.id] ?? 0;
+    const affinity = 0.3 + 0.4 * r + 0.3 * rng.next() - Math.abs(people.age[i] - people.age[f]) / 60;
+    if (r > 0.3 && affinity > bestAffinity) (best = f), (foreign = true);
+  }
   if (best >= 0) {
     people.partner[i] = best;
     people.partner[best] = i;
+    if (foreign) {
+      // Elle rejoint la tribu de son compagnon, avec ses jeunes enfants.
+      const from = people.tribes[people.tribe[i]], to = people.tribes[people.tribe[best]];
+      const moving = [i, ...(people.members[from.id] ?? []).filter((c) => people.age[c] < 12 && people.mother[c] === i)];
+      for (const m of moving) {
+        people.tribe[m] = to.id;
+        from.population--;
+        to.population++;
+      }
+      chronicle.add(tick, `${people.names[i]} quitte la tribu ${from.name} pour vivre avec ${people.names[best]}, de la tribu ${to.name}.`, to.id);
+    }
   }
 }
 
@@ -185,11 +205,23 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     campY,
     population: 0,
     lastMoveDay: day,
-    fireFirsts: tribe.fireFirsts & (0xf | 256 | 512 | 1024),
+    fireFirsts: tribe.fireFirsts & (0xf | 256 | 512 | 1024 | 2048 | 8192),
     campFire: 0,
     fireDays: 0,
     shelter: 0,
+    store: 0,
+    storeEaten: 0,
+    volunteer: 0,
+    field: 0,
+    crop: 0,
+    grain: 0,
+    harvested: 0,
+    fieldSkill: 0,
+    // Une tribu née d'une autre garde des liens de parenté avec elle.
+    relations: { [tribe.id]: 0.6 },
+    fightTold: {},
   };
+  tribe.relations[id] = 0.6;
   people.tribes.push(newTribe);
   people.members.push([]);
   for (const i of followers) {

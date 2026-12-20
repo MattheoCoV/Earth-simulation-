@@ -18,7 +18,7 @@ import type { World } from '../world/world';
  * - feed  : « le feu mange le bois » (si on lui en donne, il reprend)
  * - make  : « en frottant du bois très fort, on fait naître le feu »
  */
-export const SKILLS = ['warm', 'food', 'burn', 'carry', 'feed', 'make', 'knap', 'wear', 'build'] as const;
+export const SKILLS = ['warm', 'food', 'burn', 'carry', 'feed', 'make', 'knap', 'wear', 'build', 'dry', 'sow'] as const;
 export type Skill = (typeof SKILLS)[number];
 
 /** Seuil à partir duquel on dit que quelqu'un « sait ». */
@@ -50,6 +50,10 @@ export function skill(p: People, s: Skill): Float32Array {
       return p.kWear;
     case 'build':
       return p.kBuild;
+    case 'dry':
+      return p.kDry;
+    case 'sow':
+      return p.kSow;
   }
 }
 
@@ -95,6 +99,8 @@ export function forget(p: People, i: number): void {
   p.kKnap[i] = Math.max(0, p.kKnap[i] - 0.0002);
   p.kWear[i] = Math.max(0, p.kWear[i] - 0.0002);
   p.kBuild[i] = Math.max(0, p.kBuild[i] - 0.0002);
+  p.kDry[i] = Math.max(0, p.kDry[i] - 0.0002);
+  p.kSow[i] = Math.max(0, p.kSow[i] - 0.00015);
   p.kWarm[i] = Math.max(0, p.kWarm[i] - 0.00015);
   p.kFood[i] = Math.max(0, p.kFood[i] - 0.00015);
   p.kBurn[i] = Math.max(0, p.kBurn[i] - 0.0002);
@@ -254,6 +260,8 @@ export function knowledgeLine(p: People, i: number): string {
   if (p.kKnap[i] >= KNOWS) parts.push('tailler la pierre');
   if (p.kWear[i] >= KNOWS) parts.push('se vêtir de peaux');
   if (p.kBuild[i] >= KNOWS) parts.push('bâtir un abri');
+  if (p.kDry[i] >= KNOWS) parts.push('faire sécher la viande');
+  if (p.kSow[i] >= KNOWS) parts.push('semer');
   const beliefs: string[] = [];
   if (p.kWarm[i] >= KNOWS) beliefs.push('le feu réchauffe');
   if (p.kFood[i] >= KNOWS) beliefs.push('la viande cuite est bonne');
