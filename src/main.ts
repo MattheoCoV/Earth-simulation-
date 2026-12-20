@@ -267,7 +267,20 @@ function draw(now: number) {
   if (scene) drawLabels(ctx, scene);
 }
 
+let drawFailed = false;
 function render(now: number) {
+  // Rappelé d'abord : une erreur de dessin ne doit jamais arrêter l'affichage (ni le zoom).
+  requestAnimationFrame(render);
+  try {
+    frame(now);
+  } catch (err) {
+    if (!drawFailed) console.error(err);
+    drawFailed = true;
+    dirty = true;
+  }
+}
+
+function frame(now: number) {
   const dt = Math.min(100, now - lastFrame);
   lastFrame = now;
   const paused = !latest || latest.paused;
@@ -289,6 +302,5 @@ function render(now: number) {
     dirty = false;
     draw(now);
   }
-  requestAnimationFrame(render);
 }
 requestAnimationFrame(render);
