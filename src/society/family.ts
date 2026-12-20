@@ -205,10 +205,12 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     campY,
     population: 0,
     lastMoveDay: day,
-    fireFirsts: tribe.fireFirsts & (0xf | 256 | 512 | 1024),
+    fireFirsts: tribe.fireFirsts & (0xf | 256 | 512 | 1024 | 2048),
     campFire: 0,
     fireDays: 0,
     shelter: 0,
+    store: 0,
+    storeEaten: 0,
     // Une tribu née d'une autre garde des liens de parenté avec elle.
     relations: { [tribe.id]: 0.6 },
     fightTold: {},

@@ -9,6 +9,7 @@ import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, te
 import { updateFamilies } from '../society/family';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
+import { dailyStore, performStore, performTakeStore } from '../mind/store';
 import { clothedShare, clothesWarmth, dailyCraft, gainHide, hourlyClothes, performBuild, performMakeClothes, shelterWarmth } from '../mind/craft';
 import { Biome } from '../world/biomes';
 import { latitude, type World } from '../world/world';
@@ -41,6 +42,8 @@ export enum Action {
   Knap,
   MakeClothes,
   Build,
+  Store,
+  TakeStore,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -69,6 +72,8 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.Knap]: 'taille une pierre',
   [Action.MakeClothes]: 'taille un vêtement dans une peau',
   [Action.Build]: "construit l'abri du camp",
+  [Action.Store]: 'met de la nourriture en réserve',
+  [Action.TakeStore]: 'mange dans les réserves du camp',
 };
 
 export enum Cause {
@@ -112,6 +117,9 @@ export interface Tribe {
   relations: Record<number, number>;
   /** Dernier affrontement raconté, par tribu adverse (pour ne pas répéter la chronique). */
   fightTold: Record<number, number>;
+  /** Réserves de nourriture au camp (en unités de faim) et ce qu'on y a mangé cette saison. */
+  store: number;
+  storeEaten: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -127,6 +135,8 @@ export enum FireFirst {
   Tool = 256,
   Clothes = 512,
   Shelter = 1024,
+  Dried = 2048,
+  Stores = 4096,
 }
 
 // Rythme des besoins, par heure de jeu.
@@ -219,6 +229,7 @@ export class People {
   readonly tool: Float32Array;
   readonly kWear: Float32Array;
   readonly kBuild: Float32Array;
+  readonly kDry: Float32Array;
   /** Peaux portées (0..3) et vêtement (0 = rien, 1 = neuf). */
   readonly hides: Float32Array;
   readonly clothes: Float32Array;
@@ -289,6 +300,7 @@ export class People {
     this.tool = f();
     this.kWear = f();
     this.kBuild = f();
+    this.kDry = f();
     this.hides = f();
     this.clothes = f();
     this.lastForeign = new Int32Array(capacity).fill(-1);
@@ -395,6 +407,8 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       shelter: 0,
       relations: {},
       fightTold: {},
+      store: 0,
+      storeEaten: 0,
     };
     people.tribes.push(tribe);
     const size = 15 + rng.int(8);
@@ -554,6 +568,8 @@ export function updatePeople(
       else if (people.action[i] === Action.Build || (people.action[i] === Action.Shelter && people.kBuild[i] < KNOWS && world.wood[tile] > 40))
         // En se serrant contre le froid, on peut avoir l'idée d'appuyer des branches pour couper le vent.
         performBuild(people, i, tribe, world, tile, rng, chronicle, tick);
+      else if (people.action[i] === Action.Store) performStore(people, i, tribe, rng, chronicle, tick);
+      else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
       else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, tile, chronicle, tick, () => walk(people, i, world, W, H));
       else perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat);
   }
@@ -567,6 +583,7 @@ export function updatePeople(
     dailyFire(people, chronicle, tick);
     dailyTools(people, chronicle, tick);
     dailyCraft(people, chronicle, tick);
+    dailyStore(people, chronicle, tick, Math.floor(day));
   }
 
   // Le soir, autour du camp, on se raconte où trouver à manger.
@@ -785,6 +802,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   tribe.campX = Math.floor(best[0]) + 0.5;
   tribe.campY = Math.floor(best[1]) + 0.5;
   tribe.shelter = 0;
+  // Les réserves sèches se portent ; un tas de nourriture fraîche reste sur place.
+  if (!(people.members[tribe.id] ?? []).some((j) => people.kDry[j] >= KNOWS)) tribe.store = 0;
+  else tribe.store = Math.min(tribe.store, 0.3 * 2 * tribe.population);
   tribe.lastMoveDay = day;
   // Seuls les départs vers un autre type de paysage entrent dans la chronique.
   const to = world.biome[tileAt(world, best[0], best[1])];
@@ -934,7 +954,7 @@ export interface PeopleView {
   torch: Uint8Array;
   generation: Uint16Array;
   leaders: number[];
-  tribes: { id: number; name: string; color: [number, number, number]; campX: number; campY: number; population: number; campFire: number }[];
+  tribes: { id: number; name: string; color: [number, number, number]; campX: number; campY: number; population: number; campFire: number; store: number }[];
 }
 
 export function packPeople(p: People): PeopleView {
@@ -964,7 +984,7 @@ export function packPeople(p: People): PeopleView {
     torch: new Uint8Array(n),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire }) => ({ id, name, color, campX, campY, population, campFire })),
+    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store }) => ({ id, name, color, campX, campY, population, campFire, store })),
   };
   // Nombre d'enfants vivants de chaque personne.
   const children = new Map<number, number>();
