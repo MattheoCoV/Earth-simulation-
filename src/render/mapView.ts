@@ -128,7 +128,7 @@ export class MapView {
         d[k] = c[0];
         d[k + 1] = c[1];
         d[k + 2] = c[2];
-        d[k + 3] = edge ? 120 : 45;
+        d[k + 3] = edge ? 170 : 70;
       }
     }
     this.territory.getContext('2d')!.putImageData(img, 0, 0);
