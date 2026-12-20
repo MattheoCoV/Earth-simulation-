@@ -1,3 +1,4 @@
+import type { AnomalyView } from '../render/politics';
 import type { PeopleView } from '../agents/people';
 import type { ChronicleEvent } from '../events/chronicle';
 import type { ClimateView } from '../climate/climate';
@@ -48,6 +49,8 @@ export interface ClimateMessage {
   burnt: Uint8Array;
   /** Tribu qui tient chaque case (-1 : personne). */
   land: Int16Array;
+  /** Sécheresses et grands froids en cours. */
+  anomalies: AnomalyView[];
 }
 
 export type FromWorker = Snapshot | WorldMessage | ClimateMessage;

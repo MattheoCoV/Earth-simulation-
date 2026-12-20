@@ -1,5 +1,5 @@
 import { noAwe } from './beliefs';
-import { NEAR, type People, type Tribe } from '../agents/people';
+import { NEAR, type People, type Tribe, freshTribeState } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { DAYS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
@@ -232,7 +232,10 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     // Une tribu née d'une autre garde des liens de parenté avec elle.
     relations: { [tribe.id]: 0.6 },
     fightTold: {},
+    ...freshTribeState(),
   };
+  newTribe.memory[tribe.id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
+  tribe.memory[id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
   tribe.relations[id] = 0.6;
   people.tribes.push(newTribe);
   people.members.push([]);

@@ -128,3 +128,47 @@ function beliefsLine(beliefs: { kind: string; name: string }[]): string {
   if (!beliefs.length) return '';
   return beliefs.map((b) => `<i>${b.name}</i>, ${SPIRIT[b.kind] ?? b.kind}`).join(' ; ');
 }
+
+const STATUS_TONE: Record<string, string> = { 'en guerre': 'war', alliée: 'ally', méfiante: 'cold', amicale: 'warm', neutre: '' };
+
+/** Fiche d'une tribu : qui la guide, ce qu'elle traverse, ce qu'elle sait, et ce qu'elle pense de ses voisines. */
+export function renderTribe(el: HTMLElement, v: PeopleView, id: number): void {
+  const t = v.tribes[id];
+  if (!t) return;
+  const has: string[] = [];
+  if (t.campFire > 0) has.push('un feu au camp');
+  if (t.shelter > 0.2) has.push('des abris');
+  if (t.store > 0.3) has.push('des réserves');
+  if (t.field > 0) has.push('un champ');
+  if (t.herd >= 1) has.push(`${Math.floor(t.herd)} bête${t.herd >= 2 ? 's' : ''}`);
+  const trials: string[] = [];
+  if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
+  if (t.hardship.includes('froid')) trials.push(`<li>${icon('thermometer-snowflake', 18)}<span>Un hiver terrible s'est abattu sur elle.</span></li>`);
+  if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
+  const rows: [string, string][] = [];
+  if (t.chief) rows.push(['Guidée par', t.chief]);
+  if (has.length) rows.push(['Possède', cap(has.join(', '))]);
+  const w = wordsLine(t.words);
+  if (w) rows.push(['Sa langue', w]);
+  const b = beliefsLine(t.beliefs);
+  if (b) rows.push(['Croyances', b]);
+  const neighbours = t.ties
+    .map((tie) => {
+      const o = v.tribes[tie.id];
+      return `<li>
+        <button class="tribe-link" data-tribe="${o.id}"><span class="mark" style="background:rgb(${o.color.join(',')})"></span>${o.name}</button>
+        <span class="status ${STATUS_TONE[tie.status]}">${tie.status === 'en guerre' ? icon('swords', 15) : tie.status === 'alliée' ? icon('handshake', 15) : ''}${tie.status}</span>
+        ${tie.why ? `<p>${tie.why}.</p>` : ''}
+      </li>`;
+    })
+    .join('');
+  el.innerHTML = `
+    <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
+    <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>Tribu ${t.name}</h2>
+    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${t.village ? ' · un village' : ''}` : 'Disparue'}</p>
+    ${trials.length ? `<ul class="trials">${trials.join('')}</ul>` : ''}
+    ${rows.length ? `<dl class="facts">${rows.map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join('')}</dl>` : ''}
+    <h3>Ses voisines</h3>
+    ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}`;
+  el.hidden = false;
+}

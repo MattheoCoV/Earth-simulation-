@@ -12,7 +12,8 @@ import { drawAnimals } from './render/animals';
 import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
-import { renderInspector, renderPerson } from './ui/inspector';
+import { renderInspector, renderPerson, renderTribe } from './ui/inspector';
+import { drawAnomalies, drawTies, type AnomalyView } from './render/politics';
 import { ChronicleView } from './ui/chronicle';
 import type { ClimateView } from './climate/climate';
 import type { World } from './world/world';
@@ -48,6 +49,9 @@ let climate: ClimateView | null = null;
 let burnt: Uint8Array | undefined;
 /** Territoires reçus avec le climat, à redessiner dès qu'on connaît les couleurs des tribus. */
 let land: Int16Array | null = null;
+let anomalies: AnomalyView[] = [];
+/** Tribu dont la fiche est ouverte, ou -1. */
+let selectedTribe = -1;
 let currentSeed = -1;
 let selected: [number, number] | null = null;
 /** Habitant suivi dans l'inspecteur (son identifiant), ou -1. */
@@ -72,6 +76,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     camera.fit();
     selected = null;
     selectedPerson = -1;
+    selectedTribe = -1;
     inspectorEl.hidden = true;
     loadingEl.hidden = true;
     chronicle.clear();
@@ -81,6 +86,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     climate = msg.climate;
     burnt = msg.burnt;
     land = msg.land;
+    anomalies = msg.anomalies;
     mapView.setClimate(world, climate, burnt);
     if (selected) renderInspector(inspectorEl, world, climate, selected[0], selected[1], burnt, latest?.fire);
     dirty = true;
@@ -107,13 +113,38 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
         selectedPerson = -1;
       }
     }
+    if (selectedTribe >= 0) showTribe(selectedTribe);
     dirty = true;
   }
 };
 
+let tribeHtml = '';
+/** Ouvre (ou rafraîchit) la fiche d'une tribu, sans tout redessiner si rien n'a changé. */
+function showTribe(id: number) {
+  if (!latest) return;
+  const tmp = document.createElement('div');
+  renderTribe(tmp, latest.people, id);
+  if (tmp.innerHTML === tribeHtml && !inspectorEl.hidden) return;
+  tribeHtml = tmp.innerHTML;
+  inspectorEl.innerHTML = tribeHtml;
+  inspectorEl.hidden = false;
+}
+
+function openTribe(id: number) {
+  selectedTribe = id;
+  selectedPerson = -1;
+  selected = null;
+  tribeHtml = '';
+  showTribe(id);
+  dirty = true;
+}
+
+/** Une planète précise peut être ouverte par son numéro dans l'adresse (?graine=1234), pour la partager. */
+let askedSeed = Number(new URLSearchParams(location.search).get('graine')) || 0;
 function newWorld() {
   loadingEl.hidden = false;
-  send({ type: 'init', seed: randomSeed() });
+  send({ type: 'init', seed: askedSeed || randomSeed() });
+  askedSeed = 0;
 }
 newWorld();
 
@@ -122,8 +153,10 @@ function onTap(sx: number, sy: number) {
   const hit = latest ? hitTest(camera, latest.people, motion.x, motion.y, world.width, sx, sy) : null;
   if (hit?.kind === 'tribe') {
     focusTribe(hit.id, true);
+    openTribe(hit.id);
     return;
   }
+  selectedTribe = -1;
   if (hit?.kind === 'person' && latest) {
     selectedPerson = latest.people.id[hit.k];
     selected = null;
@@ -156,21 +189,30 @@ function focusTribe(id: number, zoomIn: boolean) {
 }
 
 /** Ce que la tribu possède, en petites icônes au trait (avec leur nom pour qui survole). */
-function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number }): string {
+function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; hardship: string[] }): string {
   if (!t.population) return '';
   const has: [string, string][] = [];
   if (t.campFire > 0) has.push(['flame', 'Feu au camp']);
   if (t.store / 0.3 >= t.population) has.push(['beef', 'Réserves de nourriture']);
   if (t.field > 0) has.push(['wheat', 'Champ semé']);
   if (t.herd >= 3) has.push(['paw-print', 'Troupeau']);
-  return has.length ? `<span class="has">${has.map(([n, l]) => icon(n, 14, l)).join('')}</span>` : '';
+  // Ce qu'elle traverse : guerre, fièvre, sécheresse, grand froid (en couleur d'alerte).
+  const trials: [string, string][] = [];
+  if (t.atWar.length) trials.push(['swords', 'En guerre']);
+  if (t.sick) trials.push(['biohazard', 'Épidémie']);
+  if (t.hardship.includes('secheresse')) trials.push(['thermometer-sun', 'Sécheresse']);
+  if (t.hardship.includes('froid')) trials.push(['thermometer-snowflake', 'Hiver terrible']);
+  return (
+    (has.length ? `<span class="has">${has.map(([n, l]) => icon(n, 14, l)).join('')}</span>` : '') +
+    (trials.length ? `<span class="has trial">${trials.map(([n, l]) => icon(n, 14, l)).join('')}</span>` : '')
+  );
 }
 
 // Les tribus : nom, population ; toucher pour aller voir.
 let tribesKey = '';
 function renderTribes() {
   if (!latest) return;
-  const key = latest.people.tribes.map((t) => `${t.name}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}`).join('|');
+  const key = latest.people.tribes.map((t) => `${t.name}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.hardship.join()}`).join('|');
   if (key === tribesKey) return;
   tribesKey = key;
   tribesEl.innerHTML = latest.people.tribes
@@ -182,7 +224,9 @@ function renderTribes() {
 }
 tribesEl.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tribe]');
-  if (b) focusTribe(Number(b.dataset.tribe), true);
+  if (!b) return;
+  focusTribe(Number(b.dataset.tribe), true);
+  openTribe(Number(b.dataset.tribe));
 });
 
 inspectorEl.addEventListener('click', (e) => {
@@ -190,7 +234,15 @@ inspectorEl.addEventListener('click', (e) => {
     inspectorEl.hidden = true;
     selected = null;
     selectedPerson = -1;
+    selectedTribe = -1;
     dirty = true;
+    return;
+  }
+  // Depuis une fiche de tribu, on passe à une voisine.
+  const link = (e.target as HTMLElement).closest<HTMLElement>('.tribe-link');
+  if (link) {
+    focusTribe(Number(link.dataset.tribe), false);
+    openTribe(Number(link.dataset.tribe));
   }
 });
 
@@ -284,6 +336,7 @@ function draw(now: number) {
     land = null;
   }
   mapView.drawTerritory(ctx, camera);
+  if (world) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
@@ -304,6 +357,7 @@ function draw(now: number) {
   mapView.drawFires(ctx, camera, latest?.fire ?? null, now);
   if (scene) drawGlows(ctx, scene, torches);
   mapView.drawSelection(ctx, camera, selected);
+  if (latest && world) drawTies(ctx, camera, latest.people.tribes, world.width);
   if (scene) drawLabels(ctx, scene);
 }
 

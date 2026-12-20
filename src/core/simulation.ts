@@ -3,6 +3,8 @@ import { People, dist, spawnTribes, updatePeople } from '../agents/people';
 import { BIOMES, type Biome } from '../world/biomes';
 import { Climate, ECOLOGY_DAYS } from '../climate/climate';
 import { FIRE_STEP_HOURS, Fire } from '../climate/fire';
+import { Anomalies } from '../climate/anomaly';
+import { burnCamps, tellAnomalies } from '../society/disasters';
 import { Chronicle } from '../events/chronicle';
 import { generateWorld } from '../world/generate';
 import { WORLD_HEIGHT, WORLD_WIDTH, type World } from '../world/world';
@@ -21,6 +23,7 @@ export class Simulation {
   readonly world: World;
   readonly climate: Climate;
   readonly fire: Fire;
+  readonly anomalies: Anomalies;
   readonly people = new People();
   readonly chronicle = new Chronicle();
   tick = 0;
@@ -36,6 +39,8 @@ export class Simulation {
     for (let d = -DAYS_PER_YEAR; d < 0; d += ECOLOGY_DAYS) this.climate.update(d + DAYS_PER_YEAR * 1000);
     this.climate.update(0);
     this.fire = new Fire(this.world, this.climate, seed);
+    this.anomalies = new Anomalies(this.world, seed);
+    this.climate.anomalies = this.anomalies;
     for (let k = 0; k < 6; k++) this.fire.weekly(0);
     spawnTribes(this.people, this.world, this.rng, this.chronicle);
   }
@@ -64,12 +69,16 @@ export class Simulation {
   step(): void {
     this.tick++;
     if (this.tick % TICKS_PER_ECOLOGY === 0) {
-      this.climate.update(this.tick / TICKS_PER_DAY);
-      this.fire.weekly(this.tick / TICKS_PER_DAY);
+      const day = this.tick / TICKS_PER_DAY;
+      this.anomalies.weekly(day, ECOLOGY_DAYS);
+      this.climate.update(day);
+      this.fire.weekly(day);
+      tellAnomalies(this.people, this.anomalies, this.chronicle, this.tick, day);
     }
     if (this.tick % FIRE_STEP_HOURS === 0) {
       this.fire.step(this.tick % TICKS_PER_DAY);
       if (this.fire.newFires.length) this.tellFires();
+      burnCamps(this.people, this.fire, this.chronicle, this.tick, this.world.width, this.world.height);
     }
     updatePeople(this.people, this.world, this.climate, this.fire, this.rng, this.chronicle, this.tick, this.tick % TICKS_PER_DAY);
   }
