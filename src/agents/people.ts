@@ -8,10 +8,11 @@ import { decide, type DecideContext } from '../mind/decide';
 import { describeTraits, rollTrait } from '../mind/personality';
 import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
 import { updateFamilies } from '../society/family';
+import { dailyDisease, feverRisk } from '../society/disease';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
-import { dailyDiplomacy } from '../society/diplomacy';
+import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
 import { Territory, dailyLand, foreignLand, markLand } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
 import { catchYoung, dailyHerd, performTend } from '../mind/herd';
@@ -97,6 +98,7 @@ export enum Cause {
   Illness,
   Fire,
   Fight,
+  Fever,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -107,6 +109,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Illness]: 'de maladie',
   [Cause.Fire]: 'dans un incendie',
   [Cause.Fight]: 'de ses blessures après un affrontement',
+  [Cause.Fever]: "de la fièvre qui frappe la tribu",
 };
 
 export interface Tribe {
@@ -157,6 +160,22 @@ export interface Tribe {
   /** Bêtes gardées au camp, et heures passées à les garder aujourd'hui. */
   herd: number;
   tended: number;
+  /** Ce que la tribu retient des autres (offenses, aide, trocs…), par tribu : la base des décisions du chef. */
+  memory: Record<number, Memory[]>;
+  /** Tick où chaque guerre a commencé, fin des trêves, dernière offre de paix faite. */
+  warSince: Record<number, number>;
+  truce: Record<number, number>;
+  offered: Record<number, number>;
+  /** Morts de faim, soif, froid, fièvre ou feu depuis la naissance de la tribu (ce que coûtent les catastrophes). */
+  deaths: number;
+  /** Épidémie : jours restants (0 = aucune), morts qu'elle a faits, protégée jusqu'à ce tick. */
+  plague: number;
+  plagueDeaths: number;
+  immuneUntil: number;
+  /** Catastrophes naturelles en cours sur le camp (anomalie, nature, morts au début). */
+  hardship: { id: number; kind: string; deaths: number }[];
+  /** Dernier incendie du camp. */
+  lastBurn: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -284,6 +303,10 @@ export class People {
   readonly lastForeign: Int32Array;
   readonly lastForeignTick: Float32Array;
   readonly woundedAt: Float32Array;
+  /** Malade de l'épidémie (0 = non, 1 = au plus fort). */
+  readonly sick: Float32Array;
+  /** Tribu de celui qui a blessé (−1 = personne). */
+  readonly woundedBy: Int16Array;
   /** Branche enflammée portée à la main (0 = rien, 1 = flamme vive). */
   readonly torch: Float32Array;
   readonly action: Uint8Array;
@@ -355,6 +378,8 @@ export class People {
     this.lastForeign = new Int32Array(capacity).fill(-1);
     this.lastForeignTick = new Float32Array(capacity).fill(-1e9);
     this.woundedAt = new Float32Array(capacity).fill(-1e9);
+    this.woundedBy = new Int16Array(capacity).fill(-1);
+    this.sick = new Float32Array(capacity);
     this.torch = f();
     this.action = new Uint8Array(capacity);
   }
@@ -475,6 +500,7 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       beliefs: [],
       awe: noAwe(),
       riteTold: false,
+      ...freshTribeState(),
     };
     tribe.words = initialWords(tribe, rng);
     people.tribes.push(tribe);
@@ -572,7 +598,9 @@ export function updatePeople(
     if (people.hunger[i] >= 1) h -= 0.003; // ~2 semaines sans manger
     if (people.thirst[i] >= 1) h -= 0.04;
     if (felt < 0) h -= -felt * 0.0012;
-    if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4) h += 0.004;
+    if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4 && people.sick[i] <= 0) h += 0.004;
+    // La fièvre affaiblit, surtout les tout-petits, les vieux et ceux qui ont faim ou froid.
+    if (people.sick[i] > 0) h -= 0.0025 * feverRisk(people, i);
     // Pris dans les flammes : on se brûle (on survit si on en sort vite).
     const burning = wildHeat > 0 ? fire.flame[tile] : 0;
     if (burning > 0.15) {
@@ -586,7 +614,7 @@ export function updatePeople(
     const yearlyRisk = 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.04 : 0);
     let cause: Cause | -1 = -1;
     if (people.health[i] <= 0) {
-      cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
+      cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else if (rng.next() < yearlyRisk / TICKS_PER_YEAR) {
       cause = people.age[i] < 40 ? Cause.Illness : Cause.Age;
     }
@@ -595,6 +623,10 @@ export function updatePeople(
       if (cause === Cause.Hunger) witness(tribe, 'nourriture', 0.7);
       else if (cause === Cause.Fire) witness(tribe, 'feu', 1);
       if (people.age[i] > 50) witness(tribe, 'ancetres', leaderOf(people, tribe) === i ? 1.5 : 0.5);
+      if (cause === Cause.Fight) foughtDeath(people, i, tribe, tick);
+      // Ce qu'une catastrophe coûte : les morts de faim, de soif, de froid, de fièvre ou dans les flammes.
+      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight) tribe.deaths++;
+      if (tribe.plague > 0) tribe.plagueDeaths++;
       people.alive[i] = 0;
       const partner = people.partner[i];
       if (partner >= 0) people.partner[partner] = -1;
@@ -664,6 +696,7 @@ export function updatePeople(
   if (hour === 8) {
     updateFamilies(people, world, rng, chronicle, tick, Math.floor(day));
     dailyFire(people, chronicle, tick);
+    dailyDisease(people, rng, chronicle, tick);
     dailyTools(people, chronicle, tick);
     dailyCraft(people, chronicle, tick);
     dailyStore(people, chronicle, tick, Math.floor(day));
@@ -922,6 +955,22 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
 }
 
 /** Le doyen ou la doyenne (adulte le plus âgé) guide la tribu. */
+/** Champs d'une nouvelle tribu qui ne dépendent de rien (mémoire, catastrophes). */
+export function freshTribeState() {
+  return {
+    memory: {} as Record<number, Memory[]>,
+    warSince: {} as Record<number, number>,
+    truce: {} as Record<number, number>,
+    offered: {} as Record<number, number>,
+    deaths: 0,
+    plague: 0,
+    plagueDeaths: 0,
+    immuneUntil: -1e9,
+    hardship: [] as { id: number; kind: string; deaths: number }[],
+    lastBurn: -1e9,
+  };
+}
+
 export function leaderOf(people: People, tribe: Tribe): number {
   let best = -1;
   for (let i = 0; i < people.count; i++) {
@@ -1095,6 +1144,16 @@ export interface TribeView {
   /** Sait sécher la viande au feu ; est devenue un village. */
   dries: boolean;
   village: boolean;
+  /** Tribus alliées et ennemies, et ce que la tribu pense de chacune de ses voisines (avec ses raisons). */
+  allies: number[];
+  atWar: number[];
+  ties: TieView[];
+  /** Le chef et son caractère. */
+  chief: string;
+  /** Malades de la fièvre en ce moment (0 = pas d'épidémie). */
+  sick: number;
+  /** Catastrophes en cours sur le camp ('secheresse', 'froid'). */
+  hardship: string[];
 }
 
 export function packPeople(p: People): PeopleView {
@@ -1146,8 +1205,25 @@ export function packPeople(p: People): PeopleView {
       shelter,
       dries: (fireFirsts & FireFirst.Dried) !== 0,
       village: (fireFirsts & FireFirst.Village) !== 0,
+      allies: [],
+      atWar: [],
+      ties: [],
+      chief: '',
+      sick: 0,
+      hardship: [],
     })),
   };
+  for (const v2 of v.tribes) {
+    const t = p.tribes[v2.id];
+    if (t.population <= 0) continue;
+    v2.allies = t.allies.filter((id) => p.tribes[id].population > 0);
+    v2.atWar = t.atWar.filter((id) => p.tribes[id].population > 0);
+    v2.ties = ties(p, t);
+    const c = v.leaders[t.id];
+    if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
+    if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
+    v2.hardship = t.hardship.map((h) => h.kind);
+  }
   // Nombre d'enfants vivants de chaque personne.
   const children = new Map<number, number>();
   for (let i = 0; i < p.count; i++) {

@@ -1,5 +1,6 @@
 import { Rng } from '../core/rng';
 import { DAYS_PER_YEAR } from '../core/time';
+import type { Anomalies } from './anomaly';
 import { Biome } from '../world/biomes';
 import { Noise3 } from '../world/noise';
 import { latitude, type World } from '../world/world';
@@ -27,6 +28,9 @@ export class Climate {
   readonly plants: Float32Array;
   /** Gibier actuel, 0..1 (densité). */
   readonly game: Float32Array;
+
+  /** Mauvaises années (sécheresses, hivers terribles), branchées par la simulation. */
+  anomalies: Anomalies | null = null;
 
   /** Augmente à chaque mise à jour (pour savoir quand renvoyer l'état à l'affichage). */
   version = 0;
@@ -103,6 +107,8 @@ export class Climate {
       const row = y * W;
       for (let i = row; i < row + W; i++) this.temperature[i] = world.temperature[i] + this.amplitude[i] * hemi;
     }
+    const anomaly = this.anomalies;
+    if (anomaly) for (const i of this.landTiles) this.temperature[i] += anomaly.tempAdd[i];
 
     // Pluie et banquise : seulement là où c'est utile (terres et mers froides).
     for (const i of this.activeTiles) {
@@ -111,7 +117,7 @@ export class Climate {
       const hemi = latDeg >= 0 ? north : -north;
       // Pluie : humidité de la case × météo du moment × saison (mousson dans les tropiques).
       const season = Math.abs(latDeg) < 25 ? 1 + 0.7 * hemi : 1;
-      this.rain[i] = Math.min(1, world.moisture[i] * season * this.weatherAt(x, y));
+      this.rain[i] = Math.min(1, world.moisture[i] * season * this.weatherAt(x, y) * (anomaly ? anomaly.rainMul[i] : 1));
 
       if (world.elevation[i] < 0) {
         // Banquise : se forme sous −2 °C, fond au-dessus.

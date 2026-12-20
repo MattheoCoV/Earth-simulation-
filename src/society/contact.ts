@@ -4,7 +4,8 @@ import type { Chronicle } from '../events/chronicle';
 import { KNOWS, SKILLS, skill, type Skill } from '../mind/learning';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
 import { trespass } from './territory';
-import { barter, traded } from './diplomacy';
+import { catchDisease } from './disease';
+import { barter, remember as rememberTribe, traded } from './diplomacy';
 
 /**
  * Rencontres entre tribus. Rien n'est décidé d'avance : quand deux personnes de tribus
@@ -91,6 +92,8 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   // Croiser des étrangers sur ses terres de chasse, ça ne plaît pas.
   const tile = Math.floor(p.y[i]) * W + (((Math.floor(p.x[i]) % W) + W) % W);
   const [home, intrusion] = trespass(p.land, tile, A, B, r);
+  if (home && intrusion > 0.2) rememberTribe(home, home === A ? B : A, 'terres', -0.03 * intrusion, 'ils chassent sur nos terres', tick, 0.8);
+  catchDisease(A, B, rng, chronicle, tick, p);
   const mood = friendliness(p, i) + friendliness(p, j) + r * 0.3 - crowded - intrusion * 0.3;
   let next = r + mood * 0.02;
 
@@ -100,6 +103,9 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
     const loser = rng.chance(0.5) ? i : j;
     p.health[loser] -= 0.25 + rng.next() * 0.5;
     p.woundedAt[loser] = tick;
+    p.woundedBy[loser] = loser === i ? B.id : A.id;
+    const hurtTribe = loser === i ? A : B;
+    rememberTribe(hurtTribe, hurtTribe === A ? B : A, 'coups', -0.25, `ils ont blessé ${p.names[loser]}`, tick, 1);
     next -= 0.15;
     if ((A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
       A.fightTold[B.id] = tick;
