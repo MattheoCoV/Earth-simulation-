@@ -8,6 +8,7 @@ import { describeTraits, rollTrait } from '../mind/personality';
 import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
 import { updateFamilies } from '../society/family';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
+import { clothedShare, clothesWarmth, dailyCraft, gainHide, hourlyClothes, performBuild, performMakeClothes, shelterWarmth } from '../mind/craft';
 import { Biome } from '../world/biomes';
 import { latitude, type World } from '../world/world';
 import { Language } from './names';
@@ -37,6 +38,8 @@ export enum Action {
   FeedFire,
   MakeFire,
   Knap,
+  MakeClothes,
+  Build,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -63,6 +66,8 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.FeedFire]: 'entretient le feu',
   [Action.MakeFire]: 'frotte des bois pour faire du feu',
   [Action.Knap]: 'taille une pierre',
+  [Action.MakeClothes]: 'taille un vêtement dans une peau',
+  [Action.Build]: "construit l'abri du camp",
 };
 
 export enum Cause {
@@ -98,6 +103,8 @@ export interface Tribe {
   /** Feu du camp (0 = éteint, 1 = bien nourri) et nombre de jours qu'il brûle sans interruption. */
   campFire: number;
   fireDays: number;
+  /** Abri du camp (0 = rien, 1 = solide). Il ne suit pas la tribu quand elle déménage. */
+  shelter: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -111,6 +118,8 @@ export enum FireFirst {
   Kept = 64,
   Made = 128,
   Tool = 256,
+  Clothes = 512,
+  Shelter = 1024,
 }
 
 // Rythme des besoins, par heure de jeu.
@@ -201,6 +210,11 @@ export class People {
   readonly kKnap: Float32Array;
   /** Outil de pierre porté (0 = aucun, 1 = neuf et tranchant). */
   readonly tool: Float32Array;
+  readonly kWear: Float32Array;
+  readonly kBuild: Float32Array;
+  /** Peaux portées (0..3) et vêtement (0 = rien, 1 = neuf). */
+  readonly hides: Float32Array;
+  readonly clothes: Float32Array;
   /** Branche enflammée portée à la main (0 = rien, 1 = flamme vive). */
   readonly torch: Float32Array;
   readonly action: Uint8Array;
@@ -262,6 +276,10 @@ export class People {
     this.kMake = f();
     this.kKnap = f();
     this.tool = f();
+    this.kWear = f();
+    this.kBuild = f();
+    this.hides = f();
+    this.clothes = f();
     this.torch = f();
     this.action = new Uint8Array(capacity);
   }
@@ -360,6 +378,7 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       fireFirsts: 0,
       campFire: 0,
       fireDays: 0,
+      shelter: 0,
     };
     people.tribes.push(tribe);
     const size = 15 + rng.int(8);
@@ -427,7 +446,8 @@ export function updatePeople(
     // Température ressentie : la forêt protège du vent, dormir serrés au camp réchauffe.
     let felt = climate.temperature[tile] + daily;
     if (world.wood[tile] > 150) felt += 3;
-    if (act === Action.Sleep || act === Action.Shelter) felt += company >= 2 ? 6 : 2;
+    if (act === Action.Sleep || act === Action.Shelter) felt += (company >= 2 ? 6 : 2) + shelterWarmth(people, i, tribe, W);
+    felt += clothesWarmth(people, i);
     if (climate.snow[tile] > 0.3) felt -= 3;
     // Près des flammes ou des braises, il fait chaud.
     const wildHeat = fire.active.length && fire.maybeNear(people.x[i], people.y[i]) ? fire.heatAt(tile) : 0;
@@ -443,6 +463,7 @@ export function updatePeople(
       if (people.torch[i] < 0) people.torch[i] = 0;
     }
     people.cold[i] = clamp01((12 - felt) / 30);
+    hourlyClothes(people, i, tribe, rng, chronicle, tick);
 
     let h = people.health[i];
     if (people.hunger[i] >= 1) h -= 0.003; // ~2 semaines sans manger
@@ -513,7 +534,11 @@ export function updatePeople(
 
     // --- Action ---
     if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, tile, chronicle, tick, () => walk(people, i, world, W, H)))
-      if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, tile, chronicle, tick, () => walk(people, i, world, W, H));
+      if (people.action[i] === Action.MakeClothes) performMakeClothes(people, i, rng);
+      else if (people.action[i] === Action.Build || (people.action[i] === Action.Shelter && people.kBuild[i] < KNOWS && world.wood[tile] > 40))
+        // En se serrant contre le froid, on peut avoir l'idée d'appuyer des branches pour couper le vent.
+        performBuild(people, i, tribe, world, tile, rng, chronicle, tick);
+      else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, tile, chronicle, tick, () => walk(people, i, world, W, H));
       else perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat);
   }
 
@@ -522,6 +547,7 @@ export function updatePeople(
     updateFamilies(people, world, rng, chronicle, tick, Math.floor(day));
     dailyFire(people, chronicle, tick);
     dailyTools(people, chronicle, tick);
+    dailyCraft(people, chronicle, tick);
   }
 
   // Le soir, autour du camp, on se raconte où trouver à manger.
@@ -587,6 +613,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       if (rng.chance(chance)) {
         let food = 1.2 * (1 + 0.3 * tool);
         wearTool(people, i, 0.08);
+        gainHide(people, i);
         const eat = Math.min(0.7, people.hunger[i]);
         people.hunger[i] -= eat;
         food -= eat;
@@ -707,11 +734,13 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   }
   hunger /= Math.max(1, n);
   const here = tileAt(world, tribe.campX, tribe.campY);
+  const clothed = clothedShare(people, tribe);
   const score = (j: number) => {
     if (world.elevation[j] < 0) return -1;
     const food = climate.plants[j] * (world.plants[j] / 255) + climate.game[j];
     const water = world.freshwater[j] >= WATER_MIN ? 0.4 : 0;
-    const warmth = climate.temperature[j] < 5 ? -0.4 : 0;
+    // Une tribu qui sait se vêtir craint moins le froid.
+    const warmth = climate.temperature[j] < 5 ? -0.4 * (1 - 0.7 * clothed) : 0;
     return food + water + warmth;
   };
   const restless = 0.45 + 0.2 * people.caution[leader] - 0.15 * people.curiosity[leader];
@@ -734,6 +763,7 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   if (tribe.campFire > 0 && !(people.members[tribe.id] ?? []).some((j) => people.kCarry[j] >= KNOWS)) tribe.campFire = 0;
   tribe.campX = Math.floor(best[0]) + 0.5;
   tribe.campY = Math.floor(best[1]) + 0.5;
+  tribe.shelter = 0;
   tribe.lastMoveDay = day;
   // Seuls les départs vers un autre type de paysage entrent dans la chronique.
   const to = world.biome[tileAt(world, best[0], best[1])];

@@ -18,7 +18,7 @@ import type { World } from '../world/world';
  * - feed  : « le feu mange le bois » (si on lui en donne, il reprend)
  * - make  : « en frottant du bois très fort, on fait naître le feu »
  */
-export const SKILLS = ['warm', 'food', 'burn', 'carry', 'feed', 'make', 'knap'] as const;
+export const SKILLS = ['warm', 'food', 'burn', 'carry', 'feed', 'make', 'knap', 'wear', 'build'] as const;
 export type Skill = (typeof SKILLS)[number];
 
 /** Seuil à partir duquel on dit que quelqu'un « sait ». */
@@ -46,6 +46,10 @@ export function skill(p: People, s: Skill): Float32Array {
       return p.kMake;
     case 'knap':
       return p.kKnap;
+    case 'wear':
+      return p.kWear;
+    case 'build':
+      return p.kBuild;
   }
 }
 
@@ -89,6 +93,8 @@ export function forget(p: People, i: number): void {
   p.kFeed[i] = Math.max(0, p.kFeed[i] - 0.0003);
   p.kMake[i] = Math.max(0, p.kMake[i] - 0.00015);
   p.kKnap[i] = Math.max(0, p.kKnap[i] - 0.0002);
+  p.kWear[i] = Math.max(0, p.kWear[i] - 0.0002);
+  p.kBuild[i] = Math.max(0, p.kBuild[i] - 0.0002);
   p.kWarm[i] = Math.max(0, p.kWarm[i] - 0.00015);
   p.kFood[i] = Math.max(0, p.kFood[i] - 0.00015);
   p.kBurn[i] = Math.max(0, p.kBurn[i] - 0.0002);
@@ -98,7 +104,7 @@ export function forget(p: People, i: number): void {
 export function updateCampFire(tribe: Tribe, climate: Climate, campTile: number): void {
   if (tribe.campFire <= 0) return;
   // Un bon lit de braises couve longtemps : quatre jours environ sans bois.
-  tribe.campFire -= 0.01 + climate.rain[campTile] * 0.03;
+  tribe.campFire -= 0.01 + climate.rain[campTile] * 0.03 * (1 - 0.8 * tribe.shelter); // un abri protège le feu de la pluie
   if (tribe.campFire <= 0) tribe.campFire = 0;
 }
 
@@ -246,6 +252,8 @@ export function knowledgeLine(p: People, i: number): string {
   if (p.kFeed[i] >= KNOWS) parts.push('entretenir le feu');
   if (p.kCarry[i] >= KNOWS) parts.push('transporter le feu');
   if (p.kKnap[i] >= KNOWS) parts.push('tailler la pierre');
+  if (p.kWear[i] >= KNOWS) parts.push('se vêtir de peaux');
+  if (p.kBuild[i] >= KNOWS) parts.push('bâtir un abri');
   const beliefs: string[] = [];
   if (p.kWarm[i] >= KNOWS) beliefs.push('le feu réchauffe');
   if (p.kFood[i] >= KNOWS) beliefs.push('la viande cuite est bonne');
@@ -253,6 +261,7 @@ export function knowledgeLine(p: People, i: number): string {
   const out: string[] = [];
   if (parts.length) out.push(`sait ${parts.join(', ')}`);
   if (p.tool[i] > 0.05) out.push('porte un outil en pierre');
+  if (p.clothes[i] > 0.05) out.push('vêtu de peaux');
   if (beliefs.length) out.push(`a appris que ${beliefs.join(', ')}`);
   return out.join(' · ');
 }

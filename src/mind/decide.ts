@@ -214,6 +214,18 @@ export function decide(i: number, ctx: DecideContext): Choice {
     }
   }
 
+  // --- Vêtements et abri ---
+  if (!night && p.age[i] >= 12 && p.kWear[i] >= KNOWS && p.hides[i] >= 1 && p.clothes[i] < 0.35) {
+    add((0.35 - p.clothes[i]) * 1.5 * (0.5 + dr) + p.cold[i] * 0.5 + 0.1 - hungry * 0.3, Action.MakeClothes, 'son vêtement est usé, en taille un autre dans une peau');
+  }
+  if (!night && atCamp && p.age[i] >= 12) {
+    const coldSeason = climate.temperature[tile] < 14 || climate.rain[tile] > 0.5;
+    if (p.kBuild[i] >= KNOWS && tribe.shelter < 0.7 && world.wood[tile] > 30)
+      add((0.7 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.6) + 0.05 - hungry * 0.3, Action.Build, coldSeason ? 'renforce l’abri avant le froid' : "répare l'abri du camp");
+    else if (p.kBuild[i] < KNOWS && p.cold[i] > 0.25 && world.wood[tile] > 60)
+      add(p.cold[i] * cu * 0.5, Action.Build, 'a froid, appuie des branches contre le vent');
+  }
+
   // --- Partager ---
   if (p.provisions[i] > 0.25 && ctx.company > 0) {
     const j = hungriestNear(p, i);
