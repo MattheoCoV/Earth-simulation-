@@ -165,3 +165,6 @@ button.active { background: #f2f0ea; color: #0b1020; }
 #tribes button.gone { opacity: 0.5; }
 #tribes .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 #ticker, #chronicle { top: calc(max(12px, env(safe-area-inset-top)) + 104px); }
+#inspector .traits { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+#inspector .traits span { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.12); }
+#inspector .why { opacity: 0.7; }
