@@ -250,6 +250,13 @@ export function decide(i: number, ctx: DecideContext): Choice {
     }
   }
 
+  // --- Troupeau ---
+  if (!night && p.age[i] >= 8 && tribe.herd >= 1 && p.kHerd[i] >= KNOWS) {
+    // Il faut quelqu'un pour mener les bêtes à l'herbe : plus le troupeau est grand, plus on y passe de temps.
+    const need = Math.min(1, tribe.herd / 15);
+    if (atCamp) add((0.1 + 0.3 * need) * (0.6 + 0.5 * ca + 0.3 * dr) * (ctx.company > 6 ? 1 : 0.6) - hungry * 0.6, Action.Tend, 'mène les bêtes à l’herbe');
+  }
+
   // --- Vêtements et abri ---
   if (!night && p.age[i] >= 12 && p.kWear[i] >= KNOWS && p.hides[i] >= 1 && p.clothes[i] < 0.35) {
     add((0.35 - p.clothes[i]) * 1.5 * (0.5 + dr) + p.cold[i] * 0.5 + 0.1 - hungry * 0.3, Action.MakeClothes, 'son vêtement est usé, en taille un autre dans une peau');

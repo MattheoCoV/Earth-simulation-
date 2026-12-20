@@ -109,7 +109,15 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
 14. **Populations agrégées** : au-delà de quelques centaines d'habitants, les groupes lointains passent en mode « chiffres » pour garder la simulation fluide.
 15. **Jour, nuit et vue détaillée** (demande de Mat, 20/12) : une vitesse très lente (une heure de jeu par seconde, une journée dure 24 s) pour voir le jour se lever et la nuit tomber. Le soleil est réaliste : la nuit avance d'est en ouest sur la carte, les jours sont longs en été et courts en hiver, il y a des nuits polaires, et chaque habitant dort quand il fait nuit chez lui. La nuit, seuls les feux éclairent. Plus on zoome, plus on voit de détails : arbres, herbe, rochers, dunes, rivières et lacs, troupeaux, puis le camp (huttes, foyer et fumée, séchoir à viande, paniers de grain, champ qui mûrit) et les habitants en petits personnages dont la pose montre ce qu'ils font. *Tu vois : une journée au camp.*
 
-Plus tard (à décider) : élevage, langage, croyances, échanges de biens…
+**Suite** (Mat, 20/12 : « enchaîne, go pour tout faire »), dans l'ordre :
+
+16. **Élevage** : à la chasse, on attrape parfois un petit vivant. Ramené au camp, il s'enfuit ou meurt vite, sauf si quelqu'un a l'idée de le nourrir. Les bêtes gardées font des petits tant qu'il y a de l'herbe autour du camp, donnent du lait, et on abat celles en trop (ou une bête en cas de famine). Il faut des gardiens : un troupeau laissé seul se disperse. *Tu vois : des troupeaux près des camps (🐐).*
+17. **Langage** : des mots propres à chaque tribu ; plus on partage de mots, mieux on se comprend et on se transmet les savoirs.
+18. **Territoires** : chaque tribu considère une zone comme la sienne et la défend.
+19. **Échanges et conflits** : troc entre tribus, alliances, guerres.
+20. **Croyances** : rites et mythes nés de ce que vit la tribu (foudre, famines, morts).
+
+Étape 14 seulement quand la population aura beaucoup grossi.
 
 ---
 

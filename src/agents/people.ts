@@ -10,6 +10,7 @@ import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, te
 import { updateFamilies } from '../society/family';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
+import { catchYoung, dailyHerd, performTend } from '../mind/herd';
 import { attachment, dailyFarm, dropSeeds, performHarvest, performSow } from '../mind/farm';
 import { dailyStore, performStore, performTakeStore } from '../mind/store';
 import { clothedShare, clothesWarmth, dailyCraft, gainHide, hourlyClothes, performBuild, performMakeClothes, shelterWarmth } from '../mind/craft';
@@ -48,6 +49,7 @@ export enum Action {
   TakeStore,
   Sow,
   Harvest,
+  Tend,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -80,6 +82,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.TakeStore]: 'mange dans les réserves du camp',
   [Action.Sow]: 'sème des graines près du camp',
   [Action.Harvest]: 'récolte le champ',
+  [Action.Tend]: 'garde les bêtes',
 };
 
 export enum Cause {
@@ -134,6 +137,9 @@ export interface Tribe {
   grain: number;
   harvested: number;
   fieldSkill: number;
+  /** Bêtes gardées au camp, et heures passées à les garder aujourd'hui. */
+  herd: number;
+  tended: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -154,6 +160,8 @@ export enum FireFirst {
   Sown = 8192,
   Harvest = 16384,
   Village = 32768,
+  Tamed = 65536,
+  Herd = 131072,
 }
 
 // Rythme des besoins, par heure de jeu.
@@ -248,6 +256,7 @@ export class People {
   readonly kBuild: Float32Array;
   readonly kDry: Float32Array;
   readonly kSow: Float32Array;
+  readonly kHerd: Float32Array;
   /** Peaux portées (0..3) et vêtement (0 = rien, 1 = neuf). */
   readonly hides: Float32Array;
   readonly clothes: Float32Array;
@@ -320,6 +329,7 @@ export class People {
     this.kBuild = f();
     this.kDry = f();
     this.kSow = f();
+    this.kHerd = f();
     this.hides = f();
     this.clothes = f();
     this.lastForeign = new Int32Array(capacity).fill(-1);
@@ -434,6 +444,8 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       grain: 0,
       harvested: 0,
       fieldSkill: 0,
+      herd: 0,
+      tended: 0,
     };
     people.tribes.push(tribe);
     const size = 15 + rng.int(8);
@@ -599,6 +611,7 @@ export function updatePeople(
       else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
       else if (people.action[i] === Action.Sow) performSow(people, i, tribe, rng);
       else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe);
+      else if (people.action[i] === Action.Tend) performTend(people, i, tribe, rng);
       else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, tile, chronicle, tick, () => walk(people, i, world, W, H));
       else perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat);
     // En mangeant au camp ce qu'on a cueilli, on jette des graines par terre.
@@ -617,6 +630,7 @@ export function updatePeople(
     dailyCraft(people, chronicle, tick);
     dailyStore(people, chronicle, tick, Math.floor(day));
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
+    dailyHerd(people, world, climate, rng, chronicle, tick);
   }
 
   for (const tribe of people.tribes) {
@@ -690,6 +704,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
         let food = 1.2 * (1 + 0.3 * tool);
         wearTool(people, i, 0.08);
         gainHide(people, i);
+        catchYoung(people, i, people.tribes[people.tribe[i]], hunters, rng, W);
         const eat = Math.min(0.7, people.hunger[i]);
         people.hunger[i] -= eat;
         food -= eat;
@@ -1025,6 +1040,8 @@ export interface TribeView {
   volunteer: number;
   /** Abri du camp, 0..1. */
   shelter: number;
+  /** Nombre de bêtes gardées au camp. */
+  herd: number;
   /** Sait sécher la viande au feu ; est devenue un village. */
   dries: boolean;
   village: boolean;
@@ -1059,7 +1076,8 @@ export function packPeople(p: People): PeopleView {
     tool: new Uint8Array(n),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts }) => ({
+    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd }) => ({
+      herd,
       id,
       name,
       color,
