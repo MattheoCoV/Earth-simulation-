@@ -209,6 +209,13 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       else if (t.food > 0.05) items.push({ y: sy + PILE[1] * z, draw: () => pile(ctx, sx + PILE[0] * z, sy + PILE[1] * z, z, t) });
       if (t.grain > 0.05) items.push({ y: sy + BASKETS[1] * z, draw: () => baskets(ctx, sx + BASKETS[0] * z, sy + BASKETS[1] * z, z, t) });
       items.push({ y: sy, draw: () => firePit(ctx, sx, sy, z, t.campFire, s.time) });
+      // Les bêtes gardées paissent au sud-ouest du camp (une silhouette par bête, au plus douze).
+      const beasts = Math.min(12, Math.round(t.herd));
+      for (let b = 0; b < beasts; b++) {
+        const drift = Math.sin(s.time / 4000 + hash(t.id * 97 + b, 2) * 6) * 0.015;
+        const bx = -0.2 + hash(t.id * 97 + b, 0) * 0.17 + drift, by = 0.2 + hash(t.id * 97 + b, 1) * 0.1;
+        items.push({ y: sy + by * z, draw: () => beast(ctx, sx + bx * z, sy + by * z, z, hash(t.id * 97 + b, 3) < 0.5) });
+      }
     }
   }
 
@@ -385,6 +392,29 @@ function pile(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t:
 }
 
 /** Paniers de grain. */
+/** Une bête gardée (chèvre ou mouton), de profil. */
+function beast(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, left: boolean): void {
+  const w = 0.03 * z, h = 0.016 * z;
+  if (w < 1.5) return;
+  const d = left ? -1 : 1;
+  ctx.strokeStyle = 'rgb(70,55,40)';
+  ctx.lineWidth = Math.max(0.6, w * 0.08);
+  ctx.beginPath();
+  for (const lx of [-0.35, 0.35]) {
+    ctx.moveTo(x + lx * w, y - h * 0.2);
+    ctx.lineTo(x + lx * w, y + h * 0.6);
+  }
+  ctx.stroke();
+  ctx.fillStyle = 'rgb(214,200,176)';
+  ctx.beginPath();
+  ctx.ellipse(x, y - h * 0.5, w * 0.5, h * 0.55, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgb(150,128,100)';
+  ctx.beginPath();
+  ctx.ellipse(x + d * w * 0.55, y - h * 0.9, w * 0.17, h * 0.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function baskets(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: TribeView): void {
   const n = Math.max(1, Math.min(6, Math.round((t.grain / Math.max(1, t.population)) * 6)));
   const w = 0.018 * z;

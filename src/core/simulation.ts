@@ -1,3 +1,4 @@
+import { witness } from '../society/beliefs';
 import { People, dist, spawnTribes, updatePeople } from '../agents/people';
 import { BIOMES, type Biome } from '../world/biomes';
 import { Climate, ECOLOGY_DAYS } from '../climate/climate';
@@ -52,6 +53,7 @@ export class Simulation {
         if (t.population <= 0 || day - (this.lastFireTold.get(t.id) ?? -1e9) < 60) continue;
         if (dist(fx, fy, t.campX, t.campY, W) > 4) continue;
         this.lastFireTold.set(t.id, day);
+        witness(t, 'feu', 1);
         const where = BIOMES[this.world.biome[i] as Biome].name.toLowerCase();
         this.chronicle.add(this.tick, `Un orage éclate : la foudre met le feu (${where}) non loin du camp de la tribu ${t.name}.`, t.id);
       }

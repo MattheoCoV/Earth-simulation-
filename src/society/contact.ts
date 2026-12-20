@@ -2,6 +2,9 @@ import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS, SKILLS, skill, type Skill } from '../mind/learning';
+import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
+import { trespass } from './territory';
+import { barter, traded } from './diplomacy';
 
 /**
  * Rencontres entre tribus. Rien n'est décidé d'avance : quand deux personnes de tribus
@@ -70,54 +73,74 @@ function friendliness(p: People, i: number): number {
 
 function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chronicle: Chronicle, tick: number, W: number) {
   const first = relation(A, B) === undefined;
-  const r = relation(A, B) ?? (A.language === B.language ? 0.4 : 0);
+  const u = understanding(A, B);
+  const r = relation(A, B) ?? (A.language === B.language ? 0.1 + 0.3 * u : 0);
   remember(p, i, j, tick);
   remember(p, j, i, tick);
   if (first) {
     chronicle.add(
       tick,
       A.language === B.language
-        ? `Des gens des tribus ${A.name} et ${B.name}, issues des mêmes ancêtres, se retrouvent : ils parlent presque la même langue.`
+        ? `Des gens des tribus ${A.name} et ${B.name}, issues des mêmes ancêtres, se retrouvent : ${u > 0.7 ? 'ils parlent presque la même langue' : u > 0.3 ? 'ils ne se comprennent plus qu’à moitié' : 'leurs mots ont tant changé qu’ils ne se comprennent plus'}.`
         : `Pour la première fois, ${p.names[i]} (${A.name}) croise des inconnus : des gens de la tribu ${B.name}, qui parlent une autre langue.`,
       A.id,
     );
   }
   // Deux camps trop proches se disputent la nourriture quand elle manque.
   const crowded = dist(A.campX, A.campY, B.campX, B.campY, W) < 1.5 ? (p.hunger[i] + p.hunger[j]) * 0.4 : 0;
-  const mood = friendliness(p, i) + friendliness(p, j) + r * 0.3 - crowded;
+  // Croiser des étrangers sur ses terres de chasse, ça ne plaît pas.
+  const tile = Math.floor(p.y[i]) * W + (((Math.floor(p.x[i]) % W) + W) % W);
+  const [home, intrusion] = trespass(p.land, tile, A, B, r);
+  const mood = friendliness(p, i) + friendliness(p, j) + r * 0.3 - crowded - intrusion * 0.3;
   let next = r + mood * 0.02;
 
   // Hostiles et affamés, deux téméraires peuvent en venir aux mains.
   const bold = (1 - p.caution[i]) * (1 - p.caution[j]);
-  if (next < -0.25 && rng.chance(0.15 * bold * (0.3 + Math.max(p.hunger[i], p.hunger[j])))) {
+  if (next < -0.25 && rng.chance(0.15 * bold * (0.3 + Math.max(p.hunger[i], p.hunger[j]) + intrusion))) {
     const loser = rng.chance(0.5) ? i : j;
     p.health[loser] -= 0.25 + rng.next() * 0.5;
     p.woundedAt[loser] = tick;
     next -= 0.15;
     if ((A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
       A.fightTold[B.id] = tick;
-      chronicle.add(tick, `Affrontement entre ${p.names[i]} (${A.name}) et ${p.names[j]} (${B.name}) : ${p.names[loser]} est blessé${p.sex[loser] ? '' : 'e'}.`, A.id);
+      const why = home && intrusion > 0.2 ? ` La tribu ${home.name} défend son territoire.` : '';
+      chronicle.add(tick, `Affrontement entre ${p.names[i]} (${A.name}) et ${p.names[j]} (${B.name}) : ${p.names[loser]} est blessé${p.sex[loser] ? '' : 'e'}.${why}`, A.id);
     }
   }
   setRelation(A, B, next);
 
   // Entre gens bien disposés, on se montre ce qu'on sait faire.
   if (next > 0.1) {
-    exchange(p, i, j, A, B, chronicle, tick);
-    exchange(p, j, i, B, A, chronicle, tick);
+    // On apprend d'autant mieux qu'on se comprend.
+    const u = 0.25 + 0.75 * understanding(A, B);
+    exchange(p, i, j, A, B, u, chronicle, tick);
+    exchange(p, j, i, B, A, u, chronicle, tick);
+    // Troc : ce qu'on a en trop contre ce qui nous manque.
+    const what = barter(p, i, j);
+    if (what) {
+      traded(A, B, what, chronicle, tick, [p.names[i], p.names[j]]);
+      next += 0.03;
+      setRelation(A, B, next);
+    }
+    if (rng.chance(0.02 * next)) borrowWord(A, B, rng);
+    if (rng.chance(0.02 * next)) borrowWord(B, A, rng);
   }
 }
 
 /** j (de la tribu To) apprend de i (tribu From) ce que i sait mieux que lui. */
-function exchange(p: People, i: number, j: number, From: Tribe, To: Tribe, chronicle: Chronicle, tick: number) {
+function exchange(p: People, i: number, j: number, From: Tribe, To: Tribe, u: number, chronicle: Chronicle, tick: number) {
   for (const s of SKILLS) {
     const k = skill(p, s);
     if (k[i] < KNOWS || k[j] >= k[i]) continue;
     const before = k[j];
-    k[j] += (k[i] - k[j]) * 0.15 * (0.5 + p.sociability[j] + p.curiosity[j] * 0.5);
+    k[j] += (k[i] - k[j]) * 0.15 * (0.5 + p.sociability[j] + p.curiosity[j] * 0.5) * u;
     const verb = VERB[s];
     if (verb && before < KNOWS && k[j] >= KNOWS && !(p.members[To.id] ?? []).some((m) => m !== j && k[m] >= KNOWS)) {
-      chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}.`, To.id);
+      // Avec le savoir vient souvent le mot de l'autre tribu.
+      const c = SKILL_CONCEPT[s];
+      const word = c && To.words[c] === undefined ? From.words[c] : undefined;
+      if (c && word) To.words[c] = word;
+      chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}${word ? ` (et l'appelle comme eux : « ${word} »)` : ''}.`, To.id);
     }
   }
 }

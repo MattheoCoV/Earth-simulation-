@@ -46,6 +46,8 @@ export interface ClimateMessage {
   climate: ClimateView;
   /** Brûlis (0..255 par case). */
   burnt: Uint8Array;
+  /** Tribu qui tient chaque case (-1 : personne). */
+  land: Int16Array;
 }
 
 export type FromWorker = Snapshot | WorldMessage | ClimateMessage;

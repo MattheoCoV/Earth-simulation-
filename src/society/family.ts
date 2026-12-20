@@ -1,3 +1,4 @@
+import { noAwe } from './beliefs';
 import { NEAR, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { DAYS_PER_YEAR } from '../core/time';
@@ -205,7 +206,7 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     campY,
     population: 0,
     lastMoveDay: day,
-    fireFirsts: tribe.fireFirsts & (0xf | 256 | 512 | 1024 | 2048 | 8192),
+    fireFirsts: tribe.fireFirsts & (0xf | 256 | 512 | 1024 | 2048 | 8192 | 65536),
     campFire: 0,
     fireDays: 0,
     shelter: 0,
@@ -217,6 +218,17 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     grain: 0,
     harvested: 0,
     fieldSkill: 0,
+    herd: 0,
+    tended: 0,
+    words: { ...tribe.words },
+    land: 0,
+    trades: {},
+    allies: [],
+    atWar: [],
+    lastRaid: -1e9,
+    beliefs: tribe.beliefs.map((b) => ({ ...b })),
+    awe: noAwe(),
+    riteTold: tribe.riteTold,
     // Une tribu née d'une autre garde des liens de parenté avec elle.
     relations: { [tribe.id]: 0.6 },
     fightTold: {},

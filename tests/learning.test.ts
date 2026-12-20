@@ -43,6 +43,8 @@ describe('apprentissage du feu', () => {
     p.y[i] = tribe.campY;
     p.torch[i] = 1;
     for (const j of members) (p.kFeed[j] = 0), (p.kCarry[j] = 0);
+    // Pas d'averse pendant le test : la pluie peut éteindre la branche en route.
+    sim.climate.rain.fill(0);
     let lit = false;
     for (let h = 0; h < 6 && !lit; h++) {
       sim.step();
