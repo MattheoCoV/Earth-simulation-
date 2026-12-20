@@ -62,6 +62,11 @@ export class DetailLayer {
   private rivers: Rivers | null = null;
   private sprites: Record<SpriteKind, Sprite[]> | null = null;
   private cache = new Map<number, { c: HTMLCanvasElement; used: number }>();
+  /**
+   * Morceaux libérés, réutilisés au lieu d'en créer de nouveaux : Safari limite la mémoire
+   * totale des canvas et ne libère les anciens que tard ; au-delà, plus rien ne se dessine.
+   */
+  private spare: HTMLCanvasElement[] = [];
   private frameNo = 0;
   // Par case : couverture d'arbres (et maximum autour), type d'arbre, rayon, herbe, rochers, désert.
   private cover = new Float32Array(0);
@@ -78,6 +83,7 @@ export class DetailLayer {
 
   setWorld(world: World): void {
     this.world = world;
+    for (const e of this.cache.values()) this.spare.push(e.c);
     this.cache.clear();
     this.rivers = computeRivers(world);
     const { width: W, height: H } = world;
@@ -194,7 +200,10 @@ export class DetailLayer {
 
     if (this.cache.size > MAX_CACHE) {
       const old = [...this.cache.entries()].filter(([, v]) => v.used < this.frameNo).sort((a, b) => a[1].used - b[1].used);
-      for (let k = 0; k < old.length && this.cache.size > MAX_CACHE * 0.8; k++) this.cache.delete(old[k][0]);
+      for (let k = 0; k < old.length && this.cache.size > MAX_CACHE * 0.8; k++) {
+        this.spare.push(old[k][1].c);
+        this.cache.delete(old[k][0]);
+      }
     }
   }
 
@@ -204,9 +213,18 @@ export class DetailLayer {
     const W = world.width, H = world.height;
     const cs = CHUNK / lod;
     const X0 = wcx * cs, Y0 = cy * cs, X1 = X0 + cs, Y1 = Y0 + cs;
-    const c = document.createElement('canvas');
-    c.width = c.height = CHUNK;
+    let c = this.spare.pop();
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = c.height = CHUNK;
+    }
     const g = c.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    g.lineCap = 'butt';
+    g.lineJoin = 'miter';
+    g.clearRect(0, 0, CHUNK, CHUNK);
     g.setTransform(lod, 0, 0, lod, -X0 * lod, -Y0 * lod);
     const minR = 3.2 / lod; // rien de plus petit que ~3 pixels
     const inside = (x: number, y: number, r: number) => x + r > X0 && x - r < X1 && y + r > Y0 && y - r < Y1;

@@ -69,4 +69,19 @@ export function attachMapInput(el: HTMLElement, cam: Camera, onTap: (sx: number,
     },
     { passive: false },
   );
+
+  // Safari sur Mac : le pincement du pavé tactile arrive en « gesture », pas en molette.
+  let gestureScale = 1;
+  const gesture = (e: Event & { scale?: number; clientX?: number; clientY?: number }) => {
+    e.preventDefault();
+    const scale = e.scale ?? 1;
+    if (e.type === 'gesturestart') gestureScale = scale;
+    else if (gestureScale > 0 && scale > 0) {
+      const r = el.getBoundingClientRect();
+      cam.zoomAt(scale / gestureScale, (e.clientX ?? r.left + r.width / 2) - r.left, (e.clientY ?? r.top + r.height / 2) - r.top);
+      gestureScale = scale;
+      onChange();
+    }
+  };
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) el.addEventListener(t, gesture as EventListener, { passive: false });
 }
