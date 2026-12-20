@@ -4,6 +4,7 @@ import { TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { decide, type DecideContext } from '../mind/decide';
 import { describeTraits, rollTrait } from '../mind/personality';
+import { updateFamilies } from '../society/family';
 import { Biome } from '../world/biomes';
 import { latitude, type World } from '../world/world';
 import { Language } from './names';
@@ -48,6 +49,7 @@ export enum Cause {
   Thirst,
   Cold,
   Age,
+  Illness,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -55,6 +57,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Thirst]: 'de soif',
   [Cause.Cold]: 'de froid',
   [Cause.Age]: 'de vieillesse',
+  [Cause.Illness]: 'de maladie',
 };
 
 export interface Tribe {
@@ -136,6 +139,15 @@ export class People {
   /** Richesse de la nourriture mémorisée (0..2), et jour où on l'a vue. */
   readonly foodValue: Float32Array;
   readonly foodDay: Float32Array;
+  // Famille : indices des parents et du partenaire (-1 si aucun).
+  readonly mother: Int32Array;
+  readonly father: Int32Array;
+  readonly partner: Int32Array;
+  /** Jour du début de la grossesse (-1 si pas enceinte), jour de la dernière naissance. */
+  readonly pregnantSince: Float32Array;
+  readonly lastBirth: Float32Array;
+  /** Génération : 0 pour les fondateurs, puis +1 à chaque naissance. */
+  readonly generation: Uint16Array;
   readonly action: Uint8Array;
   /** Pourquoi l'habitant fait ce qu'il fait (affiché dans l'inspecteur). */
   readonly reason: string[] = [];
@@ -180,6 +192,12 @@ export class People {
     this.foodY = f();
     this.foodValue = f();
     this.foodDay = f();
+    this.mother = new Int32Array(capacity).fill(-1);
+    this.father = new Int32Array(capacity).fill(-1);
+    this.partner = new Int32Array(capacity).fill(-1);
+    this.pregnantSince = new Float32Array(capacity).fill(-1);
+    this.lastBirth = new Float32Array(capacity).fill(-1e9);
+    this.generation = new Uint16Array(capacity);
     this.action = new Uint8Array(capacity);
   }
 
@@ -351,15 +369,18 @@ export function updatePeople(
     people.health[i] = Math.min(1, h);
 
     // --- Mort ---
-    const yearlyRisk = 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5);
+    // Risque de mourir de vieillesse ou de maladie : élevé chez les tout-petits, puis après 35 ans.
+    const yearlyRisk = 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.04 : 0);
     let cause: Cause | -1 = -1;
     if (people.health[i] <= 0) {
       cause = people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else if (rng.next() < yearlyRisk / TICKS_PER_YEAR) {
-      cause = Cause.Age;
+      cause = people.age[i] < 40 ? Cause.Illness : Cause.Age;
     }
     if (cause !== -1) {
       people.alive[i] = 0;
+      const partner = people.partner[i];
+      if (partner >= 0) people.partner[partner] = -1;
       tribe.population--;
       chronicle.add(
         tick,
@@ -370,22 +391,41 @@ export function updatePeople(
       continue;
     }
 
+    // --- Petits enfants : leur mère les nourrit et les fait boire ---
+    const mother = people.mother[i];
+    if (people.age[i] < 6 && mother >= 0 && people.alive[mother] && Math.abs(people.x[mother] - people.x[i]) < NEAR && Math.abs(people.y[mother] - people.y[i]) < NEAR) {
+      people.hunger[i] = Math.max(0, people.hunger[i] - 0.03);
+      people.thirst[i] = Math.max(0, people.thirst[i] - 0.05);
+      people.hunger[mother] = Math.min(1, people.hunger[mother] + 0.006);
+    }
+
     // --- Perception et mémoire ---
-    perceive(people, i, world, climate, tile, day);
+    if (people.action[i] === Action.Explore || (i + tick) % 3 === 0) perceive(people, i, world, climate, tile, day);
 
     // --- Décision : chaque action possible est notée, la meilleure l'emporte ---
-    const ctx: DecideContext = { people, world, climate, rng, tribe, tile, night, day, company };
-    const choice = decide(i, ctx);
-    if (choice.target) {
-      people.targetX[i] = choice.target[0];
-      people.targetY[i] = choice.target[1];
+    // Pour économiser du calcul, on ne réfléchit qu'une heure sur deux, sauf urgence ou arrivée à destination.
+    const urgent =
+      people.thirst[i] > 0.8 ||
+      people.hunger[i] > 0.85 ||
+      people.cold[i] > 0.5 ||
+      Math.abs(people.targetX[i] - people.x[i]) + Math.abs(people.targetY[i] - people.y[i]) < 0.05;
+    if (urgent || ((i + tick) & 1) === 0) {
+      const ctx: DecideContext = { people, world, climate, rng, tribe, tile, night, day, company };
+      const choice = decide(i, ctx);
+      if (choice.target) {
+        people.targetX[i] = choice.target[0];
+        people.targetY[i] = choice.target[1];
+      }
+      people.action[i] = choice.action;
+      people.reason[i] = choice.reason;
     }
-    people.action[i] = choice.action;
-    people.reason[i] = choice.reason;
 
     // --- Action ---
-    perform(people, i, choice.action, world, climate, rng, tile, W, H);
+    perform(people, i, people.action[i] as Action, world, climate, rng, tile, W, H);
   }
+
+  // Chaque matin : couples, naissances, scissions.
+  if (hour === 8) updateFamilies(people, world, rng, chronicle, tick, Math.floor(day));
 
   // Le soir, autour du camp, on se raconte où trouver à manger.
   if (hour === 19) shareKnowledge(people, rng);
@@ -694,6 +734,9 @@ export interface PeopleView {
   names: string[];
   reasons: string[];
   traits: string[][];
+  /** Une ligne sur la famille (partenaire, parents, enfants, grossesse). */
+  family: string[];
+  generation: Uint16Array;
   leaders: number[];
   tribes: { id: number; name: string; color: [number, number, number]; campX: number; campY: number; population: number }[];
 }
@@ -720,9 +763,17 @@ export function packPeople(p: People): PeopleView {
     names: [],
     reasons: [],
     traits: [],
+    family: [],
+    generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
     tribes: p.tribes.map(({ id, name, color, campX, campY, population }) => ({ id, name, color, campX, campY, population })),
   };
+  // Nombre d'enfants vivants de chaque personne.
+  const children = new Map<number, number>();
+  for (let i = 0; i < p.count; i++) {
+    if (!p.alive[i]) continue;
+    for (const parent of [p.mother[i], p.father[i]]) if (parent >= 0) children.set(parent, (children.get(parent) ?? 0) + 1);
+  }
   let k = 0;
   for (let i = 0; i < p.count; i++) {
     if (!p.alive[i]) continue;
@@ -744,7 +795,25 @@ export function packPeople(p: People): PeopleView {
     v.names.push(p.names[i]);
     v.reasons.push(p.reason[i]);
     v.traits.push(describeTraits(p.traitsOf(i), p.sex[i] === 1));
+    v.generation[k] = p.generation[i];
+    v.family.push(familyLine(p, i, children));
     k++;
   }
   return v;
+}
+
+function familyLine(p: People, i: number, children: Map<number, number>): string {
+  const parts: string[] = [];
+  const male = p.sex[i] === 1;
+  const pa = p.partner[i];
+  if (pa >= 0) parts.push(`en couple avec ${p.names[pa]}`);
+  const m = p.mother[i], f = p.father[i];
+  if (m >= 0) {
+    const names = [m, f].filter((x) => x >= 0).map((x) => p.names[x] + (p.alive[x] ? '' : ' †'));
+    parts.push(`${male ? 'fils' : 'fille'} de ${names.join(' et ')}`);
+  }
+  const c = children.get(i) ?? 0;
+  if (c) parts.push(`${c} enfant${c > 1 ? 's' : ''}`);
+  if (p.pregnantSince[i] >= 0) parts.push('enceinte');
+  return parts.join(' · ');
 }

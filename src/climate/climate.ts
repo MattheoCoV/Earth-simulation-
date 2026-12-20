@@ -142,7 +142,8 @@ export class Climate {
       this.plants[i] = Math.max(0.05, Math.min(1, p));
     }
 
-    this.updateGame();
+    // Le gibier bouge lentement : une mise à jour toutes les deux semaines suffit.
+    if (this.version % 2 === 0) this.updateGame();
   }
 
   /** Gibier : se reproduit selon la nourriture disponible et migre vers les cases plus riches. */

@@ -22,8 +22,12 @@ export interface Choice {
   reason: string;
 }
 
-interface Option extends Choice {
+interface Option {
   score: number;
+  action: Action;
+  reason: string;
+  /** Cible, ou fonction qui la calcule (seulement si l'option est choisie). */
+  target: [number, number] | null | (() => [number, number]);
 }
 
 /**
@@ -51,9 +55,19 @@ export function decide(i: number, ctx: DecideContext): Choice {
   const atCamp = dist(x, y, tribe.campX, tribe.campY, W) < CAMP_RADIUS;
   const arrived = dist(x, y, p.targetX[i], p.targetY[i], W) < 0.04;
   const options: Option[] = [];
-  const add = (score: number, action: Action, reason: string, target: [number, number] | null = null) => {
+  const add = (score: number, action: Action, reason: string, target: Option['target'] = null) => {
     if (score > 0) options.push({ score, action, reason, target });
   };
+
+  // --- Petits enfants : ils suivent leur mère ---
+  const mother = p.mother[i];
+  if (p.age[i] < 6 && mother >= 0 && p.alive[mother]) {
+    if (p.action[mother] === Action.Sleep || (night && atCamp)) add(0.9, Action.Sleep, 'dort contre sa mère');
+    const d = dist(x, y, p.x[mother], p.y[mother], W);
+    if (d > 0.08) add(0.8, Action.Socialize, `suit sa mère, ${p.names[mother]}`, [p.x[mother], p.y[mother]]);
+    add(0.3, Action.Idle, `joue près de sa mère`);
+    return pick(options, rng, current, arrived);
+  }
 
   // Seuil à partir duquel un besoin inquiète : plus bas chez les prudents.
   const worry = (need: number) => clamp01((need - (0.45 - 0.25 * ca)) / (0.55 + 0.25 * ca));
@@ -128,7 +142,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
       // Les aventuriers (curieux et peu prudents) dorment à la belle étoile plutôt que de rentrer.
       const adventurous = cu * (1 - ca) * (1 - p.cold[i]);
       if (adventurous > 0.2) add(sleepiness * (0.6 + adventurous), Action.Sleep, 'dort à la belle étoile, loin du camp');
-      add(sleepiness * (0.8 + 0.3 * ca), Action.GoCamp, night ? 'la nuit tombe, rentre dormir au camp' : 'fatigué' + e + ', rentre au camp', jitter(rng, tribe.campX, tribe.campY, 0.15));
+      add(sleepiness * (0.8 + 0.3 * ca), Action.GoCamp, night ? 'la nuit tombe, rentre dormir au camp' : 'fatigué' + e + ', rentre au camp', () => jitter(rng, tribe.campX, tribe.campY, 0.15));
     }
   }
   if (p.cold[i] > 0.3) {
@@ -139,7 +153,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   // --- Compagnie ---
   const lonely = p.loneliness[i] * (0.3 + so);
-  if (lonely > 0.2 && !atCamp) add(lonely, Action.Socialize, so > 0.65 ? 'sociable, rejoint les autres' : 'se sent seul' + e, jitter(rng, tribe.campX, tribe.campY, 0.15));
+  if (lonely > 0.2 && !atCamp) add(lonely, Action.Socialize, so > 0.65 ? 'sociable, rejoint les autres' : 'se sent seul' + e, () => jitter(rng, tribe.campX, tribe.campY, 0.15));
 
   // --- Exploration (jamais la nuit ; les enfants restent près du camp) ---
   if (!night && !child) {
@@ -156,10 +170,13 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   // --- Ne rien faire de spécial ---
   add(0.12 + (1 - dr) * 0.15, Action.Idle, dr < 0.35 ? `nonchalant${e}` : '');
-  if (!night && !atCamp && current !== Action.Explore) add(0.18 + ca * 0.2, Action.GoCamp, 'reste près du camp', jitter(rng, tribe.campX, tribe.campY, 0.25));
-  if (!night && atCamp) add(0.1 + 0.1 * cu, Action.Wander, '', jitter(rng, tribe.campX, tribe.campY, 0.3));
+  if (!night && !atCamp && current !== Action.Explore) add(0.18 + ca * 0.2, Action.GoCamp, 'reste près du camp', () => jitter(rng, tribe.campX, tribe.campY, 0.25));
+  if (!night && atCamp) add(0.1 + 0.1 * cu, Action.Wander, '', () => jitter(rng, tribe.campX, tribe.campY, 0.3));
 
-  // --- Choix ---
+  return pick(options, rng, current, arrived);
+}
+
+function pick(options: Option[], rng: Rng, current: Action, arrived: boolean): Choice {
   // Continuer ce qu'on a commencé (un trajet en cours) est un peu favorisé.
   const moving = current === Action.GoDrink || current === Action.GoEat || current === Action.GoCamp || current === Action.Socialize || current === Action.Wander;
   let best: Option | null = null;
@@ -172,7 +189,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
     }
     if (s > bestScore) (bestScore = s), (best = o);
   }
-  return best ?? { action: Action.Idle, target: null, reason: '' };
+  if (!best) return { action: Action.Idle, target: null, reason: '' };
+  const target = typeof best.target === 'function' ? best.target() : best.target;
+  return { action: best.action, reason: best.reason, target };
 }
 
 function exploreReason(cu: number, e: string): string {
