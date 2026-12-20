@@ -1,0 +1,108 @@
+# Plan du simulateur de civilisation
+
+> Objectif : observer une civilisation qui naît et évolue toute seule, à partir de choix que personne n'a écrits à l'avance.
+> V1 réussie = des habitants qui prennent des décisions et qui découvrent, par exemple, le feu.
+
+Ce document résume ce que tu as répondu, les choix techniques que je propose (et pourquoi), l'architecture, les étapes jusqu'à la V1, et les questions qui restent ouvertes.
+
+---
+
+## 1. Ce que tu as demandé
+
+| Sujet | Ta réponse | Ce que ça implique |
+|---|---|---|
+| Vision | Évolution d'une civilisation depuis le début, avec des choix non voulus | Rien n'est scénarisé : on code les règles du monde, pas l'histoire |
+| Échelle | Individus **et** populations | Individus détaillés d'abord, regroupement en populations quand ils deviennent nombreux |
+| Monde | 2D | Carte vue de dessus, en tuiles |
+| Ce qui évolue | Climat, ressources, saisons, etc. | Un vrai monde vivant, même sans habitants |
+| Interaction | Observation seulement | Pas d'outils « dieu » pour l'instant, mais de bons outils pour **regarder** |
+| Support / langage | Le plus optimisé / le plus adapté | Je choisis (voir section 2) |
+| Méthode | Je produis, je pose des questions, j'explique | Une étape = une PR expliquée, que tu testes |
+
+---
+
+## 2. Choix techniques
+
+### Navigateur web (TypeScript)
+- **Pourquoi** : tu l'ouvres sur ton téléphone Android comme sur un PC, sans rien installer. Un simple lien suffit.
+- **TypeScript** plutôt que JavaScript : le typage évite beaucoup de bugs dans une simulation qui va grossir.
+- **Vite** pour construire le projet : rapide, simple, standard.
+
+### Simulation séparée de l'affichage (Web Worker)
+- La simulation tourne dans un **Web Worker** (un fil d'exécution à part). L'affichage ne fait que dessiner ce que la simulation lui envoie.
+- **Pourquoi** : l'écran reste fluide même quand la simulation calcule beaucoup, et on peut accélérer le temps (x1, x10, x100…) sans tout bloquer.
+
+### Données « à plat » pour la vitesse
+- Les habitants et la carte sont stockés dans des **tableaux typés** (`Float32Array`, `Uint16Array`…), une colonne par propriété, plutôt qu'un objet par habitant.
+- **Pourquoi** : c'est beaucoup plus rapide (mémoire compacte, peu de travail pour le ramasse-miettes) et ça se transfère au dessin presque gratuitement. On vise des milliers d'habitants fluides sur téléphone.
+- Si un jour ça ne suffit plus, le cœur pourra passer en **Rust/WebAssembly** sans changer le reste. Pas nécessaire au début.
+
+### Affichage : Canvas 2D, puis WebGL si besoin
+- Canvas 2D au départ : simple et largement assez rapide pour une carte en tuiles et quelques centaines d'habitants.
+- Passage à WebGL (ex. PixiJS) seulement si on manque de performance.
+
+### Simulation reproductible
+- Tout le hasard vient d'un générateur à **graine** (seed). Même graine = même monde = même histoire.
+- **Pourquoi** : on peut rejouer une histoire intéressante, comparer deux mondes, et surtout corriger les bugs.
+
+### Hébergement
+- **GitHub Pages**, gratuit : chaque version publiée est jouable à une adresse fixe depuis ton téléphone.
+
+---
+
+## 3. Le point clé : comment rendre les découvertes « non scriptées »
+
+Simuler la vraie chimie du feu est impossible. Le bon compromis :
+
+- **On code les lois du monde, pas les découvertes.** Le feu existe dans la nature : la foudre tombe pendant les orages, plus souvent en saison sèche, et enflamme la végétation sèche. Le feu se propage, chauffe, éclaire, fait fuir les animaux, cuit la viande, et s'éteint sous la pluie.
+- **Les habitants ne savent rien au départ.** Ils ont des besoins (faim, soif, froid, fatigue, peur), des sens, une mémoire et de la curiosité.
+- **Ils apprennent par expérience.** Un habitant qui s'approche d'un feu par curiosité ressent la chaleur, mange une viande cuite plus nourrissante, se brûle… Chaque expérience renforce ou affaiblit une association (« feu → chaleur », « feu → douleur »).
+- **Le savoir se transmet ou se perd.** Les autres imitent ceux qu'ils voient réussir, les parents transmettent aux enfants. Si le seul qui savait meurt, le savoir disparaît.
+- **Les étapes sont des possibilités, pas un scénario.** Il existe une liste d'actions *possibles* avec leurs conditions physiques (ex. « entretenir un feu » demande d'avoir vu un feu et du bois sec à portée ; « allumer un feu par friction » demande d'avoir déjà entretenu un feu et beaucoup manipulé du bois). **Qui** les découvre, **quand**, et **si** ça se répand, c'est la simulation qui en décide. Certaines tribus trouveront, d'autres jamais.
+
+---
+
+## 4. Architecture
+
+```
+src/
+  core/        graine aléatoire, horloge, boucle de simulation (ticks)
+  world/       génération de la carte, biomes, ressources, végétation
+  climate/     saisons, température, pluie, orages, jour/nuit
+  agents/      habitants : corps, besoins, perception, mémoire
+  mind/        prise de décision, apprentissage, transmission du savoir
+  society/     familles, groupes, puis populations agrégées
+  events/      chronique des événements marquants
+  worker/      point d'entrée du Web Worker
+  render/      dessin de la carte et des habitants, caméra
+  ui/          inspecteur, chronique, graphiques, contrôle du temps
+```
+
+**Boucle de simulation** : temps découpé en *ticks* (1 tick = 1 heure de jeu à proposer). À chaque tick : climat → végétation et feux → animaux → habitants (percevoir, décider, agir) → chronique. L'affichage reçoit un instantané et dessine.
+
+**Prise de décision (« utility AI »)** : chaque habitant note toutes les actions possibles selon ses besoins, ce qu'il voit, ce dont il se souvient et ce qu'il sait faire, puis choisit la meilleure avec une part de hasard et de personnalité (curieux, prudent, sociable…). C'est simple, rapide, et ça produit des comportements très variés et lisibles. On peut expliquer chaque choix (« Ana va au feu : froid élevé, se souvient que le feu réchauffe »).
+
+**Individus et populations** : en V1, tout le monde est simulé individuellement (quelques dizaines à quelques centaines). Plus tard, quand un groupe devient très grand ou très éloigné de ce qu'on regarde, il passe en mode « population » (des chiffres : nombre, nourriture, savoirs), et redevient des individus quand on zoome dessus.
+
+---
+
+## 5. Étapes jusqu'à la V1
+
+Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une étape = une PR.
+
+1. **Socle** : projet Vite + TypeScript, Web Worker, boucle de ticks, graine, mise en ligne sur GitHub Pages. *Tu vois : une page avec un compteur de temps et des boutons pause/vitesse.*
+2. **Monde** : carte générée (relief, humidité, température selon la latitude), biomes (forêt, prairie, désert, toundra, eau), ressources (baies, bois, pierre, eau), caméra tactile (glisser, pincer pour zoomer). *Tu vois : une planète différente à chaque graine.*
+3. **Climat et saisons** : cycle jour/nuit, saisons, température, pluie, orages, végétation qui pousse et meurt, animaux simples (troupeaux qui broutent et migrent). *Tu vois : le monde vivre et changer avec les saisons.*
+4. **Habitants** : un petit groupe apparaît. Corps et besoins (faim, soif, froid, fatigue), mort, déplacement, cueillette, boire, dormir, chercher un abri. *Tu vois : des gens qui survivent… ou pas.*
+5. **Décisions et mémoire** : utility AI, personnalité, mémoire des lieux (« il y avait des baies là-bas »), chasse en groupe. Inspecteur : touche un habitant pour voir ses besoins, ce qu'il pense et pourquoi. *Tu vois : chaque choix expliqué.*
+6. **Vie sociale** : couples, naissances, enfants, vieillissement, familles, groupes qui se séparent quand ils deviennent trop nombreux. *Tu vois : des générations.*
+7. **Feu naturel** : foudre, propagation selon le vent et la sécheresse, extinction, effets (chaleur, lumière, peur des animaux, cuisson). *Tu vois : des feux de forêt en été.*
+8. **Apprentissage et découverte** : curiosité, expériences, associations, imitation, transmission aux enfants, oubli. Feu observé → feu transporté et entretenu → feu allumé par friction. **Chronique** des événements (« An 3, été : Ana est la première à rapporter une braise au camp »). *Tu vois : la V1.*
+
+**Après la V1** (idées, à décider ensemble) : outils en pierre, cuisson et conservation, abris, langage et noms, populations agrégées, territoires, conflits et échanges entre tribus, agriculture, élevage, villages, croyances…
+
+---
+
+## 6. Questions encore ouvertes
+
+Voir la conversation : je te les pose en questions-réponses, et je mettrai ce plan à jour avec tes réponses.
