@@ -7,6 +7,7 @@ import { decide, type DecideContext } from '../mind/decide';
 import { describeTraits, rollTrait } from '../mind/personality';
 import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
 import { updateFamilies } from '../society/family';
+import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { clothedShare, clothesWarmth, dailyCraft, gainHide, hourlyClothes, performBuild, performMakeClothes, shelterWarmth } from '../mind/craft';
 import { Biome } from '../world/biomes';
@@ -77,6 +78,7 @@ export enum Cause {
   Age,
   Illness,
   Fire,
+  Fight,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -86,6 +88,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Age]: 'de vieillesse',
   [Cause.Illness]: 'de maladie',
   [Cause.Fire]: 'dans un incendie',
+  [Cause.Fight]: 'de ses blessures après un affrontement',
 };
 
 export interface Tribe {
@@ -105,6 +108,10 @@ export interface Tribe {
   fireDays: number;
   /** Abri du camp (0 = rien, 1 = solide). Il ne suit pas la tribu quand elle déménage. */
   shelter: number;
+  /** Relation envers les autres tribus rencontrées (-1 hostile .. 1 amicale). */
+  relations: Record<number, number>;
+  /** Dernier affrontement raconté, par tribu adverse (pour ne pas répéter la chronique). */
+  fightTold: Record<number, number>;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -215,6 +222,10 @@ export class People {
   /** Peaux portées (0..3) et vêtement (0 = rien, 1 = neuf). */
   readonly hides: Float32Array;
   readonly clothes: Float32Array;
+  /** Dernière personne d'une autre tribu croisée, et quand ; dernière blessure. */
+  readonly lastForeign: Int32Array;
+  readonly lastForeignTick: Float32Array;
+  readonly woundedAt: Float32Array;
   /** Branche enflammée portée à la main (0 = rien, 1 = flamme vive). */
   readonly torch: Float32Array;
   readonly action: Uint8Array;
@@ -280,6 +291,9 @@ export class People {
     this.kBuild = f();
     this.hides = f();
     this.clothes = f();
+    this.lastForeign = new Int32Array(capacity).fill(-1);
+    this.lastForeignTick = new Float32Array(capacity).fill(-1e9);
+    this.woundedAt = new Float32Array(capacity).fill(-1e9);
     this.torch = f();
     this.action = new Uint8Array(capacity);
   }
@@ -379,6 +393,8 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       campFire: 0,
       fireDays: 0,
       shelter: 0,
+      relations: {},
+      fightTold: {},
     };
     people.tribes.push(tribe);
     const size = 15 + rng.int(8);
@@ -483,7 +499,7 @@ export function updatePeople(
     const yearlyRisk = 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.04 : 0);
     let cause: Cause | -1 = -1;
     if (people.health[i] <= 0) {
-      cause = burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
+      cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else if (rng.next() < yearlyRisk / TICKS_PER_YEAR) {
       cause = people.age[i] < 40 ? Cause.Illness : Cause.Age;
     }
@@ -541,6 +557,9 @@ export function updatePeople(
       else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, tile, chronicle, tick, () => walk(people, i, world, W, H));
       else perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat);
   }
+
+  // Rencontres entre tribus voisines.
+  if (tick % 3 === 0) encounters(people, rng, chronicle, tick, W);
 
   // Chaque matin : couples, naissances, scissions.
   if (hour === 8) {
@@ -741,6 +760,8 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     const water = world.freshwater[j] >= WATER_MIN ? 0.4 : 0;
     // Une tribu qui sait se vêtir craint moins le froid.
     const warmth = climate.temperature[j] < 5 ? -0.4 * (1 - 0.7 * clothed) : 0;
+    // On évite de s'installer près d'une tribu hostile.
+    if (hostileNear(people, tribe, (j % world.width) + 0.5, Math.floor(j / world.width) + 0.5, world.width)) return -1;
     return food + water + warmth;
   };
   const restless = 0.45 + 0.2 * people.caution[leader] - 0.15 * people.curiosity[leader];
