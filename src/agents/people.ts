@@ -10,6 +10,7 @@ import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, te
 import { updateFamilies } from '../society/family';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
+import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
 import { dailyDiplomacy } from '../society/diplomacy';
 import { Territory, dailyLand, foreignLand, markLand } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
@@ -149,6 +150,10 @@ export interface Tribe {
   allies: number[];
   atWar: number[];
   lastRaid: number;
+  /** Croyances de la tribu, souvenirs marquants pas encore devenus croyances, premier rite raconté. */
+  beliefs: Belief[];
+  awe: Awe;
+  riteTold: boolean;
   /** Bêtes gardées au camp, et heures passées à les garder aujourd'hui. */
   herd: number;
   tended: number;
@@ -467,6 +472,9 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       allies: [],
       atWar: [],
       lastRaid: -1e9,
+      beliefs: [],
+      awe: noAwe(),
+      riteTold: false,
     };
     tribe.words = initialWords(tribe, rng);
     people.tribes.push(tribe);
@@ -583,6 +591,10 @@ export function updatePeople(
       cause = people.age[i] < 40 ? Cause.Illness : Cause.Age;
     }
     if (cause !== -1) {
+      // Ce qui marque la tribu : la faim, le feu, la mort des anciens.
+      if (cause === Cause.Hunger) witness(tribe, 'nourriture', 0.7);
+      else if (cause === Cause.Fire) witness(tribe, 'feu', 1);
+      if (people.age[i] > 50) witness(tribe, 'ancetres', leaderOf(people, tribe) === i ? 1.5 : 0.5);
       people.alive[i] = 0;
       const partner = people.partner[i];
       if (partner >= 0) people.partner[partner] = -1;
@@ -660,6 +672,7 @@ export function updatePeople(
     dailySpeech(people, rng, chronicle, tick);
     dailyLand(people, land, chronicle, tick);
     dailyDiplomacy(people, rng, chronicle, tick, W);
+    dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
   }
 
   for (const tribe of people.tribes) {
@@ -738,7 +751,8 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
         people.hunger[i] -= eat;
         food -= eat;
         people.provisions[i] = Math.min(1, people.provisions[i] + food * 0.7);
-        climate.game[tile] = Math.max(0, climate.game[tile] - 0.004);
+        // Ceux qui honorent l'esprit qui nourrit chassent avec mesure.
+        climate.game[tile] = Math.max(0, climate.game[tile] - (believes(people.tribes[people.tribe[i]], 'nourriture') ? 0.0028 : 0.004));
       }
       break;
     }
@@ -870,7 +884,8 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   };
   const restless = 0.45 + 0.2 * people.caution[leader] - 0.15 * people.curiosity[leader];
   // Un champ qui pousse ou du grain en réserve retiennent la tribu.
-  const stay = attachment(tribe);
+  // On ne quitte pas facilement l'endroit où reposent les ancêtres.
+  const stay = attachment(tribe) + (believes(tribe, 'ancetres') ? 0.25 : 0);
   if (hunger < restless + stay && score(here) > 0.6 - stay) return;
 
   const radius = 1 + Math.round(2 * people.curiosity[leader]);
@@ -1075,6 +1090,8 @@ export interface TribeView {
   herd: number;
   /** Quelques mots de la langue de la tribu (chose → mot). */
   words: Record<string, string>;
+  /** Les esprits auxquels croit la tribu. */
+  beliefs: { kind: string; name: string }[];
   /** Sait sécher la viande au feu ; est devenue un village. */
   dries: boolean;
   village: boolean;
@@ -1109,9 +1126,10 @@ export function packPeople(p: People): PeopleView {
     tool: new Uint8Array(n),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words }) => ({
+    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words, beliefs }) => ({
       herd,
       words,
+      beliefs: beliefs.map(({ kind, name }) => ({ kind, name })),
       id,
       name,
       color,

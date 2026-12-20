@@ -80,6 +80,7 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number): void {
     <p class="traits">${v.traits[k].map((w) => `<span>${w}</span>`).join('')}</p>
     ${v.knows[k] ? `<p class="sub">🔥 ${male ? 'Il' : 'Elle'} ${v.knows[k]}.</p>` : ''}
     ${wordsLine(t.words)}
+    ${beliefsLine(t.beliefs)}
     <p class="doing">${male ? 'Il' : 'Elle'} ${ACTION_LABELS[v.action[k] as Action]}${reason}.</p>
     <ul class="res">
       ${bar('Faim', v.hunger[k])}
@@ -99,4 +100,12 @@ function wordsLine(words: Record<string, string>): string {
   const order = ['feu', 'pierre taillée', 'graine', 'troupeau', 'hutte', 'vêtement', 'eau', 'viande', 'soleil', 'enfant'];
   const shown = order.filter((c) => words[c]).slice(0, 4).map((c) => `${c} « <i>${words[c]}</i> »`);
   return shown.length ? `<p class="sub">🗣️ Dans sa langue : ${shown.join(', ')}</p>` : '';
+}
+
+const SPIRIT: Record<string, string> = { feu: 'l’esprit du feu', nourriture: 'l’esprit qui nourrit', ancetres: 'les ancêtres' };
+
+/** Les croyances de la tribu. */
+function beliefsLine(beliefs: { kind: string; name: string }[]): string {
+  if (!beliefs.length) return '';
+  return `<p class="sub">✨ Sa tribu croit en ${beliefs.map((b) => `<i>${b.name}</i> (${SPIRIT[b.kind] ?? b.kind})`).join(', ')}</p>`;
 }

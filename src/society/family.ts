@@ -1,3 +1,4 @@
+import { noAwe } from './beliefs';
 import { NEAR, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { DAYS_PER_YEAR } from '../core/time';
@@ -225,6 +226,9 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     allies: [],
     atWar: [],
     lastRaid: -1e9,
+    beliefs: tribe.beliefs.map((b) => ({ ...b })),
+    awe: noAwe(),
+    riteTold: tribe.riteTold,
     // Une tribu née d'une autre garde des liens de parenté avec elle.
     relations: { [tribe.id]: 0.6 },
     fightTold: {},

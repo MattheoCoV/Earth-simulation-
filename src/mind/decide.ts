@@ -3,6 +3,7 @@ import type { Climate } from '../climate/climate';
 import type { Fire } from '../climate/fire';
 import { KNOWS, fireValue } from './learning';
 import { FIELD_PER_PERSON, growingSeason } from './farm';
+import { believes } from '../society/beliefs';
 import { STORE_PER_PERSON, storePerPerson } from './store';
 import type { Rng } from '../core/rng';
 import type { World } from '../world/world';
@@ -134,7 +135,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const nightFactor = night ? 0.7 : 1;
     // Les travailleurs remplissent leurs provisions même sans avoir faim.
     // Ceux qui savent sécher la viande chassent aussi pour les réserves de la tribu.
-    const stock = night ? 0 : dr * 0.45 * (1 - p.provisions[i]) + (dries && reserve < 3 ? 0.2 * (1 - reserve / 3) * (climate.temperature[tile] < 14 ? 1 : 0.5) : 0);
+    const stock = night ? 0 : (believes(tribe, 'nourriture') ? 0.1 : 0) + dr * 0.45 * (1 - p.provisions[i]) + (dries && reserve < 3 ? 0.2 * (1 - reserve / 3) * (climate.temperature[tile] < 14 ? 1 : 0.5) : 0);
     if (plantsHere > 0.08 * (1 - 0.6 * starving))
       add((hungry * 1.1 + stock + starving * 0.6) * (0.5 + 0.5 * Math.min(1, plantsHere * 1.5)) * nightFactor, Action.Gather, hungry > 0.3 ? 'a faim, il y a de quoi manger ici' : `travailleu${male ? 'r' : 'se'}, fait des provisions`);
     if (gameHere > 0.08 && !child && !elder) {
@@ -207,7 +208,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
     // Plus le feu est près de mourir, plus c'est pressant (au point de se relever la nuit).
     const urgency = tribe.campFire < 0.3 ? (0.3 - tribe.campFire) * 2.5 * (0.5 + value) : 0;
     const s = knowsFeed ? (0.75 - tribe.campFire) * (0.6 + 0.5 * dr + 0.5 * value) + 0.15 + urgency : cu * (0.3 + 0.3 * (1 - ca)) * (1 - tribe.campFire);
-    add(s, Action.FeedFire, knowsFeed ? 'le feu faiblit, lui donne du bois' : `curieu${male ? 'x' : 'se'}, jette une branche dans le feu`);
+    // Ceux qui croient en l'esprit du feu ne le laissent pas faiblir.
+    const devout = knowsFeed && believes(tribe, 'feu');
+    add(s + (devout ? 0.2 : 0), Action.FeedFire, devout ? `nourrit le feu pour ne pas fâcher ${tribe.beliefs.find((b) => b.kind === 'feu')!.name}` : knowsFeed ? 'le feu faiblit, lui donne du bois' : `curieu${male ? 'x' : 'se'}, jette une branche dans le feu`);
   }
   if (atCamp && knowsFeed && tribe.campFire > 0 && p.age[i] >= 12) {
     // Quelqu'un reste veiller sur le feu : plutôt les prudents et ceux qui y tiennent, surtout s'il n'y a personne d'autre.
