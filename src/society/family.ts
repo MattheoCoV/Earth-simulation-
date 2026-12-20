@@ -221,6 +221,10 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     tended: 0,
     words: { ...tribe.words },
     land: 0,
+    trades: {},
+    allies: [],
+    atWar: [],
+    lastRaid: -1e9,
     // Une tribu née d'une autre garde des liens de parenté avec elle.
     relations: { [tribe.id]: 0.6 },
     fightTold: {},

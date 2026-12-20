@@ -4,6 +4,7 @@ import type { Chronicle } from '../events/chronicle';
 import { KNOWS, SKILLS, skill, type Skill } from '../mind/learning';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
 import { trespass } from './territory';
+import { barter, traded } from './diplomacy';
 
 /**
  * Rencontres entre tribus. Rien n'est décidé d'avance : quand deux personnes de tribus
@@ -114,6 +115,13 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
     const u = 0.25 + 0.75 * understanding(A, B);
     exchange(p, i, j, A, B, u, chronicle, tick);
     exchange(p, j, i, B, A, u, chronicle, tick);
+    // Troc : ce qu'on a en trop contre ce qui nous manque.
+    const what = barter(p, i, j);
+    if (what) {
+      traded(A, B, what, chronicle, tick, [p.names[i], p.names[j]]);
+      next += 0.03;
+      setRelation(A, B, next);
+    }
     if (rng.chance(0.02 * next)) borrowWord(A, B, rng);
     if (rng.chance(0.02 * next)) borrowWord(B, A, rng);
   }

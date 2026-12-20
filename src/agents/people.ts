@@ -10,6 +10,7 @@ import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, te
 import { updateFamilies } from '../society/family';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
+import { dailyDiplomacy } from '../society/diplomacy';
 import { Territory, dailyLand, foreignLand, markLand } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
 import { catchYoung, dailyHerd, performTend } from '../mind/herd';
@@ -143,6 +144,11 @@ export interface Tribe {
   words: Record<string, string>;
   /** Nombre de cases que la tribu tient comme son territoire. */
   land: number;
+  /** Trocs faits avec chaque tribu, alliées, tribus en guerre, dernier raid lancé. */
+  trades: Record<number, number>;
+  allies: number[];
+  atWar: number[];
+  lastRaid: number;
   /** Bêtes gardées au camp, et heures passées à les garder aujourd'hui. */
   herd: number;
   tended: number;
@@ -457,6 +463,10 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       tended: 0,
       words: {},
       land: 0,
+      trades: {},
+      allies: [],
+      atWar: [],
+      lastRaid: -1e9,
     };
     tribe.words = initialWords(tribe, rng);
     people.tribes.push(tribe);
@@ -649,6 +659,7 @@ export function updatePeople(
     dailyHerd(people, world, climate, rng, chronicle, tick);
     dailySpeech(people, rng, chronicle, tick);
     dailyLand(people, land, chronicle, tick);
+    dailyDiplomacy(people, rng, chronicle, tick, W);
   }
 
   for (const tribe of people.tribes) {
