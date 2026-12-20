@@ -1,4 +1,5 @@
 import './style.css';
+import { icon } from './ui/icons';
 import { randomSeed } from './core/rng';
 import { DAYLIGHT_MAX_TPS, SPEEDS } from './core/time';
 import { localTick } from './climate/sun';
@@ -102,7 +103,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const k = msg.people.id.indexOf(selectedPerson);
       if (k >= 0) renderPerson(inspectorEl, msg.people, k);
       else {
-        inspectorEl.innerHTML = '<button class="close" aria-label="Fermer">×</button><p>Cette personne est morte.</p>';
+        inspectorEl.innerHTML = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><p>Cette personne est morte.</p>`;
         selectedPerson = -1;
       }
     }
@@ -154,7 +155,18 @@ function focusTribe(id: number, zoomIn: boolean) {
   dirty = true;
 }
 
-// Pastilles des tribus : nom, population ; toucher pour aller voir.
+/** Ce que la tribu possède, en petites icônes au trait (avec leur nom pour qui survole). */
+function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number }): string {
+  if (!t.population) return '';
+  const has: [string, string][] = [];
+  if (t.campFire > 0) has.push(['flame', 'Feu au camp']);
+  if (t.store / 0.3 >= t.population) has.push(['beef', 'Réserves de nourriture']);
+  if (t.field > 0) has.push(['wheat', 'Champ semé']);
+  if (t.herd >= 3) has.push(['paw-print', 'Troupeau']);
+  return has.length ? `<span class="has">${has.map(([n, l]) => icon(n, 14, l)).join('')}</span>` : '';
+}
+
+// Les tribus : nom, population ; toucher pour aller voir.
 let tribesKey = '';
 function renderTribes() {
   if (!latest) return;
@@ -164,7 +176,7 @@ function renderTribes() {
   tribesEl.innerHTML = latest.people.tribes
     .map(
       (t) =>
-        `<button data-tribe="${t.id}" class="${t.population ? '' : 'gone'}"><span class="dot" style="background:rgb(${t.color.join(',')})"></span>${t.name}${t.campFire > 0 && t.population ? ' <span title="Feu au camp">🔥</span>' : ''}${t.population && t.store / 0.3 >= t.population ? ' <span title="Réserves de nourriture">🍖</span>' : ''}${t.population && t.field > 0 ? ' <span title="Champ semé">🌾</span>' : ''}${t.population && t.herd >= 3 ? ' <span title="Troupeau">🐐</span>' : ''} <b>${t.population || '†'}</b></button>`,
+        `<button data-tribe="${t.id}" class="${t.population ? '' : 'gone'}" title="${t.population ? `Aller voir la tribu ${t.name}` : `La tribu ${t.name} a disparu`}"><span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.name}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span></button>`,
     )
     .join('');
 }
@@ -192,6 +204,22 @@ SPEEDS.forEach((s, i) => {
   b.addEventListener('click', () => send({ type: 'setSpeed', speed: s.tps }));
   speedsEl.append(b);
 });
+document.querySelector('#chronicle-btn')!.innerHTML = `${icon('book-open', 20)}<span class="label">Chronique</span>`;
+newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Nouvelle planète</span>`;
+// Sur téléphone, la fiche et la chronique occupent la même place : en ouvrir une ferme l'autre.
+{
+  const narrow = window.matchMedia('(max-width: 720px)');
+  const chronicleEl = document.querySelector<HTMLElement>('#chronicle')!;
+  const oneAtATime = (shown: HTMLElement, other: HTMLElement) =>
+    new MutationObserver(() => {
+      if (narrow.matches && !shown.hidden) other.hidden = true;
+    }).observe(shown, { attributes: true, attributeFilter: ['hidden'] });
+  oneAtATime(inspectorEl, chronicleEl);
+  // Fermer la fiche par son bouton, pour oublier aussi la case ou l'habitant suivi.
+  new MutationObserver(() => {
+    if (narrow.matches && !chronicleEl.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
+  }).observe(chronicleEl, { attributes: true, attributeFilter: ['hidden'] });
+}
 playBtn.addEventListener('click', () => {
   if (latest) send({ type: 'setPaused', paused: !latest.paused });
 });
@@ -209,8 +237,12 @@ window.addEventListener('keydown', (e) => {
 
 function updateControls() {
   if (!latest) return;
-  playBtn.textContent = latest.paused ? '▶' : '❚❚';
-  playBtn.setAttribute('aria-label', latest.paused ? 'Reprendre' : 'Pause');
+  if (playBtn.dataset.paused !== String(latest.paused)) {
+    playBtn.dataset.paused = String(latest.paused);
+    playBtn.innerHTML = icon(latest.paused ? 'play' : 'pause', 20);
+    playBtn.setAttribute('aria-label', latest.paused ? 'Reprendre' : 'Pause');
+    playBtn.title = latest.paused ? 'Reprendre (espace)' : 'Pause (espace)';
+  }
   speedsEl.querySelectorAll('button').forEach((b, i) => b.classList.toggle('active', Math.abs(SPEEDS[i].tps - latest!.speed) < 1e-6));
   const rate =
     latest.speed <= DAYLIGHT_MAX_TPS
