@@ -10,6 +10,7 @@ export class MapView {
   private image: HTMLCanvasElement | null = null;
   private overlay: HTMLCanvasElement | null = null;
   private overlayData: ImageData | null = null;
+  private territory: HTMLCanvasElement | null = null;
   private scale = 1;
   private worldW = 1;
 
@@ -99,6 +100,46 @@ export class MapView {
   /** Les saisons par-dessus (neige, herbe jaunie, brûlis), y compris sur les arbres. */
   drawOverlay(ctx: CanvasRenderingContext2D, cam: Camera): void {
     if (this.overlay) this.blit(ctx, cam, this.overlay, 1);
+  }
+
+  /**
+   * Les territoires : une teinte légère de la couleur de la tribu, plus marquée sur les bords.
+   * Visibles seulement de loin (de près, on voit le paysage).
+   */
+  setTerritory(world: World, owner: Int16Array, tribes: { id: number; color: [number, number, number] }[]): void {
+    const { width: W, height: H } = world;
+    if (!this.territory || this.territory.width !== W || this.territory.height !== H) {
+      this.territory = document.createElement('canvas');
+      this.territory.width = W;
+      this.territory.height = H;
+    }
+    const img = new ImageData(W, H);
+    const d = img.data;
+    const colors = new Map(tribes.map((t) => [t.id, t.color]));
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        const o = owner[i];
+        const c = o >= 0 ? colors.get(o) : undefined;
+        if (!c) continue;
+        const edge =
+          owner[y * W + ((x + 1) % W)] !== o || owner[y * W + ((x + W - 1) % W)] !== o || (y > 0 && owner[i - W] !== o) || (y < H - 1 && owner[i + W] !== o);
+        const k = i * 4;
+        d[k] = c[0];
+        d[k + 1] = c[1];
+        d[k + 2] = c[2];
+        d[k + 3] = edge ? 120 : 45;
+      }
+    }
+    this.territory.getContext('2d')!.putImageData(img, 0, 0);
+  }
+
+  drawTerritory(ctx: CanvasRenderingContext2D, cam: Camera): void {
+    if (!this.territory || cam.zoom > 40) return;
+    // On l'efface en douceur en approchant.
+    ctx.globalAlpha = cam.zoom < 20 ? 1 : (40 - cam.zoom) / 20;
+    this.blit(ctx, cam, this.territory, 1);
+    ctx.globalAlpha = 1;
   }
 
   /** Le cadre de la case touchée. */

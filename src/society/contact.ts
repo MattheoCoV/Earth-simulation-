@@ -3,6 +3,7 @@ import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS, SKILLS, skill, type Skill } from '../mind/learning';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
+import { trespass } from './territory';
 
 /**
  * Rencontres entre tribus. Rien n'est décidé d'avance : quand deux personnes de tribus
@@ -86,19 +87,23 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   }
   // Deux camps trop proches se disputent la nourriture quand elle manque.
   const crowded = dist(A.campX, A.campY, B.campX, B.campY, W) < 1.5 ? (p.hunger[i] + p.hunger[j]) * 0.4 : 0;
-  const mood = friendliness(p, i) + friendliness(p, j) + r * 0.3 - crowded;
+  // Croiser des étrangers sur ses terres de chasse, ça ne plaît pas.
+  const tile = Math.floor(p.y[i]) * W + (((Math.floor(p.x[i]) % W) + W) % W);
+  const [home, intrusion] = trespass(p.land, tile, A, B, r);
+  const mood = friendliness(p, i) + friendliness(p, j) + r * 0.3 - crowded - intrusion * 0.3;
   let next = r + mood * 0.02;
 
   // Hostiles et affamés, deux téméraires peuvent en venir aux mains.
   const bold = (1 - p.caution[i]) * (1 - p.caution[j]);
-  if (next < -0.25 && rng.chance(0.15 * bold * (0.3 + Math.max(p.hunger[i], p.hunger[j])))) {
+  if (next < -0.25 && rng.chance(0.15 * bold * (0.3 + Math.max(p.hunger[i], p.hunger[j]) + intrusion))) {
     const loser = rng.chance(0.5) ? i : j;
     p.health[loser] -= 0.25 + rng.next() * 0.5;
     p.woundedAt[loser] = tick;
     next -= 0.15;
     if ((A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
       A.fightTold[B.id] = tick;
-      chronicle.add(tick, `Affrontement entre ${p.names[i]} (${A.name}) et ${p.names[j]} (${B.name}) : ${p.names[loser]} est blessé${p.sex[loser] ? '' : 'e'}.`, A.id);
+      const why = home && intrusion > 0.2 ? ` La tribu ${home.name} défend son territoire.` : '';
+      chronicle.add(tick, `Affrontement entre ${p.names[i]} (${A.name}) et ${p.names[j]} (${B.name}) : ${p.names[loser]} est blessé${p.sex[loser] ? '' : 'e'}.${why}`, A.id);
     }
   }
   setRelation(A, B, next);

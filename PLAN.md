@@ -113,7 +113,7 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
 
 16. **Élevage** : à la chasse, on attrape parfois un petit vivant. Ramené au camp, il s'enfuit ou meurt vite, sauf si quelqu'un a l'idée de le nourrir. Les bêtes gardées font des petits tant qu'il y a de l'herbe autour du camp, donnent du lait, et on abat celles en trop (ou une bête en cas de famine). Il faut des gardiens : un troupeau laissé seul se disperse. *Tu vois : des troupeaux près des camps (🐐).*
 17. **Langage** : chaque tribu a ses mots (eau, viande, soleil…) et en invente un à chaque découverte (« la tribu X a maintenant un mot pour le feu : … »). Les mots changent lentement : deux tribus sœurs finissent par ne plus se comprendre. Entre amis, on s'emprunte des mots, et souvent le mot vient avec le savoir. Plus deux tribus se comprennent, mieux elles apprennent l'une de l'autre ; plus une tribu a de mots, mieux elle raconte ce qu'elle sait. Les mots s'affichent quand on touche un habitant.
-18. **Territoires** : chaque tribu considère une zone comme la sienne et la défend.
+18. **Territoires** : là où une tribu chasse et cueille jour après jour, elle se sent chez elle ; la marque s'efface si plus personne n'y passe. Croiser des étrangers sur ses terres rend la rencontre plus tendue et les bagarres plus probables (sauf entre amis), et une tribu évite de s'installer sur les terres d'une autre. Les territoires sont teintés de la couleur de chaque tribu sur la carte vue de loin.
 19. **Échanges et conflits** : troc entre tribus, alliances, guerres.
 20. **Croyances** : rites et mythes nés de ce que vit la tribu (foudre, famines, morts).
 

@@ -10,6 +10,7 @@ import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, te
 import { updateFamilies } from '../society/family';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
+import { Territory, dailyLand, foreignLand, markLand } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
 import { catchYoung, dailyHerd, performTend } from '../mind/herd';
 import { attachment, dailyFarm, dropSeeds, performHarvest, performSow } from '../mind/farm';
@@ -140,6 +141,8 @@ export interface Tribe {
   fieldSkill: number;
   /** Les mots de la tribu (chose → mot). */
   words: Record<string, string>;
+  /** Nombre de cases que la tribu tient comme son territoire. */
+  land: number;
   /** Bêtes gardées au camp, et heures passées à les garder aujourd'hui. */
   herd: number;
   tended: number;
@@ -165,6 +168,7 @@ export enum FireFirst {
   Village = 32768,
   Tamed = 65536,
   Herd = 131072,
+  Land = 262144,
 }
 
 // Rythme des besoins, par heure de jeu.
@@ -195,6 +199,8 @@ const TRIBE_COLORS: [number, number, number][] = [
  */
 export class People {
   readonly capacity: number;
+  /** Territoires des tribus (créés au premier pas de la simulation). */
+  land: Territory | null = null;
   count = 0;
   readonly alive: Uint8Array;
   readonly x: Float32Array;
@@ -450,6 +456,7 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       herd: 0,
       tended: 0,
       words: {},
+      land: 0,
     };
     tribe.words = initialWords(tribe, rng);
     people.tribes.push(tribe);
@@ -488,6 +495,8 @@ export function updatePeople(
 ): void {
   const W = world.width, H = world.height;
   const day = tick / 24;
+  people.land ??= new Territory(W * H);
+  const land = people.land;
   // Le jour et la nuit dépendent de l'endroit : heure solaire locale (longitude), durée du jour (latitude, saison).
   const sun = sunFor(W, H).at(tick);
   people.refreshMembers();
@@ -537,6 +546,8 @@ export function updatePeople(
       if (people.torch[i] < 0) people.torch[i] = 0;
     }
     people.cold[i] = clamp01((12 - felt) / 30);
+    // Là où l'on chasse et cueille, on se sent chez soi.
+    if (people.age[i] >= 12 && !night) markLand(land, tribe.id, tile);
     hourlyClothes(people, i, tribe, rng, chronicle, tick);
 
     let h = people.health[i];
@@ -637,6 +648,7 @@ export function updatePeople(
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyHerd(people, world, climate, rng, chronicle, tick);
     dailySpeech(people, rng, chronicle, tick);
+    dailyLand(people, land, chronicle, tick);
   }
 
   for (const tribe of people.tribes) {
@@ -841,6 +853,8 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     const warmth = climate.temperature[j] < 5 ? -0.4 * (1 - 0.7 * clothed) : 0;
     // On évite de s'installer près d'une tribu hostile.
     if (hostileNear(people, tribe, (j % world.width) + 0.5, Math.floor(j / world.width) + 0.5, world.width)) return -1;
+    // Ni chez une autre tribu qui n'est pas amie.
+    if (foreignLand(people.land, tribe, j)) return -1;
     return food + water + warmth;
   };
   const restless = 0.45 + 0.2 * people.caution[leader] - 0.15 * people.curiosity[leader];

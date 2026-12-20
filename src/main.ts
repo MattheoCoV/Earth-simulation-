@@ -45,6 +45,8 @@ let world: World | null = null;
 let latest: Snapshot | null = null;
 let climate: ClimateView | null = null;
 let burnt: Uint8Array | undefined;
+/** Territoires reçus avec le climat, à redessiner dès qu'on connaît les couleurs des tribus. */
+let land: Int16Array | null = null;
 let currentSeed = -1;
 let selected: [number, number] | null = null;
 /** Habitant suivi dans l'inspecteur (son identifiant), ou -1. */
@@ -77,6 +79,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (!world || msg.seed !== currentSeed) return;
     climate = msg.climate;
     burnt = msg.burnt;
+    land = msg.land;
     mapView.setClimate(world, climate, burnt);
     if (selected) renderInspector(inspectorEl, world, climate, selected[0], selected[1], burnt, latest?.fire);
     dirty = true;
@@ -244,6 +247,11 @@ function draw(now: number) {
   mapView.drawTerrain(ctx, camera);
   detail.draw(ctx, camera, dpr);
   mapView.drawOverlay(ctx, camera);
+  if (land && latest && world) {
+    mapView.setTerritory(world, land, latest.people.tribes);
+    land = null;
+  }
+  mapView.drawTerritory(ctx, camera);
   let scene: PeopleScene | null = null;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
