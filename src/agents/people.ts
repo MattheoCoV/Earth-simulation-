@@ -10,6 +10,7 @@ import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, te
 import { updateFamilies } from '../society/family';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
+import { dailySpeech, eloquence, initialWords } from '../society/speech';
 import { catchYoung, dailyHerd, performTend } from '../mind/herd';
 import { attachment, dailyFarm, dropSeeds, performHarvest, performSow } from '../mind/farm';
 import { dailyStore, performStore, performTakeStore } from '../mind/store';
@@ -137,6 +138,8 @@ export interface Tribe {
   grain: number;
   harvested: number;
   fieldSkill: number;
+  /** Les mots de la tribu (chose → mot). */
+  words: Record<string, string>;
   /** Bêtes gardées au camp, et heures passées à les garder aujourd'hui. */
   herd: number;
   tended: number;
@@ -446,7 +449,9 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       fieldSkill: 0,
       herd: 0,
       tended: 0,
+      words: {},
     };
+    tribe.words = initialWords(tribe, rng);
     people.tribes.push(tribe);
     const size = 15 + rng.int(8);
     for (let k = 0; k < size; k++) {
@@ -631,6 +636,7 @@ export function updatePeople(
     dailyStore(people, chronicle, tick, Math.floor(day));
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyHerd(people, world, climate, rng, chronicle, tick);
+    dailySpeech(people, rng, chronicle, tick);
   }
 
   for (const tribe of people.tribes) {
@@ -799,7 +805,7 @@ function shareKnowledge(people: People, rng: Rng, tribeId: number) {
     for (const j of members) {
       if (j === i || !people.alive[j]) continue;
       if (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR) continue;
-      tellStories(people, i, j);
+      tellStories(people, i, j, eloquence(people.tribes[people.tribe[i]]));
       if (people.foodValue[i] > people.foodValue[j] * 1.2 && people.foodDay[i] >= people.foodDay[j] - 10) {
         people.foodX[j] = people.foodX[i];
         people.foodY[j] = people.foodY[i];
@@ -1042,6 +1048,8 @@ export interface TribeView {
   shelter: number;
   /** Nombre de bêtes gardées au camp. */
   herd: number;
+  /** Quelques mots de la langue de la tribu (chose → mot). */
+  words: Record<string, string>;
   /** Sait sécher la viande au feu ; est devenue un village. */
   dries: boolean;
   village: boolean;
@@ -1076,8 +1084,9 @@ export function packPeople(p: People): PeopleView {
     tool: new Uint8Array(n),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd }) => ({
+    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words }) => ({
       herd,
+      words,
       id,
       name,
       color,

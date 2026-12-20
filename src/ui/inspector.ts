@@ -79,6 +79,7 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number): void {
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
     <p class="traits">${v.traits[k].map((w) => `<span>${w}</span>`).join('')}</p>
     ${v.knows[k] ? `<p class="sub">🔥 ${male ? 'Il' : 'Elle'} ${v.knows[k]}.</p>` : ''}
+    ${wordsLine(t.words)}
     <p class="doing">${male ? 'Il' : 'Elle'} ${ACTION_LABELS[v.action[k] as Action]}${reason}.</p>
     <ul class="res">
       ${bar('Faim', v.hunger[k])}
@@ -91,4 +92,11 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number): void {
       ${bar('Santé', v.health[k], false)}
     </ul>`;
   el.hidden = false;
+}
+
+/** Quelques mots de la langue de la tribu, en commençant par ceux des découvertes. */
+function wordsLine(words: Record<string, string>): string {
+  const order = ['feu', 'pierre taillée', 'graine', 'troupeau', 'hutte', 'vêtement', 'eau', 'viande', 'soleil', 'enfant'];
+  const shown = order.filter((c) => words[c]).slice(0, 4).map((c) => `${c} « <i>${words[c]}</i> »`);
+  return shown.length ? `<p class="sub">🗣️ Dans sa langue : ${shown.join(', ')}</p>` : '';
 }

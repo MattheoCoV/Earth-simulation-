@@ -84,11 +84,11 @@ export function teach(p: People, i: number, s: Skill, rng: Rng): number {
 }
 
 /** Le soir, autour du camp, on raconte ce qu'on sait du feu (moins efficace que de le voir faire). */
-export function tellStories(p: People, i: number, j: number): void {
+export function tellStories(p: People, i: number, j: number, eloquence = 1): void {
   if (p.age[j] < 4) return;
   for (const s of SKILLS) {
     const k = skill(p, s);
-    if (k[i] > k[j] + 0.1) k[j] += (k[i] - k[j]) * 0.08 * (0.5 + p.sociability[i]);
+    if (k[i] > k[j] + 0.1) k[j] += (k[i] - k[j]) * 0.08 * (0.5 + p.sociability[i]) * eloquence;
   }
 }
 

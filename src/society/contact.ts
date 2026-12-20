@@ -2,6 +2,7 @@ import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS, SKILLS, skill, type Skill } from '../mind/learning';
+import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
 
 /**
  * Rencontres entre tribus. Rien n'est décidé d'avance : quand deux personnes de tribus
@@ -70,14 +71,15 @@ function friendliness(p: People, i: number): number {
 
 function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chronicle: Chronicle, tick: number, W: number) {
   const first = relation(A, B) === undefined;
-  const r = relation(A, B) ?? (A.language === B.language ? 0.4 : 0);
+  const u = understanding(A, B);
+  const r = relation(A, B) ?? (A.language === B.language ? 0.1 + 0.3 * u : 0);
   remember(p, i, j, tick);
   remember(p, j, i, tick);
   if (first) {
     chronicle.add(
       tick,
       A.language === B.language
-        ? `Des gens des tribus ${A.name} et ${B.name}, issues des mêmes ancêtres, se retrouvent : ils parlent presque la même langue.`
+        ? `Des gens des tribus ${A.name} et ${B.name}, issues des mêmes ancêtres, se retrouvent : ${u > 0.7 ? 'ils parlent presque la même langue' : u > 0.3 ? 'ils ne se comprennent plus qu’à moitié' : 'leurs mots ont tant changé qu’ils ne se comprennent plus'}.`
         : `Pour la première fois, ${p.names[i]} (${A.name}) croise des inconnus : des gens de la tribu ${B.name}, qui parlent une autre langue.`,
       A.id,
     );
@@ -103,21 +105,29 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
 
   // Entre gens bien disposés, on se montre ce qu'on sait faire.
   if (next > 0.1) {
-    exchange(p, i, j, A, B, chronicle, tick);
-    exchange(p, j, i, B, A, chronicle, tick);
+    // On apprend d'autant mieux qu'on se comprend.
+    const u = 0.25 + 0.75 * understanding(A, B);
+    exchange(p, i, j, A, B, u, chronicle, tick);
+    exchange(p, j, i, B, A, u, chronicle, tick);
+    if (rng.chance(0.02 * next)) borrowWord(A, B, rng);
+    if (rng.chance(0.02 * next)) borrowWord(B, A, rng);
   }
 }
 
 /** j (de la tribu To) apprend de i (tribu From) ce que i sait mieux que lui. */
-function exchange(p: People, i: number, j: number, From: Tribe, To: Tribe, chronicle: Chronicle, tick: number) {
+function exchange(p: People, i: number, j: number, From: Tribe, To: Tribe, u: number, chronicle: Chronicle, tick: number) {
   for (const s of SKILLS) {
     const k = skill(p, s);
     if (k[i] < KNOWS || k[j] >= k[i]) continue;
     const before = k[j];
-    k[j] += (k[i] - k[j]) * 0.15 * (0.5 + p.sociability[j] + p.curiosity[j] * 0.5);
+    k[j] += (k[i] - k[j]) * 0.15 * (0.5 + p.sociability[j] + p.curiosity[j] * 0.5) * u;
     const verb = VERB[s];
     if (verb && before < KNOWS && k[j] >= KNOWS && !(p.members[To.id] ?? []).some((m) => m !== j && k[m] >= KNOWS)) {
-      chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}.`, To.id);
+      // Avec le savoir vient souvent le mot de l'autre tribu.
+      const c = SKILL_CONCEPT[s];
+      const word = c && To.words[c] === undefined ? From.words[c] : undefined;
+      if (c && word) To.words[c] = word;
+      chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}${word ? ` (et l'appelle comme eux : « ${word} »)` : ''}.`, To.id);
     }
   }
 }
