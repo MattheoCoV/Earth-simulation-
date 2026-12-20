@@ -1,5 +1,6 @@
 import { Action, CAMP_RADIUS, NEAR, WATER_MIN, countNear, dist, findNear, hungriestNear, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
+import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
 import type { World } from '../world/world';
 
@@ -7,6 +8,7 @@ export interface DecideContext {
   people: People;
   world: World;
   climate: Climate;
+  fire: Fire;
   rng: Rng;
   tribe: Tribe;
   tile: number;
@@ -59,9 +61,16 @@ export function decide(i: number, ctx: DecideContext): Choice {
     if (score > 0) options.push({ score, action, reason, target });
   };
 
+  const seen = ctx.fire.active.length && ctx.fire.maybeNear(x, y) ? senseFire(ctx.fire, world, x, y) : null;
+
   // --- Petits enfants : ils suivent leur mère ---
   const mother = p.mother[i];
   if (p.age[i] < 6 && mother >= 0 && p.alive[mother]) {
+    if (seen && seen.flameD < 1.2) {
+      // Avec le feu tout près, on reste collé à sa mère (qui porte les plus petits) ; seul, on se sauve.
+      if (p.action[mother] === Action.Flee && p.age[i] < 3) add(1.6, Action.Flee, 'sa mère l’emporte loin du feu', [p.x[mother], p.y[mother]]);
+      else if (ctx.fire.flame[tile] > 0.15) add(1.5, Action.Flee, 'a peur du feu, se sauve', seen.safe);
+    }
     if (p.action[mother] === Action.Sleep || (night && atCamp)) add(0.9, Action.Sleep, 'dort contre sa mère');
     const d = dist(x, y, p.x[mother], p.y[mother], W);
     if (d > 0.08) add(0.8, Action.Socialize, `suit sa mère, ${p.names[mother]}`, [p.x[mother], p.y[mother]]);
@@ -124,6 +133,33 @@ export function decide(i: number, ctx: DecideContext): Choice {
     }
   }
 
+  // --- Le feu : peur, fascination, chaleur, et bêtes tuées par les flammes ---
+  if (seen) {
+    const { fire } = ctx;
+    if (seen.flameD < 1.6) {
+      // Tout le monde craint les flammes ; les prudents fuient de plus loin.
+      const fear = clamp01((1.6 - seen.flameD) / 1.2);
+      const onFire = fire.flame[tile] > 0.15 ? 2 : 0;
+      const away = seen.safe;
+      add(fear * (0.9 + 0.9 * ca) + onFire, Action.Flee, ca > 0.65 ? `prudent${e}, a peur du feu et s'enfuit` : "le feu approche, s'enfuit", away);
+    }
+    if (seen.flameD > 0.7 && !child) {
+      // Les curieux et les téméraires sont fascinés : ils vont regarder, sans trop s'approcher.
+      const urge = cu * (1 - ca) * 1.3 - hungry * 0.4 - thirsty * 0.6;
+      const toward = towards(x, y, seen.fx, seen.fy, seen.flameD - 0.85, W);
+      add(urge, Action.WatchFire, cu > 0.6 ? `curieu${male ? 'x' : 'se'}, fasciné${e} par le feu, s'approche` : `téméraire, va voir le feu de plus près`, toward);
+    }
+    if (seen.emberD < 2.5 && p.cold[i] > 0.15) {
+      // Avoir froid et sentir la chaleur des braises : on y va, d'autant plus qu'on est curieux et peu craintif.
+      const d = seen.emberD;
+      add(p.cold[i] * (0.7 + 0.6 * cu) * (1 - 0.4 * ca) + (night ? 0.1 : 0) - d * 0.05, Action.WarmByFire, `a froid, sent la chaleur des braises`, d > 0.2 ? [seen.ex, seen.ey] : null);
+    }
+    if (seen.carcassD < 2.5 && fire.flame[seen.carcassTile] < 0.1) {
+      const smell = Math.min(1, fire.carcass[seen.carcassTile] * 3);
+      add((0.25 + hungry * 1.1 + dr * 0.2) * smell * (1 - 0.35 * ca) - seen.carcassD * 0.05, Action.Scavenge, hungry > 0.3 ? 'a faim, des bêtes ont péri dans le feu' : 'ramasse la viande laissée par le feu', [seen.cx, seen.cy]);
+    }
+  }
+
   // --- Partager ---
   if (p.provisions[i] > 0.25 && ctx.company > 0) {
     const j = hungriestNear(p, i);
@@ -178,7 +214,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
 function pick(options: Option[], rng: Rng, current: Action, arrived: boolean): Choice {
   // Continuer ce qu'on a commencé (un trajet en cours) est un peu favorisé.
-  const moving = current === Action.GoDrink || current === Action.GoEat || current === Action.GoCamp || current === Action.Socialize || current === Action.Wander;
+  const moving = current === Action.GoDrink || current === Action.GoEat || current === Action.GoCamp || current === Action.Socialize || current === Action.Wander || current === Action.WatchFire;
   let best: Option | null = null;
   let bestScore = -Infinity;
   for (const o of options) {
@@ -192,6 +228,73 @@ function pick(options: Option[], rng: Rng, current: Action, arrived: boolean): C
   if (!best) return { action: Action.Idle, target: null, reason: '' };
   const target = typeof best.target === 'function' ? best.target() : best.target;
   return { action: best.action, reason: best.reason, target };
+}
+
+interface FireSense {
+  flameD: number;
+  fx: number;
+  fy: number;
+  emberD: number;
+  ex: number;
+  ey: number;
+  carcassD: number;
+  cx: number;
+  cy: number;
+  carcassTile: number;
+  /** Refuge le plus proche : sans flammes à côté, de préférence déjà brûlé (le feu n'y reviendra pas). */
+  safe: [number, number];
+}
+
+/** Ce qu'on voit du feu autour de soi (deux cases à la ronde) : flammes, braises, bêtes mortes. */
+function senseFire(fire: Fire, world: World, x: number, y: number): FireSense | null {
+  const W = world.width;
+  const x0 = Math.floor(x), y0 = Math.floor(y);
+  let s: FireSense | null = null;
+  for (let dy = -2; dy <= 2; dy++) {
+    const yy = y0 + dy;
+    if (yy < 0 || yy >= world.height) continue;
+    for (let dx = -2; dx <= 2; dx++) {
+      const j = yy * W + ((x0 + dx + W) % W);
+      const f = fire.flame[j], em = fire.ember[j], c = fire.carcass[j];
+      if (f <= 0 && em <= 0.05 && c <= 0.05) continue;
+      s ??= { flameD: 99, fx: 0, fy: 0, emberD: 99, ex: 0, ey: 0, carcassD: 99, cx: 0, cy: 0, carcassTile: j, safe: [x, y] };
+      const cx = x0 + dx + 0.5, cy = yy + 0.5;
+      const d = Math.hypot(cx - x, cy - y);
+      if (f > 0 && d < s.flameD) (s.flameD = d), (s.fx = cx), (s.fy = cy);
+      if (em > 0.05 && f <= 0 && d < s.emberD) (s.emberD = d), (s.ex = cx), (s.ey = cy);
+      if (c > 0.05 && d < s.carcassD) (s.carcassD = d), (s.cx = cx), (s.cy = cy), (s.carcassTile = j);
+    }
+  }
+  if (s && s.flameD < 2) {
+    let best = Infinity;
+    for (let dy = -2; dy <= 2; dy++) {
+      const yy = y0 + dy;
+      if (yy < 0 || yy >= world.height) continue;
+      for (let dx = -2; dx <= 2; dx++) {
+        const j = yy * W + ((x0 + dx + W) % W);
+        if (fire.flame[j] > 0 || world.elevation[j] < 0) continue;
+        let around = 0;
+        for (let ky = -1; ky <= 1; ky++) {
+          const ny = yy + ky;
+          if (ny < 0 || ny >= world.height) continue;
+          for (let kx = -1; kx <= 1; kx++) if (fire.flame[ny * W + ((x0 + dx + kx + W) % W)] > 0) around++;
+        }
+        const cx = x0 + dx + 0.5, cy = yy + 0.5;
+        const score = Math.hypot(cx - x, cy - y) + around * 0.4 - fire.burnt[j] * (around ? 0.3 : 1.2);
+        if (score < best) (best = score), (s.safe = [cx, cy]);
+      }
+    }
+  }
+  return s;
+}
+
+function towards(x: number, y: number, fx: number, fy: number, r: number, W: number): [number, number] {
+  let dx = fx - x;
+  if (dx > W / 2) dx -= W;
+  if (dx < -W / 2) dx += W;
+  const dy = fy - y;
+  const d = Math.hypot(dx, dy) || 1;
+  return [x + (dx / d) * r, y + (dy / d) * r];
 }
 
 function exploreReason(cu: number, e: string): string {

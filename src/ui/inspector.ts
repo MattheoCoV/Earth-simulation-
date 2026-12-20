@@ -1,11 +1,23 @@
+import type { FireView } from '../climate/fire';
 import { ACTION_LABELS, type Action, type PeopleView } from '../agents/people';
 import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
 
 /** Panneau d'informations sur la case touchée. */
-export function renderInspector(el: HTMLElement, world: World, climate: ClimateView | null, x: number, y: number): void {
+export function renderInspector(
+  el: HTMLElement,
+  world: World,
+  climate: ClimateView | null,
+  x: number,
+  y: number,
+  burnt?: Uint8Array,
+  fire?: FireView,
+): void {
   const i = tileIndex(world, x, y);
+  const k = fire ? fire.tiles.indexOf(i) : -1;
+  const fireLabel =
+    k >= 0 && fire!.flame[k] > 0 ? 'en feu !' : k >= 0 && fire!.ember[k] > 12 ? 'braises encore chaudes' : burnt && burnt[i] > 40 ? (burnt[i] > 160 ? 'brûlé récemment' : 'repousse après un feu') : '';
   const b = world.biome[i] as Biome;
   const lat = latitude(Math.floor(y), world.height);
   const elev = world.elevation[i];
@@ -26,6 +38,7 @@ export function renderInspector(el: HTMLElement, world: World, climate: ClimateV
       <dt>Température moyenne</dt><dd>${world.temperature[i].toFixed(0)} °C</dd>
       ${climate ? `<dt>Pluie cette semaine</dt><dd>${rainLabel(climate.rain[i])}</dd>` : ''}
       ${climate && elev >= 0 && climate.snow[i] > 5 ? `<dt>Neige</dt><dd>${snowLabel(climate.snow[i])}</dd>` : ''}
+      ${fireLabel ? `<dt>Feu</dt><dd>${fireLabel}</dd>` : ''}
       ${climate && elev < 0 && climate.seaIce[i] > 128 ? `<dt>Banquise</dt><dd>oui</dd>` : ''}
     </dl>
     ${

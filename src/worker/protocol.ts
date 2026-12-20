@@ -1,6 +1,7 @@
 import type { PeopleView } from '../agents/people';
 import type { ChronicleEvent } from '../events/chronicle';
 import type { ClimateView } from '../climate/climate';
+import type { FireView } from '../climate/fire';
 import type { RgbaImage } from '../render/terrain';
 import type { World } from '../world/world';
 
@@ -20,6 +21,8 @@ export interface Snapshot {
   /** Ticks réellement simulés par seconde (mesuré). */
   measuredTps: number;
   people: PeopleView;
+  /** Flammes et braises en cours. */
+  fire: FireView;
   /** Nouveaux événements de la chronique depuis le dernier instantané. */
   events: ChronicleEvent[];
 }
@@ -39,6 +42,8 @@ export interface ClimateMessage {
   seed: number;
   tick: number;
   climate: ClimateView;
+  /** Brûlis (0..255 par case). */
+  burnt: Uint8Array;
 }
 
 export type FromWorker = Snapshot | WorldMessage | ClimateMessage;

@@ -36,6 +36,7 @@ let camera: Camera | null = null;
 let world: World | null = null;
 let latest: Snapshot | null = null;
 let climate: ClimateView | null = null;
+let burnt: Uint8Array | undefined;
 let currentSeed = -1;
 let selected: [number, number] | null = null;
 /** Habitant suivi dans l'inspecteur (son identifiant), ou -1. */
@@ -48,6 +49,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     world = msg.world;
     currentSeed = msg.seed;
     climate = null;
+    burnt = undefined;
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
     if (!camera) {
       camera = new Camera(world.width, world.height);
@@ -64,13 +66,15 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   } else if (msg.type === 'climate') {
     if (!world || msg.seed !== currentSeed) return;
     climate = msg.climate;
-    mapView.setClimate(world, climate);
-    if (selected) renderInspector(inspectorEl, world, climate, selected[0], selected[1]);
+    burnt = msg.burnt;
+    mapView.setClimate(world, climate, burnt);
+    if (selected) renderInspector(inspectorEl, world, climate, selected[0], selected[1], burnt, latest?.fire);
     dirty = true;
   } else {
     if (msg.seed !== currentSeed) return;
     const first = !latest || latest.seed !== msg.seed;
     latest = msg;
+    mapView.setFire(msg.fire, performance.now());
     chronicle.add(msg.events);
     renderTribes();
     // Nouvelle planète : on commence en regardant la première tribu.
@@ -114,7 +118,7 @@ function onTap(sx: number, sy: number) {
   const x = ((Math.floor(wx) % world.width) + world.width) % world.width;
   const y = Math.floor(wy);
   selected = [x, y];
-  renderInspector(inspectorEl, world, climate, x, y);
+  renderInspector(inspectorEl, world, climate, x, y, burnt, latest?.fire);
   dirty = true;
 }
 
@@ -205,9 +209,10 @@ resize();
 // On ne redessine la carte que si quelque chose a changé (économise la batterie).
 function render() {
   if (dirty && camera) {
-    mapView.draw(ctx, camera, selected);
+    mapView.draw(ctx, camera, selected, latest?.fire ?? null, performance.now());
     if (latest && world) drawPeople(ctx, camera, latest.people, world.width, selectedPerson);
-    dirty = false;
+    // Les flammes vacillent puis s'estompent : on anime tant qu'il y en a.
+    dirty = mapView.glowing;
   }
   requestAnimationFrame(render);
 }

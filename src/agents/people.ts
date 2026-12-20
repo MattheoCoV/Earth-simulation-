@@ -1,4 +1,5 @@
 import { seasonalAmplitude, type Climate } from '../climate/climate';
+import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
@@ -25,6 +26,10 @@ export enum Action {
   Socialize,
   Explore,
   Share,
+  Flee,
+  WatchFire,
+  WarmByFire,
+  Scavenge,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -42,6 +47,10 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.Socialize]: 'rejoint les autres',
   [Action.Explore]: 'explore',
   [Action.Share]: 'partage sa nourriture',
+  [Action.Flee]: "fuit l'incendie",
+  [Action.WatchFire]: "s'approche du feu",
+  [Action.WarmByFire]: 'se réchauffe près du feu',
+  [Action.Scavenge]: 'ramasse des bêtes tuées par le feu',
 };
 
 export enum Cause {
@@ -50,6 +59,7 @@ export enum Cause {
   Cold,
   Age,
   Illness,
+  Fire,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -58,6 +68,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Cold]: 'de froid',
   [Cause.Age]: 'de vieillesse',
   [Cause.Illness]: 'de maladie',
+  [Cause.Fire]: 'dans un incendie',
 };
 
 export interface Tribe {
@@ -70,6 +81,16 @@ export interface Tribe {
   population: number;
   /** Jour du dernier déplacement du camp. */
   lastMoveDay: number;
+  /** Premières fois vécues avec le feu (bits FireFirst), pour la chronique. */
+  fireFirsts: number;
+}
+
+/** Premières rencontres d'une tribu avec le feu. */
+export enum FireFirst {
+  Seen = 1,
+  Approached = 2,
+  Warmed = 4,
+  AteCooked = 8,
 }
 
 // Rythme des besoins, par heure de jeu.
@@ -292,6 +313,7 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       campY: Math.floor(tile / W) + 0.5,
       population: 0,
       lastMoveDay: 0,
+      fireFirsts: 0,
     };
     people.tribes.push(tribe);
     const size = 15 + rng.int(8);
@@ -321,6 +343,7 @@ export function updatePeople(
   people: People,
   world: World,
   climate: Climate,
+  fire: Fire,
   rng: Rng,
   chronicle: Chronicle,
   tick: number,
@@ -359,6 +382,9 @@ export function updatePeople(
     if (world.wood[tile] > 150) felt += 3;
     if (act === Action.Sleep || act === Action.Shelter) felt += company >= 2 ? 6 : 2;
     if (climate.snow[tile] > 0.3) felt -= 3;
+    // Près des flammes ou des braises, il fait chaud.
+    const heat = fire.active.length && fire.maybeNear(people.x[i], people.y[i]) ? fire.heatAt(tile) : 0;
+    felt += heat * 18;
     people.cold[i] = clamp01((12 - felt) / 30);
 
     let h = people.health[i];
@@ -366,6 +392,9 @@ export function updatePeople(
     if (people.thirst[i] >= 1) h -= 0.04;
     if (felt < 0) h -= -felt * 0.0012;
     if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4) h += 0.004;
+    // Pris dans les flammes : on se brûle (on survit si on en sort vite).
+    const burning = heat > 0 ? fire.flame[tile] : 0;
+    if (burning > 0.15) h -= burning * 0.015;
     people.health[i] = Math.min(1, h);
 
     // --- Mort ---
@@ -373,7 +402,7 @@ export function updatePeople(
     const yearlyRisk = 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.04 : 0);
     let cause: Cause | -1 = -1;
     if (people.health[i] <= 0) {
-      cause = people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
+      cause = burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else if (rng.next() < yearlyRisk / TICKS_PER_YEAR) {
       cause = people.age[i] < 40 ? Cause.Illness : Cause.Age;
     }
@@ -408,20 +437,22 @@ export function updatePeople(
       people.thirst[i] > 0.8 ||
       people.hunger[i] > 0.85 ||
       people.cold[i] > 0.5 ||
+      heat > 0 ||
       Math.abs(people.targetX[i] - people.x[i]) + Math.abs(people.targetY[i] - people.y[i]) < 0.05;
     if (urgent || ((i + tick) & 1) === 0) {
-      const ctx: DecideContext = { people, world, climate, rng, tribe, tile, night, day, company };
+      const ctx: DecideContext = { people, world, climate, fire, rng, tribe, tile, night, day, company };
       const choice = decide(i, ctx);
       if (choice.target) {
         people.targetX[i] = choice.target[0];
         people.targetY[i] = choice.target[1];
       }
+      if (choice.action !== people.action[i]) fireFirsts(people, i, choice.action, tribe, chronicle, tick);
       people.action[i] = choice.action;
       people.reason[i] = choice.reason;
     }
 
     // --- Action ---
-    perform(people, i, people.action[i] as Action, world, climate, rng, tile, W, H);
+    perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H);
   }
 
   // Chaque matin : couples, naissances, scissions.
@@ -436,8 +467,26 @@ export function updatePeople(
   }
 }
 
-function perform(people: People, i: number, act: Action, world: World, climate: Climate, rng: Rng, tile: number, W: number, H: number) {
+function perform(people: People, i: number, act: Action, world: World, climate: Climate, fire: Fire, rng: Rng, tile: number, W: number, H: number) {
   switch (act) {
+    case Action.Scavenge: {
+      // Des bêtes tuées par le feu : de la viande facile à prendre (et déjà cuite).
+      if (fire.carcass[tile] > 0.02) {
+        let food = 0.6;
+        const eat = Math.min(food, people.hunger[i]);
+        people.hunger[i] -= eat;
+        food -= eat;
+        people.provisions[i] = Math.min(1, people.provisions[i] + food * 0.7);
+        fire.carcass[tile] = Math.max(0, fire.carcass[tile] - 0.03);
+      } else walk(people, i, world, W, H);
+      break;
+    }
+    case Action.Flee:
+      // On court pour échapper aux flammes.
+      for (let k = 0; k < 6; k++) walk(people, i, world, W, H);
+      break;
+    case Action.WatchFire:
+    case Action.WarmByFire:
     case Action.Drink:
       people.thirst[i] = Math.max(0, people.thirst[i] - 0.6);
       break;
@@ -493,6 +542,24 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       walk(people, i, world, W, H);
       break;
   }
+}
+
+/** La première fois qu'une tribu vit quelque chose avec le feu, la chronique le raconte. */
+function fireFirsts(people: People, i: number, act: Action, tribe: Tribe, chronicle: Chronicle, tick: number) {
+  const first = (flag: FireFirst, text: string) => {
+    if (tribe.fireFirsts & flag) return;
+    tribe.fireFirsts |= flag;
+    chronicle.add(tick, text, tribe.id);
+  };
+  const n = people.names[i], e = people.sex[i] ? '' : 'e';
+  const trait = describeTraits(people.traitsOf(i), people.sex[i] === 1)[0];
+  const who = trait ? `${n} (${trait})` : n;
+  if (act === Action.Flee) first(FireFirst.Seen, `Pour la première fois, la tribu ${tribe.name} voit un incendie. ${n} prend peur et s'enfuit.`);
+  else if (act === Action.WatchFire) {
+    first(FireFirst.Seen, `Pour la première fois, la tribu ${tribe.name} voit un incendie.`);
+    first(FireFirst.Approached, `${who} est l${e ? 'a' : 'e'} premi${e ? 'ère' : 'er'} de la tribu ${tribe.name} à s'approcher du feu.`);
+  } else if (act === Action.WarmByFire) first(FireFirst.Warmed, `${who} découvre qu'on a chaud près des braises d'un incendie.`);
+  else if (act === Action.Scavenge) first(FireFirst.AteCooked, `${who} mange des bêtes tuées par le feu : la viande est cuite.`);
 }
 
 /** Ce que l'habitant voit autour de lui entre dans sa mémoire. */
