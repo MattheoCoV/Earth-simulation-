@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { packClimate } from '../climate/climate';
 import { Simulation } from '../core/simulation';
 import { renderTerrain } from '../render/terrain';
 import { Clock } from './clock';
@@ -6,6 +7,7 @@ import type { FromWorker, ToWorker } from './protocol';
 
 const FRAME_MS = 1000 / 30; // la simulation avance par petites tranches ~30 fois par seconde
 const SNAPSHOT_MS = 1000 / 20; // l'affichage reçoit l'état ~20 fois par seconde
+const CLIMATE_MS = 250; // et le climat ~4 fois par seconde au plus
 
 let sim: Simulation | null = null;
 let paused = false;
@@ -14,6 +16,8 @@ const clock = new Clock();
 
 let last = performance.now();
 let lastSnapshot = 0;
+let lastClimate = 0;
+let sentClimateVersion = -1;
 let tpsWindowStart = last;
 let tpsWindowTicks = 0;
 let measuredTps = 0;
@@ -25,6 +29,12 @@ function post(msg: FromWorker, transfer: Transferable[] = []) {
   (self as DedicatedWorkerGlobalScope).postMessage(msg, transfer);
 }
 
+function sendClimate(s: Simulation) {
+  sentClimateVersion = s.climate.version;
+  const climate = packClimate(s.climate);
+  post({ type: 'climate', seed: s.seed, tick: s.tick, climate }, Object.values(climate).map((a) => a.buffer));
+}
+
 function sendWorld(s: Simulation) {
   const terrain = renderTerrain(s.world, TERRAIN_SCALE);
   // Copie des données de la carte pour l'affichage (la simulation garde les siennes).
@@ -34,6 +44,7 @@ function sendWorld(s: Simulation) {
     elevation: w.elevation.slice(),
     temperature: w.temperature.slice(),
     moisture: w.moisture.slice(),
+    coastDistance: w.coastDistance.slice(),
     biome: w.biome.slice(),
     plants: w.plants.slice(),
     game: w.game.slice(),
@@ -67,6 +78,11 @@ function frame() {
     tpsWindowTicks = 0;
   }
 
+  if (sim && sim.climate.version !== sentClimateVersion && now - lastClimate >= CLIMATE_MS) {
+    lastClimate = now;
+    sendClimate(sim);
+  }
+
   if (now - lastSnapshot >= SNAPSHOT_MS) {
     lastSnapshot = now;
     snapshot();
@@ -81,6 +97,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     case 'init':
       sim = new Simulation(msg.seed);
       sendWorld(sim);
+      sendClimate(sim);
       clock.reset();
       last = performance.now();
       break;

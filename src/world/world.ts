@@ -17,6 +17,8 @@ export interface World {
   temperature: Float32Array;
   /** Humidité 0..1. */
   moisture: Float32Array;
+  /** Distance à la mer en cases (0 pour l'eau) : plus on est loin, plus les saisons sont marquées. */
+  coastDistance: Uint16Array;
   biome: Uint8Array;
   /** Ressources 0..255 : plantes comestibles, gibier, bois, pierre, eau douce. */
   plants: Uint8Array;
@@ -34,6 +36,7 @@ export function createWorld(width: number, height: number): World {
     elevation: new Float32Array(n),
     temperature: new Float32Array(n),
     moisture: new Float32Array(n),
+    coastDistance: new Uint16Array(n),
     biome: new Uint8Array(n),
     plants: new Uint8Array(n),
     game: new Uint8Array(n),
