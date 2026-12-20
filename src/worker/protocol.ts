@@ -10,6 +10,7 @@ import type { World } from '../world/world';
 export type ToWorker =
   | { type: 'init'; seed: number }
   | { type: 'setPaused'; paused: boolean }
+  /** Vitesse en ticks (heures de jeu) par seconde réelle. */
   | { type: 'setSpeed'; speed: number };
 
 export interface Snapshot {
@@ -17,6 +18,7 @@ export interface Snapshot {
   seed: number;
   tick: number;
   paused: boolean;
+  /** Vitesse demandée, en ticks par seconde. */
   speed: number;
   /** Ticks réellement simulés par seconde (mesuré). */
   measuredTps: number;

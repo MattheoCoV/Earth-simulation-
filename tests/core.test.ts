@@ -39,11 +39,17 @@ describe('calendrier', () => {
 describe('Clock', () => {
   it('convertit le temps réel en ticks selon la vitesse', () => {
     const c = new Clock();
-    expect(c.ticksFor(1000, 1)).toBe(Math.floor(BASE_TICKS_PER_SECOND));
+    expect(c.ticksFor(1000, BASE_TICKS_PER_SECOND)).toBe(Math.floor(BASE_TICKS_PER_SECOND));
     const c5 = new Clock();
-    expect(c5.ticksFor(1000, 5)).toBe(Math.floor(BASE_TICKS_PER_SECOND * 5));
+    expect(c5.ticksFor(1000, BASE_TICKS_PER_SECOND * 5)).toBe(Math.floor(BASE_TICKS_PER_SECOND * 5));
+  });
+  it('avance d\'une heure par seconde à la vitesse très lente, sans perdre les fractions', () => {
+    const c = new Clock();
+    let n = 0;
+    for (let k = 0; k < 64; k++) n += c.ticksFor(1000 / 32, 1);
+    expect(n).toBe(2);
   });
   it('plafonne pour ne pas bloquer un appareil lent', () => {
-    expect(new Clock(100).ticksFor(60000, 20)).toBe(100);
+    expect(new Clock(100).ticksFor(60000, BASE_TICKS_PER_SECOND * 20)).toBe(100);
   });
 });

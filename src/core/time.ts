@@ -18,8 +18,29 @@ export const REAL_SECONDS_PER_LIFE = 10 * 60;
 /** Nombre de ticks simulés par seconde réelle à vitesse x1. */
 export const BASE_TICKS_PER_SECOND = (LIFESPAN_YEARS * TICKS_PER_YEAR) / REAL_SECONDS_PER_LIFE;
 
-/** Multiplicateurs de vitesse proposés dans l'interface. */
-export const SPEEDS = [1, 5, 20] as const;
+/** Une vitesse proposée dans l'interface, en ticks (heures de jeu) par seconde réelle. */
+export interface Speed {
+  label: string;
+  title: string;
+  tps: number;
+}
+
+/**
+ * Vitesses proposées : une très lente (une heure de jeu par seconde, une journée dure 24 s)
+ * pour voir le jour, la nuit et les gestes de chacun, puis ×1 (une vie en 10 min), ×5 et ×20.
+ */
+export const SPEEDS: readonly Speed[] = [
+  { label: '1 h/s', title: 'Très lent : une heure par seconde, on voit passer le jour et la nuit', tps: 1 },
+  { label: '×1', title: 'Une vie en 10 minutes', tps: BASE_TICKS_PER_SECOND },
+  { label: '×5', title: 'Cinq fois plus vite', tps: BASE_TICKS_PER_SECOND * 5 },
+  { label: '×20', title: 'Vingt fois plus vite', tps: BASE_TICKS_PER_SECOND * 20 },
+];
+
+/** Vitesse de départ : ×1. */
+export const DEFAULT_TPS = BASE_TICKS_PER_SECOND;
+
+/** En dessous de cette vitesse (ticks/s), une journée dure assez longtemps à l'écran pour afficher le jour et la nuit. */
+export const DAYLIGHT_MAX_TPS = 8;
 
 export type SeasonName = (typeof SEASONS)[number];
 

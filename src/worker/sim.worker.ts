@@ -4,16 +4,18 @@ import { packClimate } from '../climate/climate';
 import { packFire } from '../climate/fire';
 import { Simulation } from '../core/simulation';
 import { renderTerrain } from '../render/terrain';
+import { DEFAULT_TPS } from '../core/time';
 import { Clock } from './clock';
 import type { FromWorker, ToWorker } from './protocol';
 
 const FRAME_MS = 1000 / 30; // la simulation avance par petites tranches ~30 fois par seconde
 const SNAPSHOT_MS = 1000 / 20; // l'affichage reçoit l'état ~20 fois par seconde
 const CLIMATE_MS = 250; // et le climat ~4 fois par seconde au plus
+const STEP_BUDGET_MS = 45; // temps de calcul maximum d'une tranche
 
 let sim: Simulation | null = null;
 let paused = false;
-let speed = 1;
+let speed = DEFAULT_TPS;
 const clock = new Clock();
 
 let last = performance.now();
@@ -61,9 +63,14 @@ function sendWorld(s: Simulation) {
 }
 
 let lastEventId = -1;
+/** Tick du dernier instantané : aux vitesses lentes, inutile de renvoyer l'état tant que rien n'a bougé. */
+let snapshotTick = -1;
+let snapshotForced = true;
 
 function snapshot() {
   if (!sim) return;
+  snapshotTick = sim.tick;
+  snapshotForced = false;
   const events = sim.chronicle.since(lastEventId);
   if (events.length) lastEventId = events[events.length - 1].id;
   const fire = packFire(sim.fire);
@@ -80,8 +87,16 @@ function frame() {
 
   if (sim && !paused) {
     const n = clock.ticksFor(elapsed, speed);
-    for (let i = 0; i < n; i++) sim.step();
-    tpsWindowTicks += n;
+    // Si l'appareil ne suit pas, la simulation ralentit au lieu de bloquer : on s'arrête après STEP_BUDGET_MS,
+    // pour que la pause et les changements de vitesse répondent tout de suite.
+    let done = 0;
+    while (done < n) {
+      sim.step();
+      done++;
+      if ((done & 15) === 0 && performance.now() - now > STEP_BUDGET_MS) break;
+    }
+    if (done < n) clock.reset();
+    tpsWindowTicks += done;
   }
 
   if (now - tpsWindowStart >= 1000) {
@@ -95,12 +110,12 @@ function frame() {
     sendClimate(sim);
   }
 
-  if (now - lastSnapshot >= SNAPSHOT_MS) {
+  if (now - lastSnapshot >= SNAPSHOT_MS && (snapshotForced || !sim || sim.tick !== snapshotTick || now - lastSnapshot >= 1000)) {
     lastSnapshot = now;
     snapshot();
   }
 
-  setTimeout(frame, FRAME_MS);
+  setTimeout(frame, Math.max(0, FRAME_MS - (performance.now() - now)));
 }
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
@@ -122,6 +137,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       speed = msg.speed;
       break;
   }
+  snapshotForced = true;
   snapshot();
 };
 
