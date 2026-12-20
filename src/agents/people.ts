@@ -1,4 +1,5 @@
 import { seasonalAmplitude, type Climate } from '../climate/climate';
+import { Sun, localHour } from '../climate/sun';
 import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_YEAR } from '../core/time';
@@ -470,9 +471,8 @@ export function updatePeople(
 ): void {
   const W = world.width, H = world.height;
   const day = tick / 24;
-  const night = hour >= 21 || hour < 6;
-  // Écart de température entre le jour et la nuit.
-  const daily = -5 * Math.cos(((hour - 3) / 24) * Math.PI * 2);
+  // Le jour et la nuit dépendent de l'endroit : heure solaire locale (longitude), durée du jour (latitude, saison).
+  const sun = sunFor(W, H).at(tick);
   people.refreshMembers();
   for (const t of people.tribes) if (t.campFire > 0) updateCampFire(t, climate, tileAt(world, t.campX, t.campY));
 
@@ -481,6 +481,9 @@ export function updatePeople(
     const tribe = people.tribes[people.tribe[i]];
     const tile = tileAt(world, people.x[i], people.y[i]);
     const act = people.action[i] as Action;
+    const night = sun.night(people.x[i], people.y[i]);
+    // Écart de température entre le jour et la nuit (le plus froid vers 3 h du matin, heure locale).
+    const daily = -5 * Math.cos(((localHour(tick, people.x[i], W) - 3) / 24) * Math.PI * 2);
 
     // --- Corps ---
     people.age[i] += 1 / TICKS_PER_YEAR;
@@ -616,13 +619,20 @@ export function updatePeople(
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
   }
 
-  // Le soir, autour du camp, on se raconte où trouver à manger.
-  if (hour === 19) shareKnowledge(people, rng);
-
-  // Une fois par jour, à midi, chaque tribu décide si elle déplace son camp.
-  if (hour === 12) {
-    for (const tribe of people.tribes) if (tribe.population > 0) maybeMoveCamp(people, tribe, world, climate, chronicle, tick, Math.floor(day));
+  for (const tribe of people.tribes) {
+    if (tribe.population <= 0) continue;
+    const local = Math.floor(localHour(tick, tribe.campX, W));
+    // Le soir (19 h chez elle), autour du camp, on se raconte où trouver à manger.
+    if (local === 19) shareKnowledge(people, rng, tribe.id);
+    // Une fois par jour, à midi chez elle, chaque tribu décide si elle déplace son camp.
+    if (local === 12) maybeMoveCamp(people, tribe, world, climate, chronicle, tick, Math.floor(day));
   }
+}
+
+let sharedSun: Sun | null = null;
+function sunFor(W: number, H: number): Sun {
+  if (!sharedSun || sharedSun.worldW !== W || sharedSun.worldH !== H) sharedSun = new Sun(W, H);
+  return sharedSun;
 }
 
 function perform(people: People, i: number, act: Action, world: World, climate: Climate, fire: Fire, rng: Rng, tile: number, W: number, H: number, byCampFire: boolean) {
@@ -767,10 +777,11 @@ function perceive(people: People, i: number, world: World, climate: Climate, til
 }
 
 /** Le soir, les gens sociables racontent aux autres le meilleur coin de nourriture qu'ils connaissent. */
-function shareKnowledge(people: People, rng: Rng) {
-  for (let i = 0; i < people.count; i++) {
+function shareKnowledge(people: People, rng: Rng, tribeId: number) {
+  const members = people.members[tribeId] ?? [];
+  for (const i of members) {
     if (!people.alive[i] || !rng.chance(people.sociability[i] * 0.5)) continue;
-    for (const j of people.members[people.tribe[i]] ?? []) {
+    for (const j of members) {
       if (j === i || !people.alive[j]) continue;
       if (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR) continue;
       tellStories(people, i, j);
@@ -987,9 +998,36 @@ export interface PeopleView {
   /** Ce que la personne sait du feu. */
   knows: string[];
   torch: Uint8Array;
+  /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
+  clothes: Uint8Array;
+  tool: Uint8Array;
   generation: Uint16Array;
   leaders: number[];
-  tribes: { id: number; name: string; color: [number, number, number]; campX: number; campY: number; population: number; campFire: number; store: number; field: number; crop: number }[];
+  tribes: TribeView[];
+}
+
+/** Ce que l'affichage reçoit d'une tribu. */
+export interface TribeView {
+  id: number;
+  name: string;
+  color: [number, number, number];
+  campX: number;
+  campY: number;
+  population: number;
+  campFire: number;
+  /** Réserves totales (nourriture + grain), puis le détail. */
+  store: number;
+  food: number;
+  grain: number;
+  field: number;
+  crop: number;
+  /** Plantes nées des graines jetées autour du camp. */
+  volunteer: number;
+  /** Abri du camp, 0..1. */
+  shelter: number;
+  /** Sait sécher la viande au feu ; est devenue un village. */
+  dries: boolean;
+  village: boolean;
 }
 
 export function packPeople(p: People): PeopleView {
@@ -1017,9 +1055,28 @@ export function packPeople(p: People): PeopleView {
     family: [],
     knows: [],
     torch: new Uint8Array(n),
+    clothes: new Uint8Array(n),
+    tool: new Uint8Array(n),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop }) => ({ id, name, color, campX, campY, population, campFire, store: store + grain, field, crop })),
+    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts }) => ({
+      id,
+      name,
+      color,
+      campX,
+      campY,
+      population,
+      campFire,
+      store: store + grain,
+      food: store,
+      grain,
+      field,
+      crop,
+      volunteer,
+      shelter,
+      dries: (fireFirsts & FireFirst.Dried) !== 0,
+      village: (fireFirsts & FireFirst.Village) !== 0,
+    })),
   };
   // Nombre d'enfants vivants de chaque personne.
   const children = new Map<number, number>();
@@ -1052,6 +1109,8 @@ export function packPeople(p: People): PeopleView {
     v.family.push(familyLine(p, i, children));
     v.knows.push(knowledgeLine(p, i));
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;
+    v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
+    v.tool[k] = p.tool[i] > 0 ? 1 : 0;
     k++;
   }
   return v;

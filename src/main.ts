@@ -1,12 +1,17 @@
 import './style.css';
 import { randomSeed } from './core/rng';
-import { SPEEDS } from './core/time';
+import { DAYLIGHT_MAX_TPS, SPEEDS } from './core/time';
+import { localTick } from './climate/sun';
 import { Camera } from './render/camera';
 import { MapView } from './render/mapView';
+import { DetailLayer } from './render/detail';
+import { NightLayer, type Light } from './render/night';
+import { Motion } from './render/motion';
+import { drawAnimals } from './render/animals';
+import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
 import { renderInspector, renderPerson } from './ui/inspector';
-import { drawPeople, hitTest } from './render/peopleLayer';
 import { ChronicleView } from './ui/chronicle';
 import type { ClimateView } from './climate/climate';
 import type { World } from './world/world';
@@ -32,6 +37,9 @@ const worker = new Worker(new URL('./worker/sim.worker.ts', import.meta.url), { 
 const send = (msg: ToWorker) => worker.postMessage(msg);
 
 const mapView = new MapView();
+const detail = new DetailLayer();
+const night = new NightLayer();
+const motion = new Motion();
 let camera: Camera | null = null;
 let world: World | null = null;
 let latest: Snapshot | null = null;
@@ -42,6 +50,7 @@ let selected: [number, number] | null = null;
 /** Habitant suivi dans l'inspecteur (son identifiant), ou -1. */
 let selectedPerson = -1;
 let dirty = true;
+let dpr = 1;
 
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const msg = e.data;
@@ -51,6 +60,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     climate = null;
     burnt = undefined;
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
+    detail.setWorld(world);
     if (!camera) {
       camera = new Camera(world.width, world.height);
       attachMapInput(canvas, camera, onTap, () => (dirty = true));
@@ -71,10 +81,15 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (selected) renderInspector(inspectorEl, world, climate, selected[0], selected[1], burnt, latest?.fire);
     dirty = true;
   } else {
-    if (msg.seed !== currentSeed) return;
+    if (msg.seed !== currentSeed || !world) return;
     const first = !latest || latest.seed !== msg.seed;
+    const prevTick = first ? msg.tick : latest!.tick;
     latest = msg;
-    mapView.setFire(msg.fire, performance.now());
+    // Les habitants glissent jusqu'à leur nouvelle place pendant le temps qui sépare deux états.
+    const tps = msg.measuredTps > 0 ? Math.max(Math.min(msg.speed, msg.measuredTps), msg.speed * 0.25) : msg.speed;
+    const now = performance.now();
+    motion.update(msg.seed, msg.tick, msg.people.id, msg.people.x, msg.people.y, world.width, now, ((msg.tick - prevTick) * 1000) / Math.max(0.01, tps));
+    mapView.setFire(msg.fire, now);
     chronicle.add(msg.events);
     renderTribes();
     // Nouvelle planète : on commence en regardant la première tribu.
@@ -100,7 +115,7 @@ newWorld();
 
 function onTap(sx: number, sy: number) {
   if (!camera || !world) return;
-  const hit = latest ? hitTest(camera, latest.people, world.width, sx, sy) : null;
+  const hit = latest ? hitTest(camera, latest.people, motion.x, motion.y, world.width, sx, sy) : null;
   if (hit?.kind === 'tribe') {
     focusTribe(hit.id, true);
     return;
@@ -122,11 +137,14 @@ function onTap(sx: number, sy: number) {
   dirty = true;
 }
 
-/** Centre la caméra sur le camp d'une tribu (et zoome dessus si demandé). */
+/** Centre la caméra sur le camp d'une tribu (et zoome dessus si demandé, assez pour voir le camp en entier). */
 function focusTribe(id: number, zoomIn: boolean) {
   if (!camera || !latest) return;
   const t = latest.people.tribes[id];
-  if (zoomIn) camera.zoomAt(camera.maxZoom / camera.zoom, camera.viewW / 2, camera.viewH / 2);
+  if (zoomIn) {
+    const target = Math.min(camera.maxZoom, Math.max(PEOPLE_ZOOM * 3, Math.min(camera.viewW, camera.viewH) / 1.3));
+    camera.zoomAt(target / camera.zoom, camera.viewW / 2, camera.viewH / 2);
+  }
   camera.cx = t.campX;
   camera.cy = t.campY;
   camera.panBy(0, 0);
@@ -162,13 +180,15 @@ inspectorEl.addEventListener('click', (e) => {
 });
 
 // Contrôles du temps
-for (const s of SPEEDS) {
+SPEEDS.forEach((s, i) => {
   const b = document.createElement('button');
-  b.textContent = `×${s}`;
-  b.dataset.speed = String(s);
-  b.addEventListener('click', () => send({ type: 'setSpeed', speed: s }));
+  b.textContent = s.label;
+  b.title = s.title;
+  b.setAttribute('aria-label', s.title);
+  b.dataset.speed = String(i);
+  b.addEventListener('click', () => send({ type: 'setSpeed', speed: s.tps }));
   speedsEl.append(b);
-}
+});
 playBtn.addEventListener('click', () => {
   if (latest) send({ type: 'setPaused', paused: !latest.paused });
 });
@@ -179,7 +199,7 @@ window.addEventListener('keydown', (e) => {
     playBtn.click();
   }
   const i = Number(e.key) - 1;
-  if (i >= 0 && i < SPEEDS.length) send({ type: 'setSpeed', speed: SPEEDS[i] });
+  if (i >= 0 && i < SPEEDS.length) send({ type: 'setSpeed', speed: SPEEDS[i].tps });
   if (camera && (e.key === '+' || e.key === '=')) camera.zoomAt(1.25, camera.viewW / 2, camera.viewH / 2), (dirty = true);
   if (camera && e.key === '-') camera.zoomAt(0.8, camera.viewW / 2, camera.viewH / 2), (dirty = true);
 });
@@ -188,15 +208,16 @@ function updateControls() {
   if (!latest) return;
   playBtn.textContent = latest.paused ? '▶' : '❚❚';
   playBtn.setAttribute('aria-label', latest.paused ? 'Reprendre' : 'Pause');
-  for (const b of speedsEl.querySelectorAll('button')) {
-    b.classList.toggle('active', Number(b.dataset.speed) === latest.speed);
-  }
-  dateEl.textContent = formatDate(latest.tick);
-  infoEl.textContent = `Monde n°${latest.seed} · ${latest.paused ? "en pause" : `${Math.round(latest.measuredTps / 24) || "…"} jours/s`}`;
+  speedsEl.querySelectorAll('button').forEach((b, i) => b.classList.toggle('active', Math.abs(SPEEDS[i].tps - latest!.speed) < 1e-6));
+  const rate =
+    latest.speed <= DAYLIGHT_MAX_TPS
+      ? `${Math.round(latest.measuredTps) || '…'} heure${latest.measuredTps >= 1.5 ? 's' : ''}/s`
+      : `${Math.round(latest.measuredTps / 24) || '…'} jours/s`;
+  infoEl.textContent = `Monde n°${latest.seed} · ${latest.paused ? 'en pause' : rate}`;
 }
 
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(canvas.clientWidth * dpr);
   canvas.height = Math.round(canvas.clientHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -206,13 +227,67 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// On ne redessine la carte que si quelque chose a changé (économise la batterie).
-function render() {
-  if (dirty && camera) {
-    mapView.draw(ctx, camera, selected, latest?.fire ?? null, performance.now());
-    if (latest && world) drawPeople(ctx, camera, latest.people, world.width, selectedPerson);
-    // Les flammes vacillent puis s'estompent : on anime tant qu'il y en a.
-    dirty = mapView.glowing;
+/** Temps d'animation (ms) : flammes, fumée, jambes des marcheurs ; il s'arrête en pause. */
+let visualTime = 0;
+/** Temps des troupeaux (heures de jeu, mais au plus 2 heures par seconde pour qu'ils ne s'agitent pas en accéléré). */
+let herdTime = 0;
+let lastHerdTick = 0;
+let lastFrame = performance.now();
+let lastDate = '';
+
+/**
+ * Dessin d'une image, couche par couche : terrain, détails du paysage, saisons, camps,
+ * bêtes, habitants, fumées, nuit (avec la lumière des feux), flammes, étiquettes.
+ */
+function draw(now: number) {
+  if (!camera) return;
+  mapView.drawTerrain(ctx, camera);
+  detail.draw(ctx, camera, dpr);
+  mapView.drawOverlay(ctx, camera);
+  let scene: PeopleScene | null = null;
+  let torches: ReturnType<typeof drawStanding> = [];
+  if (latest && world && motion.x.length === latest.people.id.length) {
+    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, selectedId: selectedPerson, time: visualTime };
+    drawCampGrounds(ctx, scene);
+    drawAnimals(ctx, camera, world, climate, herdTime);
+    torches = drawStanding(ctx, scene);
+    drawSmoke(ctx, scene);
+  }
+  mapView.drawFireSmoke(ctx, camera, now);
+  if (world && night.strength > 0) {
+    night.update(motion.tick, world.width, world.height);
+    const lights: Light[] = [];
+    if (scene) peopleLights(scene, lights);
+    mapView.fireLights(camera, lights);
+    night.draw(ctx, camera, world.width, world.height, lights);
+  }
+  mapView.drawFires(ctx, camera, latest?.fire ?? null, now);
+  if (scene) drawGlows(ctx, scene, torches);
+  mapView.drawSelection(ctx, camera, selected);
+  if (scene) drawLabels(ctx, scene);
+}
+
+function render(now: number) {
+  const dt = Math.min(100, now - lastFrame);
+  lastFrame = now;
+  const paused = !latest || latest.paused;
+  if (!paused) visualTime += dt;
+  const moving = motion.frame(now);
+  const dTick = motion.tick - lastHerdTick;
+  lastHerdTick = motion.tick;
+  if (dTick > 0) herdTime += Math.min(dTick, (dt / 1000) * 2);
+  // Le jour et la nuit ne se montrent que si une journée dure assez longtemps à l'écran (sinon ça clignote).
+  const daylight = !!latest && (latest.paused || latest.speed <= DAYLIGHT_MAX_TPS);
+  const easing = night.ease(daylight ? 1 : 0, dt);
+  if (camera && world) {
+    // L'heure affichée est celle du lieu regardé (le soleil ne se lève pas partout en même temps).
+    const date = formatDate(Math.floor(localTick(motion.tick, camera.cx, world.width)));
+    if (date !== lastDate) dateEl.textContent = lastDate = date;
+  }
+  // On ne redessine que si quelque chose bouge (économise la batterie).
+  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing)) {
+    dirty = false;
+    draw(now);
   }
   requestAnimationFrame(render);
 }
