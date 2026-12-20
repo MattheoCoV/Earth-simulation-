@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { Simulation } from '../core/simulation';
+import { renderTerrain } from '../render/terrain';
 import { Clock } from './clock';
 import type { FromWorker, ToWorker } from './protocol';
 
@@ -17,8 +18,31 @@ let tpsWindowStart = last;
 let tpsWindowTicks = 0;
 let measuredTps = 0;
 
-function post(msg: FromWorker) {
-  (self as DedicatedWorkerGlobalScope).postMessage(msg);
+/** Résolution de l'image de la carte : pixels par case. */
+const TERRAIN_SCALE = 4;
+
+function post(msg: FromWorker, transfer: Transferable[] = []) {
+  (self as DedicatedWorkerGlobalScope).postMessage(msg, transfer);
+}
+
+function sendWorld(s: Simulation) {
+  const terrain = renderTerrain(s.world, TERRAIN_SCALE);
+  // Copie des données de la carte pour l'affichage (la simulation garde les siennes).
+  const w = s.world;
+  const world = {
+    ...w,
+    elevation: w.elevation.slice(),
+    temperature: w.temperature.slice(),
+    moisture: w.moisture.slice(),
+    biome: w.biome.slice(),
+    plants: w.plants.slice(),
+    game: w.game.slice(),
+    wood: w.wood.slice(),
+    stone: w.stone.slice(),
+    freshwater: w.freshwater.slice(),
+  };
+  const transfer = [terrain.data.buffer, ...Object.values(world).filter((v) => ArrayBuffer.isView(v)).map((v) => (v as Uint8Array).buffer)];
+  post({ type: 'world', seed: s.seed, world, terrain, terrainScale: TERRAIN_SCALE }, transfer);
 }
 
 function snapshot() {
@@ -56,7 +80,9 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   switch (msg.type) {
     case 'init':
       sim = new Simulation(msg.seed);
+      sendWorld(sim);
       clock.reset();
+      last = performance.now();
       break;
     case 'setPaused':
       paused = msg.paused;

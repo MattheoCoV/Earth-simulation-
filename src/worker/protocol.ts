@@ -1,3 +1,6 @@
+import type { RgbaImage } from '../render/terrain';
+import type { World } from '../world/world';
+
 /** Messages échangés entre la page (affichage) et le Web Worker (simulation). */
 
 export type ToWorker =
@@ -15,4 +18,13 @@ export interface Snapshot {
   measuredTps: number;
 }
 
-export type FromWorker = Snapshot;
+/** Envoyé une fois par planète : les données de la carte et son image. */
+export interface WorldMessage {
+  type: 'world';
+  seed: number;
+  world: World;
+  terrain: RgbaImage;
+  terrainScale: number;
+}
+
+export type FromWorker = Snapshot | WorldMessage;
