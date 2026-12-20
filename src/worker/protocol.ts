@@ -1,3 +1,5 @@
+import type { PeopleView } from '../agents/people';
+import type { ChronicleEvent } from '../events/chronicle';
 import type { ClimateView } from '../climate/climate';
 import type { RgbaImage } from '../render/terrain';
 import type { World } from '../world/world';
@@ -17,6 +19,9 @@ export interface Snapshot {
   speed: number;
   /** Ticks réellement simulés par seconde (mesuré). */
   measuredTps: number;
+  people: PeopleView;
+  /** Nouveaux événements de la chronique depuis le dernier instantané. */
+  events: ChronicleEvent[];
 }
 
 /** Envoyé une fois par planète : les données de la carte et son image. */
