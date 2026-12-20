@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { packPeople } from '../agents/people';
 import { packClimate } from '../climate/climate';
 import { Simulation } from '../core/simulation';
 import { renderTerrain } from '../render/terrain';
@@ -56,9 +57,13 @@ function sendWorld(s: Simulation) {
   post({ type: 'world', seed: s.seed, world, terrain, terrainScale: TERRAIN_SCALE }, transfer);
 }
 
+let lastEventId = -1;
+
 function snapshot() {
   if (!sim) return;
-  post({ type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, measuredTps });
+  const events = sim.chronicle.since(lastEventId);
+  if (events.length) lastEventId = events[events.length - 1].id;
+  post({ type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, measuredTps, people: packPeople(sim.people), events });
 }
 
 function frame() {
@@ -96,6 +101,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   switch (msg.type) {
     case 'init':
       sim = new Simulation(msg.seed);
+      lastEventId = -1;
       sendWorld(sim);
       sendClimate(sim);
       clock.reset();

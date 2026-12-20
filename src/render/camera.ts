@@ -21,7 +21,7 @@ export class Camera {
     // Au plus loin, on voit toute la hauteur de la planète.
     return Math.min(this.viewH / this.worldH, this.viewW / (this.worldW * 0.5));
   }
-  readonly maxZoom = 48;
+  readonly maxZoom = 80;
 
   setViewport(w: number, h: number): void {
     this.viewW = w;

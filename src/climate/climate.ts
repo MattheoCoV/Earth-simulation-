@@ -68,8 +68,7 @@ export class Climate {
       const lat = Math.abs(latitude(y, world.height)) / 90;
       for (let x = 0; x < world.width; x++) {
         const i = y * world.width + x;
-        const inland = Math.min(1, world.coastDistance[i] / 25);
-        this.amplitude[i] = (1 + 17 * Math.pow(lat, 0.8)) * (world.elevation[i] < 0 ? 0.5 : 0.7 + 0.6 * inland);
+        this.amplitude[i] = seasonalAmplitude(world, i, lat);
         if (world.elevation[i] >= 0) land.push(i);
         if (world.elevation[i] >= 0 || world.temperature[i] - this.amplitude[i] < -2) active.push(i);
       }
@@ -209,6 +208,12 @@ export class Climate {
   }
 }
 
+
+/** Écart de température entre la moyenne et le cœur de l'été / de l'hiver (°C). */
+export function seasonalAmplitude(world: World, i: number, absLat01: number): number {
+  const inland = Math.min(1, world.coastDistance[i] / 25);
+  return (1 + 17 * Math.pow(absLat01, 0.8)) * (world.elevation[i] < 0 ? 0.5 : 0.7 + 0.6 * inland);
+}
 
 /** Version compacte (octets) de l'état du climat, envoyée à l'affichage plusieurs fois par seconde. */
 export interface ClimateView {

@@ -1,4 +1,6 @@
+import { People, spawnTribes, updatePeople } from '../agents/people';
 import { Climate, ECOLOGY_DAYS } from '../climate/climate';
+import { Chronicle } from '../events/chronicle';
 import { generateWorld } from '../world/generate';
 import { WORLD_HEIGHT, WORLD_WIDTH, type World } from '../world/world';
 import { Rng } from './rng';
@@ -15,6 +17,8 @@ export class Simulation {
   readonly rng: Rng;
   readonly world: World;
   readonly climate: Climate;
+  readonly people = new People();
+  readonly chronicle = new Chronicle();
   tick = 0;
 
   constructor(seed: number, width = WORLD_WIDTH, height = WORLD_HEIGHT) {
@@ -27,11 +31,13 @@ export class Simulation {
     // soient déjà dans un état naturel au premier printemps.
     for (let d = -DAYS_PER_YEAR; d < 0; d += ECOLOGY_DAYS) this.climate.update(d + DAYS_PER_YEAR * 1000);
     this.climate.update(0);
+    spawnTribes(this.people, this.world, this.rng, this.chronicle);
   }
 
   /** Avance la simulation d'une heure de jeu. */
   step(): void {
     this.tick++;
     if (this.tick % TICKS_PER_ECOLOGY === 0) this.climate.update(this.tick / TICKS_PER_DAY);
+    updatePeople(this.people, this.world, this.climate, this.rng, this.chronicle, this.tick, this.tick % TICKS_PER_DAY);
   }
 }

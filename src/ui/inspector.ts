@@ -1,3 +1,4 @@
+import { ACTION_LABELS, type Action, type PeopleView } from '../agents/people';
 import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
@@ -48,4 +49,24 @@ function snowLabel(v: number): string {
   if (v < 60) return 'légère';
   if (v < 180) return 'épaisse';
   return 'très épaisse';
+}
+
+/** Panneau d'un habitant : qui il est, ce qu'il fait, comment il va. */
+export function renderPerson(el: HTMLElement, v: PeopleView, k: number): void {
+  const t = v.tribes[v.tribe[k]];
+  const bar = (label: string, value: number, bad = true) =>
+    `<li><span>${label}</span><meter min="0" max="1" low="0.4" high="0.7" optimum="${bad ? 0 : 1}" value="${value.toFixed(2)}"></meter></li>`;
+  el.innerHTML = `
+    <button class="close" aria-label="Fermer">×</button>
+    <h2><span class="dot" style="background:rgb(${t.color.join(',')})"></span>${v.names[k]}</h2>
+    <p class="sub">${v.sex[k] ? 'Homme' : 'Femme'}, ${Math.floor(v.age[k])} ans · tribu ${t.name}</p>
+    <p class="doing">${v.sex[k] ? 'Il' : 'Elle'} ${ACTION_LABELS[v.action[k] as Action]}.</p>
+    <ul class="res">
+      ${bar('Faim', v.hunger[k])}
+      ${bar('Soif', v.thirst[k])}
+      ${bar('Fatigue', v.fatigue[k])}
+      ${bar('Froid', v.cold[k])}
+      ${bar('Santé', v.health[k], false)}
+    </ul>`;
+  el.hidden = false;
 }
