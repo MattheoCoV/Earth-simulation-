@@ -56,7 +56,7 @@ export function drawPeople(ctx: CanvasRenderingContext2D, cam: Camera, v: People
     ctx.setLineDash([]);
     // Le champ, juste à côté du camp : vert qui pousse, doré quand c'est mûr.
     if (t.field > 0.01) {
-      const size = 0.25 * z * Math.min(1, 0.4 + t.field / Math.max(1, t.population));
+      const size = 0.4 * z * Math.min(1, 0.4 + t.field / Math.max(1, t.population));
       const c = t.crop >= 1 ? 'rgba(214,180,70,0.85)' : `rgba(${Math.round(110 + 60 * t.crop)},${Math.round(150 + 20 * t.crop)},70,0.75)`;
       const fx = sx + 0.4 * z, fy = sy - size / 2;
       ctx.fillStyle = c;
