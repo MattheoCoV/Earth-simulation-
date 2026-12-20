@@ -7,6 +7,7 @@ import { decide, type DecideContext } from '../mind/decide';
 import { describeTraits, rollTrait } from '../mind/personality';
 import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
 import { updateFamilies } from '../society/family';
+import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { Biome } from '../world/biomes';
 import { latitude, type World } from '../world/world';
 import { Language } from './names';
@@ -35,6 +36,7 @@ export enum Action {
   CarryFire,
   FeedFire,
   MakeFire,
+  Knap,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -60,6 +62,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.CarryFire]: 'rapporte le feu au camp',
   [Action.FeedFire]: 'entretient le feu',
   [Action.MakeFire]: 'frotte des bois pour faire du feu',
+  [Action.Knap]: 'taille une pierre',
 };
 
 export enum Cause {
@@ -107,6 +110,7 @@ export enum FireFirst {
   Fed = 32,
   Kept = 64,
   Made = 128,
+  Tool = 256,
 }
 
 // Rythme des besoins, par heure de jeu.
@@ -194,6 +198,9 @@ export class People {
   readonly kCarry: Float32Array;
   readonly kFeed: Float32Array;
   readonly kMake: Float32Array;
+  readonly kKnap: Float32Array;
+  /** Outil de pierre porté (0 = aucun, 1 = neuf et tranchant). */
+  readonly tool: Float32Array;
   /** Branche enflammée portée à la main (0 = rien, 1 = flamme vive). */
   readonly torch: Float32Array;
   readonly action: Uint8Array;
@@ -253,6 +260,8 @@ export class People {
     this.kCarry = f();
     this.kFeed = f();
     this.kMake = f();
+    this.kKnap = f();
+    this.tool = f();
     this.torch = f();
     this.action = new Uint8Array(capacity);
   }
@@ -504,13 +513,15 @@ export function updatePeople(
 
     // --- Action ---
     if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, tile, chronicle, tick, () => walk(people, i, world, W, H)))
-      perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat);
+      if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, tile, chronicle, tick, () => walk(people, i, world, W, H));
+      else perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat);
   }
 
   // Chaque matin : couples, naissances, scissions.
   if (hour === 8) {
     updateFamilies(people, world, rng, chronicle, tick, Math.floor(day));
     dailyFire(people, chronicle, tick);
+    dailyTools(people, chronicle, tick);
   }
 
   // Le soir, autour du camp, on se raconte où trouver à manger.
@@ -570,9 +581,12 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
     case Action.Hunt: {
       // Chasser à plusieurs réussit bien mieux ; les téméraires prennent plus de risques et réussissent plus.
       const hunters = 1 + countNear(people, i, NEAR, 5, Action.Hunt);
-      const chance = climate.game[tile] * 0.25 * (1 + 0.5 * (hunters - 1)) * (0.7 + 0.6 * (1 - people.caution[i]));
+      // Une pointe de pierre aide à tuer, une lame à découper : plus de viande par bête.
+      const tool = toolBonus(people, i);
+      const chance = climate.game[tile] * 0.25 * (1 + 0.5 * (hunters - 1)) * (0.7 + 0.6 * (1 - people.caution[i])) * (1 + 0.5 * tool);
       if (rng.chance(chance)) {
-        let food = 1.2;
+        let food = 1.2 * (1 + 0.3 * tool);
+        wearTool(people, i, 0.08);
         const eat = Math.min(0.7, people.hunger[i]);
         people.hunger[i] -= eat;
         food -= eat;

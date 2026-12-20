@@ -185,7 +185,7 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     campY,
     population: 0,
     lastMoveDay: day,
-    fireFirsts: tribe.fireFirsts & 0xf,
+    fireFirsts: tribe.fireFirsts & (0xf | 256),
     campFire: 0,
     fireDays: 0,
   };

@@ -200,6 +200,20 @@ export function decide(i: number, ctx: DecideContext): Choice {
     else if (knowsFeed && value > 0.35) add(cu * value * 0.45 * (0.5 + p.boredom[i]), Action.MakeFire, 'regrette le feu, cherche comment le faire naître');
   }
 
+  // --- Pierre taillée ---
+  if (!night && p.age[i] >= 10) {
+    const stoneHere = world.stone[tile] / 255;
+    if (p.kKnap[i] >= KNOWS && p.tool[i] < 0.25) {
+      // On sait tailler : on refait un outil quand le sien est émoussé, là où il y a de la bonne pierre.
+      const target = stoneHere >= 0.25 ? null : findNear(world, x, y, 1.5, (j) => (world.stone[j] > 80 ? world.stone[j] : -1));
+      if (stoneHere >= 0.25 || target)
+        add((0.25 - p.tool[i]) * 2 * (0.5 + dr) + 0.15 - hungry * 0.4 - thirsty * 0.5, Action.Knap, 'son outil est émoussé, en taille un autre', target);
+    } else if (p.kKnap[i] < KNOWS && stoneHere >= 0.3 && hungry < 0.3 && thirsty < 0.2) {
+      // Les curieux désœuvrés cassent des pierres pour voir.
+      add(cu * (0.12 + 0.2 * p.boredom[i]), Action.Knap, `curieu${male ? 'x' : 'se'}, casse des pierres pour voir`);
+    }
+  }
+
   // --- Partager ---
   if (p.provisions[i] > 0.25 && ctx.company > 0) {
     const j = hungriestNear(p, i);
