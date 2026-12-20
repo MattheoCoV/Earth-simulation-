@@ -1,0 +1,126 @@
+import { CAMP_RADIUS, FireFirst, dist, tileAt, type People, type Tribe } from '../agents/people';
+import type { Climate } from '../climate/climate';
+import type { Rng } from '../core/rng';
+import type { Chronicle } from '../events/chronicle';
+import type { World } from '../world/world';
+import { KNOWS, learn, teach } from './learning';
+import { describeTraits } from './personality';
+
+/**
+ * Les premières cultures.
+ * Lois du monde : les graines des plantes cueillies, jetées autour du camp, germent à la belle saison
+ * et y poussent (des « plantes spontanées ») ; une graine enterrée exprès pousse mieux encore,
+ * mûrit en trois mois environ et donne bien plus que ce qu'on a semé. Le gel tue ce qui pousse.
+ * Le grain sec se garde presque indéfiniment.
+ * Savoir à découvrir : « semer » (kSow). Un champ attache la tribu à son camp.
+ */
+
+const who = (p: People, i: number) => {
+  const trait = describeTraits(p.traitsOf(i), p.sex[i] === 1)[0];
+  return trait ? `${p.names[i]} (${trait})` : p.names[i];
+};
+
+/** Surface semée au plus, par habitant (en unités de nourriture semées). */
+export const FIELD_PER_PERSON = 0.6;
+
+/** La belle saison : assez chaud et des plantes qui poussent autour. */
+export const growingSeason = (climate: Climate, tile: number) => climate.temperature[tile] > 9 && climate.plants[tile] > 0.25;
+
+/** Quelqu'un mange au camp des plantes cueillies : quelques graines tombent par terre. */
+export function dropSeeds(tribe: Tribe, world: World, campTile: number): void {
+  if (world.plants[campTile] < 30) return;
+  tribe.volunteer = Math.min(1, tribe.volunteer + 0.001);
+}
+
+/** Semer au camp (on garde un peu de ses provisions pour les mettre en terre). */
+export function performSow(p: People, i: number, tribe: Tribe, rng: Rng): void {
+  if (p.provisions[i] < 0.05 || !rng.chance(0.5)) return;
+  const k = p.kSow[i];
+  const max = FIELD_PER_PERSON * Math.max(1, tribe.population);
+  const put = Math.min(0.03 + 0.03 * k, max - tribe.field, p.provisions[i]);
+  if (put <= 0) return;
+  p.provisions[i] -= put * 0.5; // une graine, c'est un peu de nourriture qu'on ne mange pas
+  tribe.field += put;
+  learn(p, i, 'sow', 0.01);
+  teach(p, i, 'sow', rng);
+}
+
+/** Récolter ce qui a mûri : le grain va dans les réserves, le reste dans les provisions. */
+export function performHarvest(p: People, i: number, tribe: Tribe): void {
+  if (tribe.crop < 1 || tribe.field <= 0) return;
+  const take = Math.min(0.08, tribe.field);
+  tribe.field -= take;
+  // Ce qu'on sait du champ (choisir les bonnes graines, désherber) multiplie la récolte.
+  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill));
+  learn(p, i, 'sow', 0.005);
+  tribe.grain += food * 0.8;
+  food *= 0.2;
+  p.provisions[i] = Math.min(1, p.provisions[i] + food);
+  tribe.harvested += take;
+  if (tribe.field <= 0.001) (tribe.field = 0), (tribe.crop = 0);
+}
+
+/**
+ * Une fois par jour : les plantes spontanées et les champs poussent à la belle saison,
+ * gèlent l'hiver ; on remarque parfois que les plantes poussent là où on a jeté des graines ;
+ * la chronique raconte les premières récoltes et les premiers villages.
+ */
+export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
+  const W = world.width;
+  for (const tribe of p.tribes) {
+    if (tribe.population <= 0) continue;
+    const tile = tileAt(world, tribe.campX, tribe.campY);
+    const grow = growingSeason(climate, tile);
+    const frost = climate.temperature[tile] < -1;
+    // Plantes spontanées autour du camp.
+    if (frost) tribe.volunteer *= 0.97;
+    else if (!grow) tribe.volunteer *= 0.995;
+    // Le champ.
+    if (tribe.field > 0) {
+      if (frost && tribe.crop < 1) tribe.crop = Math.max(0, tribe.crop - 0.05);
+      else if (grow && tribe.crop < 1) tribe.crop = Math.min(1, tribe.crop + 0.012 * (0.5 + climate.plants[tile]));
+      // Mûr et pas récolté : les grains tombent, les bêtes mangent.
+      if (tribe.crop >= 1) tribe.field *= 0.985;
+      if (tribe.field < 0.01) (tribe.field = 0), (tribe.crop = 0);
+    }
+    tribe.grain *= 0.998;
+    const members = p.members[tribe.id] ?? [];
+    let sowers = 0, best = 0;
+    for (const i of members) if (p.kSow[i] >= KNOWS) (sowers++, (best = Math.max(best, p.kSow[i])));
+    tribe.fieldSkill = best;
+
+    // Découverte : un curieux, au camp, remarque que des plantes poussent là où on a jeté des graines.
+    if (!sowers && tribe.volunteer > 0.15 && grow) {
+      for (const i of members) {
+        if (p.age[i] < 10 || dist(p.x[i], p.y[i], tribe.campX, tribe.campY, W) > CAMP_RADIUS) continue;
+        if (!rng.chance(0.00008 * tribe.volunteer * (0.3 + p.curiosity[i]))) continue;
+        learn(p, i, 'sow', 0.6);
+        sowers = 1;
+        teach(p, i, 'sow', rng);
+        if (!(tribe.fireFirsts & FireFirst.Sown)) {
+          tribe.fireFirsts |= FireFirst.Sown;
+          chronicle.add(tick, `${who(p, i)} remarque que des plantes poussent là où la tribu ${tribe.name} jette ses graines, et décide d'en enterrer exprès.`, tribe.id);
+        }
+        break;
+      }
+    }
+    if (tribe.fireFirsts & FireFirst.Sown && !sowers) {
+      tribe.fireFirsts &= ~FireFirst.Sown;
+      chronicle.add(tick, `Plus personne dans la tribu ${tribe.name} ne sait semer.`, tribe.id);
+    }
+    if (tribe.harvested > 0.5 && !(tribe.fireFirsts & FireFirst.Harvest)) {
+      tribe.fireFirsts |= FireFirst.Harvest;
+      chronicle.add(tick, `Première récolte pour la tribu ${tribe.name} : ce qu'elle avait semé a donné bien plus de grain.`, tribe.id);
+    }
+    // Un village : une tribu qui cultive et ne quitte plus son camp depuis trois ans.
+    if (tribe.harvested > 0 && day - tribe.lastMoveDay > 3 * 360 && !(tribe.fireFirsts & FireFirst.Village)) {
+      tribe.fireFirsts |= FireFirst.Village;
+      chronicle.add(tick, `Cela fait trois ans que la tribu ${tribe.name} ne quitte plus ses champs : c'est son premier village.`, tribe.id);
+    }
+  }
+}
+
+/** Une tribu qui a un champ en train de pousser ou du grain en réserve hésite à partir. */
+export function attachment(tribe: Tribe): number {
+  return (tribe.field > 0 ? 0.6 + 0.4 * tribe.crop : 0) + Math.min(0.6, tribe.grain / 0.3 / Math.max(1, tribe.population) / 10);
+}

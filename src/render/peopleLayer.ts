@@ -54,6 +54,22 @@ export function drawPeople(ctx: CanvasRenderingContext2D, cam: Camera, v: People
     ctx.strokeStyle = rgb(t.color, 0.8);
     ctx.stroke();
     ctx.setLineDash([]);
+    // Le champ, juste à côté du camp : vert qui pousse, doré quand c'est mûr.
+    if (t.field > 0.01) {
+      const size = 0.25 * z * Math.min(1, 0.4 + t.field / Math.max(1, t.population));
+      const c = t.crop >= 1 ? 'rgba(214,180,70,0.85)' : `rgba(${Math.round(110 + 60 * t.crop)},${Math.round(150 + 20 * t.crop)},70,0.75)`;
+      const fx = sx + 0.4 * z, fy = sy - size / 2;
+      ctx.fillStyle = c;
+      ctx.fillRect(fx, fy, size, size);
+      ctx.strokeStyle = 'rgba(80,60,30,0.7)';
+      ctx.lineWidth = 1;
+      for (let r = 1; r < 4; r++) {
+        ctx.beginPath();
+        ctx.moveTo(fx, fy + (r * size) / 4);
+        ctx.lineTo(fx + size, fy + (r * size) / 4);
+        ctx.stroke();
+      }
+    }
     // Le feu du camp, au centre.
     if (t.campFire > 0) drawFlame(ctx, sx, sy, Math.max(7, 0.1 * z), t.campFire);
   }

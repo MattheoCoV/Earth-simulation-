@@ -21,7 +21,7 @@ const who = (p: People, i: number) => {
 };
 
 /** Réserves par personne (en repas). */
-export const storePerPerson = (t: Tribe) => (t.population > 0 ? t.store / 0.3 / t.population : 0);
+export const storePerPerson = (t: Tribe) => (t.population > 0 ? (t.store + t.grain) / 0.3 / t.population : 0);
 
 /** Déposer le surplus de ses provisions au camp. */
 export function performStore(p: People, i: number, tribe: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
@@ -50,9 +50,12 @@ export function performStore(p: People, i: number, tribe: Tribe, rng: Rng, chron
 
 /** Manger dans les réserves du camp. */
 export function performTakeStore(p: People, i: number, tribe: Tribe, byCampFire: boolean): void {
-  const eat = Math.min(tribe.store, 0.3, p.hunger[i] / 1.5 + 0.05);
+  // La viande d'abord (elle se garde moins bien), le grain ensuite.
+  const meat = tribe.store > 0.02;
+  const eat = Math.min(meat ? tribe.store : tribe.grain, 0.3, p.hunger[i] / 1.5 + 0.05);
   if (eat <= 0) return;
-  tribe.store -= eat;
+  if (meat) tribe.store -= eat;
+  else tribe.grain -= eat;
   tribe.storeEaten += eat;
   p.hunger[i] = Math.max(0, p.hunger[i] - eat * (byCampFire ? 2 : 1.5));
 }

@@ -9,6 +9,7 @@ import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, te
 import { updateFamilies } from '../society/family';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
+import { attachment, dailyFarm, dropSeeds, performHarvest, performSow } from '../mind/farm';
 import { dailyStore, performStore, performTakeStore } from '../mind/store';
 import { clothedShare, clothesWarmth, dailyCraft, gainHide, hourlyClothes, performBuild, performMakeClothes, shelterWarmth } from '../mind/craft';
 import { Biome } from '../world/biomes';
@@ -44,6 +45,8 @@ export enum Action {
   Build,
   Store,
   TakeStore,
+  Sow,
+  Harvest,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -74,6 +77,8 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.Build]: "construit l'abri du camp",
   [Action.Store]: 'met de la nourriture en réserve',
   [Action.TakeStore]: 'mange dans les réserves du camp',
+  [Action.Sow]: 'sème des graines près du camp',
+  [Action.Harvest]: 'récolte le champ',
 };
 
 export enum Cause {
@@ -120,6 +125,14 @@ export interface Tribe {
   /** Réserves de nourriture au camp (en unités de faim) et ce qu'on y a mangé cette saison. */
   store: number;
   storeEaten: number;
+  /** Plantes spontanées autour du camp (graines jetées), champ semé (en nourriture semée), maturité 0..1,
+   *  grain en réserve, total récolté, et meilleur savoir de semeur de la tribu. */
+  volunteer: number;
+  field: number;
+  crop: number;
+  grain: number;
+  harvested: number;
+  fieldSkill: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -137,6 +150,9 @@ export enum FireFirst {
   Shelter = 1024,
   Dried = 2048,
   Stores = 4096,
+  Sown = 8192,
+  Harvest = 16384,
+  Village = 32768,
 }
 
 // Rythme des besoins, par heure de jeu.
@@ -230,6 +246,7 @@ export class People {
   readonly kWear: Float32Array;
   readonly kBuild: Float32Array;
   readonly kDry: Float32Array;
+  readonly kSow: Float32Array;
   /** Peaux portées (0..3) et vêtement (0 = rien, 1 = neuf). */
   readonly hides: Float32Array;
   readonly clothes: Float32Array;
@@ -301,6 +318,7 @@ export class People {
     this.kWear = f();
     this.kBuild = f();
     this.kDry = f();
+    this.kSow = f();
     this.hides = f();
     this.clothes = f();
     this.lastForeign = new Int32Array(capacity).fill(-1);
@@ -409,6 +427,12 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       fightTold: {},
       store: 0,
       storeEaten: 0,
+      volunteer: 0,
+      field: 0,
+      crop: 0,
+      grain: 0,
+      harvested: 0,
+      fieldSkill: 0,
     };
     people.tribes.push(tribe);
     const size = 15 + rng.int(8);
@@ -570,8 +594,13 @@ export function updatePeople(
         performBuild(people, i, tribe, world, tile, rng, chronicle, tick);
       else if (people.action[i] === Action.Store) performStore(people, i, tribe, rng, chronicle, tick);
       else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
+      else if (people.action[i] === Action.Sow) performSow(people, i, tribe, rng);
+      else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe);
       else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, tile, chronicle, tick, () => walk(people, i, world, W, H));
       else perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat);
+    // En mangeant au camp ce qu'on a cueilli, on jette des graines par terre.
+    if ((people.action[i] === Action.EatProvisions || people.action[i] === Action.TakeStore) && dist(people.x[i], people.y[i], tribe.campX, tribe.campY, W) < CAMP_RADIUS)
+      dropSeeds(tribe, world, tileAt(world, tribe.campX, tribe.campY));
   }
 
   // Rencontres entre tribus voisines.
@@ -584,6 +613,7 @@ export function updatePeople(
     dailyTools(people, chronicle, tick);
     dailyCraft(people, chronicle, tick);
     dailyStore(people, chronicle, tick, Math.floor(day));
+    dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
   }
 
   // Le soir, autour du camp, on se raconte où trouver à manger.
@@ -782,7 +812,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     return food + water + warmth;
   };
   const restless = 0.45 + 0.2 * people.caution[leader] - 0.15 * people.curiosity[leader];
-  if (hunger < restless && score(here) > 0.6) return;
+  // Un champ qui pousse ou du grain en réserve retiennent la tribu.
+  const stay = attachment(tribe);
+  if (hunger < restless + stay && score(here) > 0.6 - stay) return;
 
   const radius = 1 + Math.round(2 * people.curiosity[leader]);
   let best = findNear(world, tribe.campX, tribe.campY, radius, score);
@@ -795,7 +827,7 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     const s = score(tileAt(world, people.foodX[i], people.foodY[i])) / (1 + 0.1 * d);
     if (s > bestScore) (bestScore = s), (best = [people.foodX[i], people.foodY[i]]);
   }
-  if (!best || tileAt(world, best[0], best[1]) === here || bestScore < score(here) + 0.1) return;
+  if (!best || tileAt(world, best[0], best[1]) === here || bestScore < score(here) + 0.1 + stay) return;
   const from = world.biome[here];
   // Le feu ne suit la tribu que si quelqu'un sait le transporter.
   if (tribe.campFire > 0 && !(people.members[tribe.id] ?? []).some((j) => people.kCarry[j] >= KNOWS)) tribe.campFire = 0;
@@ -805,6 +837,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   // Les réserves sèches se portent ; un tas de nourriture fraîche reste sur place.
   if (!(people.members[tribe.id] ?? []).some((j) => people.kDry[j] >= KNOWS)) tribe.store = 0;
   else tribe.store = Math.min(tribe.store, 0.3 * 2 * tribe.population);
+  // Le champ reste sur place ; on emporte un peu de grain.
+  tribe.field = tribe.crop = tribe.volunteer = 0;
+  tribe.grain = Math.min(tribe.grain, 0.6 * tribe.population);
   tribe.lastMoveDay = day;
   // Seuls les départs vers un autre type de paysage entrent dans la chronique.
   const to = world.biome[tileAt(world, best[0], best[1])];
@@ -954,7 +989,7 @@ export interface PeopleView {
   torch: Uint8Array;
   generation: Uint16Array;
   leaders: number[];
-  tribes: { id: number; name: string; color: [number, number, number]; campX: number; campY: number; population: number; campFire: number; store: number }[];
+  tribes: { id: number; name: string; color: [number, number, number]; campX: number; campY: number; population: number; campFire: number; store: number; field: number; crop: number }[];
 }
 
 export function packPeople(p: People): PeopleView {
@@ -984,7 +1019,7 @@ export function packPeople(p: People): PeopleView {
     torch: new Uint8Array(n),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store }) => ({ id, name, color, campX, campY, population, campFire, store })),
+    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop }) => ({ id, name, color, campX, campY, population, campFire, store: store + grain, field, crop })),
   };
   // Nombre d'enfants vivants de chaque personne.
   const children = new Map<number, number>();
