@@ -1,5 +1,7 @@
 import { Action, CAMP_RADIUS, NEAR, WATER_MIN, countNear, dist, findNear, hungriestNear, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
+import type { Fire } from '../climate/fire';
+import { KNOWS, fireValue } from './learning';
 import type { Rng } from '../core/rng';
 import type { World } from '../world/world';
 
@@ -7,6 +9,7 @@ export interface DecideContext {
   people: People;
   world: World;
   climate: Climate;
+  fire: Fire;
   rng: Rng;
   tribe: Tribe;
   tile: number;
@@ -22,8 +25,12 @@ export interface Choice {
   reason: string;
 }
 
-interface Option extends Choice {
+interface Option {
   score: number;
+  action: Action;
+  reason: string;
+  /** Cible, ou fonction qui la calcule (seulement si l'option est choisie). */
+  target: [number, number] | null | (() => [number, number]);
 }
 
 /**
@@ -51,9 +58,26 @@ export function decide(i: number, ctx: DecideContext): Choice {
   const atCamp = dist(x, y, tribe.campX, tribe.campY, W) < CAMP_RADIUS;
   const arrived = dist(x, y, p.targetX[i], p.targetY[i], W) < 0.04;
   const options: Option[] = [];
-  const add = (score: number, action: Action, reason: string, target: [number, number] | null = null) => {
+  const add = (score: number, action: Action, reason: string, target: Option['target'] = null) => {
     if (score > 0) options.push({ score, action, reason, target });
   };
+
+  const seen = ctx.fire.active.length && ctx.fire.maybeNear(x, y) ? senseFire(ctx.fire, world, x, y) : null;
+
+  // --- Petits enfants : ils suivent leur mère ---
+  const mother = p.mother[i];
+  if (p.age[i] < 6 && mother >= 0 && p.alive[mother]) {
+    if (seen && seen.flameD < 1.2) {
+      // Avec le feu tout près, on reste collé à sa mère (qui porte les plus petits) ; seul, on se sauve.
+      if (p.action[mother] === Action.Flee && p.age[i] < 3) add(1.6, Action.Flee, 'sa mère l’emporte loin du feu', [p.x[mother], p.y[mother]]);
+      else if (ctx.fire.flame[tile] > 0.15) add(1.5, Action.Flee, 'a peur du feu, se sauve', seen.safe);
+    }
+    if (p.action[mother] === Action.Sleep || (night && atCamp)) add(0.9, Action.Sleep, 'dort contre sa mère');
+    const d = dist(x, y, p.x[mother], p.y[mother], W);
+    if (d > 0.08) add(0.8, Action.Socialize, `suit sa mère, ${p.names[mother]}`, [p.x[mother], p.y[mother]]);
+    add(0.3, Action.Idle, `joue près de sa mère`);
+    return pick(options, rng, current, arrived);
+  }
 
   // Seuil à partir duquel un besoin inquiète : plus bas chez les prudents.
   const worry = (need: number) => clamp01((need - (0.45 - 0.25 * ca)) / (0.55 + 0.25 * ca));
@@ -110,6 +134,98 @@ export function decide(i: number, ctx: DecideContext): Choice {
     }
   }
 
+  // --- Le feu : peur, fascination, chaleur, et bêtes tuées par les flammes ---
+  if (seen) {
+    const { fire } = ctx;
+    if (seen.flameD < 1.6) {
+      // Tout le monde craint les flammes ; les prudents fuient de plus loin.
+      const fear = clamp01((1.6 - seen.flameD) / 1.2);
+      const onFire = fire.flame[tile] > 0.15 ? 2 : 0;
+      const away = seen.safe;
+      add(fear * (0.9 + 0.9 * ca) + onFire, Action.Flee, ca > 0.65 ? `prudent${e}, a peur du feu et s'enfuit` : "le feu approche, s'enfuit", away);
+    }
+    if (seen.flameD > 0.7 && !child) {
+      // Les curieux et les téméraires sont fascinés : ils vont regarder, sans trop s'approcher.
+      const urge = cu * (1 - ca) * 1.3 - hungry * 0.4 - thirsty * 0.6;
+      const toward = towards(x, y, seen.fx, seen.fy, seen.flameD - 0.85, W);
+      add(urge, Action.WatchFire, cu > 0.6 ? `curieu${male ? 'x' : 'se'}, fasciné${e} par le feu, s'approche` : `téméraire, va voir le feu de plus près`, toward);
+    }
+    if (seen.emberD < 2.5 && p.cold[i] > 0.15) {
+      // Avoir froid et sentir la chaleur des braises : on y va, d'autant plus qu'on est curieux et peu craintif.
+      const d = seen.emberD;
+      add(p.cold[i] * (0.7 + 0.6 * cu) * (1 - 0.4 * ca) + (night ? 0.1 : 0) - d * 0.05, Action.WarmByFire, `a froid, sent la chaleur des braises`, d > 0.2 ? [seen.ex, seen.ey] : null);
+    }
+    if (seen.carcassD < 2.5 && fire.flame[seen.carcassTile] < 0.1) {
+      const smell = Math.min(1, fire.carcass[seen.carcassTile] * 3);
+      add((0.25 + hungry * 1.1 + dr * 0.2) * smell * (1 - 0.35 * ca) - seen.carcassD * 0.05, Action.Scavenge, hungry > 0.3 ? 'a faim, des bêtes ont péri dans le feu' : 'ramasse la viande laissée par le feu', [seen.cx, seen.cy]);
+    }
+  }
+
+  // --- Ce qu'on a appris du feu : le rapporter, l'entretenir, l'allumer ---
+  const value = fireValue(p, i);
+  const knowsCarry = p.kCarry[i] >= KNOWS, knowsFeed = p.kFeed[i] >= KNOWS, knowsMake = p.kMake[i] >= KNOWS;
+  if (p.torch[i] > 0 && tribe.campFire < 0.3) {
+    add(0.55 + value * 0.8, Action.CarryFire, value > 0.4 ? 'rapporte le feu pour réchauffer les siens' : 'rapporte au camp la branche qui brûle', [tribe.campX, tribe.campY]);
+  }
+  if (seen && p.torch[i] <= 0 && p.age[i] >= 10 && tribe.campFire < 0.3) {
+    const source: [number, number] | null =
+      seen.emberD < 2.5 ? [seen.ex, seen.ey] : seen.flameD < 2.5 && seen.flameD > 0.9 ? towards(x, y, seen.fx, seen.fy, seen.flameD - 0.95, W) : null;
+    if (source) {
+      const urge = knowsCarry ? 0.3 + value * 0.9 : cu * (1 - 0.5 * ca) * (0.4 + value * 0.8);
+      add(
+        urge - hungry * 0.3 - thirsty * 0.5,
+        Action.TakeFire,
+        knowsCarry ? 'sait qu’une branche garde le feu, va en chercher' : value > 0.3 ? `curieu${male ? 'x' : 'se'}, veut emporter un peu de cette chaleur` : `curieu${male ? 'x' : 'se'}, ramasse une branche qui brûle`,
+        source,
+      );
+    }
+  }
+  if (atCamp && p.age[i] >= 8 && tribe.campFire > 0 && tribe.campFire < 0.75) {
+    // Plus le feu est près de mourir, plus c'est pressant (au point de se relever la nuit).
+    const urgency = tribe.campFire < 0.3 ? (0.3 - tribe.campFire) * 2.5 * (0.5 + value) : 0;
+    const s = knowsFeed ? (0.75 - tribe.campFire) * (0.6 + 0.5 * dr + 0.5 * value) + 0.15 + urgency : cu * (0.3 + 0.3 * (1 - ca)) * (1 - tribe.campFire);
+    add(s, Action.FeedFire, knowsFeed ? 'le feu faiblit, lui donne du bois' : `curieu${male ? 'x' : 'se'}, jette une branche dans le feu`);
+  }
+  if (atCamp && knowsFeed && tribe.campFire > 0 && p.age[i] >= 12) {
+    // Quelqu'un reste veiller sur le feu : plutôt les prudents et ceux qui y tiennent, surtout s'il n'y a personne d'autre.
+    add((0.2 + 0.4 * value + 0.2 * ca) * (ctx.company < 2 ? 1 : 0.45), Action.Idle, 'veille sur le feu du camp');
+  }
+  if (!atCamp && knowsFeed && p.age[i] >= 8 && tribe.campFire > 0 && tribe.campFire < 0.45) {
+    // Le feu du camp va mourir : ceux qui savent l'entretenir rentrent s'en occuper (les plus attachés au feu d'abord).
+    const d = dist(x, y, tribe.campX, tribe.campY, W);
+    if (d < 2) add((0.45 - tribe.campFire) * 2 * (0.4 + value + 0.3 * dr) - d * 0.1, Action.GoCamp, 'le feu du camp faiblit, rentre le nourrir', () => jitter(rng, tribe.campX, tribe.campY, 0.1));
+  }
+  if (atCamp && !night && p.age[i] >= 12 && tribe.campFire <= 0) {
+    if (knowsMake) add(0.25 + value * 0.6 + p.cold[i] * 0.6, Action.MakeFire, 'sait allumer le feu, frotte des bois');
+    else if (knowsFeed && value > 0.35) add(cu * value * 0.45 * (0.5 + p.boredom[i]), Action.MakeFire, 'regrette le feu, cherche comment le faire naître');
+  }
+
+  // --- Pierre taillée ---
+  if (!night && p.age[i] >= 10) {
+    const stoneHere = world.stone[tile] / 255;
+    if (p.kKnap[i] >= KNOWS && p.tool[i] < 0.25) {
+      // On sait tailler : on refait un outil quand le sien est émoussé, là où il y a de la bonne pierre.
+      const target = stoneHere >= 0.25 ? null : findNear(world, x, y, 1.5, (j) => (world.stone[j] > 80 ? world.stone[j] : -1));
+      if (stoneHere >= 0.25 || target)
+        add((0.25 - p.tool[i]) * 2 * (0.5 + dr) + 0.15 - hungry * 0.4 - thirsty * 0.5, Action.Knap, 'son outil est émoussé, en taille un autre', target);
+    } else if (p.kKnap[i] < KNOWS && stoneHere >= 0.3 && hungry < 0.3 && thirsty < 0.2) {
+      // Les curieux désœuvrés cassent des pierres pour voir.
+      add(cu * (0.12 + 0.2 * p.boredom[i]), Action.Knap, `curieu${male ? 'x' : 'se'}, casse des pierres pour voir`);
+    }
+  }
+
+  // --- Vêtements et abri ---
+  if (!night && p.age[i] >= 12 && p.kWear[i] >= KNOWS && p.hides[i] >= 1 && p.clothes[i] < 0.35) {
+    add((0.35 - p.clothes[i]) * 1.5 * (0.5 + dr) + p.cold[i] * 0.5 + 0.1 - hungry * 0.3, Action.MakeClothes, 'son vêtement est usé, en taille un autre dans une peau');
+  }
+  if (!night && atCamp && p.age[i] >= 12) {
+    const coldSeason = climate.temperature[tile] < 14 || climate.rain[tile] > 0.5;
+    if (p.kBuild[i] >= KNOWS && tribe.shelter < 0.7 && world.wood[tile] > 30)
+      add((0.7 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.6) + 0.05 - hungry * 0.3, Action.Build, coldSeason ? 'renforce l’abri avant le froid' : "répare l'abri du camp");
+    else if (p.kBuild[i] < KNOWS && p.cold[i] > 0.25 && world.wood[tile] > 60)
+      add(p.cold[i] * cu * 0.5, Action.Build, 'a froid, appuie des branches contre le vent');
+  }
+
   // --- Partager ---
   if (p.provisions[i] > 0.25 && ctx.company > 0) {
     const j = hungriestNear(p, i);
@@ -128,7 +244,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
       // Les aventuriers (curieux et peu prudents) dorment à la belle étoile plutôt que de rentrer.
       const adventurous = cu * (1 - ca) * (1 - p.cold[i]);
       if (adventurous > 0.2) add(sleepiness * (0.6 + adventurous), Action.Sleep, 'dort à la belle étoile, loin du camp');
-      add(sleepiness * (0.8 + 0.3 * ca), Action.GoCamp, night ? 'la nuit tombe, rentre dormir au camp' : 'fatigué' + e + ', rentre au camp', jitter(rng, tribe.campX, tribe.campY, 0.15));
+      add(sleepiness * (0.8 + 0.3 * ca), Action.GoCamp, night ? 'la nuit tombe, rentre dormir au camp' : 'fatigué' + e + ', rentre au camp', () => jitter(rng, tribe.campX, tribe.campY, 0.15));
     }
   }
   if (p.cold[i] > 0.3) {
@@ -139,7 +255,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   // --- Compagnie ---
   const lonely = p.loneliness[i] * (0.3 + so);
-  if (lonely > 0.2 && !atCamp) add(lonely, Action.Socialize, so > 0.65 ? 'sociable, rejoint les autres' : 'se sent seul' + e, jitter(rng, tribe.campX, tribe.campY, 0.15));
+  if (lonely > 0.2 && !atCamp) add(lonely, Action.Socialize, so > 0.65 ? 'sociable, rejoint les autres' : 'se sent seul' + e, () => jitter(rng, tribe.campX, tribe.campY, 0.15));
 
   // --- Exploration (jamais la nuit ; les enfants restent près du camp) ---
   if (!night && !child) {
@@ -156,12 +272,15 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   // --- Ne rien faire de spécial ---
   add(0.12 + (1 - dr) * 0.15, Action.Idle, dr < 0.35 ? `nonchalant${e}` : '');
-  if (!night && !atCamp && current !== Action.Explore) add(0.18 + ca * 0.2, Action.GoCamp, 'reste près du camp', jitter(rng, tribe.campX, tribe.campY, 0.25));
-  if (!night && atCamp) add(0.1 + 0.1 * cu, Action.Wander, '', jitter(rng, tribe.campX, tribe.campY, 0.3));
+  if (!night && !atCamp && current !== Action.Explore) add(0.18 + ca * 0.2, Action.GoCamp, 'reste près du camp', () => jitter(rng, tribe.campX, tribe.campY, 0.25));
+  if (!night && atCamp) add(0.1 + 0.1 * cu, Action.Wander, '', () => jitter(rng, tribe.campX, tribe.campY, 0.3));
 
-  // --- Choix ---
+  return pick(options, rng, current, arrived);
+}
+
+function pick(options: Option[], rng: Rng, current: Action, arrived: boolean): Choice {
   // Continuer ce qu'on a commencé (un trajet en cours) est un peu favorisé.
-  const moving = current === Action.GoDrink || current === Action.GoEat || current === Action.GoCamp || current === Action.Socialize || current === Action.Wander;
+  const moving = current === Action.GoDrink || current === Action.GoEat || current === Action.GoCamp || current === Action.Socialize || current === Action.Wander || current === Action.WatchFire;
   let best: Option | null = null;
   let bestScore = -Infinity;
   for (const o of options) {
@@ -172,7 +291,76 @@ export function decide(i: number, ctx: DecideContext): Choice {
     }
     if (s > bestScore) (bestScore = s), (best = o);
   }
-  return best ?? { action: Action.Idle, target: null, reason: '' };
+  if (!best) return { action: Action.Idle, target: null, reason: '' };
+  const target = typeof best.target === 'function' ? best.target() : best.target;
+  return { action: best.action, reason: best.reason, target };
+}
+
+interface FireSense {
+  flameD: number;
+  fx: number;
+  fy: number;
+  emberD: number;
+  ex: number;
+  ey: number;
+  carcassD: number;
+  cx: number;
+  cy: number;
+  carcassTile: number;
+  /** Refuge le plus proche : sans flammes à côté, de préférence déjà brûlé (le feu n'y reviendra pas). */
+  safe: [number, number];
+}
+
+/** Ce qu'on voit du feu autour de soi (deux cases à la ronde) : flammes, braises, bêtes mortes. */
+function senseFire(fire: Fire, world: World, x: number, y: number): FireSense | null {
+  const W = world.width;
+  const x0 = Math.floor(x), y0 = Math.floor(y);
+  let s: FireSense | null = null;
+  for (let dy = -2; dy <= 2; dy++) {
+    const yy = y0 + dy;
+    if (yy < 0 || yy >= world.height) continue;
+    for (let dx = -2; dx <= 2; dx++) {
+      const j = yy * W + ((x0 + dx + W) % W);
+      const f = fire.flame[j], em = fire.ember[j], c = fire.carcass[j];
+      if (f <= 0 && em <= 0.05 && c <= 0.05) continue;
+      s ??= { flameD: 99, fx: 0, fy: 0, emberD: 99, ex: 0, ey: 0, carcassD: 99, cx: 0, cy: 0, carcassTile: j, safe: [x, y] };
+      const cx = x0 + dx + 0.5, cy = yy + 0.5;
+      const d = Math.hypot(cx - x, cy - y);
+      if (f > 0 && d < s.flameD) (s.flameD = d), (s.fx = cx), (s.fy = cy);
+      if (em > 0.05 && f <= 0 && d < s.emberD) (s.emberD = d), (s.ex = cx), (s.ey = cy);
+      if (c > 0.05 && d < s.carcassD) (s.carcassD = d), (s.cx = cx), (s.cy = cy), (s.carcassTile = j);
+    }
+  }
+  if (s && s.flameD < 2) {
+    let best = Infinity;
+    for (let dy = -2; dy <= 2; dy++) {
+      const yy = y0 + dy;
+      if (yy < 0 || yy >= world.height) continue;
+      for (let dx = -2; dx <= 2; dx++) {
+        const j = yy * W + ((x0 + dx + W) % W);
+        if (fire.flame[j] > 0 || world.elevation[j] < 0) continue;
+        let around = 0;
+        for (let ky = -1; ky <= 1; ky++) {
+          const ny = yy + ky;
+          if (ny < 0 || ny >= world.height) continue;
+          for (let kx = -1; kx <= 1; kx++) if (fire.flame[ny * W + ((x0 + dx + kx + W) % W)] > 0) around++;
+        }
+        const cx = x0 + dx + 0.5, cy = yy + 0.5;
+        const score = Math.hypot(cx - x, cy - y) + around * 0.4 - fire.burnt[j] * (around ? 0.3 : 1.2);
+        if (score < best) (best = score), (s.safe = [cx, cy]);
+      }
+    }
+  }
+  return s;
+}
+
+function towards(x: number, y: number, fx: number, fy: number, r: number, W: number): [number, number] {
+  let dx = fx - x;
+  if (dx > W / 2) dx -= W;
+  if (dx < -W / 2) dx += W;
+  const dy = fy - y;
+  const d = Math.hypot(dx, dy) || 1;
+  return [x + (dx / d) * r, y + (dy / d) * r];
 }
 
 function exploreReason(cu: number, e: string): string {

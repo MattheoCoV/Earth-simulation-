@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { packPeople } from '../agents/people';
 import { packClimate } from '../climate/climate';
+import { packFire } from '../climate/fire';
 import { Simulation } from '../core/simulation';
 import { renderTerrain } from '../render/terrain';
 import { Clock } from './clock';
@@ -33,7 +34,9 @@ function post(msg: FromWorker, transfer: Transferable[] = []) {
 function sendClimate(s: Simulation) {
   sentClimateVersion = s.climate.version;
   const climate = packClimate(s.climate);
-  post({ type: 'climate', seed: s.seed, tick: s.tick, climate }, Object.values(climate).map((a) => a.buffer));
+  const burnt = new Uint8Array(s.fire.burnt.length);
+  for (let i = 0; i < burnt.length; i++) burnt[i] = s.fire.burnt[i] * 255;
+  post({ type: 'climate', seed: s.seed, tick: s.tick, climate, burnt }, [...Object.values(climate).map((a) => a.buffer), burnt.buffer]);
 }
 
 function sendWorld(s: Simulation) {
@@ -63,7 +66,11 @@ function snapshot() {
   if (!sim) return;
   const events = sim.chronicle.since(lastEventId);
   if (events.length) lastEventId = events[events.length - 1].id;
-  post({ type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, measuredTps, people: packPeople(sim.people), events });
+  const fire = packFire(sim.fire);
+  post(
+    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, measuredTps, people: packPeople(sim.people), fire, events },
+    [fire.tiles.buffer, fire.flame.buffer, fire.ember.buffer],
+  );
 }
 
 function frame() {

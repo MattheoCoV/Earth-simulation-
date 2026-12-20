@@ -31,6 +31,7 @@ export function drawPeople(ctx: CanvasRenderingContext2D, cam: Camera, v: People
       ctx.lineWidth = 2;
       ctx.strokeStyle = 'rgba(10,14,28,0.9)';
       ctx.stroke();
+      if (t.campFire > 0) drawFlame(ctx, sx + 9, sy - 2, 5, t.campFire);
       const label = `${t.name} · ${t.population}`;
       ctx.lineWidth = 4;
       ctx.strokeText(label, sx, sy - 13);
@@ -53,6 +54,8 @@ export function drawPeople(ctx: CanvasRenderingContext2D, cam: Camera, v: People
     ctx.strokeStyle = rgb(t.color, 0.8);
     ctx.stroke();
     ctx.setLineDash([]);
+    // Le feu du camp, au centre.
+    if (t.campFire > 0) drawFlame(ctx, sx, sy, Math.max(7, 0.1 * z), t.campFire);
   }
   const r = Math.max(2.5, Math.min(5, z * 0.08));
   for (let k = 0; k < v.id.length; k++) {
@@ -67,6 +70,8 @@ export function drawPeople(ctx: CanvasRenderingContext2D, cam: Camera, v: People
     ctx.lineWidth = 1;
     ctx.strokeStyle = 'rgba(10,14,28,0.9)';
     ctx.stroke();
+    // Une branche enflammée à la main.
+    if (v.torch[k]) drawFlame(ctx, sx + r, sy - r, Math.max(3, r * 0.9), 0.8);
     if (v.id[k] === selectedId) {
       ctx.beginPath();
       ctx.arc(sx, sy, r + 5, 0, Math.PI * 2);
@@ -99,4 +104,19 @@ export function hitTest(
     if (d < bestD) (bestD = d), (best = k);
   }
   return best >= 0 ? { kind: 'person', k: best } : null;
+}
+
+/** Une petite flamme lumineuse (feu de camp, branche portée). */
+function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, strength: number): void {
+  const flicker = 0.85 + 0.15 * Math.sin(performance.now() * 0.015 + x);
+  const r = size * (1.6 + strength) * flicker;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, 'rgba(255,230,150,0.95)');
+  g.addColorStop(0.35, `rgba(255,140,40,${0.6 + 0.3 * strength})`);
+  g.addColorStop(1, 'rgba(220,60,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  ctx.restore();
 }

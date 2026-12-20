@@ -99,7 +99,16 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
 7. **Feu naturel** : foudre, propagation selon le vent et la sécheresse, extinction, effets (chaleur, lumière, peur des animaux, cuisson). *Tu vois : des feux de forêt en été.*
 8. **Apprentissage et découverte** : curiosité, expériences, associations, imitation, transmission aux enfants, oubli. Feu observé → feu transporté et entretenu → feu allumé par friction. **Chronique** des événements (« An 3, été : Ana est la première à rapporter une braise au camp »). *Tu vois : la V1.*
 
-**Après la V1** (idées, à décider ensemble) : outils en pierre, cuisson et conservation, abris, langage et noms, populations agrégées, territoires, conflits et échanges entre tribus, agriculture, élevage, villages, croyances…
+**Après la V1** (Mat, 20/12 : « enchaîne tout »). Même principe : on code les lois du monde et ce qu'un humain peut tenter, jamais les découvertes elles-mêmes.
+
+9. **Outils en pierre** : en cassant des pierres, un éclat coupant ; tailler devient un savoir. Chasse plus efficace, découpe (plus de viande par bête), outils qui s'usent. *Tu vois : des tribus outillées et d'autres non.*
+10. **Peaux, vêtements et abris** : les peaux des bêtes chassées protègent du froid, les abris de branches protègent du vent et le feu de la pluie. Les tribus peuvent alors vivre plus au nord. *Tu vois : l'humanité s'étendre vers le froid.*
+11. **Rencontres entre tribus** : territoires, méfiance ou curiosité selon le caractère, échanges de savoirs (une tribu apprend le feu d'une autre), mariages entre tribus, conflits pour les bons coins. *Tu vois : les savoirs voyager.*
+12. **Conservation et stocks** : viande séchée ou fumée près du feu, réserves pour l'hiver. *Tu vois : des tribus qui passent l'hiver sans famine.*
+13. **Agriculture** : des graines tombées près du camp repoussent ; certains le remarquent et replantent ; la tribu se fixe. *Tu vois : les premiers villages.*
+14. **Populations agrégées** : au-delà de quelques centaines d'habitants, les groupes lointains passent en mode « chiffres » pour garder la simulation fluide.
+
+Plus tard (à décider) : élevage, langage, croyances, échanges de biens…
 
 ---
 

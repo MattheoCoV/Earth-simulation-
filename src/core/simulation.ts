@@ -1,5 +1,7 @@
-import { People, spawnTribes, updatePeople } from '../agents/people';
+import { People, dist, spawnTribes, updatePeople } from '../agents/people';
+import { BIOMES, type Biome } from '../world/biomes';
 import { Climate, ECOLOGY_DAYS } from '../climate/climate';
+import { FIRE_STEP_HOURS, Fire } from '../climate/fire';
 import { Chronicle } from '../events/chronicle';
 import { generateWorld } from '../world/generate';
 import { WORLD_HEIGHT, WORLD_WIDTH, type World } from '../world/world';
@@ -17,6 +19,7 @@ export class Simulation {
   readonly rng: Rng;
   readonly world: World;
   readonly climate: Climate;
+  readonly fire: Fire;
   readonly people = new People();
   readonly chronicle = new Chronicle();
   tick = 0;
@@ -31,13 +34,41 @@ export class Simulation {
     // soient déjà dans un état naturel au premier printemps.
     for (let d = -DAYS_PER_YEAR; d < 0; d += ECOLOGY_DAYS) this.climate.update(d + DAYS_PER_YEAR * 1000);
     this.climate.update(0);
+    this.fire = new Fire(this.world, this.climate, seed);
+    for (let k = 0; k < 6; k++) this.fire.weekly(0);
     spawnTribes(this.people, this.world, this.rng, this.chronicle);
+  }
+
+  /** Jour du dernier feu raconté, par tribu (pour ne pas répéter la chronique). */
+  private lastFireTold = new Map<number, number>();
+
+  /** La chronique raconte les feux allumés par la foudre près d'un camp. */
+  private tellFires(): void {
+    const W = this.world.width;
+    const day = this.tick / TICKS_PER_DAY;
+    for (const i of this.fire.newFires) {
+      const fx = (i % W) + 0.5, fy = Math.floor(i / W) + 0.5;
+      for (const t of this.people.tribes) {
+        if (t.population <= 0 || day - (this.lastFireTold.get(t.id) ?? -1e9) < 60) continue;
+        if (dist(fx, fy, t.campX, t.campY, W) > 4) continue;
+        this.lastFireTold.set(t.id, day);
+        const where = BIOMES[this.world.biome[i] as Biome].name.toLowerCase();
+        this.chronicle.add(this.tick, `Un orage éclate : la foudre met le feu (${where}) non loin du camp de la tribu ${t.name}.`, t.id);
+      }
+    }
   }
 
   /** Avance la simulation d'une heure de jeu. */
   step(): void {
     this.tick++;
-    if (this.tick % TICKS_PER_ECOLOGY === 0) this.climate.update(this.tick / TICKS_PER_DAY);
-    updatePeople(this.people, this.world, this.climate, this.rng, this.chronicle, this.tick, this.tick % TICKS_PER_DAY);
+    if (this.tick % TICKS_PER_ECOLOGY === 0) {
+      this.climate.update(this.tick / TICKS_PER_DAY);
+      this.fire.weekly(this.tick / TICKS_PER_DAY);
+    }
+    if (this.tick % FIRE_STEP_HOURS === 0) {
+      this.fire.step(this.tick % TICKS_PER_DAY);
+      if (this.fire.newFires.length) this.tellFires();
+    }
+    updatePeople(this.people, this.world, this.climate, this.fire, this.rng, this.chronicle, this.tick, this.tick % TICKS_PER_DAY);
   }
 }

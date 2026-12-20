@@ -1,11 +1,23 @@
+import type { FireView } from '../climate/fire';
 import { ACTION_LABELS, type Action, type PeopleView } from '../agents/people';
 import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
 
 /** Panneau d'informations sur la case touchée. */
-export function renderInspector(el: HTMLElement, world: World, climate: ClimateView | null, x: number, y: number): void {
+export function renderInspector(
+  el: HTMLElement,
+  world: World,
+  climate: ClimateView | null,
+  x: number,
+  y: number,
+  burnt?: Uint8Array,
+  fire?: FireView,
+): void {
   const i = tileIndex(world, x, y);
+  const k = fire ? fire.tiles.indexOf(i) : -1;
+  const fireLabel =
+    k >= 0 && fire!.flame[k] > 0 ? 'en feu !' : k >= 0 && fire!.ember[k] > 12 ? 'braises encore chaudes' : burnt && burnt[i] > 40 ? (burnt[i] > 160 ? 'brûlé récemment' : 'repousse après un feu') : '';
   const b = world.biome[i] as Biome;
   const lat = latitude(Math.floor(y), world.height);
   const elev = world.elevation[i];
@@ -26,6 +38,7 @@ export function renderInspector(el: HTMLElement, world: World, climate: ClimateV
       <dt>Température moyenne</dt><dd>${world.temperature[i].toFixed(0)} °C</dd>
       ${climate ? `<dt>Pluie cette semaine</dt><dd>${rainLabel(climate.rain[i])}</dd>` : ''}
       ${climate && elev >= 0 && climate.snow[i] > 5 ? `<dt>Neige</dt><dd>${snowLabel(climate.snow[i])}</dd>` : ''}
+      ${fireLabel ? `<dt>Feu</dt><dd>${fireLabel}</dd>` : ''}
       ${climate && elev < 0 && climate.seaIce[i] > 128 ? `<dt>Banquise</dt><dd>oui</dd>` : ''}
     </dl>
     ${
@@ -62,8 +75,10 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number): void {
   el.innerHTML = `
     <button class="close" aria-label="Fermer">×</button>
     <h2><span class="dot" style="background:rgb(${t.color.join(',')})"></span>${v.names[k]}</h2>
-    <p class="sub">${male ? 'Homme' : 'Femme'}, ${Math.floor(v.age[k])} ans · tribu ${t.name}${leader ? ` · ${male ? 'doyen' : 'doyenne'}, guide la tribu` : ''}</p>
+    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu ${t.name}${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${male ? 'doyen' : 'doyenne'}, guide la tribu` : ''}</p>
+    ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
     <p class="traits">${v.traits[k].map((w) => `<span>${w}</span>`).join('')}</p>
+    ${v.knows[k] ? `<p class="sub">🔥 ${male ? 'Il' : 'Elle'} ${v.knows[k]}.</p>` : ''}
     <p class="doing">${male ? 'Il' : 'Elle'} ${ACTION_LABELS[v.action[k] as Action]}${reason}.</p>
     <ul class="res">
       ${bar('Faim', v.hunger[k])}
