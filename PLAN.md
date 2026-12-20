@@ -41,9 +41,9 @@ Ce document résume ce que tu as répondu, les choix techniques que je propose (
 - Canvas 2D au départ : simple et largement assez rapide pour une carte en tuiles et quelques centaines d'habitants.
 - Passage à WebGL (ex. PixiJS) seulement si on manque de performance.
 
-### Simulation reproductible
+### Graine aléatoire (interne)
 - Tout le hasard vient d'un générateur à **graine** (seed). Même graine = même monde = même histoire.
-- **Pourquoi** : on peut rejouer une histoire intéressante, comparer deux mondes, et surtout corriger les bugs.
+- **Pourquoi** : pas de fonction « rejouer » pour toi, mais c'est indispensable pour reproduire et corriger un bug.
 
 ### Hébergement
 - **GitHub Pages**, gratuit : chaque version publiée est jouable à une adresse fixe depuis ton téléphone.
@@ -91,9 +91,9 @@ src/
 Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une étape = une PR.
 
 1. **Socle** : projet Vite + TypeScript, Web Worker, boucle de ticks, graine, mise en ligne sur GitHub Pages. *Tu vois : une page avec un compteur de temps et des boutons pause/vitesse.*
-2. **Monde** : carte générée (relief, humidité, température selon la latitude), biomes (forêt, prairie, désert, toundra, eau), ressources (baies, bois, pierre, eau), caméra tactile (glisser, pincer pour zoomer). *Tu vois : une planète différente à chaque graine.*
+2. **Monde** : carte générée (relief, humidité, température selon la latitude), biomes (forêt, prairie, désert, toundra, eau), ressources (baies, bois, pierre, eau), caméra tactile (glisser, pincer pour zoomer). *Tu vois : une planète réaliste, différente à chaque partie.*
 3. **Climat et saisons** : cycle jour/nuit, saisons, température, pluie, orages, végétation qui pousse et meurt, animaux simples (troupeaux qui broutent et migrent). *Tu vois : le monde vivre et changer avec les saisons.*
-4. **Habitants** : un petit groupe apparaît. Corps et besoins (faim, soif, froid, fatigue), mort, déplacement, cueillette, boire, dormir, chercher un abri. *Tu vois : des gens qui survivent… ou pas.*
+4. **Habitants** : plusieurs tribus apparaissent, éloignées les unes des autres, chaque habitant avec un nom. Corps et besoins (faim, soif, froid, fatigue), mort, déplacement, cueillette, boire, dormir, chercher un abri. *Tu vois : des gens qui survivent… ou pas.*
 5. **Décisions et mémoire** : utility AI, personnalité, mémoire des lieux (« il y avait des baies là-bas »), chasse en groupe. Inspecteur : touche un habitant pour voir ses besoins, ce qu'il pense et pourquoi. *Tu vois : chaque choix expliqué.*
 6. **Vie sociale** : couples, naissances, enfants, vieillissement, familles, groupes qui se séparent quand ils deviennent trop nombreux. *Tu vois : des générations.*
 7. **Feu naturel** : foudre, propagation selon le vent et la sécheresse, extinction, effets (chaleur, lumière, peur des animaux, cuisson). *Tu vois : des feux de forêt en été.*
@@ -103,6 +103,15 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
 
 ---
 
-## 6. Questions encore ouvertes
+## 6. Décisions prises (20/12/2026)
 
-Voir la conversation : je te les pose en questions-réponses, et je mettrai ce plan à jour avec tes réponses.
+| Question | Décision | Conséquence dans le plan |
+|---|---|---|
+| Planète | Inspirée de la vraie Terre | Carte générée, mais avec des règles terrestres : continents, latitude, climats, biomes réalistes. Pas une copie exacte de la Terre |
+| Départ | Plusieurs tribus éloignées | Étape 4 : 3 à 5 tribus placées loin les unes des autres, dans des biomes différents. On pourra comparer qui découvre le feu, et qui non |
+| Vitesse | 1 vie ≈ 10 minutes réelles, paramétrable plus tard | Vie moyenne ~35 ans de jeu → ~1 an ≈ 17 s à vitesse x1. Le réglage sera une seule constante, exposée dans l'interface plus tard |
+| Style | Réaliste | Carte aux couleurs naturelles (relief ombré, végétation, neige, eau), habitants petits et discrets, pas de pixel art |
+| Extinction | Autorisée | Si tout le monde meurt, la chronique l'annonce et on relance une nouvelle planète. Pas d'aide cachée pour les sauver |
+| Appareil | Téléphone et PC | Interface adaptative : tactile (glisser, pincer) et souris/clavier, dès l'étape 1 |
+| Rejouer | Non | Pas de bouton « rejouer ». La graine reste en interne, uniquement pour corriger les bugs |
+| Noms | Oui | Chaque habitant reçoit un nom généré, et la chronique raconte leurs exploits |
