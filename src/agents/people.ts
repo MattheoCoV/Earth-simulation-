@@ -5,6 +5,7 @@ import { TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { decide, type DecideContext } from '../mind/decide';
 import { describeTraits, rollTrait } from '../mind/personality';
+import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
 import { updateFamilies } from '../society/family';
 import { Biome } from '../world/biomes';
 import { latitude, type World } from '../world/world';
@@ -30,6 +31,10 @@ export enum Action {
   WatchFire,
   WarmByFire,
   Scavenge,
+  TakeFire,
+  CarryFire,
+  FeedFire,
+  MakeFire,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -51,6 +56,10 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.WatchFire]: "s'approche du feu",
   [Action.WarmByFire]: 'se réchauffe près du feu',
   [Action.Scavenge]: 'ramasse des bêtes tuées par le feu',
+  [Action.TakeFire]: 'prend une branche enflammée',
+  [Action.CarryFire]: 'rapporte le feu au camp',
+  [Action.FeedFire]: 'entretient le feu',
+  [Action.MakeFire]: 'frotte des bois pour faire du feu',
 };
 
 export enum Cause {
@@ -83,6 +92,9 @@ export interface Tribe {
   lastMoveDay: number;
   /** Premières fois vécues avec le feu (bits FireFirst), pour la chronique. */
   fireFirsts: number;
+  /** Feu du camp (0 = éteint, 1 = bien nourri) et nombre de jours qu'il brûle sans interruption. */
+  campFire: number;
+  fireDays: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -91,6 +103,10 @@ export enum FireFirst {
   Approached = 2,
   Warmed = 4,
   AteCooked = 8,
+  Carried = 16,
+  Fed = 32,
+  Kept = 64,
+  Made = 128,
 }
 
 // Rythme des besoins, par heure de jeu.
@@ -166,9 +182,20 @@ export class People {
   readonly partner: Int32Array;
   /** Jour du début de la grossesse (-1 si pas enceinte), jour de la dernière naissance. */
   readonly pregnantSince: Float32Array;
+  /** Père de l'enfant attendu. */
+  readonly babyFather: Int32Array;
   readonly lastBirth: Float32Array;
   /** Génération : 0 pour les fondateurs, puis +1 à chaque naissance. */
   readonly generation: Uint16Array;
+  // Savoirs sur le feu (voir mind/learning.ts), 0..1.
+  readonly kWarm: Float32Array;
+  readonly kFood: Float32Array;
+  readonly kBurn: Float32Array;
+  readonly kCarry: Float32Array;
+  readonly kFeed: Float32Array;
+  readonly kMake: Float32Array;
+  /** Branche enflammée portée à la main (0 = rien, 1 = flamme vive). */
+  readonly torch: Float32Array;
   readonly action: Uint8Array;
   /** Pourquoi l'habitant fait ce qu'il fait (affiché dans l'inspecteur). */
   readonly reason: string[] = [];
@@ -217,8 +244,16 @@ export class People {
     this.father = new Int32Array(capacity).fill(-1);
     this.partner = new Int32Array(capacity).fill(-1);
     this.pregnantSince = new Float32Array(capacity).fill(-1);
+    this.babyFather = new Int32Array(capacity).fill(-1);
     this.lastBirth = new Float32Array(capacity).fill(-1e9);
     this.generation = new Uint16Array(capacity);
+    this.kWarm = f();
+    this.kFood = f();
+    this.kBurn = f();
+    this.kCarry = f();
+    this.kFeed = f();
+    this.kMake = f();
+    this.torch = f();
     this.action = new Uint8Array(capacity);
   }
 
@@ -314,6 +349,8 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       population: 0,
       lastMoveDay: 0,
       fireFirsts: 0,
+      campFire: 0,
+      fireDays: 0,
     };
     people.tribes.push(tribe);
     const size = 15 + rng.int(8);
@@ -355,6 +392,7 @@ export function updatePeople(
   // Écart de température entre le jour et la nuit.
   const daily = -5 * Math.cos(((hour - 3) / 24) * Math.PI * 2);
   people.refreshMembers();
+  for (const t of people.tribes) if (t.campFire > 0) updateCampFire(t, climate, tileAt(world, t.campX, t.campY));
 
   for (let i = 0; i < people.count; i++) {
     if (!people.alive[i]) continue;
@@ -383,8 +421,18 @@ export function updatePeople(
     if (act === Action.Sleep || act === Action.Shelter) felt += company >= 2 ? 6 : 2;
     if (climate.snow[tile] > 0.3) felt -= 3;
     // Près des flammes ou des braises, il fait chaud.
-    const heat = fire.active.length && fire.maybeNear(people.x[i], people.y[i]) ? fire.heatAt(tile) : 0;
+    const wildHeat = fire.active.length && fire.maybeNear(people.x[i], people.y[i]) ? fire.heatAt(tile) : 0;
+    const heat = Math.max(wildHeat, campHeat(people, i, tribe, W));
     felt += heat * 18;
+    // Avoir chaud près du feu, c'est une expérience qu'on retient.
+    if (heat > 0.2 && (night || people.cold[i] > 0.05)) learn(people, i, 'warm', 0.02);
+    // Une grosse branche enflammée se consume en un jour et demi, la pluie l'éteint ; on peut la raviver avec du bois.
+    if (people.torch[i] > 0) {
+      people.torch[i] -= 1 / 36;
+      if (people.kFeed[i] >= KNOWS && world.wood[tile] > 60) people.torch[i] = Math.min(1, people.torch[i] + 0.12);
+      if (rng.chance(climate.rain[tile] * 0.15)) people.torch[i] = 0;
+      if (people.torch[i] < 0) people.torch[i] = 0;
+    }
     people.cold[i] = clamp01((12 - felt) / 30);
 
     let h = people.health[i];
@@ -393,8 +441,11 @@ export function updatePeople(
     if (felt < 0) h -= -felt * 0.0012;
     if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4) h += 0.004;
     // Pris dans les flammes : on se brûle (on survit si on en sort vite).
-    const burning = heat > 0 ? fire.flame[tile] : 0;
-    if (burning > 0.15) h -= burning * 0.015;
+    const burning = wildHeat > 0 ? fire.flame[tile] : 0;
+    if (burning > 0.15) {
+      h -= burning * 0.015;
+      learn(people, i, 'burn', 0.05);
+    }
     people.health[i] = Math.min(1, h);
 
     // --- Mort ---
@@ -452,11 +503,15 @@ export function updatePeople(
     }
 
     // --- Action ---
-    perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H);
+    if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, tile, chronicle, tick, () => walk(people, i, world, W, H)))
+      perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat);
   }
 
   // Chaque matin : couples, naissances, scissions.
-  if (hour === 8) updateFamilies(people, world, rng, chronicle, tick, Math.floor(day));
+  if (hour === 8) {
+    updateFamilies(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyFire(people, chronicle, tick);
+  }
 
   // Le soir, autour du camp, on se raconte où trouver à manger.
   if (hour === 19) shareKnowledge(people, rng);
@@ -467,7 +522,7 @@ export function updatePeople(
   }
 }
 
-function perform(people: People, i: number, act: Action, world: World, climate: Climate, fire: Fire, rng: Rng, tile: number, W: number, H: number) {
+function perform(people: People, i: number, act: Action, world: World, climate: Climate, fire: Fire, rng: Rng, tile: number, W: number, H: number, byCampFire: boolean) {
   switch (act) {
     case Action.Scavenge: {
       // Des bêtes tuées par le feu : de la viande facile à prendre (et déjà cuite).
@@ -478,6 +533,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
         food -= eat;
         people.provisions[i] = Math.min(1, people.provisions[i] + food * 0.7);
         fire.carcass[tile] = Math.max(0, fire.carcass[tile] - 0.03);
+        learn(people, i, 'food', 0.05);
       } else walk(people, i, world, W, H);
       break;
     }
@@ -493,7 +549,9 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
     case Action.EatProvisions: {
       const eat = Math.min(people.provisions[i], 0.3);
       people.provisions[i] -= eat;
-      people.hunger[i] = Math.max(0, people.hunger[i] - eat * 1.5);
+      // Cuite sur le feu du camp, la nourriture rassasie mieux (et on le remarque).
+      people.hunger[i] = Math.max(0, people.hunger[i] - eat * (byCampFire ? 2 : 1.5));
+      if (byCampFire) learn(people, i, 'food', 0.03);
       break;
     }
     case Action.Gather: {
@@ -608,6 +666,7 @@ function shareKnowledge(people: People, rng: Rng) {
     for (const j of people.members[people.tribe[i]] ?? []) {
       if (j === i || !people.alive[j]) continue;
       if (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR) continue;
+      tellStories(people, i, j);
       if (people.foodValue[i] > people.foodValue[j] * 1.2 && people.foodDay[i] >= people.foodDay[j] - 10) {
         people.foodX[j] = people.foodX[i];
         people.foodY[j] = people.foodY[i];
@@ -657,6 +716,8 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   }
   if (!best || tileAt(world, best[0], best[1]) === here || bestScore < score(here) + 0.1) return;
   const from = world.biome[here];
+  // Le feu ne suit la tribu que si quelqu'un sait le transporter.
+  if (tribe.campFire > 0 && !(people.members[tribe.id] ?? []).some((j) => people.kCarry[j] >= KNOWS)) tribe.campFire = 0;
   tribe.campX = Math.floor(best[0]) + 0.5;
   tribe.campY = Math.floor(best[1]) + 0.5;
   tribe.lastMoveDay = day;
@@ -803,9 +864,12 @@ export interface PeopleView {
   traits: string[][];
   /** Une ligne sur la famille (partenaire, parents, enfants, grossesse). */
   family: string[];
+  /** Ce que la personne sait du feu. */
+  knows: string[];
+  torch: Uint8Array;
   generation: Uint16Array;
   leaders: number[];
-  tribes: { id: number; name: string; color: [number, number, number]; campX: number; campY: number; population: number }[];
+  tribes: { id: number; name: string; color: [number, number, number]; campX: number; campY: number; population: number; campFire: number }[];
 }
 
 export function packPeople(p: People): PeopleView {
@@ -831,9 +895,11 @@ export function packPeople(p: People): PeopleView {
     reasons: [],
     traits: [],
     family: [],
+    knows: [],
+    torch: new Uint8Array(n),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, campX, campY, population }) => ({ id, name, color, campX, campY, population })),
+    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire }) => ({ id, name, color, campX, campY, population, campFire })),
   };
   // Nombre d'enfants vivants de chaque personne.
   const children = new Map<number, number>();
@@ -864,6 +930,8 @@ export function packPeople(p: People): PeopleView {
     v.traits.push(describeTraits(p.traitsOf(i), p.sex[i] === 1));
     v.generation[k] = p.generation[i];
     v.family.push(familyLine(p, i, children));
+    v.knows.push(knowledgeLine(p, i));
+    v.torch[k] = p.torch[i] > 0 ? 1 : 0;
     k++;
   }
   return v;

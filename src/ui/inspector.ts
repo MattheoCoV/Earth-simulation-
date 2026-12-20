@@ -78,6 +78,7 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number): void {
     <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu ${t.name}${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${male ? 'doyen' : 'doyenne'}, guide la tribu` : ''}</p>
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
     <p class="traits">${v.traits[k].map((w) => `<span>${w}</span>`).join('')}</p>
+    ${v.knows[k] ? `<p class="sub">🔥 ${male ? 'Il' : 'Elle'} ${v.knows[k]}.</p>` : ''}
     <p class="doing">${male ? 'Il' : 'Elle'} ${ACTION_LABELS[v.action[k] as Action]}${reason}.</p>
     <ul class="res">
       ${bar('Faim', v.hunger[k])}

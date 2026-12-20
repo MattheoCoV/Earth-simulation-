@@ -44,6 +44,7 @@ export function updateFamilies(people: People, world: World, rng: Rng, chronicle
       if (day - people.pregnantSince[i] >= PREGNANCY_DAYS) giveBirth(people, i, world, rng, chronicle, tick, day);
     } else if (canConceive(people, i, day) && rng.chance(1 / 120)) {
       people.pregnantSince[i] = day;
+      people.babyFather[i] = people.partner[i];
     }
   }
 
@@ -100,7 +101,8 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
   people.pregnantSince[mother] = -1;
   people.lastBirth[mother] = day;
   const tribe = people.tribes[people.tribe[mother]];
-  const father = people.partner[mother];
+  // Le père est celui de la conception, même s'il est mort pendant la grossesse.
+  const father = people.babyFather[mother];
   const k = people.add(tribe, people.x[mother], people.y[mother], 0, rng.int(2), tribe.language.word(rng), rng);
   if (k < 0) return;
   people.mother[k] = mother;
@@ -183,7 +185,9 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     campY,
     population: 0,
     lastMoveDay: day,
-    fireFirsts: tribe.fireFirsts,
+    fireFirsts: tribe.fireFirsts & 0xf,
+    campFire: 0,
+    fireDays: 0,
   };
   people.tribes.push(newTribe);
   people.members.push([]);

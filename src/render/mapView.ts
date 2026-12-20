@@ -148,9 +148,15 @@ export class MapView {
       for (let k = 0; k < fire.tiles.length; k++) {
         const e = fire.ember[k] / 255;
         if (fire.flame[k] > 0 || e <= 0.05) continue;
-        const r = Math.max(1.5, size * 0.35);
-        ctx.fillStyle = `rgba(190,50,20,${0.6 * e})`;
-        at(fire.tiles[k], (x, y) => ctx.fillRect(x - r, y - r, r * 2, r * 2));
+        // Braises : une lueur rouge diffuse, plus marquée au centre de la case.
+        const r = Math.max(2, size * 0.5);
+        at(fire.tiles[k], (x, y) => {
+          const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+          grad.addColorStop(0, `rgba(210,60,20,${0.55 * e})`);
+          grad.addColorStop(1, 'rgba(120,20,0,0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        });
       }
     }
     // Flammes (actuelles ou vues il y a moins de 1,5 s).

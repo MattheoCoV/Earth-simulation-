@@ -137,13 +137,13 @@ function focusTribe(id: number, zoomIn: boolean) {
 let tribesKey = '';
 function renderTribes() {
   if (!latest) return;
-  const key = latest.people.tribes.map((t) => `${t.name}${t.population}`).join('|');
+  const key = latest.people.tribes.map((t) => `${t.name}${t.population}${t.campFire > 0}`).join('|');
   if (key === tribesKey) return;
   tribesKey = key;
   tribesEl.innerHTML = latest.people.tribes
     .map(
       (t) =>
-        `<button data-tribe="${t.id}" class="${t.population ? '' : 'gone'}"><span class="dot" style="background:rgb(${t.color.join(',')})"></span>${t.name} <b>${t.population || '†'}</b></button>`,
+        `<button data-tribe="${t.id}" class="${t.population ? '' : 'gone'}"><span class="dot" style="background:rgb(${t.color.join(',')})"></span>${t.name}${t.campFire > 0 && t.population ? ' <span title="Feu au camp">🔥</span>' : ''} <b>${t.population || '†'}</b></button>`,
     )
     .join('');
 }

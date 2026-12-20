@@ -1,6 +1,7 @@
 import { Action, CAMP_RADIUS, NEAR, WATER_MIN, countNear, dist, findNear, hungriestNear, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import type { Fire } from '../climate/fire';
+import { KNOWS, fireValue } from './learning';
 import type { Rng } from '../core/rng';
 import type { World } from '../world/world';
 
@@ -158,6 +159,45 @@ export function decide(i: number, ctx: DecideContext): Choice {
       const smell = Math.min(1, fire.carcass[seen.carcassTile] * 3);
       add((0.25 + hungry * 1.1 + dr * 0.2) * smell * (1 - 0.35 * ca) - seen.carcassD * 0.05, Action.Scavenge, hungry > 0.3 ? 'a faim, des bêtes ont péri dans le feu' : 'ramasse la viande laissée par le feu', [seen.cx, seen.cy]);
     }
+  }
+
+  // --- Ce qu'on a appris du feu : le rapporter, l'entretenir, l'allumer ---
+  const value = fireValue(p, i);
+  const knowsCarry = p.kCarry[i] >= KNOWS, knowsFeed = p.kFeed[i] >= KNOWS, knowsMake = p.kMake[i] >= KNOWS;
+  if (p.torch[i] > 0 && tribe.campFire < 0.3) {
+    add(0.55 + value * 0.8, Action.CarryFire, value > 0.4 ? 'rapporte le feu pour réchauffer les siens' : 'rapporte au camp la branche qui brûle', [tribe.campX, tribe.campY]);
+  }
+  if (seen && p.torch[i] <= 0 && p.age[i] >= 10 && tribe.campFire < 0.3) {
+    const source: [number, number] | null =
+      seen.emberD < 2.5 ? [seen.ex, seen.ey] : seen.flameD < 2.5 && seen.flameD > 0.9 ? towards(x, y, seen.fx, seen.fy, seen.flameD - 0.95, W) : null;
+    if (source) {
+      const urge = knowsCarry ? 0.3 + value * 0.9 : cu * (1 - 0.5 * ca) * (0.4 + value * 0.8);
+      add(
+        urge - hungry * 0.3 - thirsty * 0.5,
+        Action.TakeFire,
+        knowsCarry ? 'sait qu’une branche garde le feu, va en chercher' : value > 0.3 ? `curieu${male ? 'x' : 'se'}, veut emporter un peu de cette chaleur` : `curieu${male ? 'x' : 'se'}, ramasse une branche qui brûle`,
+        source,
+      );
+    }
+  }
+  if (atCamp && p.age[i] >= 8 && tribe.campFire > 0 && tribe.campFire < 0.75) {
+    // Plus le feu est près de mourir, plus c'est pressant (au point de se relever la nuit).
+    const urgency = tribe.campFire < 0.3 ? (0.3 - tribe.campFire) * 2.5 * (0.5 + value) : 0;
+    const s = knowsFeed ? (0.75 - tribe.campFire) * (0.6 + 0.5 * dr + 0.5 * value) + 0.15 + urgency : cu * (0.3 + 0.3 * (1 - ca)) * (1 - tribe.campFire);
+    add(s, Action.FeedFire, knowsFeed ? 'le feu faiblit, lui donne du bois' : `curieu${male ? 'x' : 'se'}, jette une branche dans le feu`);
+  }
+  if (atCamp && knowsFeed && tribe.campFire > 0 && p.age[i] >= 12) {
+    // Quelqu'un reste veiller sur le feu : plutôt les prudents et ceux qui y tiennent, surtout s'il n'y a personne d'autre.
+    add((0.2 + 0.4 * value + 0.2 * ca) * (ctx.company < 2 ? 1 : 0.45), Action.Idle, 'veille sur le feu du camp');
+  }
+  if (!atCamp && knowsFeed && p.age[i] >= 8 && tribe.campFire > 0 && tribe.campFire < 0.45) {
+    // Le feu du camp va mourir : ceux qui savent l'entretenir rentrent s'en occuper (les plus attachés au feu d'abord).
+    const d = dist(x, y, tribe.campX, tribe.campY, W);
+    if (d < 2) add((0.45 - tribe.campFire) * 2 * (0.4 + value + 0.3 * dr) - d * 0.1, Action.GoCamp, 'le feu du camp faiblit, rentre le nourrir', () => jitter(rng, tribe.campX, tribe.campY, 0.1));
+  }
+  if (atCamp && !night && p.age[i] >= 12 && tribe.campFire <= 0) {
+    if (knowsMake) add(0.25 + value * 0.6 + p.cold[i] * 0.6, Action.MakeFire, 'sait allumer le feu, frotte des bois');
+    else if (knowsFeed && value > 0.35) add(cu * value * 0.45 * (0.5 + p.boredom[i]), Action.MakeFire, 'regrette le feu, cherche comment le faire naître');
   }
 
   // --- Partager ---
