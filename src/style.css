@@ -118,7 +118,7 @@ html, body {
   font-size: 14px;
   pointer-events: none;
 }
-#ticker[hidden], #chronicle:not([hidden]) ~ #ticker { display: none; }
+#ticker[hidden], #chronicle:not([hidden]) ~ #ticker, #history:not([hidden]) ~ #ticker { display: none; }
 #ticker time { color: var(--muted); margin-right: 6px; }
 
 /* --- En bas : les commandes du temps --- */
@@ -222,6 +222,36 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .panel .close:hover { background: rgba(241, 230, 210, 0.08); color: var(--ink); }
 
 #inspector { top: calc(var(--safe-top) + 64px); right: 16px; width: 340px; max-height: calc(100% - var(--safe-top) - 64px - var(--controls-h) - var(--safe-bottom) - 24px); }
+#history { top: calc(var(--safe-top) + 64px); left: 16px; width: 520px; max-height: calc(100% - var(--safe-top) - 64px - var(--controls-h) - var(--safe-bottom) - 32px); }
+#history .sub { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+#history .plot { position: relative; }
+#history svg { display: block; overflow: visible; }
+#history .grid { stroke: rgba(241, 230, 210, 0.08); }
+#history .base { stroke: rgba(241, 230, 210, 0.25); }
+#history .cross { stroke: rgba(241, 230, 210, 0.45); stroke-dasharray: 3 3; }
+#history .ax { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+#history .lbl { fill: var(--ink); font-size: 12px; }
+#history .tip {
+  position: absolute; top: 6px; min-width: 140px; padding: 8px 10px; border-radius: 7px;
+  background: var(--ground); border: 1px solid var(--line); font-size: 13px; pointer-events: none;
+}
+#history .tip time { display: block; color: var(--accent); margin-bottom: 4px; }
+#history .tip ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+#history .tip li { display: flex; align-items: center; gap: 6px; }
+#history .tip b { margin-left: auto; padding-left: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#history .sw { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+#history .marks { position: relative; height: 30px; margin-top: 4px; }
+#history .mark-btn {
+  position: absolute; top: 0; transform: translateX(-50%); display: grid; place-items: center; gap: 1px;
+  width: 24px; height: 30px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer;
+}
+#history .mark-btn span { width: 6px; height: 3px; border-radius: 2px; }
+#history .mark-btn:hover, #history .mark-btn:focus-visible { color: var(--ink); background: rgba(241, 230, 210, 0.08); }
+#history .caption { min-height: 2.6em; margin: 8px 0 10px; font-size: 14px; }
+#history .caption time { display: block; color: var(--accent); font-size: 13px; }
+#history .mark-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12.5px; }
+#history .mark-legend span { display: inline-flex; align-items: center; gap: 5px; }
+
 #chronicle { top: calc(var(--safe-top) + 64px); left: 16px; width: 400px; bottom: calc(var(--safe-bottom) + var(--controls-h) + 16px); user-select: text; }
 
 #inspector .mark { width: 11px; height: 11px; border-radius: 3px; flex: none; }
@@ -252,6 +282,29 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .bar.bad i { background: var(--warn); }
 .bar.good i { background: #8fb36a; }
+
+#inspector .fame { color: var(--accent); }
+.person-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: rgba(241, 230, 210, 0.35); text-underline-offset: 3px; cursor: pointer; }
+.person-link:hover { color: var(--accent); }
+#inspector .follow {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 10px;
+  border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer;
+}
+#inspector .follow[aria-pressed='true'] { background: var(--panel-2); color: var(--accent); border-color: transparent; }
+
+/* Légende */
+#inspector .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+#inspector .legend li { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 8px; }
+#inspector .legend .sign { display: grid; place-items: center; color: var(--accent); }
+#inspector .legend.warn .sign { color: var(--warn); }
+#inspector .legend .veil { width: 26px; height: 26px; border-radius: 50%; }
+#inspector .legend .terr { width: 22px; height: 16px; border-radius: 3px; background: rgba(86, 204, 242, 0.25); box-shadow: inset 0 0 0 2px rgba(86, 204, 242, 0.7); }
+.link-btn {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; padding: 2px 0; border: 0; background: none;
+  color: var(--muted); font: inherit; font-size: inherit; cursor: pointer; pointer-events: auto;
+}
+.link-btn:hover { color: var(--ink); }
+.controls .tool.active { background: var(--panel-2); color: var(--accent); }
 
 /* Fiche de tribu */
 #inspector h3 { margin: 18px 0 8px; font-size: 15px; font-weight: 600; }
@@ -286,6 +339,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #chronicle ol { list-style: none; margin: 0; padding: 0; font-size: 15px; }
 #chronicle li { padding: 10px 0; border-top: 1px solid var(--line); }
 #chronicle li:first-child { border-top: 0; padding-top: 0; }
+#chronicle li[data-tribe] { cursor: pointer; }
+#chronicle li[data-tribe]:hover { color: var(--accent); }
 #chronicle time { display: block; font-size: 13px; color: var(--accent); margin-bottom: 2px; }
 
 /* --- Téléphone : les panneaux deviennent des feuilles qui montent du bas --- */
@@ -304,10 +359,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     padding: 5px;
   }
   .controls .tool .label { display: none; }
-  .controls button { min-width: 42px; padding: 0 8px; }
+  .controls button { min-width: 38px; padding: 0 6px; }
   #speeds { margin: 0; }
-  #speeds button { min-width: 0; padding: 0 9px; font-size: 14px; }
-  #inspector, #chronicle {
+  #speeds button { min-width: 0; padding: 0 7px; font-size: 14px; }
+  #inspector, #chronicle, #history {
     top: auto;
     left: 8px;
     right: 8px;
@@ -316,7 +371,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     max-height: 56vh;
     border-radius: 12px;
   }
-  #chronicle { height: 56vh; }
+  #chronicle, #history { height: 56vh; }
   /* Les jauges sur deux colonnes, l'étiquette au-dessus : la fiche tient sans défiler. */
   #inspector .res { grid-template-columns: 1fr 1fr; gap: 10px 18px; }
   #inspector .res li { grid-template-columns: 1fr; gap: 4px; font-size: 13px; }

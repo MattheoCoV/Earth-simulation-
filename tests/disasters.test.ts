@@ -29,7 +29,7 @@ describe('catastrophes', () => {
     let small = -1, big = -1;
     for (let i = 0; i < fw.length && (small < 0 || big < 0); i++) {
       if (sim.world.elevation[i] < 0) continue;
-      if (small < 0 && fw[i] >= 50 && fw[i] < 100) small = i;
+      if (small < 0 && fw[i] >= 50 && fw[i] < 80) small = i;
       if (big < 0 && fw[i] >= 160) big = i;
     }
     sim.anomalies.rainMul.fill(1);

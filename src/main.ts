@@ -8,13 +8,15 @@ import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
+import { WeatherLayer } from './render/weather';
 import { drawAnimals } from './render/animals';
 import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
-import { renderInspector, renderPerson, renderTribe } from './ui/inspector';
+import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/inspector';
 import { drawAnomalies, drawTies, type AnomalyView } from './render/politics';
-import { ChronicleView } from './ui/chronicle';
+import { ChronicleView, isMajor } from './ui/chronicle';
+import { HistoryView } from './ui/history';
 import type { ClimateView } from './climate/climate';
 import type { World } from './world/world';
 import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
@@ -22,7 +24,7 @@ import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ctx = canvas.getContext('2d')!;
 const dateEl = document.querySelector<HTMLElement>('#date')!;
-const infoEl = document.querySelector<HTMLElement>('#info')!;
+const infoEl = document.querySelector<HTMLElement>('#info-text')!;
 const playBtn = document.querySelector<HTMLButtonElement>('#play')!;
 const speedsEl = document.querySelector<HTMLElement>('#speeds')!;
 const newWorldBtn = document.querySelector<HTMLButtonElement>('#new-world')!;
@@ -42,6 +44,8 @@ const mapView = new MapView();
 const detail = new DetailLayer();
 const night = new NightLayer();
 const motion = new Motion();
+const weather = new WeatherLayer();
+let frameDt = 16;
 let camera: Camera | null = null;
 let world: World | null = null;
 let latest: Snapshot | null = null;
@@ -52,6 +56,8 @@ let land: Int16Array | null = null;
 let anomalies: AnomalyView[] = [];
 /** Tribu dont la fiche est ouverte, ou -1. */
 let selectedTribe = -1;
+/** Habitant que la caméra suit, ou -1. */
+let following = -1;
 let currentSeed = -1;
 let selected: [number, number] | null = null;
 /** Habitant suivi dans l'inspecteur (son identifiant), ou -1. */
@@ -77,9 +83,11 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     selected = null;
     selectedPerson = -1;
     selectedTribe = -1;
+    following = -1;
     inspectorEl.hidden = true;
     loadingEl.hidden = true;
     chronicle.clear();
+    history.clear();
     dirty = true;
   } else if (msg.type === 'climate') {
     if (!world || msg.seed !== currentSeed) return;
@@ -101,16 +109,27 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     motion.update(msg.seed, msg.tick, msg.people.id, msg.people.x, msg.people.y, world.width, now, ((msg.tick - prevTick) * 1000) / Math.max(0.01, tps));
     mapView.setFire(msg.fire, now);
     chronicle.add(msg.events);
+    // « Jusqu'au prochain grand moment » : on s'arrête dès qu'il arrive.
+    if (skipping && msg.events.some((e) => isMajor(e.text))) {
+      skipping = false;
+      send({ type: 'setPaused', paused: true });
+      if (skipSpeed !== null) send({ type: 'setSpeed', speed: skipSpeed });
+      skipSpeed = null;
+      nextBtn.classList.remove('active');
+    }
+    history.addEvents(msg.events);
+    history.record(msg.tick, msg.people.tribes);
     renderTribes();
     // Nouvelle planète : on commence en regardant la première tribu.
     if (first && msg.people.tribes.length) focusTribe(0, false);
     updateControls();
     if (selectedPerson >= 0) {
       const k = msg.people.id.indexOf(selectedPerson);
-      if (k >= 0) renderPerson(inspectorEl, msg.people, k);
+      if (k >= 0) renderPerson(inspectorEl, msg.people, k, following);
       else {
         inspectorEl.innerHTML = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><p>Cette personne est morte.</p>`;
         selectedPerson = -1;
+        following = -1;
       }
     }
     if (selectedTribe >= 0) showTribe(selectedTribe);
@@ -142,6 +161,17 @@ function openTribe(id: number) {
 
 /** Une planète précise peut être ouverte par son numéro dans l'adresse (?graine=1234), pour la partager. */
 let askedSeed = Number(new URLSearchParams(location.search).get('graine')) || 0;
+// Faire glisser la carte rend la main : la caméra arrête de suivre.
+canvas.addEventListener('pointermove', (e) => {
+  if (e.buttons && following >= 0) {
+    following = -1;
+    if (latest && selectedPerson >= 0) {
+      const k = latest.people.id.indexOf(selectedPerson);
+      if (k >= 0) renderPerson(inspectorEl, latest.people, k, following);
+    }
+  }
+});
+
 function newWorld() {
   loadingEl.hidden = false;
   send({ type: 'init', seed: askedSeed || randomSeed() });
@@ -161,7 +191,7 @@ function onTap(sx: number, sy: number) {
   if (hit?.kind === 'person' && latest) {
     selectedPerson = latest.people.id[hit.k];
     selected = null;
-    renderPerson(inspectorEl, latest.people, hit.k);
+    renderPerson(inspectorEl, latest.people, hit.k, following);
     dirty = true;
     return;
   }
@@ -236,6 +266,36 @@ inspectorEl.addEventListener('click', (e) => {
     selected = null;
     selectedPerson = -1;
     selectedTribe = -1;
+    following = -1;
+    dirty = true;
+    return;
+  }
+  // Un proche cliquable dans la fiche d'un habitant.
+  const kin = (e.target as HTMLElement).closest<HTMLElement>('.person-link');
+  if (kin && latest) {
+    const k = latest.people.id.indexOf(Number(kin.dataset.person));
+    if (k >= 0) {
+      selectedPerson = latest.people.id[k];
+      selectedTribe = -1;
+      if (following >= 0) following = selectedPerson;
+      if (camera && motion.x.length > k) {
+        camera.cx = motion.x[k];
+        camera.cy = motion.y[k];
+        camera.panBy(0, 0);
+      }
+      renderPerson(inspectorEl, latest.people, k, following);
+      dirty = true;
+    }
+    return;
+  }
+  // Suivre (ou ne plus suivre) un habitant avec la caméra.
+  const follow = (e.target as HTMLElement).closest<HTMLElement>('.follow');
+  if (follow && latest) {
+    const id = Number(follow.dataset.follow);
+    following = following === id ? -1 : id;
+    if (following >= 0 && camera && camera.zoom < PEOPLE_ZOOM * 2) camera.zoomAt((PEOPLE_ZOOM * 3) / camera.zoom, camera.viewW / 2, camera.viewH / 2);
+    const k = latest.people.id.indexOf(id);
+    if (k >= 0) renderPerson(inspectorEl, latest.people, k, following);
     dirty = true;
     return;
   }
@@ -257,6 +317,78 @@ SPEEDS.forEach((s, i) => {
   b.addEventListener('click', () => send({ type: 'setSpeed', speed: s.tps }));
   speedsEl.append(b);
 });
+// Avancer vite jusqu'au prochain grand moment, puis s'arrêter pour le lire.
+let skipping = false;
+let skipSpeed: number | null = null;
+const nextBtn = document.querySelector<HTMLButtonElement>('#next-moment')!;
+nextBtn.innerHTML = `${icon('skip-forward', 20)}<span class="label">Prochain moment</span>`;
+nextBtn.title = "Avancer jusqu'au prochain grand moment";
+nextBtn.addEventListener('click', () => {
+  if (!latest) return;
+  if (skipping) {
+    skipping = false;
+    nextBtn.classList.remove('active');
+    if (skipSpeed !== null) send({ type: 'setSpeed', speed: skipSpeed });
+    skipSpeed = null;
+    return;
+  }
+  skipping = true;
+  skipSpeed = latest.speed;
+  nextBtn.classList.add('active');
+  send({ type: 'setSpeed', speed: SPEEDS[SPEEDS.length - 1].tps });
+  send({ type: 'setPaused', paused: false });
+});
+
+// Partager cette planète : un lien qui la rouvre telle qu'elle est née.
+const shareBtn = document.querySelector<HTMLButtonElement>('#share')!;
+shareBtn.innerHTML = `${icon('link', 14)}Partager`;
+shareBtn.addEventListener('click', async () => {
+  if (!latest) return;
+  const url = `${location.origin}${location.pathname}?graine=${latest.seed}`;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Earth simulation', text: `Monde n°${latest.seed}`, url });
+    else {
+      await navigator.clipboard.writeText(url);
+      shareBtn.innerHTML = `${icon('check', 14)}Lien copié`;
+      setTimeout(() => (shareBtn.innerHTML = `${icon('link', 14)}Partager`), 2500);
+    }
+  } catch {
+    /* partage annulé */
+  }
+});
+
+// Légende de la carte.
+const legendBtn = document.querySelector<HTMLButtonElement>('#legend-btn')!;
+legendBtn.innerHTML = `${icon('circle-help', 14)}Légende`;
+legendBtn.addEventListener('click', () => {
+  selected = null;
+  selectedPerson = -1;
+  selectedTribe = -1;
+  inspectorEl.innerHTML = renderLegend();
+  inspectorEl.hidden = false;
+  dirty = true;
+});
+
+chronicle.onPick = (id) => {
+  focusTribe(id, true);
+  openTribe(id);
+};
+
+const historyEl = document.querySelector<HTMLElement>('#history')!;
+const history = new HistoryView(historyEl);
+const historyBtn = document.querySelector<HTMLButtonElement>('#history-btn')!;
+historyBtn.innerHTML = `${icon('chart-line', 20)}<span class="label">Histoire</span>`;
+historyBtn.addEventListener('click', () => history.toggle());
+// La chronique et l'histoire occupent la même place : en ouvrir une ferme l'autre.
+{
+  const chronicleEl = document.querySelector<HTMLElement>('#chronicle')!;
+  const watch = (a: HTMLElement, b: HTMLElement) =>
+    new MutationObserver(() => {
+      if (!a.hidden) b.hidden = true;
+    }).observe(a, { attributes: true, attributeFilter: ['hidden'] });
+  watch(historyEl, chronicleEl);
+  watch(chronicleEl, historyEl);
+}
 document.querySelector('#chronicle-btn')!.innerHTML = `${icon('book-open', 20)}<span class="label">Chronique</span>`;
 newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Nouvelle planète</span>`;
 // Sur téléphone, la fiche et la chronique occupent la même place : en ouvrir une ferme l'autre.
@@ -268,6 +400,11 @@ newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Nouvelle planè
       if (narrow.matches && !shown.hidden) other.hidden = true;
     }).observe(shown, { attributes: true, attributeFilter: ['hidden'] });
   oneAtATime(inspectorEl, chronicleEl);
+  const historyPanel = document.querySelector<HTMLElement>('#history')!;
+  oneAtATime(inspectorEl, historyPanel);
+  new MutationObserver(() => {
+    if (narrow.matches && !historyPanel.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
+  }).observe(historyPanel, { attributes: true, attributeFilter: ['hidden'] });
   // Fermer la fiche par son bouton, pour oublier aussi la case ou l'habitant suivi.
   new MutationObserver(() => {
     if (narrow.matches && !chronicleEl.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
@@ -359,6 +496,7 @@ function draw(now: number) {
   if (scene) drawGlows(ctx, scene, torches);
   mapView.drawSelection(ctx, camera, selected);
   if (latest && world) drawTies(ctx, camera, latest.people.tribes, world.width);
+  if (world) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (scene) drawLabels(ctx, scene);
 }
 
@@ -377,10 +515,21 @@ function render(now: number) {
 
 function frame(now: number) {
   const dt = Math.min(100, now - lastFrame);
+  frameDt = dt;
   lastFrame = now;
   const paused = !latest || latest.paused;
   if (!paused) visualTime += dt;
   const moving = motion.frame(now);
+  // La caméra suit l'habitant choisi.
+  if (following >= 0 && camera && latest) {
+    const k = latest.people.id.indexOf(following);
+    if (k >= 0 && k < motion.x.length) {
+      camera.cx = motion.x[k];
+      camera.cy = motion.y[k];
+      camera.panBy(0, 0);
+      dirty = true;
+    } else following = -1;
+  }
   const dTick = motion.tick - lastHerdTick;
   lastHerdTick = motion.tick;
   if (dTick > 0) herdTime += Math.min(dTick, (dt / 1000) * 2);
@@ -393,7 +542,7 @@ function frame(now: number) {
     if (date !== lastDate) dateEl.textContent = lastDate = date;
   }
   // On ne redessine que si quelque chose bouge (économise la batterie).
-  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing)) {
+  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || weather.active)) {
     dirty = false;
     draw(now);
   }

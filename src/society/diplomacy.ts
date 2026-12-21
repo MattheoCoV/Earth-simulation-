@@ -3,6 +3,7 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { understanding } from './speech';
+import { honor } from './prestige';
 
 /**
  * Échanges et conflits entre tribus, décidés pour de vraies raisons.
@@ -282,6 +283,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
         B.store += give;
         remember(B, A, 'aide', 0.7, struck ? 'ils nous ont nourris pendant nos malheurs' : 'ils nous ont nourris pendant la famine', tick, 1.2);
         remember(A, B, 'donne', 0.15, 'nous les avons aidés', tick, 0.4);
+        honor(p, chief, 0.2, p.sex[chief] ? 'généreux envers les voisins' : 'généreuse envers les voisins');
         chronicle.add(tick, `${cap(chiefWords(p, chief, trait(p, chief, 'generosity')))} fait porter des vivres à la tribu ${B.name}, qui a faim.`, A.id);
       }
     }
@@ -398,6 +400,9 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
     return hurt;
   };
   wounds(winner, rng.int(2));
+  // Qui mène une victoire, ou repousse une attaque, gagne le respect des siens.
+  const hero = leaderOf(p, winner);
+  if (hero >= 0) honor(p, hero, 0.3, win ? 'a mené un raid victorieux' : 'a repoussé une attaque');
   const hurt = wounds(loser, 1 + rng.int(3));
   let spoils = '';
   if (win) {

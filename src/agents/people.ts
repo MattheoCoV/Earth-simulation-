@@ -9,6 +9,8 @@ import { describeTraits, rollTrait } from '../mind/personality';
 import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
 import { updateFamilies } from '../society/family';
 import { dailyDisease, feverRisk } from '../society/disease';
+import { chewHerbs, dailyMedicine } from '../mind/medicine';
+import { dailyPrestige, honor, mostRespected } from '../society/prestige';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
@@ -176,6 +178,9 @@ export interface Tribe {
   hardship: { id: number; kind: string; deaths: number }[];
   /** Dernier incendie du camp. */
   lastBurn: number;
+  /** Guérisseurs en ce moment ; chef (la personne la plus respectée, -1 = pas encore choisi). */
+  healers: number;
+  chief: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -199,6 +204,8 @@ export enum FireFirst {
   Tamed = 65536,
   Herd = 131072,
   Land = 262144,
+  Heal = 524288,
+  Healed = 1048576,
 }
 
 // Rythme des besoins, par heure de jeu.
@@ -296,6 +303,12 @@ export class People {
   readonly kDry: Float32Array;
   readonly kSow: Float32Array;
   readonly kHerd: Float32Array;
+  /** Savoir reconnaître les plantes qui soignent. */
+  readonly kHeal: Float32Array;
+  /** Prestige (ce qui fait qu'on écoute quelqu'un), ce pour quoi on le connaît, bêtes tuées. */
+  readonly prestige: Float32Array;
+  readonly fame: string[] = [];
+  readonly kills: Uint16Array;
   /** Peaux portées (0..3) et vêtement (0 = rien, 1 = neuf). */
   readonly hides: Float32Array;
   readonly clothes: Float32Array;
@@ -373,6 +386,9 @@ export class People {
     this.kDry = f();
     this.kSow = f();
     this.kHerd = f();
+    this.kHeal = f();
+    this.prestige = f();
+    this.kills = new Uint16Array(capacity);
     this.hides = f();
     this.clothes = f();
     this.lastForeign = new Int32Array(capacity).fill(-1);
@@ -596,11 +612,11 @@ export function updatePeople(
 
     let h = people.health[i];
     if (people.hunger[i] >= 1) h -= 0.003; // ~2 semaines sans manger
-    if (people.thirst[i] >= 1) h -= 0.04;
+    if (people.thirst[i] >= 1) h -= 0.02;
     if (felt < 0) h -= -felt * 0.0012;
     if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4 && people.sick[i] <= 0) h += 0.004;
     // La fièvre affaiblit, surtout les tout-petits, les vieux et ceux qui ont faim ou froid.
-    if (people.sick[i] > 0) h -= 0.0025 * feverRisk(people, i);
+    if (people.sick[i] > 0) h -= 0.0025 * feverRisk(people, i) * (tribe.healers ? 0.7 : 1);
     // Pris dans les flammes : on se brûle (on survit si on en sort vite).
     const burning = wildHeat > 0 ? fire.flame[tile] : 0;
     if (burning > 0.15) {
@@ -611,7 +627,8 @@ export function updatePeople(
 
     // --- Mort ---
     // Risque de mourir de vieillesse ou de maladie : élevé chez les tout-petits, puis après 35 ans.
-    const yearlyRisk = 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.04 : 0);
+    // Des guérisseurs dans la tribu : moins de petits emportés par la maladie.
+    const yearlyRisk = 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.04 : 0) * (tribe.healers ? 0.7 : 1);
     let cause: Cause | -1 = -1;
     if (people.health[i] <= 0) {
       cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
@@ -683,7 +700,7 @@ export function updatePeople(
       else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe);
       else if (people.action[i] === Action.Tend) performTend(people, i, tribe, rng);
       else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, tile, chronicle, tick, () => walk(people, i, world, W, H));
-      else perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat);
+      else perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
     // En mangeant au camp ce qu'on a cueilli, on jette des graines par terre.
     if ((people.action[i] === Action.EatProvisions || people.action[i] === Action.TakeStore) && dist(people.x[i], people.y[i], tribe.campX, tribe.campY, W) < CAMP_RADIUS)
       dropSeeds(tribe, world, tileAt(world, tribe.campX, tribe.campY));
@@ -697,6 +714,8 @@ export function updatePeople(
     updateFamilies(people, world, rng, chronicle, tick, Math.floor(day));
     dailyFire(people, chronicle, tick);
     dailyDisease(people, rng, chronicle, tick);
+    dailyMedicine(people, chronicle, tick, W);
+    dailyPrestige(people, chronicle, tick);
     dailyTools(people, chronicle, tick);
     dailyCraft(people, chronicle, tick);
     dailyStore(people, chronicle, tick, Math.floor(day));
@@ -724,7 +743,7 @@ function sunFor(W: number, H: number): Sun {
   return sharedSun;
 }
 
-function perform(people: People, i: number, act: Action, world: World, climate: Climate, fire: Fire, rng: Rng, tile: number, W: number, H: number, byCampFire: boolean) {
+function perform(people: People, i: number, act: Action, world: World, climate: Climate, fire: Fire, rng: Rng, tile: number, W: number, H: number, byCampFire: boolean, chronicle: Chronicle, tick: number) {
   switch (act) {
     case Action.Scavenge: {
       // Des bêtes tuées par le feu : de la viande facile à prendre (et déjà cuite).
@@ -746,7 +765,8 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
     case Action.WatchFire:
     case Action.WarmByFire:
     case Action.Drink:
-      people.thirst[i] = Math.max(0, people.thirst[i] - 0.6);
+      // Un ruisseau à sec ne donne que quelques gorgées.
+      people.thirst[i] = Math.max(0, people.thirst[i] - (climate.water[tile] >= WATER_MIN ? 0.6 : 0.12));
       break;
     case Action.EatProvisions: {
       const eat = Math.min(people.provisions[i], 0.3);
@@ -767,6 +787,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
         people.provisions[i] = Math.min(1, people.provisions[i] + food * 0.6);
         climate.plants[tile] = Math.max(0.05, climate.plants[tile] - 0.0015);
       }
+      chewHerbs(people, i, people.tribes[people.tribe[i]], world, climate, tile, rng, chronicle, tick);
       break;
     }
     case Action.Hunt: {
@@ -779,6 +800,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
         let food = 1.2 * (1 + 0.3 * tool);
         wearTool(people, i, 0.08);
         gainHide(people, i);
+        if (++people.kills[i] % 15 === 0) honor(people, i, 0.15, people.sex[i] ? 'grand chasseur' : 'grande chasseuse');
         catchYoung(people, i, people.tribes[people.tribe[i]], hunters, rng, W);
         const eat = Math.min(0.7, people.hunger[i]);
         people.hunger[i] -= eat;
@@ -796,6 +818,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
         const give = Math.min(people.provisions[i], 0.3);
         people.provisions[i] -= give;
         people.hunger[j] = Math.max(0, people.hunger[j] - give * 1.5);
+        honor(people, i, 0.004);
       }
       break;
     }
@@ -894,19 +917,20 @@ function shareKnowledge(people: People, rng: Rng, tribeId: number) {
 function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Climate, chronicle: Chronicle, tick: number, day: number) {
   const leader = leaderOf(people, tribe);
   if (leader < 0) return;
-  const patience = 7 + 14 * people.caution[leader];
-  if (day - tribe.lastMoveDay < patience) return;
-  let hunger = 0, n = 0;
-  for (let i = 0; i < people.count; i++) {
-    if (people.alive[i] && people.tribe[i] === tribe.id) (hunger += people.hunger[i]), n++;
-  }
+  let hunger = 0, thirst = 0, n = 0;
+  for (const i of people.members[tribe.id] ?? []) if (people.alive[i]) (hunger += people.hunger[i]), (thirst += people.thirst[i]), n++;
   hunger /= Math.max(1, n);
+  thirst /= Math.max(1, n);
+  // Plus d'eau au camp et la soif monte : on part sans attendre, vers l'eau.
+  const parched = thirst > 0.45 && climate.water[tileAt(world, tribe.campX, tribe.campY)] < WATER_MIN;
+  const patience = 7 + 14 * people.caution[leader];
+  if (!parched && day - tribe.lastMoveDay < patience) return;
   const here = tileAt(world, tribe.campX, tribe.campY);
   const clothed = clothedShare(people, tribe);
   const score = (j: number) => {
     if (world.elevation[j] < 0) return -1;
     const food = climate.plants[j] * (world.plants[j] / 255) + climate.game[j];
-    const water = climate.water[j] >= WATER_MIN ? 0.4 : 0;
+    const water = climate.water[j] >= WATER_MIN ? (parched ? 2 : 0.4) : 0;
     // Une tribu qui sait se vêtir craint moins le froid.
     const warmth = climate.temperature[j] < 5 ? -0.4 * (1 - 0.7 * clothed) : 0;
     // On évite de s'installer près d'une tribu hostile.
@@ -921,9 +945,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   const stay = attachment(tribe) + (believes(tribe, 'ancetres') ? 0.25 : 0);
   // Un camp que l'incendie vient de ravager, on le quitte pour un endroit qui n'a pas brûlé.
   const scorched = tick - tribe.lastBurn < 60 * TICKS_PER_DAY;
-  if (!scorched && hunger < restless + stay && score(here) > 0.6 - stay) return;
+  if (!scorched && !parched && hunger < restless + stay && score(here) > 0.6 - stay) return;
 
-  const radius = 1 + Math.round(2 * people.curiosity[leader]);
+  const radius = parched ? 3 : 1 + Math.round(2 * people.curiosity[leader]);
   let best = findNear(world, tribe.campX, tribe.campY, radius, score);
   let bestScore = best ? score(tileAt(world, best[0], best[1])) : -1;
   // Les coins de nourriture dont les membres se souviennent.
@@ -950,7 +974,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   tribe.lastMoveDay = day;
   // Seuls les départs vers un autre type de paysage entrent dans la chronique.
   const to = world.biome[tileAt(world, best[0], best[1])];
-  if (scorched) {
+  if (parched) {
+    chronicle.add(tick, `L'eau a tari près du camp : la tribu ${tribe.name} part chercher une rivière.`, tribe.id);
+  } else if (scorched) {
     tribe.lastBurn = tick - 60 * TICKS_PER_DAY; // on n'en reparle plus
     chronicle.add(tick, `La tribu ${tribe.name} quitte les cendres de son camp et s'installe plus loin.`, tribe.id);
   } else if (to !== from) {
@@ -972,17 +998,17 @@ export function freshTribeState() {
     immuneUntil: -1e9,
     hardship: [] as { id: number; kind: string; deaths: number }[],
     lastBurn: -1e9,
+    healers: 0,
+    chief: -1,
   };
 }
 
-/** Le doyen ou la doyenne (adulte le plus âgé) guide la tribu. */
+/** Le chef : la personne la plus respectée de la tribu (voir society/prestige.ts). */
 export function leaderOf(people: People, tribe: Tribe): number {
-  let best = -1;
-  for (let i = 0; i < people.count; i++) {
-    if (!people.alive[i] || people.tribe[i] !== tribe.id || people.age[i] < 16) continue;
-    if (best < 0 || people.age[i] > people.age[best]) best = i;
-  }
-  return best;
+  const c = tribe.chief;
+  if (c >= 0 && people.alive[c] && people.tribe[c] === tribe.id) return c;
+  tribe.chief = mostRespected(people, tribe);
+  return tribe.chief;
 }
 
 function walk(people: People, i: number, world: World, W: number, H: number) {
@@ -1112,6 +1138,8 @@ export interface PeopleView {
   family: string[];
   /** Ce que la personne sait du feu. */
   knows: string[];
+  /** Ce pour quoi on connaît chacun (« grand chasseur », « a fait naître le feu »…), ou ''. */
+  fame: string[];
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
   clothes: Uint8Array;
@@ -1185,6 +1213,7 @@ export function packPeople(p: People): PeopleView {
     traits: [],
     family: [],
     knows: [],
+    fame: [],
     torch: new Uint8Array(n),
     clothes: new Uint8Array(n),
     tool: new Uint8Array(n),
@@ -1259,6 +1288,7 @@ export function packPeople(p: People): PeopleView {
     v.generation[k] = p.generation[i];
     v.family.push(familyLine(p, i, children));
     v.knows.push(knowledgeLine(p, i));
+    v.fame.push(p.fame[i] ?? '');
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
     v.tool[k] = p.tool[i] > 0 ? 1 : 0;
@@ -1267,18 +1297,21 @@ export function packPeople(p: People): PeopleView {
   return v;
 }
 
+/** La famille, avec les vivants cliquables dans la fiche (data-person = identifiant). */
 function familyLine(p: People, i: number, children: Map<number, number>): string {
+  const who = (x: number) => (p.alive[x] ? `<button class="person-link" data-person="${x}">${p.names[x]}</button>` : `${p.names[x]} †`);
   const parts: string[] = [];
   const male = p.sex[i] === 1;
   const pa = p.partner[i];
-  if (pa >= 0) parts.push(`en couple avec ${p.names[pa]}`);
+  if (pa >= 0) parts.push(`en couple avec ${who(pa)}`);
   const m = p.mother[i], f = p.father[i];
-  if (m >= 0) {
-    const names = [m, f].filter((x) => x >= 0).map((x) => p.names[x] + (p.alive[x] ? '' : ' †'));
-    parts.push(`${male ? 'fils' : 'fille'} de ${names.join(' et ')}`);
-  }
+  if (m >= 0) parts.push(`${male ? 'fils' : 'fille'} de ${[m, f].filter((x) => x >= 0).map(who).join(' et ')}`);
   const c = children.get(i) ?? 0;
-  if (c) parts.push(`${c} enfant${c > 1 ? 's' : ''}`);
+  if (c) {
+    const kids: number[] = [];
+    for (let k = i + 1; k < p.count && kids.length < 5; k++) if (p.alive[k] && (p.mother[k] === i || p.father[k] === i)) kids.push(k);
+    parts.push(`${c > 1 ? 'enfants' : 'enfant'} : ${kids.map(who).join(', ')}${c > kids.length ? '…' : ''}`);
+  }
   if (p.pregnantSince[i] >= 0) parts.push('enceinte');
   return parts.join(' · ');
 }

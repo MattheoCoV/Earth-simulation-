@@ -12,17 +12,20 @@
     <header class="top">
       <div class="when">
         <div id="date" title="Date et heure du lieu au centre de l’écran">An 1 · Printemps, jour 1 · 00h</div>
-        <div id="info"></div>
+        <div id="info"><span id="info-text"></span><button id="share" class="link-btn"></button><button id="legend-btn" class="link-btn"></button></div>
       </div>
       <nav id="tribes" aria-label="Tribus"></nav>
     </header>
     <aside id="chronicle" class="panel" hidden></aside>
+    <aside id="history" class="panel" hidden></aside>
     <aside id="inspector" class="panel" hidden></aside>
     <p id="ticker" hidden></p>
     <nav class="controls" aria-label="Contrôle du temps">
       <button id="play" class="icon-btn" aria-label="Pause"></button>
+      <button id="next-moment" class="tool" aria-label="Jusqu'au prochain grand moment"></button>
       <div id="speeds" role="group" aria-label="Vitesse"></div>
       <button id="chronicle-btn" class="tool" aria-label="Chronique"></button>
+      <button id="history-btn" class="tool" aria-label="Histoire"></button>
       <button id="new-world" class="tool" aria-label="Nouvelle planète"></button>
     </nav>
     <script type="module" src="/src/main.ts"></script>

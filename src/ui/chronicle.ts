@@ -16,6 +16,8 @@ export class ChronicleView {
   private readonly major: ChronicleEvent[] = [];
   private tickerTimer = 0;
   private everything = false;
+  /** Toucher un événement : aller voir la tribu concernée. */
+  onPick: ((tribe: number) => void) | null = null;
 
   constructor(
     private readonly panel: HTMLElement,
@@ -26,9 +28,15 @@ export class ChronicleView {
       this.panel.hidden = !this.panel.hidden;
       if (!this.panel.hidden) this.renderPanel();
     });
+    panel.addEventListener('keydown', (e) => {
+      const item = (e.target as HTMLElement).closest<HTMLElement>('li[data-tribe]');
+      if (item && e.key === 'Enter' && this.onPick) this.onPick(Number(item.dataset.tribe));
+    });
     panel.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       if (target.closest('.close')) this.panel.hidden = true;
+      const item = target.closest<HTMLElement>('li[data-tribe]');
+      if (item && this.onPick) this.onPick(Number(item.dataset.tribe));
       const f = target.closest<HTMLElement>('[data-filter]');
       if (f) {
         this.everything = f.dataset.filter === 'tout';
@@ -78,7 +86,7 @@ export class ChronicleView {
     const items = [...list]
       .reverse()
       .slice(0, 400)
-      .map((e) => `<li><time>${dateLabel(e.tick)}</time>${escapeHtml(e.text)}</li>`)
+      .map((e) => (e.tribe >= 0 ? `<li data-tribe="${e.tribe}" tabindex="0" title="Aller voir cette tribu">` : '<li>') + `<time>${dateLabel(e.tick)}</time>${escapeHtml(e.text)}</li>`)
       .join('');
     const tab = (key: string, label: string, on: boolean) => `<button data-filter="${key}" aria-pressed="${on}">${label}</button>`;
     this.panel.innerHTML = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Chronique</h2>

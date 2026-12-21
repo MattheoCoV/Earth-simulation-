@@ -100,12 +100,15 @@ export function decide(i: number, ctx: DecideContext): Choice {
       const memory = remembered && dist(x, y, p.waterX[i], p.waterY[i], W) < 3;
       const target = memory
         ? ([p.waterX[i], p.waterY[i]] as [number, number])
-        : findNear(world, x, y, thirsty > 1 ? 7 : 3, (j) => (water[j] >= WATER_MIN ? water[j] : -1)) ??
+        : findNear(world, x, y, thirsty > 1 ? 12 : 3, (j) => (water[j] >= WATER_MIN ? water[j] : -1)) ??
           (remembered ? ([p.waterX[i], p.waterY[i]] as [number, number]) : null);
       if (target) {
         const d = dist(x, y, target[0], target[1], W);
         add(0.3 + thirsty * 1.2 - d * 0.05, Action.GoDrink, memory ? "a soif, se souvient d'un point d'eau" : 'a soif, cherche une source', target);
       }
+      // Rien de proche : on creuse le lit d'un ruisseau à sec, on suce des racines. Ça soulage un peu,
+      // et c'est mieux que de marcher des jours vers une rivière lointaine.
+      if (water[tile] >= 10 || world.freshwater[tile] >= WATER_MIN) add(0.35 + thirsty * 1.15, Action.Drink, 'creuse le lit asséché pour trouver un peu d\'eau');
     }
   }
 

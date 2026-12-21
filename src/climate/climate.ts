@@ -133,7 +133,9 @@ export class Climate {
     if (anomaly) {
       for (const i of this.landTiles) {
         const fw = world.freshwater[i];
-        this.water[i] = fw >= 120 ? fw : Math.round(fw * (0.3 + 0.7 * anomaly.rainMul[i]));
+        // Les ruisseaux moyens baissent sans disparaître ; seuls les petits points d'eau sèchent tout à fait.
+        const left = Math.round(fw * (0.3 + 0.7 * anomaly.rainMul[i]));
+        this.water[i] = fw >= 120 ? fw : fw >= 80 ? Math.max(left, 50) : left;
       }
     }
 

@@ -25,6 +25,7 @@ export const SKILL_CONCEPT: Partial<Record<Skill, string>> = {
   dry: 'viande séchée',
   sow: 'graine',
   herd: 'troupeau',
+  heal: 'remède',
 };
 
 /** Ce qu'il faut que la chronique raconte quand une tribu nomme une chose nouvelle. */
@@ -33,6 +34,7 @@ const NAMED: Record<string, string> = {
   'pierre taillée': 'la pierre taillée',
   graine: 'la graine qu’on sème',
   troupeau: 'le troupeau',
+  remède: 'les plantes qui soignent',
 };
 
 /** Un mot nouveau, qui ne ressemble à aucun mot que la tribu a déjà. */
