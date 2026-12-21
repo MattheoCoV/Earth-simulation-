@@ -2,6 +2,7 @@ import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS, SKILLS, skill, type Skill } from '../mind/learning';
+import { INVENTIONS } from '../mind/inventions';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
 import { trespass } from './territory';
 import { catchDisease } from './disease';
@@ -35,6 +36,7 @@ const VERB: Partial<Record<Skill, string>> = {
   knap: 'tailler la pierre',
   wear: 'se vêtir de peaux',
   build: 'bâtir des abris',
+  ...Object.fromEntries(INVENTIONS.map((d) => [d.id, d.verb])),
 };
 
 /** Les dernières personnes étrangères croisées (pour les mariages entre tribus). */
@@ -96,6 +98,11 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   catchDisease(A, B, rng, chronicle, tick, p);
   const mood = friendliness(p, i) + friendliness(p, j) + r * 0.3 - crowded - intrusion * 0.3;
   let next = r + mood * 0.02;
+  // Une bonne rencontre laisse un bon souvenir, une mauvaise un mauvais.
+  if (mood > 0.25) {
+    rememberTribe(A, B, 'entente', 0.015, 'nous nous entendons bien', tick, 0.6);
+    rememberTribe(B, A, 'entente', 0.015, 'nous nous entendons bien', tick, 0.6);
+  }
 
   // Hostiles et affamés, deux téméraires peuvent en venir aux mains.
   const bold = (1 - p.caution[i]) * (1 - p.caution[j]);

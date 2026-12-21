@@ -124,6 +124,37 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
     - **l'aide** : un chef généreux nourrit un voisin affamé.
 
     La chronique donne chaque fois les raisons. La fiche d'une tribu (toucher son nom en haut) montre son chef, ses épreuves et ce qu'elle pense de chaque voisine, avec ses raisons. Sur la carte, un trait vert relie les alliés et des tirets rouges relient les tribus en guerre.
+23. **Peaufinage** :
+    - **Le feu au camp** : une tribu dont le camp vient de brûler part s'installer ailleurs.
+    - **L'eau en sécheresse** : les sources et les petits ruisseaux tarissent, seules les grandes rivières tiennent. Les habitants oublient les points d'eau taris et cherchent plus loin quand la soif devient grave.
+    - **Les bonnes rencontres** laissent un bon souvenir, ce qui rend les alliances possibles. L'entraide marche aussi entre alliés et pour une tribu frappée par une catastrophe ou une fièvre.
+    - **La chronique** montre par défaut les grands moments, sans les naissances ni les morts ordinaires ; on peut tout afficher. Le bandeau ne montre que les grands moments.
+    - **La fiche d'une tribu** raconte son histoire récente.
+24. **Dix nouveautés (choisies en autonomie)** :
+    - **Les plantes qui soignent** (majeur) : un malade qui cueille peut découvrir des herbes qui le soulagent. Ce savoir se transmet ; les guérisseurs soignent les malades du camp, et une tribu qui a des guérisseurs perd moins de tout-petits.
+    - **Prestige et chefs** (majeur) : chasses, raids, partage, découvertes et générosité rendent un habitant respecté. Le chef est le plus écouté ; à sa mort, la tribu se tourne vers quelqu'un d'autre, et la chronique le raconte. Les habitants connus le sont « pour » quelque chose (grand chasseur, guérisseuse…).
+    - **L'histoire des tribus** (majeur) : une courbe de la population de chaque tribu depuis le début, avec les grands moments (sécheresses, hivers, fièvres, guerres, alliances, incendies) placés sur le temps.
+    - **Survivre à la sécheresse** (majeur) : quand l'eau tarit, on creuse le lit des ruisseaux à sec pour quelques gorgées, on va vers un point d'eau proche et la tribu déplace son camp vers l'eau.
+    - **Suivre un habitant** avec la caméra.
+    - **La famille cliquable** dans la fiche d'un habitant (parents, conjoint, enfants), et le chef dans la fiche d'une tribu.
+    - **« Prochain moment »** : la simulation file à pleine vitesse jusqu'au prochain grand moment, puis se met en pause.
+    - **Pluie et neige** visibles quand on zoome.
+    - **Une légende** de la carte.
+    - **Partager sa planète** (lien avec sa graine).
+25. **Une longue préhistoire** (demande de Mat : « la préhistoire a été longue, ils ont appris plein de trucs avant l'Antiquité ») :
+    - **16 petites découvertes**, chacune née d'un geste ordinaire au bon endroit, et seulement si l'on sait déjà ce qui précède : cordes, pêche, épieux durcis au feu, paniers, parures, peintures à l'ocre, musique, sépultures, aiguilles en os, filets, arc, poterie, pierre polie, meules, calendrier d'encoches, pirogues.
+    - Chacune change vraiment la vie : l'arc et l'épieu font mieux chasser, le filet et la pirogue pêcher, le panier rapporter la cueillette, la poterie garder l'eau et les réserves, l'aiguille tenir chaud, la meule et le calendrier mieux nourrir avec le champ ; la musique, les peintures et les tombes soudent la tribu.
+    - Elles se transmettent, s'échangent entre tribus et se perdent comme les autres savoirs ; les coutumes s'oublient moins vite que les gestes.
+    - **L'agriculture arrive tard** : il faut des paniers et au moins cinq autres petits savoirs avant d'avoir l'idée de semer.
+    - **Les âges** : Paléolithique, puis Mésolithique (arc, filets ou pirogues, et au moins sept savoirs), puis Néolithique (champs, poterie, pierre polie et meules). Chaque passage est un grand moment de la chronique et un repère sur la courbe d'histoire.
+    - **L'Antiquité** ne viendra que bien plus tard, sous conditions (Néolithique installé depuis longtemps, gros village, calendrier, puis métal et écriture) : ce sera l'étape suivante.
+    - Plus de limite cachée à 4096 naissances : les tableaux s'agrandissent.
+26. **Une population qui suit ses terres** : chaque tribu sait ce que la terre autour de son camp peut nourrir (gibier, plantes, poisson si elle pêche, champ et troupeau). Quand elle est à l'étroit, il naît moins d'enfants, comme chez les vrais chasseurs-cueilleurs. Les découvertes (pêche, filets, champs, meules) augmentent ce que la terre peut nourrir : le progrès fait grandir la population. La fiche de tribu le dit (« Ses terres »).
+27. **IA locale (Ollama), en option, sur PC** (demande de Mat) :
+    - Le cerveau rapide garde les gestes de tous les jours.
+    - Les grandes questions (guerre, paix, alliance) sont posées à une vraie IA qui joue le chef, avec son caractère, ce que sa tribu a vécu et ce que lui dit son instinct. Au plus une question par an et par tribu, seulement quand le chef hésite vraiment. Le temps s'arrête pendant que le conseil délibère (45 s au plus, sinon le chef décide d'instinct). Les mots du chef entrent dans la chronique.
+    - Un conteur raconte l'histoire d'une tribu à partir de sa chronique (bouton dans sa fiche).
+    - Panneau « IA locale » : activer, adresse, modèle, test de connexion, et comment installer Ollama (avec `OLLAMA_ORIGINS` pour autoriser le site).
 
 Étape 14 seulement quand la population aura beaucoup grossi.
 

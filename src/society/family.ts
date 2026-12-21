@@ -5,11 +5,12 @@ import { DAYS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { describeTraits } from '../mind/personality';
 import type { World } from '../world/world';
+import type { Climate } from '../climate/climate';
 
 /** Durée d'une grossesse, en jours. */
 const PREGNANCY_DAYS = 270;
 /** Écart minimal entre deux naissances (allaitement), en jours. */
-const BIRTH_SPACING_DAYS = DAYS_PER_YEAR * 2.5;
+const BIRTH_SPACING_DAYS = DAYS_PER_YEAR * 3.5;
 /** Au-delà de cette taille, une tribu finit par se diviser. */
 const SPLIT_SIZE = 40;
 
@@ -31,7 +32,8 @@ const TRIBE_COLORS: [number, number, number][] = [
  * Le caractère des enfants est hérité des deux parents, avec des variations :
  * au fil des générations, chaque tribu peut prendre son propre tempérament.
  */
-export function updateFamilies(people: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
+export function updateFamilies(people: People, world: World, climate: Climate, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
+  for (const t of people.tribes) if (t.population > 0) updateCapacity(t, world, climate);
   for (let i = 0; i < people.count; i++) {
     if (!people.alive[i]) continue;
     // Le partenaire mort : on redevient libre.
@@ -43,7 +45,7 @@ export function updateFamilies(people: People, world: World, rng: Rng, chronicle
     // Grossesse et naissance.
     if (people.pregnantSince[i] >= 0) {
       if (day - people.pregnantSince[i] >= PREGNANCY_DAYS) giveBirth(people, i, world, rng, chronicle, tick, day);
-    } else if (canConceive(people, i, day) && rng.chance(1 / 120)) {
+    } else if (canConceive(people, i, day) && rng.chance(fertility(people.tribes[people.tribe[i]]) / 120)) {
       people.pregnantSince[i] = day;
       people.babyFather[i] = people.partner[i];
     }
@@ -52,6 +54,40 @@ export function updateFamilies(people: People, world: World, rng: Rng, chronicle
   for (const tribe of [...people.tribes]) {
     if (tribe.population >= SPLIT_SIZE) splitTribe(people, tribe, world, rng, chronicle, tick, day);
   }
+}
+
+/**
+ * Combien de monde la terre autour du camp peut nourrir : le gibier et les plantes dans un rayon de 5 cases,
+ * plus le poisson pour qui sait pêcher, le champ, le troupeau. Lissé sur l'année (les saisons passent).
+ */
+function updateCapacity(t: Tribe, world: World, climate: Climate): void {
+  const W = world.width, H = world.height;
+  const cx = Math.floor(t.campX), cy = Math.floor(t.campY);
+  const fish = t.found.includes('fish') ? (t.found.includes('net') ? 0.5 : 0.25) * (t.found.includes('boat') ? 1.4 : 1) : 0;
+  let food = 0;
+  for (let dy = -5; dy <= 5; dy++) {
+    const y = cy + dy;
+    if (y < 0 || y >= H) continue;
+    for (let dx = -5; dx <= 5; dx++) {
+      if (dx * dx + dy * dy > 25) continue;
+      const j = y * W + ((cx + dx + W) % W);
+      if (world.elevation[j] < 0) continue;
+      food += climate.game[j] + climate.plants[j] * (world.plants[j] / 255) + (climate.water[j] >= 80 ? fish : 0);
+    }
+  }
+  let cap = 0.4 * food + 0.6 * t.herd;
+  // Un champ nourrit bien plus de monde que la cueillette ; moudre le grain, encore plus.
+  if (t.field > 0 || t.grain > 0.5) cap *= t.found.includes('grind') ? 1.9 : 1.6;
+  t.capacity = t.capacity > 0 ? t.capacity * 0.995 + cap * 0.005 : cap;
+}
+
+/**
+ * Moins de naissances quand la tribu est à l'étroit : les mères mal nourries conçoivent moins
+ * (c'est ce qui gardait les tribus de chasseurs-cueilleurs à peu près stables).
+ */
+export function fertility(t: Tribe): number {
+  const crowd = t.population / Math.max(1, t.capacity);
+  return Math.min(1, Math.max(0.2, 1.4 - crowd));
 }
 
 function isAdult(people: People, i: number): boolean {
@@ -233,6 +269,8 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     relations: { [tribe.id]: 0.6 },
     fightTold: {},
     ...freshTribeState(),
+    found: [...tribe.found],
+    age: tribe.age,
   };
   newTribe.memory[tribe.id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
   tribe.memory[id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];

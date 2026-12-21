@@ -52,6 +52,9 @@ export function performHarvest(p: People, i: number, tribe: Tribe): void {
   tribe.field -= take;
   // Ce qu'on sait du champ (choisir les bonnes graines, désherber) multiplie la récolte.
   let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill));
+  // Moudre le grain le rend plus nourrissant ; compter les lunes aide à semer au bon moment.
+  if (p.know.grind[i] >= KNOWS) food *= 1.3;
+  if (tribe.found.includes('count')) food *= 1.15;
   learn(p, i, 'sow', 0.005);
   tribe.grain += food * 0.8;
   food *= 0.2;
@@ -90,10 +93,12 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
     tribe.fieldSkill = best;
 
     // Découverte : un curieux, au camp, remarque que des plantes poussent là où on a jeté des graines.
-    if (!sowers && tribe.volunteer > 0.15 && grow) {
+    // Il faut déjà une longue expérience des plantes : des paniers pour rapporter les graines,
+    // et bien d'autres petits savoirs. L'agriculture arrive tard.
+    if (!sowers && tribe.volunteer > 0.15 && grow && tribe.found.length >= 5) {
       for (const i of members) {
-        if (p.age[i] < 10 || dist(p.x[i], p.y[i], tribe.campX, tribe.campY, W) > CAMP_RADIUS) continue;
-        if (!rng.chance(0.00008 * tribe.volunteer * (0.3 + p.curiosity[i]))) continue;
+        if (p.age[i] < 10 || p.know.basket[i] < KNOWS || dist(p.x[i], p.y[i], tribe.campX, tribe.campY, W) > CAMP_RADIUS) continue;
+        if (!rng.chance(0.00003 * tribe.volunteer * (0.3 + p.curiosity[i]))) continue;
         learn(p, i, 'sow', 0.6);
         sowers = 1;
         teach(p, i, 'sow', rng);

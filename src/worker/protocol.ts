@@ -5,6 +5,7 @@ import type { ClimateView } from '../climate/climate';
 import type { FireView } from '../climate/fire';
 import type { RgbaImage } from '../render/terrain';
 import type { World } from '../world/world';
+import type { CouncilAnswer, CouncilRequest } from '../society/council-ai';
 
 /** Messages échangés entre la page (affichage) et le Web Worker (simulation). */
 
@@ -12,7 +13,17 @@ export type ToWorker =
   | { type: 'init'; seed: number }
   | { type: 'setPaused'; paused: boolean }
   /** Vitesse en ticks (heures de jeu) par seconde réelle. */
-  | { type: 'setSpeed'; speed: number };
+  | { type: 'setSpeed'; speed: number }
+  /** IA locale (Ollama) pour le conseil des chefs : activée ou non ; ses réponses ; une question abandonnée. */
+  | { type: 'setAi'; on: boolean }
+  | { type: 'councilAnswer'; answer: CouncilAnswer }
+  | { type: 'councilDrop'; id: number };
+
+/** Une grande question à poser à l'IA locale (la simulation attend la réponse). */
+export interface CouncilMessage {
+  type: 'council';
+  requests: CouncilRequest[];
+}
 
 export interface Snapshot {
   type: 'snapshot';
@@ -28,6 +39,8 @@ export interface Snapshot {
   fire: FireView;
   /** Nouveaux événements de la chronique depuis le dernier instantané. */
   events: ChronicleEvent[];
+  /** Tribus dont le conseil délibère (IA locale) : la simulation attend. */
+  deliberating: number[];
 }
 
 /** Envoyé une fois par planète : les données de la carte et son image. */
@@ -53,4 +66,4 @@ export interface ClimateMessage {
   anomalies: AnomalyView[];
 }
 
-export type FromWorker = Snapshot | WorldMessage | ClimateMessage;
+export type FromWorker = Snapshot | WorldMessage | ClimateMessage | CouncilMessage;

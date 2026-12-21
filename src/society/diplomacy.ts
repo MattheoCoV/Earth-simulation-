@@ -3,6 +3,9 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { understanding } from './speech';
+import { honor } from './prestige';
+import { aiCouncil, askCouncil } from './council-ai';
+import { describeTraits } from '../mind/personality';
 
 /**
  * Échanges et conflits entre tribus, décidés pour de vraies raisons.
@@ -224,6 +227,7 @@ export function dailyDiplomacy(p: People, rng: Rng, chronicle: Chronicle, tick: 
     }
   }
   const day = Math.floor(tick / TICKS_PER_DAY);
+  applyAnswers(p, alive, chronicle, tick);
   for (const A of alive) {
     if ((day + A.id * 3) % COUNCIL_DAYS === 0) council(p, A, alive, rng, chronicle, tick, W);
     maybeRaid(p, A, rng, chronicle, tick, W);
@@ -239,6 +243,8 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
   const sa = power(p, A);
   for (const B of alive) {
     if (B === A || A.relations[B.id] === undefined) continue;
+    // Une question est déjà posée à l'IA pour ces deux tribus : on attend sa réponse.
+    if (aiCouncil.on && aiCouncil.busy(A.id, B.id)) continue;
     const d = dist(A.campX, A.campY, B.campX, B.campY, W);
     if (d > 25) continue; // trop loin pour compter
     const { grief, good } = ledger(A, B);
@@ -251,22 +257,40 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       if (since < 0.3) continue;
       const losses = (A.memory[B.id] ?? []).filter((m) => m.key === 'tue' || m.key === 'pille' || m.key === 'repousse').reduce((s, m) => s - m.w, 0);
       const want = losses * (0.4 + careful) + since * 0.6 + gen * 0.4 + Math.max(0, sb / Math.max(1, sa) - 1) * careful - grief * bold * 0.35;
-      if (want < 0.9 || tick - (A.offered[B.id] ?? -1e9) < OFFER_DAYS * TICKS_PER_DAY) continue;
-      A.offered[B.id] = tick;
-      const other = leaderOf(p, B);
-      const otherLedger = ledger(B, A);
-      const accept = other < 0 ? 1 : otherLedger.grief * -0.2 * (1 - p.caution[other]) + (0.3 + p.caution[other]) * 0.7 + since * 0.3 + p.generosity[other] * 0.3;
-      if (accept > 0.4) {
-        endWar(A, B, tick);
-        remember(A, B, 'paix', 0.25, 'nous avons fait la paix', tick, 0.5);
-        remember(B, A, 'paix', 0.25, 'nous avons fait la paix', tick, 0.5);
-        const why = losses > 0.5 ? `après tant de pertes` : since > 1 ? `après une longue guerre` : `sans plus de combats`;
-        chronicle.add(tick, `${cap(chiefWords(p, chief, trait(p, chief, careful > gen ? 'caution' : 'generosity')))} propose la paix à la tribu ${B.name} ${why}. Elle accepte : la guerre entre les tribus ${A.name} et ${B.name} est finie.`, A.id);
-      } else {
-        const no = reasons(B, A, -1, 1)[0];
-        chronicle.add(tick, `La tribu ${A.name} propose la paix, mais ${chiefWords(p, other, trait(p, other, 'caution'))} refuse${no ? ` : ${no}` : ''}.`, A.id);
+      if (tick - (A.offered[B.id] ?? -1e9) < OFFER_DAYS * TICKS_PER_DAY) continue;
+      // Avec l'IA locale, le chef réfléchit lui-même quand la question se pose vraiment.
+      if (aiCouncil.on && want > 0.55 && wantsToAsk(A, B, tick)) {
+        A.offered[B.id] = tick;
+        askCouncil('paix', facts(p, A, B, chief, `Faut-il proposer la paix à la tribu ${B.name} ?`, [
+          losses > 0.5 ? 'la guerre nous a coûté des morts ou des pillages' : '',
+          `la guerre dure depuis ${since < 1 ? "moins d'un an" : `${Math.floor(since)} an${since >= 2 ? 's' : ''}`}`,
+          ...reasons(A, B, -1).map((r) => `rancune : ${r}`),
+        ], want / 0.9), tick);
+        continue;
       }
+      if (want < 0.9) continue;
+      A.offered[B.id] = tick;
+      offerPeace(p, A, B, chief, losses, since, chronicle, tick);
       continue;
+    }
+
+
+    // --- Nourrir un voisin affamé ? Un généreux qui a des réserves le fait, et on s'en souviendra. ---
+    const spare = A.store + A.grain - 0.3 * A.population * 4;
+    if (spare > 0.6 && hunger < 0.35 && (r > 0 || allied(A, B)) && d < 14 && gen > 0.4) {
+      const bh = avgHunger(p, B);
+      const struck = B.hardship.length > 0 || B.plague > 0;
+      if ((bh > 0.4 || (struck && bh > 0.25)) && B.store + B.grain < 0.3 * B.population && rng.chance(gen * (allied(A, B) ? 1.5 : 1))) {
+        const give = Math.min(spare, 0.3 * B.population * 3);
+        const fromStore = Math.min(A.store, give);
+        A.store -= fromStore;
+        A.grain -= give - fromStore;
+        B.store += give;
+        remember(B, A, 'aide', 0.7, struck ? 'ils nous ont nourris pendant nos malheurs' : 'ils nous ont nourris pendant la famine', tick, 1.2);
+        remember(A, B, 'donne', 0.15, 'nous les avons aidés', tick, 0.4);
+        honor(p, chief, 0.2, p.sex[chief] ? 'généreux envers les voisins' : 'généreuse envers les voisins');
+        chronicle.add(tick, `${cap(chiefWords(p, chief, trait(p, chief, 'generosity')))} fait porter des vivres à la tribu ${B.name}, qui a faim.`, A.id);
+      }
     }
 
     if (allied(A, B)) {
@@ -284,20 +308,38 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     const enemyOfFriend = alive.some((C) => C !== A && C !== B && allied(A, C) && atWar(C, B)) ? 0.4 : 0;
     const fear = careful * Math.max(0, sb / Math.max(0.5, sa) - 0.7);
     const war = grief * (0.4 + bold) + envy * bold * 1.5 + Math.max(0, -r) * 0.4 + enemyOfFriend - good * 0.8 - fear - gen * 0.25;
-    if (war > 1.2 && d < 14 && tick >= (A.truce[B.id] ?? -1e9) && rng.chance(0.5)) {
-      startWar(A, B, tick);
-      remember(B, A, 'guerre', -0.3, 'ils nous ont déclaré la guerre', tick, 0.6);
+    const warWhy = () => {
       const why = reasons(A, B, -1);
       if (envy * bold > 0.25) why.push('nous avons faim et leurs réserves sont pleines');
       if (enemyOfFriend) why.push('ils combattent nos alliés');
-      chronicle.add(tick, `${cap(chiefWords(p, chief, trait(p, chief, 'caution')))} mène la tribu ${A.name} à la guerre contre la tribu ${B.name} : ${joinReasons(why.slice(0, 3)) || 'ils sont trop près'}.`, A.id);
-      callAllies(p, A, B, alive, chronicle, tick);
-      continue;
+      return why;
+    };
+    if (d < 14 && tick >= (A.truce[B.id] ?? -1e9)) {
+      if (aiCouncil.on && war > 0.75 && wantsToAsk(A, B, tick)) {
+        askCouncil('guerre', facts(p, A, B, chief, `Faut-il déclarer la guerre à la tribu ${B.name} ?`, [
+          ...warWhy(),
+          ...reasons(A, B, 1).map((r) => `en leur faveur : ${r}`),
+          sb > sa * 1.2 ? 'ils sont plus forts que nous' : sa > sb * 1.2 ? 'nous sommes plus forts qu’eux' : 'nos forces sont égales',
+        ], war / 1.2), tick);
+        continue;
+      }
+      if (war > 1.2 && rng.chance(0.5)) {
+        declareWar(p, A, B, chief, warWhy(), alive, chronicle, tick);
+        continue;
+      }
     }
 
     // --- Proposer une alliance ? Les bienfaits, un ennemi commun, une langue proche. ---
     const common = alive.some((C) => C !== A && C !== B && atWar(A, C) && atWar(B, C));
     const ally = good * (0.5 + soc) + (common ? 0.6 : 0) + Math.max(0, r) * 0.4 + understanding(A, B) * 0.2 - grief;
+    if (aiCouncil.on && ally > 0.6 && wantsToAsk(A, B, tick)) {
+      askCouncil('alliance', facts(p, A, B, chief, `Faut-il proposer une alliance à la tribu ${B.name} ?`, [
+        ...reasons(A, B, 1),
+        common ? 'nous avons un ennemi commun' : '',
+        ...reasons(A, B, -1).map((r) => `rancune : ${r}`),
+      ], ally / 0.9), tick);
+      continue;
+    }
     if (ally > 0.9) {
       const other = leaderOf(p, B);
       const back = ledger(B, A);
@@ -314,18 +356,110 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       }
     }
 
-    // --- Nourrir un voisin affamé ? Un généreux qui a des réserves le fait, et on s'en souviendra. ---
-    const spare = A.store - 0.3 * A.population * 4;
-    if (spare > 0.6 && hunger < 0.35 && r > 0 && d < 12 && gen > 0.45) {
-      const bh = avgHunger(p, B);
-      if (bh > 0.55 && B.store < 0.3 * B.population && rng.chance(gen)) {
-        const give = Math.min(spare, 0.3 * B.population * 3);
-        A.store -= give;
-        B.store += give;
-        remember(B, A, 'aide', 0.7, 'ils nous ont nourris pendant la famine', tick, 1.2);
-        remember(A, B, 'donne', 0.15, 'nous les avons aidés', tick, 0.4);
-        chronicle.add(tick, `${cap(chiefWords(p, chief, trait(p, chief, 'generosity')))} fait porter des vivres à la tribu ${B.name}, qui a faim.`, A.id);
-      }
+
+  }
+}
+
+
+/** A déclare la guerre à B (les raisons sont celles que la tribu donnerait, ou le discours du chef). */
+function declareWar(p: People, A: Tribe, B: Tribe, chief: number, why: string[], alive: Tribe[], chronicle: Chronicle, tick: number, speech = '') {
+  startWar(A, B, tick);
+  remember(B, A, 'guerre', -0.3, 'ils nous ont déclaré la guerre', tick, 0.6);
+  chronicle.add(
+    tick,
+    speech
+      ? `${cap(chiefWords(p, chief, trait(p, chief, 'caution')))} réunit le conseil : « ${speech} » La tribu ${A.name} part en guerre contre la tribu ${B.name}.`
+      : `${cap(chiefWords(p, chief, trait(p, chief, 'caution')))} mène la tribu ${A.name} à la guerre contre la tribu ${B.name} : ${joinReasons(why.slice(0, 3)) || 'ils sont trop près'}.`,
+    A.id,
+  );
+  callAllies(p, A, B, alive, chronicle, tick);
+}
+
+/** A propose la paix à B ; le chef de B accepte ou non. */
+function offerPeace(p: People, A: Tribe, B: Tribe, chief: number, losses: number, since: number, chronicle: Chronicle, tick: number, speech = '') {
+  const careful = p.caution[chief], gen = p.generosity[chief];
+  const other = leaderOf(p, B);
+  const otherLedger = ledger(B, A);
+  const accept = other < 0 ? 1 : otherLedger.grief * -0.2 * (1 - p.caution[other]) + (0.3 + p.caution[other]) * 0.7 + since * 0.3 + p.generosity[other] * 0.3;
+  if (accept > 0.4) {
+    endWar(A, B, tick);
+    remember(A, B, 'paix', 0.25, 'nous avons fait la paix', tick, 0.5);
+    remember(B, A, 'paix', 0.25, 'nous avons fait la paix', tick, 0.5);
+    const why = losses > 0.5 ? `après tant de pertes` : since > 1 ? `après une longue guerre` : `sans plus de combats`;
+    const opening = speech ? `${cap(chiefWords(p, chief, ''))} va trouver la tribu ${B.name} : « ${speech} »` : `${cap(chiefWords(p, chief, trait(p, chief, careful > gen ? 'caution' : 'generosity')))} propose la paix à la tribu ${B.name} ${why}.`;
+    chronicle.add(tick, `${opening} Elle accepte : la guerre entre les tribus ${A.name} et ${B.name} est finie.`, A.id);
+  } else {
+    const no = reasons(B, A, -1, 1)[0];
+    chronicle.add(tick, `${speech ? `${cap(chiefWords(p, chief, ''))} propose la paix : « ${speech} » ` : ''}La tribu ${A.name} propose la paix, mais ${chiefWords(p, other, trait(p, other, 'caution'))} refuse${no ? ` : ${no}` : ''}.`, A.id);
+  }
+}
+
+/** A propose une alliance à B ; le chef de B répond selon ce qu'il pense de A. */
+function offerAlliance(p: People, A: Tribe, B: Tribe, alive: Tribe[], chronicle: Chronicle, tick: number, speech: string) {
+  const common = alive.some((C) => C !== A && C !== B && atWar(A, C) && atWar(B, C));
+  const other = leaderOf(p, B);
+  const back = ledger(B, A);
+  const answer = back.good * (0.5 + (other >= 0 ? p.sociability[other] : 0.5)) + (common ? 0.6 : 0) - back.grief + 0.2;
+  const chief = leaderOf(p, A);
+  if (answer > 0.5) {
+    A.allies.push(B.id);
+    B.allies.push(A.id);
+    chronicle.add(tick, `${cap(chiefWords(p, chief, ''))} va trouver la tribu ${B.name} : « ${speech} » Les deux tribus deviennent alliées.`, A.id);
+  } else chronicle.add(tick, `${cap(chiefWords(p, chief, ''))} propose une alliance à la tribu ${B.name} : « ${speech} » Mais elle refuse.`, A.id);
+}
+
+/** Une question au plus par an et par tribu : le reste du temps, le chef décide d'instinct. */
+function wantsToAsk(A: Tribe, B: Tribe, tick: number): boolean {
+  if (aiCouncil.busy(A.id, B.id)) return false;
+  if (tick - (A.askedAt ?? -1e9) < 360 * TICKS_PER_DAY) return false;
+  A.askedAt = tick;
+  return true;
+}
+
+/** Ce que le chef sait au moment de décider. */
+function facts(p: People, A: Tribe, B: Tribe, chief: number, question: string, why: string[], lean: number) {
+  const male = p.sex[chief] === 1;
+  return {
+    a: A.id,
+    b: B.id,
+    question,
+    chief: p.names[chief],
+    male,
+    age: Math.floor(p.age[chief]),
+    traits: describeTraits(p.traitsOf(chief), male),
+    tribe: A.name,
+    other: B.name,
+    population: A.population,
+    otherPopulation: B.population,
+    hunger: avgHunger(p, A),
+    allies: A.allies.map((id) => p.tribes[id].name),
+    enemies: A.atWar.map((id) => p.tribes[id].name),
+    reasons: why.filter(Boolean).slice(0, 6),
+    lean: Math.max(0, Math.min(1.5, lean)),
+  };
+}
+
+/** Les réponses de l'IA locale, appliquées si la situation n'a pas changé entre-temps. */
+function applyAnswers(p: People, alive: Tribe[], chronicle: Chronicle, tick: number) {
+  for (const { request: q, yes, speech } of aiCouncil.takeAnswers()) {
+    const A = p.tribes[q.facts.a], B = p.tribes[q.facts.b];
+    if (!A || !B || A.population <= 0 || B.population <= 0) continue;
+    const chief = leaderOf(p, A);
+    if (chief < 0) continue;
+    const said = speech.trim().replace(/^«\s*|\s*»$/g, '');
+    if (q.kind === 'guerre') {
+      if (atWar(A, B) || allied(A, B)) continue;
+      if (yes) declareWar(p, A, B, chief, [], alive, chronicle, tick, said);
+      else if (said) chronicle.add(tick, `${cap(chiefWords(p, chief, ''))} retient la tribu ${A.name} de faire la guerre à la tribu ${B.name} : « ${said} »`, A.id);
+    } else if (q.kind === 'paix') {
+      if (!atWar(A, B)) continue;
+      const since = (tick - (A.warSince[B.id] ?? tick)) / (TICKS_PER_DAY * 360);
+      const losses = (A.memory[B.id] ?? []).filter((m) => m.key === 'tue' || m.key === 'pille' || m.key === 'repousse').reduce((s, m) => s - m.w, 0);
+      if (yes) offerPeace(p, A, B, chief, losses, since, chronicle, tick, said);
+      else if (said) chronicle.add(tick, `${cap(chiefWords(p, chief, ''))} refuse de demander la paix à la tribu ${B.name} : « ${said} »`, A.id);
+    } else {
+      if (allied(A, B) || atWar(A, B)) continue;
+      if (yes) offerAlliance(p, A, B, alive, chronicle, tick, said);
     }
   }
 }
@@ -393,6 +527,9 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
     return hurt;
   };
   wounds(winner, rng.int(2));
+  // Qui mène une victoire, ou repousse une attaque, gagne le respect des siens.
+  const hero = leaderOf(p, winner);
+  if (hero >= 0) honor(p, hero, 0.3, win ? 'a mené un raid victorieux' : 'a repoussé une attaque');
   const hurt = wounds(loser, 1 + rng.int(3));
   let spoils = '';
   if (win) {

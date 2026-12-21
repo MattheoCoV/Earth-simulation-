@@ -4,6 +4,7 @@ import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
 import { icon } from './icons';
+import { dateLabel, escapeHtml } from './chronicle';
 
 /** Panneau d'informations sur la case touchée. */
 export function renderInspector(
@@ -66,7 +67,7 @@ function snowLabel(v: number): string {
 }
 
 /** Panneau d'un habitant : qui il est, son caractère, ce qu'il fait et pourquoi, comment il va. */
-export function renderPerson(el: HTMLElement, v: PeopleView, k: number): void {
+export function renderPerson(el: HTMLElement, v: PeopleView, k: number, following = -1): void {
   const t = v.tribes[v.tribe[k]];
   const male = v.sex[k] === 1;
   const leader = v.leaders[v.tribe[k]] === v.id[k];
@@ -77,9 +78,10 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number): void {
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>${v.names[k]}</h2>
-    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu ${t.name}${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${male ? 'doyen' : 'doyenne'}, guide la tribu` : ''}</p>
+    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu ${t.name}${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${male ? 'chef' : 'cheffe'} de la tribu` : ''}</p>
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
-    <p class="traits">${cap(v.traits[k].join(', '))}.</p>
+    <p class="traits">${cap(v.traits[k].join(', '))}.${v.fame[k] ? ` <span class="fame">Connu${male ? '' : 'e'} : ${v.fame[k]}.</span>` : ''}</p>
+    <button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>
     <p class="doing">${male ? 'Il' : 'Elle'} ${ACTION_LABELS[v.action[k] as Action]}${reason}.</p>
     ${facts(v.knows[k], t.words, t.beliefs)}
     <ul class="res">
@@ -132,7 +134,15 @@ function beliefsLine(beliefs: { kind: string; name: string }[]): string {
 const STATUS_TONE: Record<string, string> = { 'en guerre': 'war', alliée: 'ally', méfiante: 'cold', amicale: 'warm', neutre: '' };
 
 /** Fiche d'une tribu : qui la guide, ce qu'elle traverse, ce qu'elle sait, et ce qu'elle pense de ses voisines. */
-export function renderTribe(el: HTMLElement, v: PeopleView, id: number): void {
+/** Le récit du conteur (IA locale) : pas d'IA, un bouton, en cours, ou le texte. */
+export interface SagaView {
+  ai: boolean;
+  loading?: boolean;
+  text?: string;
+  error?: string;
+}
+
+export function renderTribe(el: HTMLElement, v: PeopleView, id: number, history: { tick: number; text: string }[] = [], saga: SagaView = { ai: false }): void {
   const t = v.tribes[id];
   if (!t) return;
   const has: string[] = [];
@@ -146,8 +156,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number): void {
   if (t.hardship.includes('froid')) trials.push(`<li>${icon('thermometer-snowflake', 18)}<span>Un hiver terrible s'est abattu sur elle.</span></li>`);
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
   const rows: [string, string][] = [];
-  if (t.chief) rows.push(['Guidée par', t.chief]);
+  if (t.chief) rows.push(['Guidée par', v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
+  if (t.age) rows.push(['Âge', t.age]);
+  if (t.capacity > 0) rows.push(['Ses terres', `de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
+  if (t.found) rows.push(['Sait faire', cap(t.found)]);
   const w = wordsLine(t.words);
   if (w) rows.push(['Sa langue', w]);
   const b = beliefsLine(t.beliefs);
@@ -169,6 +182,52 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number): void {
     ${trials.length ? `<ul class="trials">${trials.join('')}</ul>` : ''}
     ${rows.length ? `<dl class="facts">${rows.map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join('')}</dl>` : ''}
     <h3>Ses voisines</h3>
-    ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}`;
+    ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}
+    ${
+      saga.ai
+        ? `<h3>Le conteur raconte</h3>${
+            saga.text
+              ? `<div class="saga">${saga.text.split(/\n+/).map((l) => `<p>${escapeHtml(l)}</p>`).join('')}</div>`
+              : saga.loading
+                ? `<p class="sub">Le conteur rassemble ses souvenirs…</p>`
+                : `${saga.error ? `<p class="sub">${escapeHtml(saga.error)}</p>` : ''}<button class="saga-btn link-btn" data-saga="${id}">${icon('book-open', 14)}Écouter son histoire</button>`
+          }`
+        : ''
+    }
+    ${history.length ? `<h3>Son histoire récente</h3><ol class="story">${history.map((e) => `<li><time>${dateLabel(e.tick)}</time>${escapeHtml(e.text)}</li>`).join('')}</ol>` : ''}`;
   el.hidden = false;
+}
+
+/** Ce que veulent dire les signes de la carte et de la barre du haut. */
+export function renderLegend(): string {
+  const row = (sign: string, text: string) => `<li><span class="sign">${sign}</span><span>${text}</span></li>`;
+  const line = (color: string, dash: boolean) =>
+    `<svg width="28" height="10" aria-hidden="true"><line x1="2" y1="5" x2="26" y2="5" stroke="${color}" stroke-width="2" stroke-linecap="round" ${dash ? 'stroke-dasharray="5 4"' : ''}/></svg>`;
+  const veil = (c: string) => `<span class="veil" style="background:radial-gradient(circle, rgba(${c},.7), rgba(${c},0) 70%)"></span>`;
+  return `
+    <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
+    <h2>Légende</h2>
+    <h3>Ce qu'a une tribu</h3>
+    <ul class="legend">
+      ${row(icon('flame', 16), 'Un feu brûle au camp.')}
+      ${row(icon('beef', 16), 'Assez de réserves pour tenir plusieurs jours.')}
+      ${row(icon('wheat', 16), 'Un champ semé.')}
+      ${row(icon('paw-print', 16), 'Un troupeau.')}
+    </ul>
+    <h3>Ce qu'elle traverse</h3>
+    <ul class="legend warn">
+      ${row(icon('swords', 16), 'En guerre.')}
+      ${row(icon('biohazard', 16), 'Une fièvre court dans le camp.')}
+      ${row(icon('thermometer-sun', 16), 'Une grande sécheresse.')}
+      ${row(icon('thermometer-snowflake', 16), 'Un hiver terrible.')}
+    </ul>
+    <h3>Sur la carte</h3>
+    <ul class="legend">
+      ${row(line('rgb(143,179,106)', false), 'Deux tribus alliées.')}
+      ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
+      ${row(veil('214,160,80'), 'Une région frappée par la sécheresse (vue de loin).')}
+      ${row(veil('190,215,240'), 'Une région prise par le grand froid (vue de loin).')}
+      ${row('<span class="terr"></span>', 'Le territoire d’une tribu, à sa couleur (vu de loin).')}
+    </ul>
+    <p class="sub">Touchez le nom d'une tribu pour ouvrir sa fiche, un habitant pour la sienne, une case pour ce qu'elle contient.</p>`;
 }

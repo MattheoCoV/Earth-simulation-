@@ -8,21 +8,28 @@ import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
+import { WeatherLayer } from './render/weather';
 import { drawAnimals } from './render/animals';
 import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
-import { renderInspector, renderPerson, renderTribe } from './ui/inspector';
+import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/inspector';
 import { drawAnomalies, drawTies, type AnomalyView } from './render/politics';
-import { ChronicleView } from './ui/chronicle';
+import { ChronicleView, isMajor } from './ui/chronicle';
+import { HistoryView } from './ui/history';
 import type { ClimateView } from './climate/climate';
 import type { World } from './world/world';
 import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
+import { listModels, loadSettings, saveSettings } from './llm/ollama';
+import { deliberate, tellSaga } from './llm/council';
+import { renderAiPanel, type AiStatus } from './ui/ai-panel';
+import type { SagaView } from './ui/inspector';
+import type { CouncilRequest } from './society/council-ai';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ctx = canvas.getContext('2d')!;
 const dateEl = document.querySelector<HTMLElement>('#date')!;
-const infoEl = document.querySelector<HTMLElement>('#info')!;
+const infoEl = document.querySelector<HTMLElement>('#info-text')!;
 const playBtn = document.querySelector<HTMLButtonElement>('#play')!;
 const speedsEl = document.querySelector<HTMLElement>('#speeds')!;
 const newWorldBtn = document.querySelector<HTMLButtonElement>('#new-world')!;
@@ -42,6 +49,8 @@ const mapView = new MapView();
 const detail = new DetailLayer();
 const night = new NightLayer();
 const motion = new Motion();
+const weather = new WeatherLayer();
+let frameDt = 16;
 let camera: Camera | null = null;
 let world: World | null = null;
 let latest: Snapshot | null = null;
@@ -52,15 +61,29 @@ let land: Int16Array | null = null;
 let anomalies: AnomalyView[] = [];
 /** Tribu dont la fiche est ouverte, ou -1. */
 let selectedTribe = -1;
+/** Habitant que la caméra suit, ou -1. */
+let following = -1;
 let currentSeed = -1;
 let selected: [number, number] | null = null;
 /** Habitant suivi dans l'inspecteur (son identifiant), ou -1. */
 let selectedPerson = -1;
 let dirty = true;
+/** IA locale (Ollama) : réglages, état, questions en attente, récits du conteur. */
+let ai = loadSettings();
+const aiStatus: AiStatus = { state: 'off', models: [], message: '', asked: 0, answered: 0 };
+let aiPanelOpen = false;
+const councilQueue: CouncilRequest[] = [];
+let councilBusy = false;
+const sagas = new Map<number, SagaView>();
 let dpr = 1;
 
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const msg = e.data;
+  if (msg.type === 'council') {
+    for (const q of msg.requests) councilQueue.push(q);
+    void runCouncils();
+    return;
+  }
   if (msg.type === 'world') {
     world = msg.world;
     currentSeed = msg.seed;
@@ -77,9 +100,11 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     selected = null;
     selectedPerson = -1;
     selectedTribe = -1;
+    following = -1;
     inspectorEl.hidden = true;
     loadingEl.hidden = true;
     chronicle.clear();
+    history.clear();
     dirty = true;
   } else if (msg.type === 'climate') {
     if (!world || msg.seed !== currentSeed) return;
@@ -101,16 +126,27 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     motion.update(msg.seed, msg.tick, msg.people.id, msg.people.x, msg.people.y, world.width, now, ((msg.tick - prevTick) * 1000) / Math.max(0.01, tps));
     mapView.setFire(msg.fire, now);
     chronicle.add(msg.events);
+    // « Jusqu'au prochain grand moment » : on s'arrête dès qu'il arrive.
+    if (skipping && msg.events.some((e) => isMajor(e.text))) {
+      skipping = false;
+      send({ type: 'setPaused', paused: true });
+      if (skipSpeed !== null) send({ type: 'setSpeed', speed: skipSpeed });
+      skipSpeed = null;
+      nextBtn.classList.remove('active');
+    }
+    history.addEvents(msg.events);
+    history.record(msg.tick, msg.people.tribes);
     renderTribes();
     // Nouvelle planète : on commence en regardant la première tribu.
     if (first && msg.people.tribes.length) focusTribe(0, false);
     updateControls();
     if (selectedPerson >= 0) {
       const k = msg.people.id.indexOf(selectedPerson);
-      if (k >= 0) renderPerson(inspectorEl, msg.people, k);
+      if (k >= 0) renderPerson(inspectorEl, msg.people, k, following);
       else {
         inspectorEl.innerHTML = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><p>Cette personne est morte.</p>`;
         selectedPerson = -1;
+        following = -1;
       }
     }
     if (selectedTribe >= 0) showTribe(selectedTribe);
@@ -123,7 +159,8 @@ let tribeHtml = '';
 function showTribe(id: number) {
   if (!latest) return;
   const tmp = document.createElement('div');
-  renderTribe(tmp, latest.people, id);
+  const t = latest.people.tribes[id];
+  renderTribe(tmp, latest.people, id, t ? chronicle.historyOf(id, t.name) : [], { ai: ai.on && !!ai.model, ...sagas.get(id) });
   if (tmp.innerHTML === tribeHtml && !inspectorEl.hidden) return;
   tribeHtml = tmp.innerHTML;
   inspectorEl.innerHTML = tribeHtml;
@@ -131,6 +168,7 @@ function showTribe(id: number) {
 }
 
 function openTribe(id: number) {
+  aiPanelOpen = false;
   selectedTribe = id;
   selectedPerson = -1;
   selected = null;
@@ -141,9 +179,22 @@ function openTribe(id: number) {
 
 /** Une planète précise peut être ouverte par son numéro dans l'adresse (?graine=1234), pour la partager. */
 let askedSeed = Number(new URLSearchParams(location.search).get('graine')) || 0;
+// Faire glisser la carte rend la main : la caméra arrête de suivre.
+canvas.addEventListener('pointermove', (e) => {
+  if (e.buttons && following >= 0) {
+    following = -1;
+    if (latest && selectedPerson >= 0) {
+      const k = latest.people.id.indexOf(selectedPerson);
+      if (k >= 0) renderPerson(inspectorEl, latest.people, k, following);
+    }
+  }
+});
+
 function newWorld() {
   loadingEl.hidden = false;
   send({ type: 'init', seed: askedSeed || randomSeed() });
+  send({ type: 'setAi', on: ai.on && !!ai.model });
+  sagas.clear();
   askedSeed = 0;
 }
 newWorld();
@@ -160,7 +211,7 @@ function onTap(sx: number, sy: number) {
   if (hit?.kind === 'person' && latest) {
     selectedPerson = latest.people.id[hit.k];
     selected = null;
-    renderPerson(inspectorEl, latest.people, hit.k);
+    renderPerson(inspectorEl, latest.people, hit.k, following);
     dirty = true;
     return;
   }
@@ -230,11 +281,51 @@ tribesEl.addEventListener('click', (e) => {
 });
 
 inspectorEl.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('.ai-test')) {
+    void testAi();
+    return;
+  }
+  const sagaBtn = (e.target as HTMLElement).closest<HTMLElement>('.saga-btn');
+  if (sagaBtn) {
+    void startSaga(Number(sagaBtn.dataset.saga));
+    return;
+  }
   if ((e.target as HTMLElement).closest('.close')) {
+    aiPanelOpen = false;
     inspectorEl.hidden = true;
     selected = null;
     selectedPerson = -1;
     selectedTribe = -1;
+    following = -1;
+    dirty = true;
+    return;
+  }
+  // Un proche cliquable dans la fiche d'un habitant.
+  const kin = (e.target as HTMLElement).closest<HTMLElement>('.person-link');
+  if (kin && latest) {
+    const k = latest.people.id.indexOf(Number(kin.dataset.person));
+    if (k >= 0) {
+      selectedPerson = latest.people.id[k];
+      selectedTribe = -1;
+      if (following >= 0) following = selectedPerson;
+      if (camera && motion.x.length > k) {
+        camera.cx = motion.x[k];
+        camera.cy = motion.y[k];
+        camera.panBy(0, 0);
+      }
+      renderPerson(inspectorEl, latest.people, k, following);
+      dirty = true;
+    }
+    return;
+  }
+  // Suivre (ou ne plus suivre) un habitant avec la caméra.
+  const follow = (e.target as HTMLElement).closest<HTMLElement>('.follow');
+  if (follow && latest) {
+    const id = Number(follow.dataset.follow);
+    following = following === id ? -1 : id;
+    if (following >= 0 && camera && camera.zoom < PEOPLE_ZOOM * 2) camera.zoomAt((PEOPLE_ZOOM * 3) / camera.zoom, camera.viewW / 2, camera.viewH / 2);
+    const k = latest.people.id.indexOf(id);
+    if (k >= 0) renderPerson(inspectorEl, latest.people, k, following);
     dirty = true;
     return;
   }
@@ -256,6 +347,168 @@ SPEEDS.forEach((s, i) => {
   b.addEventListener('click', () => send({ type: 'setSpeed', speed: s.tps }));
   speedsEl.append(b);
 });
+// Avancer vite jusqu'au prochain grand moment, puis s'arrêter pour le lire.
+let skipping = false;
+let skipSpeed: number | null = null;
+const nextBtn = document.querySelector<HTMLButtonElement>('#next-moment')!;
+nextBtn.innerHTML = `${icon('skip-forward', 20)}<span class="label">Prochain moment</span>`;
+nextBtn.title = "Avancer jusqu'au prochain grand moment";
+nextBtn.addEventListener('click', () => {
+  if (!latest) return;
+  if (skipping) {
+    skipping = false;
+    nextBtn.classList.remove('active');
+    if (skipSpeed !== null) send({ type: 'setSpeed', speed: skipSpeed });
+    skipSpeed = null;
+    return;
+  }
+  skipping = true;
+  skipSpeed = latest.speed;
+  nextBtn.classList.add('active');
+  send({ type: 'setSpeed', speed: SPEEDS[SPEEDS.length - 1].tps });
+  send({ type: 'setPaused', paused: false });
+});
+
+// Partager cette planète : un lien qui la rouvre telle qu'elle est née.
+const shareBtn = document.querySelector<HTMLButtonElement>('#share')!;
+shareBtn.innerHTML = `${icon('link', 14)}Partager`;
+shareBtn.addEventListener('click', async () => {
+  if (!latest) return;
+  const url = `${location.origin}${location.pathname}?graine=${latest.seed}`;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Earth simulation', text: `Monde n°${latest.seed}`, url });
+    else {
+      await navigator.clipboard.writeText(url);
+      shareBtn.innerHTML = `${icon('check', 14)}Lien copié`;
+      setTimeout(() => (shareBtn.innerHTML = `${icon('link', 14)}Partager`), 2500);
+    }
+  } catch {
+    /* partage annulé */
+  }
+});
+
+// --- IA locale (Ollama) : le conseil des chefs et le conteur. ---
+
+async function runCouncils() {
+  if (councilBusy) return;
+  councilBusy = true;
+  while (councilQueue.length) {
+    const q = councilQueue.shift()!;
+    aiStatus.asked++;
+    try {
+      const answer = await deliberate(ai, q);
+      aiStatus.answered++;
+      send({ type: 'councilAnswer', answer });
+    } catch {
+      aiStatus.state = 'error';
+      aiStatus.message = "Ollama n'a pas répondu à temps : les chefs décident d'instinct.";
+      send({ type: 'councilDrop', id: q.id });
+    }
+  }
+  councilBusy = false;
+  if (aiPanelOpen) showAiPanel();
+}
+
+function showAiPanel() {
+  aiPanelOpen = true;
+  inspectorEl.innerHTML = renderAiPanel(ai, aiStatus);
+  inspectorEl.hidden = false;
+}
+
+async function testAi() {
+  aiStatus.state = 'testing';
+  showAiPanel();
+  try {
+    aiStatus.models = await listModels(ai.url);
+    if (!ai.model || !aiStatus.models.includes(ai.model)) ai.model = aiStatus.models[0] ?? '';
+    saveSettings(ai);
+    send({ type: 'setAi', on: ai.on && !!ai.model });
+    aiStatus.state = aiStatus.models.length ? 'ok' : 'error';
+    aiStatus.message = aiStatus.models.length ? '' : 'Ollama répond, mais aucun modèle n’est installé (voir l’étape 2).';
+  } catch (err) {
+    aiStatus.state = 'error';
+    aiStatus.message =
+      (err as Error).message === 'refusé'
+        ? "Ollama refuse ce site : il manque l'autorisation OLLAMA_ORIGINS (étape 3)."
+        : "Impossible de joindre Ollama. Est-il lancé ? Si oui, vérifie l'autorisation OLLAMA_ORIGINS (étape 3) et que le navigateur a le droit d'accéder au réseau local.";
+  }
+  showAiPanel();
+}
+
+const aiBtn = document.querySelector<HTMLButtonElement>('#ai-btn')!;
+aiBtn.innerHTML = `${icon('cpu', 14)}IA locale`;
+aiBtn.addEventListener('click', () => {
+  selected = null;
+  selectedPerson = -1;
+  selectedTribe = -1;
+  showAiPanel();
+  if (aiStatus.state === 'off') void testAi();
+  dirty = true;
+});
+inspectorEl.addEventListener('change', (e) => {
+  const form = (e.target as HTMLElement).closest<HTMLFormElement>('.ai-form');
+  if (!form) return;
+  const data = new FormData(form);
+  const url = String(data.get('url') || '').trim();
+  const changedUrl = url !== ai.url;
+  ai = { on: data.get('on') === 'on', url: url || ai.url, model: String(data.get('model') || ai.model) };
+  saveSettings(ai);
+  send({ type: 'setAi', on: ai.on && !!ai.model });
+  if (changedUrl) void testAi();
+});
+
+async function startSaga(id: number) {
+  if (!latest) return;
+  const t = latest.people.tribes[id];
+  if (!t) return;
+  sagas.set(id, { ai: true, loading: true });
+  tribeHtml = '';
+  showTribe(id);
+  const events = chronicle.historyOf(id, t.name, 30).reverse().map((e) => e.text);
+  try {
+    const text = await tellSaga(ai, t.name, events);
+    sagas.set(id, { ai: true, text });
+  } catch {
+    sagas.set(id, { ai: true, error: "Le conteur n'a pas pu parler : Ollama ne répond pas." });
+  }
+  if (selectedTribe === id) {
+    tribeHtml = '';
+    showTribe(id);
+  }
+}
+
+// Légende de la carte.
+const legendBtn = document.querySelector<HTMLButtonElement>('#legend-btn')!;
+legendBtn.innerHTML = `${icon('circle-help', 14)}Légende`;
+legendBtn.addEventListener('click', () => {
+  selected = null;
+  selectedPerson = -1;
+  selectedTribe = -1;
+  inspectorEl.innerHTML = renderLegend();
+  inspectorEl.hidden = false;
+  dirty = true;
+});
+
+chronicle.onPick = (id) => {
+  focusTribe(id, true);
+  openTribe(id);
+};
+
+const historyEl = document.querySelector<HTMLElement>('#history')!;
+const history = new HistoryView(historyEl);
+const historyBtn = document.querySelector<HTMLButtonElement>('#history-btn')!;
+historyBtn.innerHTML = `${icon('chart-line', 20)}<span class="label">Histoire</span>`;
+historyBtn.addEventListener('click', () => history.toggle());
+// La chronique et l'histoire occupent la même place : en ouvrir une ferme l'autre.
+{
+  const chronicleEl = document.querySelector<HTMLElement>('#chronicle')!;
+  const watch = (a: HTMLElement, b: HTMLElement) =>
+    new MutationObserver(() => {
+      if (!a.hidden) b.hidden = true;
+    }).observe(a, { attributes: true, attributeFilter: ['hidden'] });
+  watch(historyEl, chronicleEl);
+  watch(chronicleEl, historyEl);
+}
 document.querySelector('#chronicle-btn')!.innerHTML = `${icon('book-open', 20)}<span class="label">Chronique</span>`;
 newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Nouvelle planète</span>`;
 // Sur téléphone, la fiche et la chronique occupent la même place : en ouvrir une ferme l'autre.
@@ -267,6 +520,11 @@ newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Nouvelle planè
       if (narrow.matches && !shown.hidden) other.hidden = true;
     }).observe(shown, { attributes: true, attributeFilter: ['hidden'] });
   oneAtATime(inspectorEl, chronicleEl);
+  const historyPanel = document.querySelector<HTMLElement>('#history')!;
+  oneAtATime(inspectorEl, historyPanel);
+  new MutationObserver(() => {
+    if (narrow.matches && !historyPanel.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
+  }).observe(historyPanel, { attributes: true, attributeFilter: ['hidden'] });
   // Fermer la fiche par son bouton, pour oublier aussi la case ou l'habitant suivi.
   new MutationObserver(() => {
     if (narrow.matches && !chronicleEl.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
@@ -300,7 +558,8 @@ function updateControls() {
     latest.speed <= DAYLIGHT_MAX_TPS
       ? `${Math.round(latest.measuredTps) || '…'} heure${latest.measuredTps >= 1.5 ? 's' : ''}/s`
       : `${Math.round(latest.measuredTps / 24) || '…'} jours/s`;
-  infoEl.textContent = `Monde n°${latest.seed} · ${latest.paused ? 'en pause' : rate}`;
+  const council = latest.deliberating.length ? latest.people.tribes[latest.deliberating[0]] : undefined;
+  infoEl.textContent = `Monde n°${latest.seed} · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : rate}`;
 }
 
 function resize() {
@@ -358,6 +617,7 @@ function draw(now: number) {
   if (scene) drawGlows(ctx, scene, torches);
   mapView.drawSelection(ctx, camera, selected);
   if (latest && world) drawTies(ctx, camera, latest.people.tribes, world.width);
+  if (world) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (scene) drawLabels(ctx, scene);
 }
 
@@ -376,10 +636,21 @@ function render(now: number) {
 
 function frame(now: number) {
   const dt = Math.min(100, now - lastFrame);
+  frameDt = dt;
   lastFrame = now;
   const paused = !latest || latest.paused;
   if (!paused) visualTime += dt;
   const moving = motion.frame(now);
+  // La caméra suit l'habitant choisi.
+  if (following >= 0 && camera && latest) {
+    const k = latest.people.id.indexOf(following);
+    if (k >= 0 && k < motion.x.length) {
+      camera.cx = motion.x[k];
+      camera.cy = motion.y[k];
+      camera.panBy(0, 0);
+      dirty = true;
+    } else following = -1;
+  }
   const dTick = motion.tick - lastHerdTick;
   lastHerdTick = motion.tick;
   if (dTick > 0) herdTime += Math.min(dTick, (dt / 1000) * 2);
@@ -392,7 +663,7 @@ function frame(now: number) {
     if (date !== lastDate) dateEl.textContent = lastDate = date;
   }
   // On ne redessine que si quelque chose bouge (économise la batterie).
-  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing)) {
+  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || weather.active)) {
     dirty = false;
     draw(now);
   }

@@ -72,7 +72,8 @@ export function dailyStore(p: People, chronicle: Chronicle, tick: number, day: n
     }
     const members = p.members[tribe.id] ?? [];
     const dryers = members.some((i) => p.kDry[i] >= KNOWS);
-    const rate = dryers ? (tribe.campFire > 0 ? 0.004 : 0.025) : 0.08;
+    // Dans des pots fermés, les réserves se gardent mieux.
+    const rate = (dryers ? (tribe.campFire > 0 ? 0.004 : 0.025) : 0.08) * (tribe.found.includes('pottery') ? 0.6 : 1);
     tribe.store *= 1 - rate;
     if (tribe.store < 0.01) tribe.store = 0;
     if (tribe.fireFirsts & FireFirst.Dried && !dryers) {

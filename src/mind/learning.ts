@@ -4,6 +4,7 @@ import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { describeTraits } from './personality';
+import { INVENTION_IDS } from './invention-ids';
 import type { World } from '../world/world';
 
 /**
@@ -18,7 +19,9 @@ import type { World } from '../world/world';
  * - feed  : « le feu mange le bois » (si on lui en donne, il reprend)
  * - make  : « en frottant du bois très fort, on fait naître le feu »
  */
-export const SKILLS = ['warm', 'food', 'burn', 'carry', 'feed', 'make', 'knap', 'wear', 'build', 'dry', 'sow', 'herd'] as const;
+const BASE_SKILLS = ['warm', 'food', 'burn', 'carry', 'feed', 'make', 'knap', 'wear', 'build', 'dry', 'sow', 'herd', 'heal'] as const;
+/** Les savoirs du feu et des premiers gestes, puis les petites découvertes de la préhistoire (inventions.ts). */
+export const SKILLS = [...BASE_SKILLS, ...INVENTION_IDS] as const;
 export type Skill = (typeof SKILLS)[number];
 
 /** Seuil à partir duquel on dit que quelqu'un « sait ». */
@@ -56,12 +59,36 @@ export function skill(p: People, s: Skill): Float32Array {
       return p.kSow;
     case 'herd':
       return p.kHerd;
+    case 'heal':
+      return p.kHeal;
+    default:
+      return p.know[s];
   }
 }
 
+/** Ce qu'on dit de quelqu'un qui a trouvé seul un savoir que personne dans sa tribu n'avait. */
+const DEED: Partial<Record<Skill, string>> = {
+  carry: 'a su porter le feu',
+  feed: 'a su nourrir le feu',
+  make: 'a fait naître le feu',
+  knap: 'a taillé la première pierre',
+  wear: 'a cousu les premiers vêtements',
+  build: 'a bâti le premier abri',
+  dry: 'a séché la première viande',
+  sow: 'a semé les premières graines',
+  herd: 'a apprivoisé les premières bêtes',
+};
+
+/** Apprendre par sa propre expérience. Trouver seul ce que personne ne savait vaut du prestige. */
 export function learn(p: People, i: number, s: Skill, amount: number): void {
   const k = skill(p, s);
+  const before = k[i];
   k[i] = Math.min(1, k[i] + amount);
+  if (before < KNOWS && k[i] >= KNOWS && DEED[s]) {
+    const alone = !(p.members[p.tribe[i]] ?? []).some((j) => j !== i && p.alive[j] && k[j] >= KNOWS);
+    p.prestige[i] += alone ? 0.4 : 0.05;
+    if (alone) p.fame[i] = DEED[s]!;
+  }
 }
 
 /**
@@ -92,6 +119,8 @@ export function tellStories(p: People, i: number, j: number, eloquence = 1): voi
   }
 }
 
+const CUSTOMS = new Set<string>(['burial', 'music', 'ochre', 'jewel', 'count']);
+
 /** Oubli : ce qu'on ne pratique pas s'efface peu à peu (une fois par jour). */
 export function forget(p: People, i: number): void {
   // Environ 5 à 10 % par an : un savoir se perd surtout quand ceux qui le portent meurent sans l'avoir transmis.
@@ -104,9 +133,15 @@ export function forget(p: People, i: number): void {
   p.kDry[i] = Math.max(0, p.kDry[i] - 0.0002);
   p.kSow[i] = Math.max(0, p.kSow[i] - 0.00015);
   p.kHerd[i] = Math.max(0, p.kHerd[i] - 0.00015);
+  p.kHeal[i] = Math.max(0, p.kHeal[i] - 0.00015);
   p.kWarm[i] = Math.max(0, p.kWarm[i] - 0.00015);
   p.kFood[i] = Math.max(0, p.kFood[i] - 0.00015);
   p.kBurn[i] = Math.max(0, p.kBurn[i] - 0.0002);
+  for (const s of INVENTION_IDS) {
+    const k = p.know[s];
+    // Les coutumes (tombes, chants, peintures, parures, calendrier) s'oublient bien moins que les gestes.
+    if (k[i] > 0) k[i] = Math.max(0, k[i] - (CUSTOMS.has(s) ? 0.00004 : 0.0002));
+  }
 }
 
 /** Le feu de camp : il consomme son bois heure après heure, et la pluie le noie. */
@@ -255,7 +290,7 @@ export function dailyFire(p: People, chronicle: Chronicle, tick: number): void {
 }
 
 /** Une ligne lisible : ce que sait quelqu'un du feu. */
-export function knowledgeLine(p: People, i: number): string {
+export function knowledgeLine(p: People, i: number, more: string[] = []): string {
   const parts: string[] = [];
   if (p.kMake[i] >= KNOWS) parts.push('allumer un feu');
   if (p.kFeed[i] >= KNOWS) parts.push('entretenir le feu');
@@ -266,6 +301,8 @@ export function knowledgeLine(p: People, i: number): string {
   if (p.kDry[i] >= KNOWS) parts.push('faire sécher la viande');
   if (p.kSow[i] >= KNOWS) parts.push('semer');
   if (p.kHerd[i] >= KNOWS) parts.push('garder des bêtes');
+  if (p.kHeal[i] >= KNOWS) parts.push('soigner avec les plantes');
+  parts.push(...more);
   const beliefs: string[] = [];
   if (p.kWarm[i] >= KNOWS) beliefs.push('le feu réchauffe');
   if (p.kFood[i] >= KNOWS) beliefs.push('la viande cuite est bonne');

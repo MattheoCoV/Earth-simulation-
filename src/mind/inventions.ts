@@ -1,0 +1,386 @@
+import { Action, CAMP_RADIUS, FireFirst, dist, type People, type Tribe } from '../agents/people';
+import type { Climate } from '../climate/climate';
+import type { Rng } from '../core/rng';
+import type { Chronicle } from '../events/chronicle';
+import type { World } from '../world/world';
+import { honor } from '../society/prestige';
+import { INVENTION_IDS, type Invention } from './invention-ids';
+import { KNOWS, learn, skill, teach, type Skill } from './learning';
+import { describeTraits } from './personality';
+
+export { INVENTION_IDS, type Invention };
+
+/**
+ * La longue préhistoire : beaucoup de petites découvertes, chacune née d'un geste ordinaire.
+ *
+ * Les lois du monde sont simples : une fibre tordue tient mieux, un poisson se laisse attraper dans l'eau
+ * peu profonde, l'argile près du feu durcit, une pierre frottée devient lisse… Personne ne sait au départ
+ * qu'on peut en faire quelque chose. Il faut :
+ * - savoir déjà ce qui précède (on ne fait pas d'arc sans corde ni pointe) ;
+ * - être au bon endroit (de l'argile au bord de l'eau, une rivière pour pêcher) ;
+ * - être en train de faire le bon geste (cueillir, chasser, boire, veiller au feu) ;
+ * - et le remarquer : les curieux remarquent plus.
+ * Ensuite le savoir se montre, se raconte, s'échange entre tribus et se perd s'il n'est plus transmis,
+ * comme tous les autres (voir learning.ts). Les découvertes profondes demandent donc des générations.
+ */
+
+interface Ctx {
+  p: People;
+  i: number;
+  tribe: Tribe;
+  world: World;
+  climate: Climate;
+  tile: number;
+  W: number;
+}
+
+interface Def {
+  id: Invention;
+  /** Ce qu'on dit de celui qui sait (« sait … »). */
+  verb: string;
+  /** Le nom de la chose, pour la fiche de tribu. */
+  thing: string;
+  /** Ce qu'il faut déjà savoir. */
+  needs: (Skill | Invention)[];
+  /** Les gestes pendant lesquels l'idée peut venir (et qu'on pratique ensuite). */
+  during: (keyof typeof Action)[];
+  /** L'endroit s'y prête-t-il ? 0..1. */
+  where: (c: Ctx) => number;
+  /** Chance par heure de geste, avant la curiosité : très petite. */
+  rate: number;
+  /** Ce qu'on retient de celui qui l'a trouvé. */
+  deed: string;
+  /** La chronique, la première fois dans une tribu. */
+  first: (who: string, tribe: string) => string;
+  lost: string;
+}
+
+const atCamp = (c: Ctx) => dist(c.p.x[c.i], c.p.y[c.i], c.tribe.campX, c.tribe.campY, c.W) < CAMP_RADIUS;
+const river = (c: Ctx) => (c.climate.water[c.tile] >= 80 ? 1 : c.climate.water[c.tile] >= 45 ? 0.3 : 0);
+const plants = (c: Ctx) => (c.world.plants[c.tile] / 255) * c.climate.plants[c.tile];
+const stone = (c: Ctx) => c.world.stone[c.tile] / 255;
+const coast = (c: Ctx) => {
+  const { world, tile, W } = c;
+  for (const d of [1, -1, W, -W]) if (world.elevation[tile + d] < 0) return 1;
+  return 0;
+};
+
+export const INVENTIONS: Def[] = [
+  {
+    id: 'cord',
+    verb: 'tresser des cordes',
+    thing: 'des cordes en fibres',
+    needs: [],
+    during: ['Gather'],
+    where: (c) => plants(c),
+    rate: 1e-05,
+    deed: 'a tressé la première corde',
+    first: (w, t) => `${w} tord des fibres de plantes entre ses doigts et s'aperçoit qu'elles tiennent bon : la tribu ${t} sait faire des cordes.`,
+    lost: 'tresser des cordes',
+  },
+  {
+    id: 'fish',
+    verb: 'pêcher',
+    thing: 'la pêche',
+    needs: [],
+    during: ['Drink'],
+    where: (c) => river(c) + coast(c) * 0.6,
+    rate: 8e-06,
+    deed: 'a attrapé le premier poisson',
+    first: (w, t) => `En buvant, ${w} attrape à mains nues un poisson dans l'eau peu profonde : la tribu ${t} découvre la pêche.`,
+    lost: 'pêcher',
+  },
+  {
+    id: 'spear',
+    verb: 'durcir des épieux au feu',
+    thing: 'des épieux durcis au feu',
+    needs: ['knap', 'feed'],
+    during: ['Hunt'],
+    where: () => 1,
+    rate: 1e-05,
+    deed: 'a durci le premier épieu au feu',
+    first: (w, t) => `${w} passe la pointe d'un bâton dans les braises : elle devient dure comme la pierre. La tribu ${t} chasse avec des épieux.`,
+    lost: 'durcir des épieux',
+  },
+  {
+    id: 'basket',
+    verb: 'tresser des paniers',
+    thing: 'des paniers tressés',
+    needs: ['cord'],
+    during: ['Gather'],
+    where: (c) => plants(c),
+    rate: 4e-06,
+    deed: 'a tressé le premier panier',
+    first: (w, t) => `${w} entrecroise des tiges souples et fait un panier : la tribu ${t} rapporte bien plus de cueillette.`,
+    lost: 'tresser des paniers',
+  },
+  {
+    id: 'jewel',
+    verb: 'faire des parures',
+    thing: 'des parures de dents et de coquillages',
+    needs: ['knap', 'cord'],
+    during: ['Socialize', 'Idle'],
+    where: (c) => (atCamp(c) ? 1 : 0.3),
+    rate: 4e-06,
+    deed: 'a porté la première parure',
+    first: (w, t) => `${w} perce une dent de bête et l'enfile sur une corde, autour du cou : dans la tribu ${t}, on commence à se parer.`,
+    lost: 'faire des parures',
+  },
+  {
+    id: 'ochre',
+    verb: 'peindre avec l’ocre',
+    thing: 'des peintures sur les parois',
+    needs: ['make'],
+    during: ['WarmByFire', 'Socialize', 'Idle'],
+    where: (c) => (atCamp(c) && c.tribe.campFire > 0 ? 0.3 + stone(c) : 0),
+    rate: 4e-06,
+    deed: 'a peint les premières bêtes',
+    first: (w, t) => `À la lueur du feu, ${w} écrase de la terre rouge et peint des bêtes sur la paroi. La tribu ${t} vient les regarder et se raconte la chasse.`,
+    lost: 'peindre avec l’ocre',
+  },
+  {
+    id: 'music',
+    verb: 'faire de la musique',
+    thing: 'des chants et des flûtes en os',
+    needs: ['knap'],
+    during: ['WarmByFire', 'Socialize'],
+    where: (c) => (atCamp(c) ? 1 : 0.2),
+    rate: 5e-06,
+    deed: 'a joué la première flûte',
+    first: (w, t) => `${w} souffle dans un os creux percé de trous : un son en sort. Le soir, la tribu ${t} chante autour du feu.`,
+    lost: 'faire de la musique',
+  },
+  {
+    id: 'burial',
+    verb: 'enterrer les morts',
+    thing: 'des sépultures',
+    needs: [],
+    during: [],
+    where: () => 1,
+    rate: 0,
+    deed: 'a creusé la première tombe',
+    first: (w, t) => `${w} ne laisse pas le corps aux bêtes : on le couche dans la terre avec ses affaires. La tribu ${t} enterre désormais ses morts.`,
+    lost: 'enterrer les morts',
+  },
+  {
+    id: 'needle',
+    verb: 'coudre avec une aiguille en os',
+    thing: 'des aiguilles en os',
+    needs: ['wear', 'knap'],
+    during: ['MakeClothes'],
+    where: () => 1,
+    rate: 6e-05,
+    deed: 'a taillé la première aiguille',
+    first: (w, t) => `${w} taille un éclat d'os très fin et le perce : avec cette aiguille, les vêtements de la tribu ${t} tiennent bien plus chaud.`,
+    lost: 'coudre avec une aiguille',
+  },
+  {
+    id: 'net',
+    verb: 'pêcher au filet',
+    thing: 'des filets',
+    needs: ['cord', 'fish'],
+    during: ['Drink'],
+    where: (c) => river(c) + coast(c) * 0.6,
+    rate: 3e-06,
+    deed: 'a noué le premier filet',
+    first: (w, t) => `${w} noue des cordes en un grand filet et le tend dans l'eau : la tribu ${t} prend des poissons par dizaines.`,
+    lost: 'pêcher au filet',
+  },
+  {
+    id: 'bow',
+    verb: 'chasser à l’arc',
+    thing: 'des arcs',
+    needs: ['cord', 'spear'],
+    during: ['Hunt'],
+    where: () => 1,
+    rate: 3e-06,
+    deed: 'a tiré la première flèche',
+    first: (w, t) => `${w} tend une corde sur une branche souple et lance une petite lance bien plus loin qu'à la main : la tribu ${t} invente l'arc.`,
+    lost: 'chasser à l’arc',
+  },
+  {
+    id: 'pottery',
+    verb: 'faire des poteries',
+    thing: 'des poteries',
+    needs: ['feed', 'basket'],
+    during: ['WarmByFire', 'FeedFire', 'Idle'],
+    where: (c) => (atCamp(c) && c.tribe.campFire > 0 ? Math.min(1, c.world.freshwater[c.tile] / 90) : 0),
+    rate: 4e-06,
+    deed: 'a cuit le premier pot',
+    first: (w, t) => `${w} remarque qu'une boule d'argile tombée dans le feu est devenue dure comme une pierre. La tribu ${t} façonne des pots pour l'eau et les réserves.`,
+    lost: 'faire des poteries',
+  },
+  {
+    id: 'polish',
+    verb: 'polir la pierre',
+    thing: 'des haches en pierre polie',
+    needs: ['knap'],
+    during: ['Knap'],
+    where: (c) => stone(c),
+    rate: 2e-05,
+    deed: 'a poli la première hache',
+    first: (w, t) => `${w} frotte longtemps une pierre contre une autre, avec du sable et de l'eau : elle devient lisse et tranchante. La tribu ${t} a des haches qui ne s'émoussent plus.`,
+    lost: 'polir la pierre',
+  },
+  {
+    id: 'grind',
+    verb: 'moudre le grain',
+    thing: 'des meules',
+    needs: ['sow'],
+    during: ['Harvest'],
+    where: (c) => 0.3 + stone(c),
+    rate: 2e-05,
+    deed: 'a moulu le premier grain',
+    first: (w, t) => `${w} écrase des graines entre deux pierres et en fait une farine : la récolte de la tribu ${t} nourrit beaucoup plus.`,
+    lost: 'moudre le grain',
+  },
+  {
+    id: 'count',
+    verb: 'compter les lunes',
+    thing: 'un calendrier d’encoches',
+    needs: ['ochre', 'knap'],
+    during: ['WarmByFire', 'Socialize'],
+    where: (c) => (atCamp(c) ? 1 : 0),
+    rate: 3e-06,
+    deed: 'a compté les lunes',
+    first: (w, t) => `${w} grave une encoche sur un os à chaque nouvelle lune. La tribu ${t} sait maintenant quand reviendront les beaux jours.`,
+    lost: 'compter les lunes',
+  },
+  {
+    id: 'boat',
+    verb: 'creuser des pirogues',
+    thing: 'des pirogues',
+    needs: ['polish', 'cord'],
+    during: ['Drink', 'Explore'],
+    where: (c) => (coast(c) || c.climate.water[c.tile] >= 120 ? 1 : 0) * (c.world.wood[c.tile] > 60 ? 1 : 0.3),
+    rate: 6e-06,
+    deed: 'a creusé la première pirogue',
+    first: (w, t) => `${w} creuse un tronc avec sa hache polie et le pousse sur l'eau : il flotte et la porte. La tribu ${t} a ses premières pirogues.`,
+    lost: 'creuser des pirogues',
+  },
+];
+
+const BY_ID = new Map(INVENTIONS.map((d) => [d.id, d]));
+// Construit à la première utilisation (les modules s'importent les uns les autres).
+let BY_ACTION: Map<Action, Def[]> | null = null;
+function byAction(): Map<Action, Def[]> {
+  if (BY_ACTION) return BY_ACTION;
+  BY_ACTION = new Map();
+  for (const d of INVENTIONS) for (const a of d.during) BY_ACTION.set(Action[a], [...(BY_ACTION.get(Action[a]) ?? []), d]);
+  return BY_ACTION;
+}
+
+export const knowsIt = (p: People, i: number, s: Skill | Invention) => skill(p, s as Skill)[i] >= KNOWS;
+/** La tribu a-t-elle ce savoir (quelqu'un de vivant le porte) ? Mis à jour une fois par jour. */
+export const tribeHas = (t: Tribe, s: Invention) => t.found.includes(s);
+
+function who(p: People, i: number): string {
+  const trait = describeTraits(p.traitsOf(i), p.sex[i] === 1)[0];
+  return trait ? `${p.names[i]} (${trait})` : p.names[i];
+}
+
+/** Une découverte : qui la fait la sait d'un coup ; la première dans la tribu entre dans la chronique. */
+function discover(p: People, i: number, tribe: Tribe, d: Def, chronicle: Chronicle, tick: number, rng: Rng): void {
+  learn(p, i, d.id as Skill, 0.7);
+  teach(p, i, d.id as Skill, rng);
+  if (tribe.found.includes(d.id)) return;
+  tribe.found.push(d.id);
+  honor(p, i, 0.4, d.deed);
+  chronicle.add(tick, d.first(who(p, i), tribe.name), tribe.id);
+}
+
+/**
+ * À chaque heure de geste : celui qui sait pratique (et montre), celui qui ne sait pas peut avoir l'idée.
+ * Appelé après perform().
+ */
+export function inventHour(p: People, i: number, act: Action, tribe: Tribe, world: World, climate: Climate, tile: number, rng: Rng, chronicle: Chronicle, tick: number): void {
+  const defs = byAction().get(act);
+  if (!defs || p.age[i] < 10) return;
+  const c: Ctx = { p, i, tribe, world, climate, tile, W: world.width };
+  for (const d of defs) {
+    const k = skill(p, d.id as Skill);
+    if (k[i] >= KNOWS) {
+      // On pratique : on garde la main, et ceux qui regardent apprennent.
+      k[i] = Math.min(1, k[i] + 0.002);
+      if (rng.chance(0.03)) teach(p, i, d.id as Skill, rng);
+      continue;
+    }
+    if (!d.rate || !d.needs.every((s) => knowsIt(p, i, s))) continue;
+    const w = d.where(c);
+    if (w <= 0) continue;
+    if (rng.chance(d.rate * w * (0.3 + p.curiosity[i]))) discover(p, i, tribe, d, chronicle, tick, rng);
+  }
+}
+
+/** À la mort de quelqu'un, un proche peut avoir l'idée de l'enterrer ; ceux qui savent l'enterrent. */
+export function mourn(p: People, dead: number, tribe: Tribe, rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
+  for (const j of p.members[tribe.id] ?? []) {
+    if (j === dead || !p.alive[j] || p.age[j] < 14) continue;
+    if (dist(p.x[j], p.y[j], p.x[dead], p.y[dead], W) > 1) continue;
+    if (knowsIt(p, j, 'burial')) {
+      learn(p, j, 'burial' as Skill, 0.05);
+      teach(p, j, 'burial' as Skill, rng);
+      return;
+    }
+    const close = p.mother[dead] === j || p.father[dead] === j || p.partner[dead] === j || p.mother[j] === dead || p.father[j] === dead;
+    // Un proche, ému, qui croit que les anciens veillent… peut refuser de laisser le corps aux bêtes.
+    const chance = (close ? 0.003 : 0.0005) * (0.3 + p.sociability[j]) * (tribe.beliefs.some((b) => b.kind === 'ancetres') ? 3 : 1);
+    if (rng.chance(chance)) {
+      discover(p, j, tribe, BY_ID.get('burial')!, chronicle, tick, rng);
+      return;
+    }
+  }
+}
+
+/** Les âges de la préhistoire, et l'aube de l'Antiquité (qui demandera bien plus : métal, écriture…). */
+export const AGES = ['Paléolithique', 'Mésolithique', 'Néolithique'] as const;
+
+function ageOf(t: Tribe): number {
+  const has = (s: Invention) => t.found.includes(s);
+  if (t.fireFirsts & FireFirst.Sown && has('pottery') && has('polish') && has('grind')) return 2;
+  if ((has('bow') || has('net') || has('boat')) && t.found.length >= 7) return 1;
+  return 0;
+}
+
+const AGE_TEXT: ((t: string) => string)[] = [
+  () => '',
+  (t: string) => `Avec l'arc, les filets ou les pirogues, la tribu ${t} entre dans un nouvel âge : le Mésolithique, où l'on vit mieux de la chasse et de la pêche.`,
+  (t: string) => `Champs, poteries et haches polies : la tribu ${t} entre dans le Néolithique. Elle ne vit plus seulement de ce qu'elle trouve, elle produit.`,
+];
+
+/** Une fois par jour : quels savoirs la tribu a encore, dans quel âge elle est. */
+export function dailyInventions(p: People, chronicle: Chronicle, tick: number): void {
+  for (const t of p.tribes) {
+    if (t.population <= 0) continue;
+    const members = p.members[t.id] ?? [];
+    for (const id of [...t.found]) {
+      const k = skill(p, id as Skill);
+      if (members.some((i) => p.alive[i] && k[i] >= KNOWS)) continue;
+      t.found = t.found.filter((s) => s !== id);
+      chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${BY_ID.get(id)!.lost} : ce savoir est perdu.`, t.id);
+    }
+    // Un savoir appris d'une autre tribu compte aussi.
+    for (const d of INVENTIONS) {
+      if (t.found.includes(d.id)) continue;
+      const k = skill(p, d.id as Skill);
+      if (members.some((i) => p.alive[i] && k[i] >= KNOWS)) t.found.push(d.id);
+    }
+    const age = ageOf(t);
+    if (age > t.age) {
+      t.age = age;
+      chronicle.add(tick, AGE_TEXT[age](t.name), t.id);
+    } else if (age < t.age) t.age = age;
+  }
+}
+
+/** Pour la fiche de tribu : ce qu'elle sait faire (les petites découvertes). */
+export function foundLine(t: { found: string[] }): string {
+  return INVENTIONS.filter((d) => t.found.includes(d.id))
+    .map((d) => d.thing)
+    .join(', ');
+}
+
+/** Pour la fiche d'un habitant. */
+export function inventionVerbs(p: People, i: number): string[] {
+  return INVENTIONS.filter((d) => skill(p, d.id as Skill)[i] >= KNOWS).map((d) => d.verb);
+}

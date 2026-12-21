@@ -19,7 +19,8 @@ const who = (p: People, i: number) => {
 };
 
 /** Chaleur apportée par les vêtements (en °C ressentis). */
-export const clothesWarmth = (p: People, i: number) => p.clothes[i] * 9;
+/** Cousus avec une aiguille en os, les vêtements ferment bien et tiennent plus chaud. */
+export const clothesWarmth = (p: People, i: number) => p.clothes[i] * (p.know.needle[i] >= KNOWS ? 12 : 9);
 
 /** Chaleur apportée par l'abri du camp pour qui y dort ou s'y abrite (en °C). */
 export function shelterWarmth(p: People, i: number, tribe: Tribe, W: number): number {
