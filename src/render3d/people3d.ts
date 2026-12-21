@@ -1,0 +1,300 @@
+import * as THREE from 'three';
+import { Action, type PeopleView } from '../agents/people';
+import { Batch } from './batch';
+import { Heights, hash } from './heights';
+
+/** Taille d'un adulte, en cases (comme sur la carte 2D). */
+export const PERSON_HEIGHT = 0.05;
+
+const SKIN: [number, number, number][] = [[214, 170, 128], [190, 140, 100], [160, 112, 76], [128, 88, 60], [100, 68, 46]];
+const HAIR: [number, number, number][] = [[36, 28, 22], [58, 40, 26], [24, 20, 18], [92, 62, 36]];
+
+type Pose = 'stand' | 'walk' | 'run' | 'sit' | 'bend' | 'kneel' | 'lie';
+
+function poseOf(action: Action, moving: boolean): Pose {
+  if (action === Action.Sleep) return 'lie';
+  if (action === Action.Flee) return 'run';
+  if (moving) return 'walk';
+  switch (action) {
+    case Action.Idle:
+    case Action.EatProvisions:
+    case Action.TakeStore:
+    case Action.Share:
+    case Action.WarmByFire:
+    case Action.Knap:
+    case Action.MakeClothes:
+    case Action.Socialize:
+    case Action.Shelter:
+      return 'sit';
+    case Action.Gather:
+    case Action.Drink:
+    case Action.Sow:
+    case Action.Harvest:
+    case Action.Scavenge:
+    case Action.Store:
+    case Action.TakeFire:
+      return 'bend';
+    case Action.FeedFire:
+    case Action.MakeFire:
+      return 'kneel';
+    default:
+      return 'stand';
+  }
+}
+
+export interface PeopleFrame {
+  v: PeopleView;
+  /** Positions affichées (fluides) et déplacement en cours. */
+  x: Float32Array;
+  y: Float32Array;
+  vx: Float32Array;
+  vy: Float32Array;
+  cx: number;
+  cy: number;
+  /** Pixels par case à l'endroit regardé. */
+  zoom: number;
+  dist: number;
+  time: number;
+  selectedId: number;
+  pixelRatio: number;
+}
+
+/**
+ * Les habitants en 3D : de petits personnages articulés (jambes, bras, buste, tête) dont la pose
+ * dit ce qu'ils font, comme sur la carte 2D. De loin, un point de la couleur de la tribu.
+ */
+export class People3D {
+  readonly group = new THREE.Group();
+  private readonly torso: Batch;
+  private readonly skirt: Batch;
+  private readonly head: Batch;
+  private readonly hair: Batch;
+  private readonly arm: Batch;
+  private readonly leg: Batch;
+  private readonly flame: Batch;
+  /** Ombre au sol sous chacun, en mode léger (sans vraies ombres). */
+  private readonly shade: Batch | null;
+  private readonly ring: THREE.Mesh;
+  private readonly dots: THREE.Points;
+  private readonly dotPos: Float32Array;
+  private readonly dotCol: Float32Array;
+  private readonly batches: Batch[];
+  /** Direction du regard de chacun, gardée d'une image à l'autre (on ne se retourne pas d'un coup). */
+  private readonly heading = new Map<number, number>();
+  /** Lumières des torches (position et force), pour la nuit. */
+  readonly torches: THREE.Vector3[] = [];
+
+  constructor(
+    private readonly heights: Heights,
+    private readonly worldW: number,
+    shadows: boolean,
+    private readonly capacity = 1500,
+  ) {
+    const mat = new THREE.MeshLambertMaterial();
+    const part = (g: THREE.BufferGeometry, n = capacity) => new Batch(g, mat, n, shadows);
+    // Formes d'un personnage de hauteur 1, chacune avec son articulation à l'origine.
+    this.torso = part(new THREE.CylinderGeometry(0.14, 0.11, 0.36, 6).scale(1, 1, 0.62).translate(0, 0.18, 0));
+    this.skirt = part(new THREE.CylinderGeometry(0.118, 0.15, 0.17, 6).scale(1, 1, 0.7).translate(0, -0.06, 0));
+    this.head = part(new THREE.IcosahedronGeometry(0.1, 1).translate(0, 0.47, 0));
+    this.hair = part(new THREE.SphereGeometry(0.108, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.55).rotateX(-0.35).translate(0, 0.475, 0));
+    this.arm = part(new THREE.CylinderGeometry(0.042, 0.034, 0.36, 5).translate(0, -0.18, 0), capacity * 2);
+    this.leg = part(new THREE.CylinderGeometry(0.058, 0.044, 0.46, 5).translate(0, -0.23, 0), capacity * 2);
+    this.flame = new Batch(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 200);
+    this.shade = shadows ? null : new Batch(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0a0c06, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), capacity);
+    this.batches = [this.torso, this.skirt, this.head, this.hair, this.arm, this.leg, this.flame];
+    if (this.shade) {
+      this.shade.mesh.renderOrder = 3;
+      this.batches.push(this.shade);
+    }
+    for (const b of this.batches) this.group.add(b.mesh);
+
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe2a64b, transparent: true, opacity: 0.95, depthTest: false, fog: false }));
+    this.ring.renderOrder = 8;
+    this.ring.visible = false;
+    this.group.add(this.ring);
+
+    this.dotPos = new Float32Array(capacity * 3);
+    this.dotCol = new Float32Array(capacity * 3);
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(this.dotPos, 3).setUsage(THREE.DynamicDrawUsage));
+    dg.setAttribute('color', new THREE.BufferAttribute(this.dotCol, 3).setUsage(THREE.DynamicDrawUsage));
+    this.dots = new THREE.Points(dg, new THREE.PointsMaterial({ size: 6, sizeAttenuation: false, vertexColors: true, transparent: true, map: discTexture(), alphaTest: 0.05, fog: false, depthWrite: false }));
+    this.dots.frustumCulled = false;
+    this.dots.renderOrder = 6;
+    this.group.add(this.dots);
+  }
+
+  update(f: PeopleFrame): void {
+    const { v, cx, zoom } = f;
+    const W = this.worldW;
+    const n = Math.min(v.id.length, f.x.length, this.capacity);
+    const figures = zoom >= 22;
+    const dotAlpha = zoom < 10 ? 0 : zoom < 70 ? 1 : Math.max(0, 1 - (zoom - 70) / 50);
+    for (const b of this.batches) b.begin();
+    this.torches.length = 0;
+    this.ring.visible = false;
+    const range = Math.max(3, f.dist * 5);
+    const col = new THREE.Color();
+    let dots = 0;
+    const B = new THREE.Matrix4(), Hf = new THREE.Matrix4(), T = new THREE.Matrix4(), M = new THREE.Matrix4(), R = new THREE.Matrix4(), X = new THREE.Matrix4();
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const seen = new Set<number>();
+    for (let k = 0; k < n; k++) {
+      let dx = f.x[k] - cx;
+      if (dx > W / 2) dx -= W;
+      if (dx < -W / 2) dx += W;
+      const x = cx + dx, y = f.y[k];
+      if (Math.abs(dx) > range || Math.abs(y - f.cy) > range) continue;
+      const id = v.id[k];
+      const ground = Math.max(0.004, this.heights.at(x, y));
+      const tribe = v.tribes[v.tribe[k]];
+      const age = v.age[k];
+      const size = PERSON_HEIGHT * (age < 16 ? 0.45 + 0.55 * (age / 16) : 1) * (v.sex[k] ? 1 : 0.95);
+      if (dotAlpha > 0 && dots < this.capacity) {
+        this.dotPos.set([x, ground + size * 1.2, y], dots * 3);
+        col.setRGB(tribe.color[0] / 255, tribe.color[1] / 255, tribe.color[2] / 255, THREE.SRGBColorSpace);
+        this.dotCol.set([col.r, col.g, col.b], dots * 3);
+        dots++;
+      }
+      if (id === f.selectedId) {
+        this.ring.visible = true;
+        this.ring.position.set(x, ground + 0.002, y);
+        this.ring.scale.setScalar(Math.max(size * 0.9, (f.dist / 60) * 1));
+      }
+      if (!figures) continue;
+      seen.add(id);
+
+      const speed = Math.hypot(f.vx[k], f.vy[k]);
+      const moving = speed > 0.002;
+      const pose = poseOf(v.action[k] as Action, moving);
+      // Regard : dans le sens de la marche ; sinon vers le feu du camp s'il est tout près ; sinon une direction à soi.
+      let want = this.heading.get(id) ?? hash(id, 5) * Math.PI * 2;
+      if (moving) want = Math.atan2(f.vx[k], f.vy[k]);
+      else if (pose === 'sit' || pose === 'kneel') {
+        let cdx = tribe.campX - f.x[k];
+        if (cdx > W / 2) cdx -= W;
+        if (cdx < -W / 2) cdx += W;
+        const cdy = tribe.campY - y;
+        if (Math.hypot(cdx, cdy) < 0.3 && Math.hypot(cdx, cdy) > 0.01) want = Math.atan2(cdx, cdy);
+      }
+      let cur = this.heading.get(id) ?? want;
+      let da = want - cur;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      cur += da * 0.2;
+      this.heading.set(id, cur);
+
+      // Pose : hauteur des hanches, buste penché, jambes, bras.
+      const ph = f.time * 0.009 + hash(id, 9) * 6;
+      const work = Math.sin(f.time * 0.006 + hash(id, 3) * 6);
+      let hip = 0.46, lean = 0.04, l1 = 0, l2 = 0, a1 = 0.06, a2 = -0.06, roll = 0;
+      if (pose === 'walk') {
+        l1 = Math.sin(ph) * 0.6;
+        l2 = -l1;
+        a1 = -l1 * 0.8;
+        a2 = l1 * 0.8;
+        lean = 0.1;
+        hip += Math.abs(Math.cos(ph)) * 0.015;
+      } else if (pose === 'run') {
+        l1 = Math.sin(ph * 1.7) * 1.0;
+        l2 = -l1;
+        a1 = -l1;
+        a2 = l1;
+        lean = 0.3;
+      } else if (pose === 'sit') {
+        hip = 0.07;
+        l1 = -1.42;
+        l2 = -1.3;
+        lean = 0.16;
+        a1 = -0.7 + work * 0.12;
+        a2 = -0.6 - work * 0.12;
+      } else if (pose === 'bend') {
+        lean = 1.0 + work * 0.12;
+        a1 = -lean - 0.25 + work * 0.3;
+        a2 = -lean - 0.25 - work * 0.3;
+      } else if (pose === 'kneel') {
+        hip = 0.26;
+        l1 = l2 = 1.45;
+        lean = 0.4 + work * 0.08;
+        a1 = -1.1 + work * 0.25;
+        a2 = -1.1 - work * 0.25;
+      } else if (pose === 'lie') {
+        hip = 0.07;
+        roll = -Math.PI / 2;
+        a1 = 0.1;
+        a2 = -0.1;
+      }
+
+      if (this.shade) {
+        p.set(x + size * 0.12, ground + 0.0015, y);
+        s.set(size * (pose === 'lie' ? 0.5 : 0.3), 1, size * 0.26);
+        this.shade.add(M.compose(p, q.identity(), s));
+      }
+      p.set(x, ground, y);
+      q.setFromAxisAngle(up, cur);
+      s.setScalar(size);
+      B.compose(p, q, s);
+      Hf.copy(B).multiply(T.makeTranslation(0, hip, 0));
+      if (roll) Hf.multiply(R.makeRotationX(roll));
+
+      const skin = SKIN[Math.floor(hash(v.tribe[k] * 7 + 1, 2) * 3 + hash(id, 1) * 2.99) % SKIN.length];
+      const hair = age > 30 && hash(id, 4) < (age - 30) / 12 ? ([176, 172, 166] as const) : HAIR[Math.floor(hash(id, 6) * HAIR.length)];
+      const tc = tribe.color;
+      this.skirt.add(Hf, 96 + tc[0] * 0.3, 70 + tc[1] * 0.3, 44 + tc[2] * 0.3);
+      for (const side of [-1, 1]) {
+        M.copy(Hf).multiply(T.makeTranslation(side * 0.07, 0, 0)).multiply(R.makeRotationX(side < 0 ? l1 : l2));
+        this.leg.add(M, skin[0], skin[1], skin[2]);
+      }
+      X.copy(Hf).multiply(R.makeRotationX(lean));
+      if (v.clothes[k]) this.torso.add(X, 150 + 30 * hash(id, 7), 112 + 20 * hash(id, 8), 76);
+      else this.torso.add(X, skin[0], skin[1], skin[2]);
+      this.head.add(X, skin[0], skin[1], skin[2]);
+      this.hair.add(X, hair[0], hair[1], hair[2]);
+      for (const side of [-1, 1]) {
+        // Une torche se tient levée.
+        const a = side > 0 && v.torch[k] ? -1.9 : side < 0 ? a1 : a2;
+        M.copy(X).multiply(T.makeTranslation(side * 0.175, 0.33, 0)).multiply(R.makeRotationX(a));
+        this.arm.add(M, skin[0], skin[1], skin[2]);
+        if (side > 0 && v.torch[k]) {
+          const flick = 0.85 + 0.15 * Math.sin(f.time * 0.02 + id);
+          M.multiply(T.makeTranslation(0, -0.4, 0)).multiply(R.makeRotationX(Math.PI - 0.3)).multiply(T.makeScale(0.12, 0.3 * flick, 0.12));
+          this.flame.add(M, 255, 150, 50);
+          this.torches.push(new THREE.Vector3(x, ground + size * 1.3, y));
+        }
+      }
+    }
+    for (const b of this.batches) b.end();
+    if (this.heading.size > n * 3 + 200) for (const id of this.heading.keys()) if (!seen.has(id)) this.heading.delete(id);
+
+    const g = this.dots.geometry;
+    g.setDrawRange(0, dots);
+    g.getAttribute('position').needsUpdate = true;
+    g.getAttribute('color').needsUpdate = true;
+    const dm = this.dots.material as THREE.PointsMaterial;
+    dm.opacity = dotAlpha;
+    dm.size = 7 * f.pixelRatio;
+    this.dots.visible = dotAlpha > 0.01 && dots > 0;
+  }
+
+  dispose(): void {
+    for (const b of this.batches) b.dispose();
+    this.ring.geometry.dispose();
+    this.dots.geometry.dispose();
+  }
+}
+
+/** Un petit disque net, cerclé de sombre, pour les points des habitants vus de loin. */
+function discTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d')!;
+  g.beginPath();
+  g.arc(16, 16, 12, 0, Math.PI * 2);
+  g.fillStyle = '#fff';
+  g.fill();
+  g.lineWidth = 3;
+  g.strokeStyle = 'rgba(10,14,28,0.9)';
+  g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

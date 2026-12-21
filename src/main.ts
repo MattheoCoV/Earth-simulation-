@@ -20,6 +20,7 @@ import { HistoryView } from './ui/history';
 import type { ClimateView } from './climate/climate';
 import type { World } from './world/world';
 import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
+import type { Look, Quality, View3D } from './render3d/view3d';
 import { listModels, loadSettings, saveSettings } from './llm/ollama';
 import { deliberate, tellSaga } from './llm/council';
 import { renderAiPanel, type AiStatus } from './ui/ai-panel';
@@ -77,6 +78,134 @@ let councilBusy = false;
 const sagas = new Map<number, SagaView>();
 let dpr = 1;
 
+// --- Vue 3D (WebGL) : chargée seulement si on s'en sert ; la carte 2D reste disponible. ---
+const host3d = document.querySelector<HTMLElement>('#view3d')!;
+const params = new URLSearchParams(location.search);
+const stored = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const store = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* stockage refusé : le choix ne sera pas retenu */
+  }
+};
+const hasWebGL = (() => {
+  try {
+    return !!document.createElement('canvas').getContext('webgl2');
+  } catch {
+    return false;
+  }
+})();
+/** Qualité de départ : légère sur téléphone et tablette (écran tactile), haute sur ordinateur. */
+const touchDevice = window.matchMedia('(pointer: coarse)').matches;
+const askedQuality = params.get('qualite') ?? stored('qualite');
+let quality: Quality = askedQuality === 'haute' ? 'high' : askedQuality === 'legere' ? 'low' : touchDevice ? 'low' : 'high';
+let mode3d = hasWebGL && (params.get('vue') ?? stored('vue')) !== '2d';
+/** Style de la vue en relief : isométrique en gros pixels (par défaut) ou réaliste. */
+let look: Look = (params.get('style') ?? stored('style')) === 'reel' ? 'real' : 'pixel';
+let view3d: View3D | null = null;
+/** Zoom maximal en 3D (pixels par case) : un habitant fait alors une centaine de pixels. */
+const MAX_ZOOM_3D = 2400;
+/** Planète actuellement construite en 3D (-1 : aucune). */
+let seed3d = -1;
+/** Derniers territoires reçus (pour la 3D quand on change de vue). */
+let lastLand: Int16Array | null = null;
+let daylightNow = true;
+
+/** Construit (ou reconstruit) la planète en 3D si ce n'est pas déjà fait. */
+function sync3d() {
+  if (!view3d || !world || seed3d === currentSeed) return;
+  seed3d = currentSeed;
+  view3d.forget();
+  view3d.setWorld(world);
+  if (climate) view3d.setClimate(climate, burnt);
+  if (lastLand && latest) view3d.setTerritory(lastLand, latest.people.tribes);
+}
+
+async function setMode(want3d: boolean) {
+  mode3d = want3d && hasWebGL;
+  store('vue', mode3d ? '3d' : '2d');
+  if (mode3d && !view3d) {
+    try {
+      const { View3D } = await import('./render3d/view3d');
+      view3d = new View3D(host3d, quality, look);
+      view3d.attachInput(() => camera, onTap, () => (dirty = true));
+    } catch (err) {
+      // Pas de WebGL utilisable sur cet appareil : on reste sur la carte 2D.
+      console.error(err);
+      mode3d = false;
+    }
+  }
+  document.body.classList.toggle('mode-3d', mode3d);
+  // En 3D, on peut s'approcher jusqu'à voir les gestes de chacun.
+  if (camera) {
+    camera.maxZoom = mode3d ? MAX_ZOOM_3D : 480;
+    camera.setViewport(canvas.clientWidth, canvas.clientHeight);
+  }
+  if (mode3d) {
+    view3d?.resize();
+    sync3d();
+  }
+  updateViewButtons();
+  dirty = true;
+}
+
+const modeBtn = document.querySelector<HTMLButtonElement>('#mode-btn')!;
+const qualityBtn = document.querySelector<HTMLButtonElement>('#quality-btn')!;
+const styleBtn = document.querySelector<HTMLButtonElement>('#style-btn')!;
+const northBtn = document.querySelector<HTMLButtonElement>('#north-btn')!;
+function updateViewButtons() {
+  modeBtn.hidden = !hasWebGL;
+  const relief = look === 'pixel' ? 'Vue iso' : 'Vue 3D';
+  modeBtn.innerHTML = mode3d ? `${icon('map', 14)}<span class="t">Carte 2D</span>` : `${icon(look === 'pixel' ? 'box' : 'mountain', 14)}<span class="t">${relief}</span>`;
+  modeBtn.setAttribute('aria-label', mode3d ? 'Carte 2D' : relief);
+  styleBtn.hidden = !mode3d;
+  styleBtn.innerHTML = `${icon(look === 'pixel' ? 'grid' : 'mountain', 14)}<span class="t">${look === 'pixel' ? 'Style pixel' : 'Style réaliste'}</span>`;
+  styleBtn.setAttribute('aria-label', look === 'pixel' ? 'Style pixel' : 'Style réaliste');
+  styleBtn.title = look === 'pixel' ? 'Vue isométrique en gros pixels, façon jeu 16 bits. Toucher pour le style réaliste.' : 'Vue réaliste, inclinable. Toucher pour le style pixel.';
+  modeBtn.title = mode3d ? 'Revenir à la carte vue du ciel' : 'Voir le monde en relief';
+  qualityBtn.hidden = !mode3d;
+  qualityBtn.innerHTML = `${icon('gauge', 14)}<span class="t">${quality === 'high' ? 'Qualité haute' : 'Qualité légère'}</span>`;
+  qualityBtn.setAttribute('aria-label', quality === 'high' ? 'Qualité haute' : 'Qualité légère');
+  qualityBtn.title = quality === 'high' ? 'Ombres, relief fin, forêts denses (pour ordinateur). Toucher pour alléger.' : 'Allégée pour rester fluide (téléphone). Toucher pour la haute qualité.';
+  northBtn.hidden = !mode3d || !view3d || (Math.abs(view3d.yaw % (Math.PI * 2)) < 0.01 && Math.abs(view3d.tilt) < 0.01);
+}
+northBtn.innerHTML = `${icon('compass', 14)}<span class="t">Nord</span>`;
+northBtn.setAttribute('aria-label', 'Nord en haut');
+northBtn.title = 'Remettre le nord en haut';
+modeBtn.addEventListener('click', () => void setMode(!mode3d));
+qualityBtn.addEventListener('click', () => {
+  quality = quality === 'high' ? 'low' : 'high';
+  store('qualite', quality === 'high' ? 'haute' : 'legere');
+  if (view3d) {
+    view3d.setLook(quality, look);
+    seed3d = currentSeed;
+  }
+  updateViewButtons();
+  dirty = true;
+});
+styleBtn.addEventListener('click', () => {
+  look = look === 'pixel' ? 'real' : 'pixel';
+  store('style', look === 'pixel' ? 'pixel' : 'reel');
+  if (view3d) {
+    view3d.setLook(quality, look);
+    seed3d = currentSeed;
+  }
+  updateViewButtons();
+  dirty = true;
+});
+northBtn.addEventListener('click', () => {
+  if (view3d) view3d.yaw = view3d.tilt = 0;
+  updateViewButtons();
+  dirty = true;
+});
+
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const msg = e.data;
   if (msg.type === 'council') {
@@ -91,8 +220,10 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     burnt = undefined;
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
     detail.setWorld(world);
+    if (mode3d) sync3d();
     if (!camera) {
       camera = new Camera(world.width, world.height);
+      if (mode3d) camera.maxZoom = MAX_ZOOM_3D;
       attachMapInput(canvas, camera, onTap, () => (dirty = true));
     }
     camera.setViewport(canvas.clientWidth, canvas.clientHeight);
@@ -113,6 +244,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     land = msg.land;
     anomalies = msg.anomalies;
     mapView.setClimate(world, climate, burnt);
+    lastLand = msg.land;
+    if (seed3d === currentSeed) view3d?.setClimate(climate, burnt);
     if (selected) renderInspector(inspectorEl, world, climate, selected[0], selected[1], burnt, latest?.fire);
     dirty = true;
   } else {
@@ -125,6 +258,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     const now = performance.now();
     motion.update(msg.seed, msg.tick, msg.people.id, msg.people.x, msg.people.y, world.width, now, ((msg.tick - prevTick) * 1000) / Math.max(0.01, tps));
     mapView.setFire(msg.fire, now);
+    if (seed3d === currentSeed) view3d?.setFire(msg.fire, now);
     chronicle.add(msg.events);
     // « Jusqu'au prochain grand moment » : on s'arrête dès qu'il arrive.
     if (skipping && msg.events.some((e) => isMajor(e.text))) {
@@ -180,7 +314,7 @@ function openTribe(id: number) {
 /** Une planète précise peut être ouverte par son numéro dans l'adresse (?graine=1234), pour la partager. */
 let askedSeed = Number(new URLSearchParams(location.search).get('graine')) || 0;
 // Faire glisser la carte rend la main : la caméra arrête de suivre.
-canvas.addEventListener('pointermove', (e) => {
+const stopFollowing = (e: PointerEvent) => {
   if (e.buttons && following >= 0) {
     following = -1;
     if (latest && selectedPerson >= 0) {
@@ -188,7 +322,9 @@ canvas.addEventListener('pointermove', (e) => {
       if (k >= 0) renderPerson(inspectorEl, latest.people, k, following);
     }
   }
-});
+};
+canvas.addEventListener('pointermove', stopFollowing);
+host3d.addEventListener('pointermove', stopFollowing);
 
 function newWorld() {
   loadingEl.hidden = false;
@@ -201,25 +337,44 @@ newWorld();
 
 function onTap(sx: number, sy: number) {
   if (!camera || !world) return;
+  if (mode3d && view3d) {
+    const hit = view3d.pick(sx, sy, { cam: camera, people: latest?.people ?? null, x: motion.x, y: motion.y });
+    if (hit?.kind === 'tile') {
+      selectedTribe = -1;
+      selectedPerson = -1;
+      selectTile(hit.x, hit.y);
+    } else if (hit) applyHit(hit);
+    return;
+  }
   const hit = latest ? hitTest(camera, latest.people, motion.x, motion.y, world.width, sx, sy) : null;
-  if (hit?.kind === 'tribe') {
+  if (hit) {
+    applyHit(hit);
+    return;
+  }
+  selectedTribe = -1;
+  selectedPerson = -1;
+  const [wx, wy] = camera.screenToWorld(sx, sy);
+  if (wy < 0 || wy >= world.height) return;
+  selectTile(((Math.floor(wx) % world.width) + world.width) % world.width, Math.floor(wy));
+}
+
+/** On a touché une tribu ou un habitant : sa fiche s'ouvre. */
+function applyHit(hit: { kind: 'person'; k: number } | { kind: 'tribe'; id: number }) {
+  if (hit.kind === 'tribe') {
     focusTribe(hit.id, true);
     openTribe(hit.id);
     return;
   }
   selectedTribe = -1;
-  if (hit?.kind === 'person' && latest) {
-    selectedPerson = latest.people.id[hit.k];
-    selected = null;
-    renderPerson(inspectorEl, latest.people, hit.k, following);
-    dirty = true;
-    return;
-  }
-  selectedPerson = -1;
-  const [wx, wy] = camera.screenToWorld(sx, sy);
-  if (wy < 0 || wy >= world.height) return;
-  const x = ((Math.floor(wx) % world.width) + world.width) % world.width;
-  const y = Math.floor(wy);
+  if (!latest) return;
+  selectedPerson = latest.people.id[hit.k];
+  selected = null;
+  renderPerson(inspectorEl, latest.people, hit.k, following);
+  dirty = true;
+}
+
+function selectTile(x: number, y: number) {
+  if (!world) return;
   selected = [x, y];
   renderInspector(inspectorEl, world, climate, x, y, burnt, latest?.fire);
   dirty = true;
@@ -371,7 +526,8 @@ nextBtn.addEventListener('click', () => {
 
 // Partager cette planète : un lien qui la rouvre telle qu'elle est née.
 const shareBtn = document.querySelector<HTMLButtonElement>('#share')!;
-shareBtn.innerHTML = `${icon('link', 14)}Partager`;
+shareBtn.innerHTML = `${icon('link', 14)}<span class="t">Partager</span>`;
+shareBtn.setAttribute('aria-label', 'Partager');
 shareBtn.addEventListener('click', async () => {
   if (!latest) return;
   const url = `${location.origin}${location.pathname}?graine=${latest.seed}`;
@@ -379,8 +535,8 @@ shareBtn.addEventListener('click', async () => {
     if (navigator.share) await navigator.share({ title: 'Earth simulation', text: `Monde n°${latest.seed}`, url });
     else {
       await navigator.clipboard.writeText(url);
-      shareBtn.innerHTML = `${icon('check', 14)}Lien copié`;
-      setTimeout(() => (shareBtn.innerHTML = `${icon('link', 14)}Partager`), 2500);
+      shareBtn.innerHTML = `${icon('check', 14)}<span class="t">Lien copié</span>`;
+      setTimeout(() => (shareBtn.innerHTML = `${icon('link', 14)}<span class="t">Partager</span>`), 2500);
     }
   } catch {
     /* partage annulé */
@@ -436,7 +592,8 @@ async function testAi() {
 }
 
 const aiBtn = document.querySelector<HTMLButtonElement>('#ai-btn')!;
-aiBtn.innerHTML = `${icon('cpu', 14)}IA locale`;
+aiBtn.innerHTML = `${icon('cpu', 14)}<span class="t">IA locale</span>`;
+aiBtn.setAttribute('aria-label', 'IA locale');
 aiBtn.addEventListener('click', () => {
   selected = null;
   selectedPerson = -1;
@@ -479,7 +636,8 @@ async function startSaga(id: number) {
 
 // Légende de la carte.
 const legendBtn = document.querySelector<HTMLButtonElement>('#legend-btn')!;
-legendBtn.innerHTML = `${icon('circle-help', 14)}Légende`;
+legendBtn.innerHTML = `${icon('circle-help', 14)}<span class="t">Légende</span>`;
+legendBtn.setAttribute('aria-label', 'Légende');
 legendBtn.addEventListener('click', () => {
   selected = null;
   selectedPerson = -1;
@@ -568,6 +726,7 @@ function resize() {
   canvas.height = Math.round(canvas.clientHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   camera?.setViewport(canvas.clientWidth, canvas.clientHeight);
+  view3d?.resize();
   dirty = true;
 }
 window.addEventListener('resize', resize);
@@ -587,6 +746,36 @@ let lastDate = '';
  */
 function draw(now: number) {
   if (!camera) return;
+  if (mode3d && view3d && seed3d === currentSeed) {
+    if (land && latest) {
+      view3d.setTerritory(land, latest.people.tribes);
+      land = null;
+    }
+    const ready = !!latest && motion.x.length === latest.people.id.length;
+    const f = {
+      cam: camera,
+      people: ready ? latest!.people : null,
+      x: motion.x,
+      y: motion.y,
+      vx: motion.vx,
+      vy: motion.vy,
+      tick: motion.tick,
+      daylight: daylightNow,
+      time: visualTime,
+      herdTime,
+      now,
+      dt: frameDt,
+      selected,
+      selectedPerson,
+      climate,
+      fire: latest?.fire ?? null,
+    };
+    view3d.render(f);
+    ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+    view3d.drawLabels(ctx, f);
+    if (northBtn.hidden !== (Math.abs(view3d.yaw % (Math.PI * 2)) < 0.01 && Math.abs(view3d.tilt) < 0.01)) updateViewButtons();
+    return;
+  }
   mapView.drawTerrain(ctx, camera);
   detail.draw(ctx, camera, dpr);
   mapView.drawOverlay(ctx, camera);
@@ -656,6 +845,7 @@ function frame(now: number) {
   if (dTick > 0) herdTime += Math.min(dTick, (dt / 1000) * 2);
   // Le jour et la nuit ne se montrent que si une journée dure assez longtemps à l'écran (sinon ça clignote).
   const daylight = !!latest && (latest.paused || latest.speed <= DAYLIGHT_MAX_TPS);
+  daylightNow = daylight;
   const easing = night.ease(daylight ? 1 : 0, dt);
   if (camera && world) {
     // L'heure affichée est celle du lieu regardé (le soleil ne se lève pas partout en même temps).
@@ -663,9 +853,10 @@ function frame(now: number) {
     if (date !== lastDate) dateEl.textContent = lastDate = date;
   }
   // On ne redessine que si quelque chose bouge (économise la batterie).
-  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || weather.active)) {
+  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || weather.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
   }
 }
 requestAnimationFrame(render);
+void setMode(mode3d);

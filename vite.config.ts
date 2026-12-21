@@ -5,5 +5,6 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   worker: { format: 'es' },
-  build: { target: 'es2022' },
+  // La vue 3D (Three.js) est un fichier à part, chargé seulement quand on l'ouvre : sa taille est attendue.
+  build: { target: 'es2022', chunkSizeWarningLimit: 800 },
 });
