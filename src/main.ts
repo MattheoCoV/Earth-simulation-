@@ -21,6 +21,11 @@ import type { ClimateView } from './climate/climate';
 import type { World } from './world/world';
 import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
 import type { Quality, View3D } from './render3d/view3d';
+import { listModels, loadSettings, saveSettings } from './llm/ollama';
+import { deliberate, tellSaga } from './llm/council';
+import { renderAiPanel, type AiStatus } from './ui/ai-panel';
+import type { SagaView } from './ui/inspector';
+import type { CouncilRequest } from './society/council-ai';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ctx = canvas.getContext('2d')!;
@@ -64,6 +69,13 @@ let selected: [number, number] | null = null;
 /** Habitant suivi dans l'inspecteur (son identifiant), ou -1. */
 let selectedPerson = -1;
 let dirty = true;
+/** IA locale (Ollama) : réglages, état, questions en attente, récits du conteur. */
+let ai = loadSettings();
+const aiStatus: AiStatus = { state: 'off', models: [], message: '', asked: 0, answered: 0 };
+let aiPanelOpen = false;
+const councilQueue: CouncilRequest[] = [];
+let councilBusy = false;
+const sagas = new Map<number, SagaView>();
 let dpr = 1;
 
 // --- Vue 3D (WebGL) : chargée seulement si on s'en sert ; la carte 2D reste disponible. ---
@@ -178,6 +190,11 @@ northBtn.addEventListener('click', () => {
 
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const msg = e.data;
+  if (msg.type === 'council') {
+    for (const q of msg.requests) councilQueue.push(q);
+    void runCouncils();
+    return;
+  }
   if (msg.type === 'world') {
     world = msg.world;
     currentSeed = msg.seed;
@@ -259,7 +276,7 @@ function showTribe(id: number) {
   if (!latest) return;
   const tmp = document.createElement('div');
   const t = latest.people.tribes[id];
-  renderTribe(tmp, latest.people, id, t ? chronicle.historyOf(id, t.name) : []);
+  renderTribe(tmp, latest.people, id, t ? chronicle.historyOf(id, t.name) : [], { ai: ai.on && !!ai.model, ...sagas.get(id) });
   if (tmp.innerHTML === tribeHtml && !inspectorEl.hidden) return;
   tribeHtml = tmp.innerHTML;
   inspectorEl.innerHTML = tribeHtml;
@@ -267,6 +284,7 @@ function showTribe(id: number) {
 }
 
 function openTribe(id: number) {
+  aiPanelOpen = false;
   selectedTribe = id;
   selectedPerson = -1;
   selected = null;
@@ -293,6 +311,8 @@ host3d.addEventListener('pointermove', stopFollowing);
 function newWorld() {
   loadingEl.hidden = false;
   send({ type: 'init', seed: askedSeed || randomSeed() });
+  send({ type: 'setAi', on: ai.on && !!ai.model });
+  sagas.clear();
   askedSeed = 0;
 }
 newWorld();
@@ -398,7 +418,17 @@ tribesEl.addEventListener('click', (e) => {
 });
 
 inspectorEl.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('.ai-test')) {
+    void testAi();
+    return;
+  }
+  const sagaBtn = (e.target as HTMLElement).closest<HTMLElement>('.saga-btn');
+  if (sagaBtn) {
+    void startSaga(Number(sagaBtn.dataset.saga));
+    return;
+  }
   if ((e.target as HTMLElement).closest('.close')) {
+    aiPanelOpen = false;
     inspectorEl.hidden = true;
     selected = null;
     selectedPerson = -1;
@@ -495,6 +525,97 @@ shareBtn.addEventListener('click', async () => {
   }
 });
 
+// --- IA locale (Ollama) : le conseil des chefs et le conteur. ---
+
+async function runCouncils() {
+  if (councilBusy) return;
+  councilBusy = true;
+  while (councilQueue.length) {
+    const q = councilQueue.shift()!;
+    aiStatus.asked++;
+    try {
+      const answer = await deliberate(ai, q);
+      aiStatus.answered++;
+      send({ type: 'councilAnswer', answer });
+    } catch {
+      aiStatus.state = 'error';
+      aiStatus.message = "Ollama n'a pas répondu à temps : les chefs décident d'instinct.";
+      send({ type: 'councilDrop', id: q.id });
+    }
+  }
+  councilBusy = false;
+  if (aiPanelOpen) showAiPanel();
+}
+
+function showAiPanel() {
+  aiPanelOpen = true;
+  inspectorEl.innerHTML = renderAiPanel(ai, aiStatus);
+  inspectorEl.hidden = false;
+}
+
+async function testAi() {
+  aiStatus.state = 'testing';
+  showAiPanel();
+  try {
+    aiStatus.models = await listModels(ai.url);
+    if (!ai.model || !aiStatus.models.includes(ai.model)) ai.model = aiStatus.models[0] ?? '';
+    saveSettings(ai);
+    send({ type: 'setAi', on: ai.on && !!ai.model });
+    aiStatus.state = aiStatus.models.length ? 'ok' : 'error';
+    aiStatus.message = aiStatus.models.length ? '' : 'Ollama répond, mais aucun modèle n’est installé (voir l’étape 2).';
+  } catch (err) {
+    aiStatus.state = 'error';
+    aiStatus.message =
+      (err as Error).message === 'refusé'
+        ? "Ollama refuse ce site : il manque l'autorisation OLLAMA_ORIGINS (étape 3)."
+        : "Impossible de joindre Ollama. Est-il lancé ? Si oui, vérifie l'autorisation OLLAMA_ORIGINS (étape 3) et que le navigateur a le droit d'accéder au réseau local.";
+  }
+  showAiPanel();
+}
+
+const aiBtn = document.querySelector<HTMLButtonElement>('#ai-btn')!;
+aiBtn.innerHTML = `${icon('cpu', 14)}<span class="t">IA locale</span>`;
+aiBtn.setAttribute('aria-label', 'IA locale');
+aiBtn.addEventListener('click', () => {
+  selected = null;
+  selectedPerson = -1;
+  selectedTribe = -1;
+  showAiPanel();
+  if (aiStatus.state === 'off') void testAi();
+  dirty = true;
+});
+inspectorEl.addEventListener('change', (e) => {
+  const form = (e.target as HTMLElement).closest<HTMLFormElement>('.ai-form');
+  if (!form) return;
+  const data = new FormData(form);
+  const url = String(data.get('url') || '').trim();
+  const changedUrl = url !== ai.url;
+  ai = { on: data.get('on') === 'on', url: url || ai.url, model: String(data.get('model') || ai.model) };
+  saveSettings(ai);
+  send({ type: 'setAi', on: ai.on && !!ai.model });
+  if (changedUrl) void testAi();
+});
+
+async function startSaga(id: number) {
+  if (!latest) return;
+  const t = latest.people.tribes[id];
+  if (!t) return;
+  sagas.set(id, { ai: true, loading: true });
+  tribeHtml = '';
+  showTribe(id);
+  const events = chronicle.historyOf(id, t.name, 30).reverse().map((e) => e.text);
+  try {
+    const text = await tellSaga(ai, t.name, events);
+    sagas.set(id, { ai: true, text });
+  } catch {
+    sagas.set(id, { ai: true, error: "Le conteur n'a pas pu parler : Ollama ne répond pas." });
+  }
+  if (selectedTribe === id) {
+    tribeHtml = '';
+    showTribe(id);
+  }
+}
+
 // Légende de la carte.
 const legendBtn = document.querySelector<HTMLButtonElement>('#legend-btn')!;
 legendBtn.innerHTML = `${icon('circle-help', 14)}<span class="t">Légende</span>`;
@@ -577,7 +698,8 @@ function updateControls() {
     latest.speed <= DAYLIGHT_MAX_TPS
       ? `${Math.round(latest.measuredTps) || '…'} heure${latest.measuredTps >= 1.5 ? 's' : ''}/s`
       : `${Math.round(latest.measuredTps / 24) || '…'} jours/s`;
-  infoEl.textContent = `Monde n°${latest.seed} · ${latest.paused ? 'en pause' : rate}`;
+  const council = latest.deliberating.length ? latest.people.tribes[latest.deliberating[0]] : undefined;
+  infoEl.textContent = `Monde n°${latest.seed} · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : rate}`;
 }
 
 function resize() {

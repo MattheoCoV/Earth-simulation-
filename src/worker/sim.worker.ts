@@ -8,6 +8,11 @@ import { renderTerrain } from '../render/terrain';
 import { DEFAULT_TPS } from '../core/time';
 import { Clock } from './clock';
 import type { FromWorker, ToWorker } from './protocol';
+import { aiCouncil } from '../society/council-ai';
+
+/** Le conseil délibère au plus ce temps (réel) ; ensuite le chef décide d'instinct. */
+const COUNCIL_WAIT_MS = 45000;
+const askedAt = new Map<number, number>();
 
 const FRAME_MS = 1000 / 30; // la simulation avance par petites tranches ~30 fois par seconde
 const SNAPSHOT_MS = 1000 / 20; // l'affichage reçoit l'état ~20 fois par seconde
@@ -79,7 +84,7 @@ function snapshot() {
   if (events.length) lastEventId = events[events.length - 1].id;
   const fire = packFire(sim.fire);
   post(
-    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, measuredTps, people: packPeople(sim.people), fire, events },
+    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, measuredTps, people: packPeople(sim.people), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a) },
     [fire.tiles.buffer, fire.flame.buffer, fire.ember.buffer],
   );
 }
@@ -89,7 +94,21 @@ function frame() {
   const elapsed = now - last;
   last = now;
 
-  if (sim && !paused) {
+  // Les grandes questions partent vers la page, qui interroge l'IA locale.
+  if (aiCouncil.outbox.length) {
+    for (const q of aiCouncil.outbox) askedAt.set(q.id, now);
+    post({ type: 'council', requests: aiCouncil.outbox });
+    aiCouncil.outbox = [];
+  }
+  for (const [id, t] of askedAt) {
+    if (!aiCouncil.pending.has(id)) askedAt.delete(id);
+    else if (now - t > COUNCIL_WAIT_MS) (aiCouncil.drop(id), askedAt.delete(id));
+  }
+  // Pendant que le conseil délibère, le temps s'arrête.
+  const waiting = aiCouncil.pending.size > 0;
+  if (waiting) clock.reset();
+
+  if (sim && !paused && !waiting) {
     const n = clock.ticksFor(elapsed, speed);
     // Si l'appareil ne suit pas, la simulation ralentit au lieu de bloquer : on s'arrête après STEP_BUDGET_MS,
     // pour que la pause et les changements de vitesse répondent tout de suite.
@@ -127,6 +146,8 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   switch (msg.type) {
     case 'init':
       sim = new Simulation(msg.seed);
+      aiCouncil.reset();
+      askedAt.clear();
       lastEventId = -1;
       sendWorld(sim);
       sendClimate(sim);
@@ -139,6 +160,16 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       break;
     case 'setSpeed':
       speed = msg.speed;
+      break;
+    case 'setAi':
+      aiCouncil.on = msg.on;
+      if (!msg.on) aiCouncil.reset();
+      break;
+    case 'councilAnswer':
+      aiCouncil.answer(msg.answer);
+      break;
+    case 'councilDrop':
+      aiCouncil.drop(msg.id);
       break;
   }
   snapshotForced = true;

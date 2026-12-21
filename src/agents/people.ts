@@ -186,6 +186,10 @@ export interface Tribe {
   /** Les petites découvertes que la tribu porte encore ; son âge (0 Paléolithique, 1 Mésolithique, 2 Néolithique). */
   found: Invention[];
   age: number;
+  /** Combien de monde la terre autour du camp peut nourrir (voir society/family.ts). */
+  capacity: number;
+  /** Dernière fois que le chef a vraiment réfléchi (IA locale, voir society/council-ai.ts). */
+  askedAt: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -659,7 +663,7 @@ export function updatePeople(
     // --- Mort ---
     // Risque de mourir de vieillesse ou de maladie : élevé chez les tout-petits, puis après 35 ans.
     // Des guérisseurs dans la tribu : moins de petits emportés par la maladie.
-    const yearlyRisk = 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.04 : 0) * (tribe.healers ? 0.7 : 1);
+    const yearlyRisk = 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.06 : 0) * (tribe.healers ? 0.7 : 1);
     let cause: Cause | -1 = -1;
     if (people.health[i] <= 0) {
       cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
@@ -744,7 +748,7 @@ export function updatePeople(
 
   // Chaque matin : couples, naissances, scissions.
   if (hour === 8) {
-    updateFamilies(people, world, rng, chronicle, tick, Math.floor(day));
+    updateFamilies(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyFire(people, chronicle, tick);
     dailyDisease(people, rng, chronicle, tick);
     dailyMedicine(people, chronicle, tick, W);
@@ -1052,6 +1056,8 @@ export function freshTribeState() {
     found: [] as Invention[],
     /** 0 Paléolithique, 1 Mésolithique, 2 Néolithique. */
     age: 0,
+    capacity: 0,
+    askedAt: -1e9,
   };
 }
 
@@ -1240,6 +1246,8 @@ export interface TribeView {
   /** Ce qu'elle sait faire (petites découvertes) et son âge (Paléolithique…). */
   found: string;
   age: string;
+  /** Combien de monde la terre autour du camp peut nourrir. */
+  capacity: number;
   /** Catastrophes en cours sur le camp ('secheresse', 'froid'). */
   hardship: string[];
 }
@@ -1301,6 +1309,7 @@ export function packPeople(p: People): PeopleView {
       sick: 0,
       found: '',
       age: '',
+      capacity: 0,
       hardship: [],
     })),
   };
@@ -1316,6 +1325,7 @@ export function packPeople(p: People): PeopleView {
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.found = foundLine(t);
     v2.age = AGES[t.age];
+    v2.capacity = Math.round(t.capacity);
   }
   // Nombre d'enfants vivants de chaque personne.
   const children = new Map<number, number>();
