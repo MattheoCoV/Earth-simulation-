@@ -353,7 +353,7 @@ export class View3D {
     } else {
       const p = rain.geometry.getAttribute('position') as THREE.BufferAttribute;
       const len = box * 0.022;
-      (rain.material as THREE.LineBasicMaterial).opacity = 0.12 + 0.25 * (this.sky?.day ?? 1);
+      (rain.material as THREE.LineBasicMaterial).opacity = (0.1 + 0.16 * (this.sky?.day ?? 1)) * (1 - 0.6 * smooth(3, 12, dist));
       for (let k = 0; k < n; k++) {
         const fall = (s[k * 4 + 1] + t * (0.9 + 0.5 * s[k * 4 + 3])) % 1;
         const x = ox + (s[k * 4] - 0.5) * box, y = oy + (1 - fall) * box * 0.8, z = oz + (s[k * 4 + 2] - 0.5) * box;

@@ -52,13 +52,17 @@ float vnoise(vec2 p) {
   return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 vec3 srgb(float r, float g, float b) { return pow(vec3(r, g, b) / 255.0, vec3(2.2)); }
-// Normale d'une eau agitée de vaguelettes, de plus en plus fines quand on s'approche (lisse de très loin, sinon elle scintille).
+// Normale d'une eau agitée de vaguelettes. Trois tailles de vagues (chacune de fréquence fixe, sinon des anneaux apparaissent),
+// mêlées selon la distance : les fines de près, les grandes houles de loin ; lisse de très loin (sinon elle scintille).
+vec2 waveSlope(vec2 q, float t) {
+  return vec2(vnoise(q + vec2(t, t * 0.7)) - vnoise(q + vec2(0.31, 0.0) + vec2(t, t * 0.7)), vnoise(q * 1.7 - vec2(t * 0.8, t)) - vnoise(q * 1.7 + vec2(0.0, 0.31) - vec2(t * 0.8, t)));
+}
 vec3 waves(vec3 p, float strength) {
   float dist = length(cameraPosition - p);
-  float sc = clamp(24.0 / dist, 0.5, 60.0);
-  vec2 q = p.xz * sc;
   float t = uTime * 0.6;
-  vec2 w = vec2(vnoise(q + vec2(t, t * 0.7)) - vnoise(q + vec2(0.31, 0.0) + vec2(t, t * 0.7)), vnoise(q * 1.7 - vec2(t * 0.8, t)) - vnoise(q * 1.7 + vec2(0.0, 0.31) - vec2(t * 0.8, t)));
+  vec2 w = waveSlope(p.xz * 60.0, t * 1.3) * (1.0 - smoothstep(0.6, 2.5, dist))
+         + waveSlope(p.xz * 9.0, t) * smoothstep(0.3, 1.5, dist) * (1.0 - smoothstep(10.0, 30.0, dist))
+         + waveSlope(p.xz * 1.5, t * 0.5) * smoothstep(6.0, 20.0, dist);
   float calm = strength * (1.0 - smoothstep(30.0, 120.0, dist));
   return normalize(vec3(w.x, 0.0, w.y) * calm * 0.9 + vec3(0.0, 1.0, 0.0));
 }
@@ -114,7 +118,8 @@ const TERRAIN_COLOR = /* glsl */ `
   float rock = smoothstep(0.86, 0.66, ny + (n2 - 0.5) * 0.12);
   col = mix(col, srgb(118.0, 108.0, 98.0) * (0.75 + 0.5 * n2), rock * 0.85);
   // Sable au bord de l'eau.
-  float sand = smoothstep(0.075, 0.03, h + (n2 - 0.5) * 0.02);
+  // Sable sur une étroite bande au bord de l'eau (une dizaine de mètres d'altitude au plus).
+  float sand = smoothstep(0.034, 0.024, h + (n2 - 0.5) * 0.006);
   col = mix(col, srgb(206.0, 192.0, 150.0), sand * (1.0 - rock * 0.6));
   // Brûlis, puis neige (qui tient moins sur les pentes).
   col = mix(col, srgb(38.0, 32.0, 28.0), cd.b * 0.8);
@@ -534,7 +539,7 @@ function albedoPixels(world: World): Uint8Array {
   const land = (i: number) => world.elevation[i] >= 0;
   const color = (i: number): readonly number[] => {
     const b = world.biome[i] as Biome, e = world.elevation[i];
-    if (b === Biome.Beach) return [176, 168, 122];
+    if (b === Biome.Beach) return [196, 182, 140];
     let c: readonly number[] = BIOMES[b].color;
     if (e > 1200 && b !== Biome.Snow && b !== Biome.Ice) {
       const t = Math.min(0.6, (e - 1200) / 3000);
