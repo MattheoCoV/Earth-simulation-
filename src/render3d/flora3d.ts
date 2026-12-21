@@ -139,7 +139,8 @@ function makeShape(shape: Shape, detail: number): THREE.BufferGeometry {
     return g;
   } else {
     // Ombre au sol (mode léger, sans vraies ombres) : un disque sombre.
-    const g = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2).toNonIndexed();
+    // Décalé d'un quart vers l'est (soleil oblique), mais l'instance reste au pied de l'arbre.
+    const g = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2).translate(0.25, 0, 0).toNonIndexed();
     g.deleteAttribute('uv');
     const n = g.getAttribute('position').count;
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
@@ -157,6 +158,9 @@ export class Flora3D {
   readonly group = new THREE.Group();
   private readonly meshes: THREE.InstancedMesh[] = [];
   private readonly material: THREE.MeshLambertMaterial;
+  /** Ligne de vue (caméra → endroit regardé, au sol) et largeur du couloir dégagé. */
+  private readonly sight = { value: new THREE.Vector4() };
+  private readonly sightR = { value: 0 };
   private readonly grassMat: THREE.MeshLambertMaterial;
   private readonly shadowMat: THREE.MeshBasicMaterial;
   private builtX = NaN;
@@ -183,6 +187,7 @@ export class Flora3D {
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
     // Feuillage moucheté (taches claires et sombres), pour ne pas ressembler à du plastique.
     this.material.onBeforeCompile = (shader) => {
+      this.addSight(shader);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = (instanceMatrix * vec4(transformed, 1.0)).xyz;');
@@ -200,6 +205,8 @@ export class Flora3D {
     };
     this.grassMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.shadowMat = new THREE.MeshBasicMaterial({ color: 0x0a1206, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // L'ombre d'un arbre effacé s'efface avec lui.
+    this.shadowMat.onBeforeCompile = (shader) => this.addSight(shader);
     for (const s of SHAPES) {
       const cap = s === 'grass' ? grassBudget : s === 'shadow' ? (shadows ? 1 : budget) : budget;
       const m = new THREE.InstancedMesh(makeShape(s, detail), s === 'grass' ? this.grassMat : s === 'shadow' ? this.shadowMat : this.material, cap);
@@ -226,6 +233,39 @@ export class Flora3D {
     this.campKey = key;
     this.camps = camps;
     this.stale = true;
+  }
+
+  /** Ajoute au shader l'effacement des arbres qui cachent l'endroit regardé. */
+  private addSight(shader: THREE.WebGLProgramParametersWithUniforms): void {
+    shader.uniforms.uSight = this.sight;
+    shader.uniforms.uSightR = this.sightR;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRoot;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoot = instanceMatrix[3].xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRoot;\nuniform vec4 uSight;\nuniform float uSightR;')
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        {
+          // Les arbres entre la caméra et l'endroit regardé s'effacent, pour qu'on voie toujours ce qu'on regarde.
+          vec2 ct = uSight.zw - uSight.xy;
+          float t = dot(vRoot - uSight.xy, ct) / max(1e-6, dot(ct, ct));
+          float side = length(vRoot - uSight.xy - ct * clamp(t, 0.0, 1.0));
+          float hide = (1.0 - smoothstep(uSightR * 0.6, uSightR, side)) * step(0.0, t) * (1.0 - smoothstep(0.75, 0.9, t));
+          // Chaque arbre a son seuil : sur les bords du couloir, il est entier ou absent (le pointillé ne sert qu'au passage).
+          float seuil = fract(sin(dot(floor(vRoot * 64.0), vec2(12.9898, 78.233))) * 43758.5453);
+          float fondu = clamp((hide * 1.2 - seuil) * 6.0, 0.0, 1.0);
+          float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          if (ign < fondu) discard;
+        }`,
+      );
+  }
+
+  /** Dégage la vue entre la caméra (camX, camZ) et l'endroit regardé. */
+  setSight(camX: number, camZ: number, cx: number, cy: number, dist: number): void {
+    this.sight.value.set(camX, camZ, cx, cy);
+    this.sightR.value = dist < 8 ? 0.06 + 0.25 * dist : 0;
   }
 
   /** À chaque image : replante si on a bougé, zoomé, ou si la saison a changé. */
@@ -322,7 +362,7 @@ export class Flora3D {
         nrm.set(heights.at(x - e, y) - heights.at(x + e, y), 2 * e, heights.at(x, y - e) - heights.at(x, y + e)).normalize();
         q.setFromUnitVectors(up, nrm);
         const sr = s * (shape === 3 ? 1.1 : 1.25);
-        pos.set(x + sr * 0.25, heights.at(x + sr * 0.25, y) + 0.0012, y);
+        pos.set(x, heights.at(x, y) + 0.0012, y);
         scl.set(sr, sr, sr);
         m4.compose(pos, q, scl);
         this.meshes[SHADOW].setMatrixAt(counts[SHADOW]++, m4);

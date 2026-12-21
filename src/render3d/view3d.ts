@@ -300,6 +300,7 @@ export class View3D {
     }
     flora.setCamps(clearings);
     flora.update(cam.cx, cam.cy, dist, f.now);
+    flora.setSight(this.camera.position.x, this.camera.position.z, cam.cx, cam.cy, dist);
     if (f.people && f.x.length === f.people.id.length) {
       people.group.visible = true;
       people.update({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, cx: cam.cx, cy: cam.cy, zoom: cam.zoom, dist, time: f.time, selectedId: f.selectedPerson, pixelRatio: this.renderer.getPixelRatio() });
