@@ -4,6 +4,7 @@ import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
 import { icon } from './icons';
+import { dateLabel, escapeHtml } from './chronicle';
 
 /** Panneau d'informations sur la case touchée. */
 export function renderInspector(
@@ -132,7 +133,7 @@ function beliefsLine(beliefs: { kind: string; name: string }[]): string {
 const STATUS_TONE: Record<string, string> = { 'en guerre': 'war', alliée: 'ally', méfiante: 'cold', amicale: 'warm', neutre: '' };
 
 /** Fiche d'une tribu : qui la guide, ce qu'elle traverse, ce qu'elle sait, et ce qu'elle pense de ses voisines. */
-export function renderTribe(el: HTMLElement, v: PeopleView, id: number): void {
+export function renderTribe(el: HTMLElement, v: PeopleView, id: number, history: { tick: number; text: string }[] = []): void {
   const t = v.tribes[id];
   if (!t) return;
   const has: string[] = [];
@@ -169,6 +170,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number): void {
     ${trials.length ? `<ul class="trials">${trials.join('')}</ul>` : ''}
     ${rows.length ? `<dl class="facts">${rows.map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join('')}</dl>` : ''}
     <h3>Ses voisines</h3>
-    ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}`;
+    ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}
+    ${history.length ? `<h3>Son histoire récente</h3><ol class="story">${history.map((e) => `<li><time>${dateLabel(e.tick)}</time>${escapeHtml(e.text)}</li>`).join('')}</ol>` : ''}`;
   el.hidden = false;
 }

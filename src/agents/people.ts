@@ -2,7 +2,7 @@ import { seasonalAmplitude, type Climate } from '../climate/climate';
 import { Sun, localHour } from '../climate/sun';
 import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
-import { TICKS_PER_YEAR } from '../core/time';
+import { TICKS_PER_DAY, TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { decide, type DecideContext } from '../mind/decide';
 import { describeTraits, rollTrait } from '../mind/personality';
@@ -845,7 +845,7 @@ function perceive(people: People, i: number, world: World, climate: Climate, til
       // On retient le point d'eau le plus proche du camp actuel.
       const camp = people.tribes[people.tribe[i]];
       if (
-        world.freshwater[j] >= WATER_MIN &&
+        climate.water[j] >= WATER_MIN &&
         (!people.knowsWater[i] ||
           dist(cx, cy, camp.campX, camp.campY, W) < dist(people.waterX[i], people.waterY[i], camp.campX, camp.campY, W) - 0.5)
       ) {
@@ -906,7 +906,7 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   const score = (j: number) => {
     if (world.elevation[j] < 0) return -1;
     const food = climate.plants[j] * (world.plants[j] / 255) + climate.game[j];
-    const water = world.freshwater[j] >= WATER_MIN ? 0.4 : 0;
+    const water = climate.water[j] >= WATER_MIN ? 0.4 : 0;
     // Une tribu qui sait se vêtir craint moins le froid.
     const warmth = climate.temperature[j] < 5 ? -0.4 * (1 - 0.7 * clothed) : 0;
     // On évite de s'installer près d'une tribu hostile.
@@ -919,7 +919,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   // Un champ qui pousse ou du grain en réserve retiennent la tribu.
   // On ne quitte pas facilement l'endroit où reposent les ancêtres.
   const stay = attachment(tribe) + (believes(tribe, 'ancetres') ? 0.25 : 0);
-  if (hunger < restless + stay && score(here) > 0.6 - stay) return;
+  // Un camp que l'incendie vient de ravager, on le quitte pour un endroit qui n'a pas brûlé.
+  const scorched = tick - tribe.lastBurn < 60 * TICKS_PER_DAY;
+  if (!scorched && hunger < restless + stay && score(here) > 0.6 - stay) return;
 
   const radius = 1 + Math.round(2 * people.curiosity[leader]);
   let best = findNear(world, tribe.campX, tribe.campY, radius, score);
@@ -932,7 +934,7 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     const s = score(tileAt(world, people.foodX[i], people.foodY[i])) / (1 + 0.1 * d);
     if (s > bestScore) (bestScore = s), (best = [people.foodX[i], people.foodY[i]]);
   }
-  if (!best || tileAt(world, best[0], best[1]) === here || bestScore < score(here) + 0.1 + stay) return;
+  if (!best || tileAt(world, best[0], best[1]) === here || bestScore < score(here) + 0.1 + stay - (scorched ? 1 : 0)) return;
   const from = world.biome[here];
   // Le feu ne suit la tribu que si quelqu'un sait le transporter.
   if (tribe.campFire > 0 && !(people.members[tribe.id] ?? []).some((j) => people.kCarry[j] >= KNOWS)) tribe.campFire = 0;
@@ -948,13 +950,15 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   tribe.lastMoveDay = day;
   // Seuls les départs vers un autre type de paysage entrent dans la chronique.
   const to = world.biome[tileAt(world, best[0], best[1])];
-  if (to !== from) {
+  if (scorched) {
+    tribe.lastBurn = tick - 60 * TICKS_PER_DAY; // on n'en reparle plus
+    chronicle.add(tick, `La tribu ${tribe.name} quitte les cendres de son camp et s'installe plus loin.`, tribe.id);
+  } else if (to !== from) {
     const who = `${people.names[leader]}, ${describeTraits(people.traitsOf(leader), people.sex[leader] === 1)[0]}`;
     chronicle.add(tick, `Menée par ${who}, la tribu ${tribe.name} part vers ${biomeLabel(to as Biome)}.`, tribe.id);
   }
 }
 
-/** Le doyen ou la doyenne (adulte le plus âgé) guide la tribu. */
 /** Champs d'une nouvelle tribu qui ne dépendent de rien (mémoire, catastrophes). */
 export function freshTribeState() {
   return {
@@ -971,6 +975,7 @@ export function freshTribeState() {
   };
 }
 
+/** Le doyen ou la doyenne (adulte le plus âgé) guide la tribu. */
 export function leaderOf(people: People, tribe: Tribe): number {
   let best = -1;
   for (let i = 0; i < people.count; i++) {

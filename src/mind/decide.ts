@@ -6,7 +6,7 @@ import { FIELD_PER_PERSON, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
 import { STORE_PER_PERSON, storePerPerson } from './store';
 import type { Rng } from '../core/rng';
-import type { World } from '../world/world';
+import { tileIndex, type World } from '../world/world';
 
 export interface DecideContext {
   people: People;
@@ -90,14 +90,18 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   // --- Soif ---
   if (thirsty > 0) {
-    if (world.freshwater[tile] >= WATER_MIN) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif');
+    const water = climate.water;
+    if (water[tile] >= WATER_MIN) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif');
     else {
-      // Un point d'eau dont on se souvient, s'il est assez proche ; sinon on cherche autour.
-      const memory = p.knowsWater[i] && dist(x, y, p.waterX[i], p.waterY[i], W) < 3;
+      // Un point d'eau dont on se souvient (s'il n'a pas tari), s'il est assez proche ; sinon on cherche autour,
+      // plus loin quand la soif devient grave.
+      const remembered = p.knowsWater[i] && water[tileIndex(world, p.waterX[i], p.waterY[i])] >= WATER_MIN;
+      if (p.knowsWater[i] && !remembered) p.knowsWater[i] = 0;
+      const memory = remembered && dist(x, y, p.waterX[i], p.waterY[i], W) < 3;
       const target = memory
         ? ([p.waterX[i], p.waterY[i]] as [number, number])
-        : findNear(world, x, y, 3, (j) => (world.freshwater[j] >= WATER_MIN ? world.freshwater[j] : -1)) ??
-          (p.knowsWater[i] ? ([p.waterX[i], p.waterY[i]] as [number, number]) : null);
+        : findNear(world, x, y, thirsty > 1 ? 7 : 3, (j) => (water[j] >= WATER_MIN ? water[j] : -1)) ??
+          (remembered ? ([p.waterX[i], p.waterY[i]] as [number, number]) : null);
       if (target) {
         const d = dist(x, y, target[0], target[1], W);
         add(0.3 + thirsty * 1.2 - d * 0.05, Action.GoDrink, memory ? "a soif, se souvient d'un point d'eau" : 'a soif, cherche une source', target);

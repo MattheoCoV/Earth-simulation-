@@ -23,6 +23,24 @@ describe('catastrophes', () => {
     expect(dryAtCenter).toBeLessThan(0.4);
   });
 
+  it('pendant une sécheresse, les petits cours d’eau tarissent mais pas les grandes rivières', () => {
+    const W2 = sim.world.width;
+    const fw = sim.world.freshwater;
+    let small = -1, big = -1;
+    for (let i = 0; i < fw.length && (small < 0 || big < 0); i++) {
+      if (sim.world.elevation[i] < 0) continue;
+      if (small < 0 && fw[i] >= 50 && fw[i] < 100) small = i;
+      if (big < 0 && fw[i] >= 160) big = i;
+    }
+    sim.anomalies.rainMul.fill(1);
+    sim.anomalies.rainMul[small] = 0.05;
+    if (big >= 0) sim.anomalies.rainMul[big] = 0.05;
+    sim.climate.update(400);
+    expect(sim.climate.water[small]).toBeLessThan(fw[small] * 0.5);
+    if (big >= 0) expect(sim.climate.water[big]).toBe(fw[big]);
+    void W2;
+  });
+
   it('un incendie qui atteint le camp détruit abris, réserves et champ', () => {
     const t = p.tribes[0];
     t.shelter = 1;

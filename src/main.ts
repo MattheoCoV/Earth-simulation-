@@ -123,7 +123,8 @@ let tribeHtml = '';
 function showTribe(id: number) {
   if (!latest) return;
   const tmp = document.createElement('div');
-  renderTribe(tmp, latest.people, id);
+  const t = latest.people.tribes[id];
+  renderTribe(tmp, latest.people, id, t ? chronicle.historyOf(id, t.name) : []);
   if (tmp.innerHTML === tribeHtml && !inspectorEl.hidden) return;
   tribeHtml = tmp.innerHTML;
   inspectorEl.innerHTML = tribeHtml;

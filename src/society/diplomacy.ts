@@ -269,6 +269,23 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       continue;
     }
 
+    // --- Nourrir un voisin affamé ? Un généreux qui a des réserves le fait, et on s'en souviendra. ---
+    const spare = A.store + A.grain - 0.3 * A.population * 4;
+    if (spare > 0.6 && hunger < 0.35 && (r > 0 || allied(A, B)) && d < 14 && gen > 0.4) {
+      const bh = avgHunger(p, B);
+      const struck = B.hardship.length > 0 || B.plague > 0;
+      if ((bh > 0.4 || (struck && bh > 0.25)) && B.store + B.grain < 0.3 * B.population && rng.chance(gen * (allied(A, B) ? 1.5 : 1))) {
+        const give = Math.min(spare, 0.3 * B.population * 3);
+        const fromStore = Math.min(A.store, give);
+        A.store -= fromStore;
+        A.grain -= give - fromStore;
+        B.store += give;
+        remember(B, A, 'aide', 0.7, struck ? 'ils nous ont nourris pendant nos malheurs' : 'ils nous ont nourris pendant la famine', tick, 1.2);
+        remember(A, B, 'donne', 0.15, 'nous les avons aidés', tick, 0.4);
+        chronicle.add(tick, `${cap(chiefWords(p, chief, trait(p, chief, 'generosity')))} fait porter des vivres à la tribu ${B.name}, qui a faim.`, A.id);
+      }
+    }
+
     if (allied(A, B)) {
       // --- Rompre une alliance ? Quand les offenses pèsent plus que les bienfaits. ---
       if (grief - good > 0.6) {
@@ -314,19 +331,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       }
     }
 
-    // --- Nourrir un voisin affamé ? Un généreux qui a des réserves le fait, et on s'en souviendra. ---
-    const spare = A.store - 0.3 * A.population * 4;
-    if (spare > 0.6 && hunger < 0.35 && r > 0 && d < 12 && gen > 0.45) {
-      const bh = avgHunger(p, B);
-      if (bh > 0.55 && B.store < 0.3 * B.population && rng.chance(gen)) {
-        const give = Math.min(spare, 0.3 * B.population * 3);
-        A.store -= give;
-        B.store += give;
-        remember(B, A, 'aide', 0.7, 'ils nous ont nourris pendant la famine', tick, 1.2);
-        remember(A, B, 'donne', 0.15, 'nous les avons aidés', tick, 0.4);
-        chronicle.add(tick, `${cap(chiefWords(p, chief, trait(p, chief, 'generosity')))} fait porter des vivres à la tribu ${B.name}, qui a faim.`, A.id);
-      }
-    }
+
   }
 }
 

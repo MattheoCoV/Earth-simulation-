@@ -124,6 +124,12 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
     - **l'aide** : un chef généreux nourrit un voisin affamé.
 
     La chronique donne chaque fois les raisons. La fiche d'une tribu (toucher son nom en haut) montre son chef, ses épreuves et ce qu'elle pense de chaque voisine, avec ses raisons. Sur la carte, un trait vert relie les alliés et des tirets rouges relient les tribus en guerre.
+23. **Peaufinage** :
+    - **Le feu au camp** : une tribu dont le camp vient de brûler part s'installer ailleurs.
+    - **L'eau en sécheresse** : les sources et les petits ruisseaux tarissent, seules les grandes rivières tiennent. Les habitants oublient les points d'eau taris et cherchent plus loin quand la soif devient grave.
+    - **Les bonnes rencontres** laissent un bon souvenir, ce qui rend les alliances possibles. L'entraide marche aussi entre alliés et pour une tribu frappée par une catastrophe ou une fièvre.
+    - **La chronique** montre par défaut les grands moments, sans les naissances ni les morts ordinaires ; on peut tout afficher. Le bandeau ne montre que les grands moments.
+    - **La fiche d'une tribu** raconte son histoire récente.
 
 Étape 14 seulement quand la population aura beaucoup grossi.
 

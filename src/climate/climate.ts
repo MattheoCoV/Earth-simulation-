@@ -28,6 +28,8 @@ export class Climate {
   readonly plants: Float32Array;
   /** Gibier actuel, 0..1 (densité). */
   readonly game: Float32Array;
+  /** Eau douce du moment (comme world.freshwater) : les petits cours d'eau tarissent pendant une sécheresse. */
+  readonly water: Uint8Array;
 
   /** Mauvaises années (sécheresses, hivers terribles), branchées par la simulation. */
   anomalies: Anomalies | null = null;
@@ -58,6 +60,7 @@ export class Climate {
     this.plants = new Float32Array(n);
     this.game = new Float32Array(n);
     this.gameNext = new Float32Array(n);
+    this.water = Uint8Array.from(world.freshwater);
     this.weather = new Noise3(new Rng(seed ^ 0x2c1b3c6d));
     this.gridW = Math.ceil(world.width / WEATHER_BLOCK);
     this.gridH = Math.ceil(world.height / WEATHER_BLOCK) + 1;
@@ -123,6 +126,14 @@ export class Climate {
         // Banquise : se forme sous −2 °C, fond au-dessus.
         const target = this.temperature[i] < -2 ? 1 : 0;
         this.seaIce[i] += (target - this.seaIce[i]) * 0.25;
+      }
+    }
+
+    // Les sources et les ruisseaux tarissent quand la pluie manque longtemps ; les grandes rivières tiennent.
+    if (anomaly) {
+      for (const i of this.landTiles) {
+        const fw = world.freshwater[i];
+        this.water[i] = fw >= 120 ? fw : Math.round(fw * (0.3 + 0.7 * anomaly.rainMul[i]));
       }
     }
 

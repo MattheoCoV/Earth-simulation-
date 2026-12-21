@@ -17,12 +17,17 @@ describe('feu naturel', () => {
   });
 
   it('un feu se propage sur une végétation sèche puis s’éteint', () => {
-    // On prend la case de terre la plus inflammable et on rend tout sec autour.
+    // On prend la case de terre au cœur de la zone la plus inflammable (elle et ses voisines) et on rend tout sec autour.
+    const W = world.width;
     let best = -1, bestFuel = 0;
-    for (let i = 0; i < world.elevation.length; i++) {
-      if (world.elevation[i] < 0 || fire.flame[i] > 0) continue;
-      const f = fire.fuel(i);
-      if (f > bestFuel) (bestFuel = f), (best = i);
+    for (let y = 1; y < world.height - 1; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        if (world.elevation[i] < 0 || fire.flame[i] > 0) continue;
+        let f = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) f += fire.fuel((y + dy) * W + ((x + dx + W) % W));
+        if (f > bestFuel) (bestFuel = f), (best = i);
+      }
     }
     fire.dryness.fill(0.9);
     climate.rain.fill(0);
