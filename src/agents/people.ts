@@ -1246,8 +1246,9 @@ export interface TribeView {
   /** Ce qu'elle sait faire (petites découvertes) et son âge (Paléolithique…). */
   found: string;
   age: string;
-  /** Combien de monde la terre autour du camp peut nourrir. */
+  /** Combien de monde la terre autour du camp peut nourrir ; combien de cases elle tient. */
   capacity: number;
+  land: number;
   /** Catastrophes en cours sur le camp ('secheresse', 'froid'). */
   hardship: string[];
 }
@@ -1310,6 +1311,7 @@ export function packPeople(p: People): PeopleView {
       found: '',
       age: '',
       capacity: 0,
+      land: 0,
       hardship: [],
     })),
   };
@@ -1326,6 +1328,7 @@ export function packPeople(p: People): PeopleView {
     v2.found = foundLine(t);
     v2.age = AGES[t.age];
     v2.capacity = Math.round(t.capacity);
+    v2.land = t.land;
   }
   // Nombre d'enfants vivants de chaque personne.
   const children = new Map<number, number>();

@@ -158,7 +158,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, history:
   const rows: [string, string][] = [];
   if (t.chief) rows.push(['Guidée par', v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
   if (t.age) rows.push(['Âge', t.age]);
-  if (t.capacity > 0) rows.push(['Ses terres', `de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
+  if (t.capacity > 0) rows.push(['Ses terres', `${t.land ? `${t.land} case${t.land > 1 ? 's' : ''} où ses gens chassent et cueillent tous les jours, ` : ''}de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
   if (t.found) rows.push(['Sait faire', cap(t.found)]);
   const w = wordsLine(t.words);
@@ -227,7 +227,8 @@ export function renderLegend(): string {
       ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
       ${row(veil('214,160,80'), 'Une région frappée par la sécheresse (vue de loin).')}
       ${row(veil('190,215,240'), 'Une région prise par le grand froid (vue de loin).')}
-      ${row('<span class="terr"></span>', 'Le territoire d’une tribu, à sa couleur (vu de loin).')}
+      ${row('<span class="terr"></span>', 'Les terres d’une tribu, à sa couleur : là où ses gens chassent et cueillent tous les jours.')}
+      ${row(line('rgba(86,204,242,0.8)', true), 'Le pays qu’elle parcourt de temps en temps.')}
     </ul>
     <p class="sub">Touchez le nom d'une tribu pour ouvrir sa fiche, un habitant pour la sienne, une case pour ce qu'elle contient.</p>`;
 }

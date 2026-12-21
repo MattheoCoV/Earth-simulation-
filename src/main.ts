@@ -15,6 +15,7 @@ import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
 import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/inspector';
 import { drawAnomalies, drawTies, type AnomalyView } from './render/politics';
+import { drawTerritory, territoryOutlines, type Outline } from './render/territoryLayer';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
 import type { ClimateView } from './climate/climate';
@@ -60,6 +61,11 @@ let burnt: Uint8Array | undefined;
 /** Territoires reçus avec le climat, à redessiner dès qu'on connaît les couleurs des tribus. */
 let land: Int16Array | null = null;
 let anomalies: AnomalyView[] = [];
+/** Contours des territoires, recalculés quand arrivent de nouvelles terres. */
+let outlines: Outline[] = [];
+/** Pays parcouru (plus large que les terres tenues), et ses contours. */
+let range: Int16Array | null = null;
+let rangeOutlines: Outline[] = [];
 /** Tribu dont la fiche est ouverte, ou -1. */
 let selectedTribe = -1;
 /** Habitant que la caméra suit, ou -1. */
@@ -215,6 +221,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   }
   if (msg.type === 'world') {
     world = msg.world;
+    outlines = [];
+    rangeOutlines = [];
     currentSeed = msg.seed;
     climate = null;
     burnt = undefined;
@@ -242,6 +250,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     climate = msg.climate;
     burnt = msg.burnt;
     land = msg.land;
+    range = msg.range;
     anomalies = msg.anomalies;
     mapView.setClimate(world, climate, burnt);
     lastLand = msg.land;
@@ -779,11 +788,19 @@ function draw(now: number) {
   mapView.drawTerrain(ctx, camera);
   detail.draw(ctx, camera, dpr);
   mapView.drawOverlay(ctx, camera);
-  if (land && latest && world) {
-    mapView.setTerritory(world, land, latest.people.tribes);
+  if (land && world) {
+    outlines = territoryOutlines(land, world.width, world.height);
     land = null;
   }
-  mapView.drawTerritory(ctx, camera);
+  if (range && world) {
+    rangeOutlines = territoryOutlines(range, world.width, world.height);
+    range = null;
+  }
+  if (latest && world) {
+    const colors = new Map(latest.people.tribes.filter((t) => t.population > 0).map((t) => [t.id, t.color] as [number, [number, number, number]]));
+    drawTerritory(ctx, camera, rangeOutlines, colors, world.width, selectedTribe, true);
+    drawTerritory(ctx, camera, outlines, colors, world.width, selectedTribe);
+  }
   if (world) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
   let torches: ReturnType<typeof drawStanding> = [];

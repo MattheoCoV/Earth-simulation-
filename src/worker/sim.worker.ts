@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { packPeople } from '../agents/people';
 import { packClimate } from '../climate/climate';
-import { packLand } from '../society/territory';
+import { packLand, packRange } from '../society/territory';
 import { packFire } from '../climate/fire';
 import { Simulation } from '../core/simulation';
 import { renderTerrain } from '../render/terrain';
@@ -45,9 +45,10 @@ function sendClimate(s: Simulation) {
   const burnt = new Uint8Array(s.fire.burnt.length);
   for (let i = 0; i < burnt.length; i++) burnt[i] = s.fire.burnt[i] * 255;
   const land = s.people.land ? packLand(s.people.land) : new Int16Array(s.world.width * s.world.height).fill(-1);
+  const range = s.people.land ? packRange(s.people.land) : new Int16Array(s.world.width * s.world.height).fill(-1);
   const day = s.tick / 24;
   const anomalies = s.anomalies.list.map((a) => ({ kind: a.kind, x: a.x, y: a.y, radius: a.radius, s: s.anomalies.strengthAt(a, a.x, a.y, day) }));
-  post({ type: 'climate', seed: s.seed, tick: s.tick, climate, burnt, land, anomalies }, [...Object.values(climate).map((a) => a.buffer), burnt.buffer, land.buffer]);
+  post({ type: 'climate', seed: s.seed, tick: s.tick, climate, burnt, land, range, anomalies }, [...Object.values(climate).map((a) => a.buffer), burnt.buffer, land.buffer, range.buffer]);
 }
 
 function sendWorld(s: Simulation) {
