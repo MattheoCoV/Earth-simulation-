@@ -149,7 +149,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, history:
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
   const rows: [string, string][] = [];
   if (t.chief) rows.push(['Guidée par', v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
+  if (t.age) rows.push(['Âge', t.age]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
+  if (t.found) rows.push(['Sait faire', cap(t.found)]);
   const w = wordsLine(t.words);
   if (w) rows.push(['Sa langue', w]);
   const b = beliefsLine(t.beliefs);

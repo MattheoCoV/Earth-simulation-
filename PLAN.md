@@ -141,6 +141,14 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
     - **Pluie et neige** visibles quand on zoome.
     - **Une légende** de la carte.
     - **Partager sa planète** (lien avec sa graine).
+25. **Une longue préhistoire** (demande de Mat : « la préhistoire a été longue, ils ont appris plein de trucs avant l'Antiquité ») :
+    - **16 petites découvertes**, chacune née d'un geste ordinaire au bon endroit, et seulement si l'on sait déjà ce qui précède : cordes, pêche, épieux durcis au feu, paniers, parures, peintures à l'ocre, musique, sépultures, aiguilles en os, filets, arc, poterie, pierre polie, meules, calendrier d'encoches, pirogues.
+    - Chacune change vraiment la vie : l'arc et l'épieu font mieux chasser, le filet et la pirogue pêcher, le panier rapporter la cueillette, la poterie garder l'eau et les réserves, l'aiguille tenir chaud, la meule et le calendrier mieux nourrir avec le champ ; la musique, les peintures et les tombes soudent la tribu.
+    - Elles se transmettent, s'échangent entre tribus et se perdent comme les autres savoirs ; les coutumes s'oublient moins vite que les gestes.
+    - **L'agriculture arrive tard** : il faut des paniers et au moins cinq autres petits savoirs avant d'avoir l'idée de semer.
+    - **Les âges** : Paléolithique, puis Mésolithique (arc, filets ou pirogues, et au moins sept savoirs), puis Néolithique (champs, poterie, pierre polie et meules). Chaque passage est un grand moment de la chronique et un repère sur la courbe d'histoire.
+    - **L'Antiquité** ne viendra que bien plus tard, sous conditions (Néolithique installé depuis longtemps, gros village, calendrier, puis métal et écriture) : ce sera l'étape suivante.
+    - Plus de limite cachée à 4096 naissances : les tableaux s'agrandissent.
 
 Étape 14 seulement quand la population aura beaucoup grossi.
 

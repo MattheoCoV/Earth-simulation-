@@ -233,6 +233,8 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     relations: { [tribe.id]: 0.6 },
     fightTold: {},
     ...freshTribeState(),
+    found: [...tribe.found],
+    age: tribe.age,
   };
   newTribe.memory[tribe.id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
   tribe.memory[id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];

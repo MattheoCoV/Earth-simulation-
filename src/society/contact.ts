@@ -2,6 +2,7 @@ import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS, SKILLS, skill, type Skill } from '../mind/learning';
+import { INVENTIONS } from '../mind/inventions';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
 import { trespass } from './territory';
 import { catchDisease } from './disease';
@@ -35,6 +36,7 @@ const VERB: Partial<Record<Skill, string>> = {
   knap: 'tailler la pierre',
   wear: 'se vêtir de peaux',
   build: 'bâtir des abris',
+  ...Object.fromEntries(INVENTIONS.map((d) => [d.id, d.verb])),
 };
 
 /** Les dernières personnes étrangères croisées (pour les mariages entre tribus). */

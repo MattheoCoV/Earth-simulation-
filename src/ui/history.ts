@@ -18,6 +18,7 @@ const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /à la guerre contre/, icon: 'swords', label: 'Guerre' },
   { re: /deviennent alliées/, icon: 'handshake', label: 'Alliance' },
   { re: /incendie atteint le camp/, icon: 'flame', label: 'Incendie' },
+  { re: /entre dans (un nouvel âge|le Néolithique)/, icon: 'milestone', label: 'Nouvel âge' },
 ];
 
 const SAMPLE_DAYS = 30;
