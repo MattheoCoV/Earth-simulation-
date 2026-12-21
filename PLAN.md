@@ -149,6 +149,12 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
     - **Les âges** : Paléolithique, puis Mésolithique (arc, filets ou pirogues, et au moins sept savoirs), puis Néolithique (champs, poterie, pierre polie et meules). Chaque passage est un grand moment de la chronique et un repère sur la courbe d'histoire.
     - **L'Antiquité** ne viendra que bien plus tard, sous conditions (Néolithique installé depuis longtemps, gros village, calendrier, puis métal et écriture) : ce sera l'étape suivante.
     - Plus de limite cachée à 4096 naissances : les tableaux s'agrandissent.
+26. **Une population qui suit ses terres** : chaque tribu sait ce que la terre autour de son camp peut nourrir (gibier, plantes, poisson si elle pêche, champ et troupeau). Quand elle est à l'étroit, il naît moins d'enfants, comme chez les vrais chasseurs-cueilleurs. Les découvertes (pêche, filets, champs, meules) augmentent ce que la terre peut nourrir : le progrès fait grandir la population. La fiche de tribu le dit (« Ses terres »).
+27. **IA locale (Ollama), en option, sur PC** (demande de Mat) :
+    - Le cerveau rapide garde les gestes de tous les jours.
+    - Les grandes questions (guerre, paix, alliance) sont posées à une vraie IA qui joue le chef, avec son caractère, ce que sa tribu a vécu et ce que lui dit son instinct. Au plus une question par an et par tribu, seulement quand le chef hésite vraiment. Le temps s'arrête pendant que le conseil délibère (45 s au plus, sinon le chef décide d'instinct). Les mots du chef entrent dans la chronique.
+    - Un conteur raconte l'histoire d'une tribu à partir de sa chronique (bouton dans sa fiche).
+    - Panneau « IA locale » : activer, adresse, modèle, test de connexion, et comment installer Ollama (avec `OLLAMA_ORIGINS` pour autoriser le site).
 
 Étape 14 seulement quand la population aura beaucoup grossi.
 

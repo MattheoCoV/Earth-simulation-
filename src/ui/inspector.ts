@@ -134,7 +134,15 @@ function beliefsLine(beliefs: { kind: string; name: string }[]): string {
 const STATUS_TONE: Record<string, string> = { 'en guerre': 'war', alliée: 'ally', méfiante: 'cold', amicale: 'warm', neutre: '' };
 
 /** Fiche d'une tribu : qui la guide, ce qu'elle traverse, ce qu'elle sait, et ce qu'elle pense de ses voisines. */
-export function renderTribe(el: HTMLElement, v: PeopleView, id: number, history: { tick: number; text: string }[] = []): void {
+/** Le récit du conteur (IA locale) : pas d'IA, un bouton, en cours, ou le texte. */
+export interface SagaView {
+  ai: boolean;
+  loading?: boolean;
+  text?: string;
+  error?: string;
+}
+
+export function renderTribe(el: HTMLElement, v: PeopleView, id: number, history: { tick: number; text: string }[] = [], saga: SagaView = { ai: false }): void {
   const t = v.tribes[id];
   if (!t) return;
   const has: string[] = [];
@@ -150,6 +158,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, history:
   const rows: [string, string][] = [];
   if (t.chief) rows.push(['Guidée par', v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
   if (t.age) rows.push(['Âge', t.age]);
+  if (t.capacity > 0) rows.push(['Ses terres', `de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
   if (t.found) rows.push(['Sait faire', cap(t.found)]);
   const w = wordsLine(t.words);
@@ -174,6 +183,17 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, history:
     ${rows.length ? `<dl class="facts">${rows.map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join('')}</dl>` : ''}
     <h3>Ses voisines</h3>
     ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}
+    ${
+      saga.ai
+        ? `<h3>Le conteur raconte</h3>${
+            saga.text
+              ? `<div class="saga">${saga.text.split(/\n+/).map((l) => `<p>${escapeHtml(l)}</p>`).join('')}</div>`
+              : saga.loading
+                ? `<p class="sub">Le conteur rassemble ses souvenirs…</p>`
+                : `${saga.error ? `<p class="sub">${escapeHtml(saga.error)}</p>` : ''}<button class="saga-btn link-btn" data-saga="${id}">${icon('book-open', 14)}Écouter son histoire</button>`
+          }`
+        : ''
+    }
     ${history.length ? `<h3>Son histoire récente</h3><ol class="story">${history.map((e) => `<li><time>${dateLabel(e.tick)}</time>${escapeHtml(e.text)}</li>`).join('')}</ol>` : ''}`;
   el.hidden = false;
 }
