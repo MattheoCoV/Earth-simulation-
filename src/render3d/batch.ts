@@ -104,3 +104,34 @@ export function drape(heights: Heights, cx: number, cy: number, hw: number, hh: 
   g.computeVertexNormals();
   return g;
 }
+
+/**
+ * Lueur ronde d'un feu, posée sur le relief comme `drape` (elle suit la pente au lieu de s'y enfoncer).
+ * La couleur des sommets donne la force de la lueur : 1 au centre, 0 au bord.
+ */
+export function drapeGlow(heights: Heights, cx: number, cy: number, r: number): THREE.BufferGeometry {
+  const N = 14;
+  const pos: number[] = [], col: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= N; j++)
+    for (let i = 0; i <= N; i++) {
+      let u = (i / N) * 2 - 1, v = (j / N) * 2 - 1;
+      const edge = Math.max(Math.abs(u), Math.abs(v));
+      const l = Math.hypot(u, v) || 1;
+      u = (u / l) * edge;
+      v = (v / l) * edge;
+      const x = cx + u * r, y = cy + v * r;
+      pos.push(x, heights.at(x, y) + 0.002, y);
+      const f = (1 - edge) * (1 - edge);
+      col.push(f, f, f);
+    }
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const a = j * (N + 1) + i, b = a + 1, d = a + N + 1, e = d + 1;
+      idx.push(a, d, b, b, d, e);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
+}

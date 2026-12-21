@@ -4,7 +4,7 @@ import type { FireView } from '../climate/fire';
 import type { TribeView } from '../agents/people';
 import { Biome } from '../world/biomes';
 import type { World } from '../world/world';
-import { Batch, drape, merge, tint } from './batch';
+import { Batch, drape, drapeGlow, merge, tint } from './batch';
 import { Heights, hash } from './heights';
 
 /** Disposition du camp (en cases, par rapport à son centre) : la même que sur la carte 2D. */
@@ -76,12 +76,13 @@ export class Camp3D {
   private readonly beastUp: Batch;
   private readonly beastDown: Batch;
   private readonly flame: Batch;
-  private readonly glow: Batch;
   private readonly smoke: Batch;
   private readonly batches: Batch[];
   private readonly lights: THREE.PointLight[] = [];
   private readonly decals = new Map<string, { mesh: THREE.Mesh; key: string; used: number }>();
   private readonly decalMat: THREE.MeshLambertMaterial;
+  /** Lueur de chaque feu de camp sur le sol, posée sur le relief (une par camp, avec sa propre force). */
+  private readonly glows = new Map<number, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; key: string; used: number }>();
   private frame = 0;
   /** Flammes d'incendie vues récemment (elles ne durent qu'un instant en accéléré : on garde leur lueur 1,5 s). */
   private readonly burning = new Map<number, { t: number; f: number }>();
@@ -94,7 +95,6 @@ export class Camp3D {
   ) {
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
     const fireMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-    const glowMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, map: radialTexture(), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     // Fumée : des volutes floues toujours tournées vers nous ; la couleur de chaque volute donne sa transparence (rouge) et sa clarté (vert).
     const smokeMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: 0x9a948e, map: radialTexture() });
     smokeMat.onBeforeCompile = (sh) => {
@@ -131,11 +131,9 @@ export class Camp3D {
     this.beastDown = new Batch(tint(beastShape(true), 255, 255, 255), solid, 1500, shadows);
     this.flame = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0), tongueMat, 3000);
     fireMat.dispose();
-    this.glow = new Batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), glowMat, 2500);
     this.smoke = new Batch(new THREE.PlaneGeometry(1, 1), smokeMat, 800);
-    this.batches = [this.pit, this.hut, this.rack, this.pile, this.basket, this.sprout, this.beastUp, this.beastDown, this.flame, this.glow, this.smoke];
+    this.batches = [this.pit, this.hut, this.rack, this.pile, this.basket, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
-    this.glow.mesh.renderOrder = 3;
     this.flame.mesh.renderOrder = 4;
     this.smoke.mesh.renderOrder = 4;
 
@@ -175,6 +173,26 @@ export class Camp3D {
     }
     d.used = this.frame;
     d.mesh.visible = true;
+  }
+
+  /** La lueur du feu d'un camp, plus ou moins forte (force 0..1). */
+  private glowAt(id: number, key: string, x: number, y: number, force: number): void {
+    let g = this.glows.get(id);
+    if (!g) {
+      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      g = { mesh: new THREE.Mesh(new THREE.BufferGeometry(), mat), mat, key: '', used: 0 };
+      g.mesh.renderOrder = 3;
+      this.glows.set(id, g);
+      this.group.add(g.mesh);
+    }
+    if (g.key !== key) {
+      g.mesh.geometry.dispose();
+      g.mesh.geometry = drapeGlow(this.heights, x, y, 0.24);
+      g.key = key;
+    }
+    g.mat.color.setRGB((150 / 255) * force, (80 / 255) * force, (30 / 255) * force, THREE.SRGBColorSpace);
+    g.used = this.frame;
+    g.mesh.visible = true;
   }
 
   update(o: {
@@ -295,7 +313,7 @@ export class Camp3D {
         const h = heights.at(x, y);
         // Un feu de camp monte à peu près à la ceinture d'un adulte.
         flameAt(x, y, R * (0.9 + 0.8 * t.campFire), t.id * 3.1, R * 0.12, 5);
-        place(this.glow, x, y, 0.5 * (0.6 + 0.4 * t.campFire), 1, 0.5 * (0.6 + 0.4 * t.campFire), 0, 150 * (0.25 + 0.75 * o.night), 80 * (0.25 + 0.75 * o.night), 30 * (0.25 + 0.75 * o.night), 0.004);
+        this.glowAt(t.id, pos, x, y, (0.6 + 0.4 * t.campFire) * (0.25 + 0.75 * o.night));
         fires.push({ x, y, h: h + 0.03, power: 0.6 + 0.4 * t.campFire, d });
         // Fumée qui monte et se disperse.
         if (o.zoom >= 30)
@@ -307,6 +325,7 @@ export class Camp3D {
       }
     }
     for (const [, d] of this.decals) if (d.used !== this.frame) d.mesh.visible = false;
+    for (const [, g] of this.glows) if (g.used !== this.frame) g.mesh.visible = false;
 
     // --- Le gibier : de petits troupeaux qui tournent lentement dans leur case ---
     if (o.climate && o.zoom >= 60) {
@@ -383,11 +402,15 @@ export class Camp3D {
   dispose(): void {
     for (const b of this.batches) b.dispose();
     for (const [, d] of this.decals) d.mesh.geometry.dispose();
+    for (const [, g] of this.glows) {
+      g.mesh.geometry.dispose();
+      g.mat.dispose();
+    }
     this.decalMat.dispose();
   }
 }
 
-/** Une tache ronde qui s'estompe vers le bord (lueur d'un feu sur le sol). */
+/** Une tache ronde qui s'estompe vers le bord (volute de fumée). */
 function radialTexture(): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
