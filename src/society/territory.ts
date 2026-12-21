@@ -41,7 +41,7 @@ export function dailyLand(p: People, land: Territory, chronicle: Chronicle, tick
   const { owner, claim } = land;
   for (let t = 0; t < owner.length; t++) {
     if (owner[t] < 0) continue;
-    claim[t] *= 0.995;
+    claim[t] *= 0.9985; // on se souvient longtemps des pays où l’on a vécu (moitié en ~1 an et demi)
     if (claim[t] < 0.002) {
       owner[t] = -1;
       claim[t] = 0;
@@ -76,6 +76,13 @@ export function foreignLand(land: Territory | null, tribe: Tribe, tile: number):
 }
 
 /** Ce que l'affichage reçoit : la tribu qui tient chaque case (-1 : personne). */
+/** Le pays parcouru, même rarement (chasses lointaines, cueillette) : plus large que les terres tenues. */
+export function packRange(land: Territory): Int16Array {
+  const out = new Int16Array(land.owner.length);
+  for (let t = 0; t < out.length; t++) out[t] = land.claim[t] > 0.02 ? land.owner[t] : -1;
+  return out;
+}
+
 export function packLand(land: Territory): Int16Array {
   const out = new Int16Array(land.owner.length);
   for (let t = 0; t < out.length; t++) out[t] = land.claim[t] > 0.25 ? land.owner[t] : -1;

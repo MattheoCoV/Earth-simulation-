@@ -62,6 +62,8 @@ export interface ClimateMessage {
   burnt: Uint8Array;
   /** Tribu qui tient chaque case (-1 : personne). */
   land: Int16Array;
+  /** Pays parcouru par chaque tribu, même rarement (-1 : personne). */
+  range: Int16Array;
   /** Sécheresses et grands froids en cours. */
   anomalies: AnomalyView[];
 }
