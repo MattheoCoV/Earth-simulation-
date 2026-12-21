@@ -142,7 +142,7 @@ export class Sky {
    * @param showNight 0..1 : montre-t-on le jour et la nuit (non aux vitesses rapides)
    * @param rain 0..1 : averse en cours sur l'endroit regardé
    */
-  update(camera: THREE.PerspectiveCamera, tick: number, cx: number, cy: number, targetY: number, dist: number, showNight: number, rain: number): void {
+  update(camera: THREE.PerspectiveCamera | THREE.OrthographicCamera, tick: number, cx: number, cy: number, targetY: number, dist: number, showNight: number, rain: number): void {
     const { worldW: W, worldH: H } = this;
     const dec = declination(tick);
     const lat = (90 - (cy / H) * 180) * DEG;

@@ -518,7 +518,8 @@ export class Terrain3D {
         }
         if (s > 0) this.markWet(prev[0], prev[1], x, y, w, [prev[0], prev[1], x, y, w]);
         prev = [x, y];
-        if (s < STEPS) {
+        // Une rivière s'arrête au rivage (sinon un trait d'eau claire flotte sur la mer).
+        if (s < STEPS && !(toSea && heights.at(x, y) < 0)) {
           const a = base + s * 2;
           idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
         }

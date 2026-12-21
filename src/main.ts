@@ -20,7 +20,7 @@ import { HistoryView } from './ui/history';
 import type { ClimateView } from './climate/climate';
 import type { World } from './world/world';
 import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
-import type { Quality, View3D } from './render3d/view3d';
+import type { Look, Quality, View3D } from './render3d/view3d';
 import { listModels, loadSettings, saveSettings } from './llm/ollama';
 import { deliberate, tellSaga } from './llm/council';
 import { renderAiPanel, type AiStatus } from './ui/ai-panel';
@@ -107,6 +107,8 @@ const touchDevice = window.matchMedia('(pointer: coarse)').matches;
 const askedQuality = params.get('qualite') ?? stored('qualite');
 let quality: Quality = askedQuality === 'haute' ? 'high' : askedQuality === 'legere' ? 'low' : touchDevice ? 'low' : 'high';
 let mode3d = hasWebGL && (params.get('vue') ?? stored('vue')) !== '2d';
+/** Style de la vue en relief : isométrique en gros pixels (par défaut) ou réaliste. */
+let look: Look = (params.get('style') ?? stored('style')) === 'reel' ? 'real' : 'pixel';
 let view3d: View3D | null = null;
 /** Zoom maximal en 3D (pixels par case) : un habitant fait alors une centaine de pixels. */
 const MAX_ZOOM_3D = 2400;
@@ -132,7 +134,7 @@ async function setMode(want3d: boolean) {
   if (mode3d && !view3d) {
     try {
       const { View3D } = await import('./render3d/view3d');
-      view3d = new View3D(host3d, quality);
+      view3d = new View3D(host3d, quality, look);
       view3d.attachInput(() => camera, onTap, () => (dirty = true));
     } catch (err) {
       // Pas de WebGL utilisable sur cet appareil : on reste sur la carte 2D.
@@ -156,11 +158,17 @@ async function setMode(want3d: boolean) {
 
 const modeBtn = document.querySelector<HTMLButtonElement>('#mode-btn')!;
 const qualityBtn = document.querySelector<HTMLButtonElement>('#quality-btn')!;
+const styleBtn = document.querySelector<HTMLButtonElement>('#style-btn')!;
 const northBtn = document.querySelector<HTMLButtonElement>('#north-btn')!;
 function updateViewButtons() {
   modeBtn.hidden = !hasWebGL;
-  modeBtn.innerHTML = mode3d ? `${icon('map', 14)}<span class="t">Carte 2D</span>` : `${icon('mountain', 14)}<span class="t">Vue 3D</span>`;
-  modeBtn.setAttribute('aria-label', mode3d ? 'Carte 2D' : 'Vue 3D');
+  const relief = look === 'pixel' ? 'Vue iso' : 'Vue 3D';
+  modeBtn.innerHTML = mode3d ? `${icon('map', 14)}<span class="t">Carte 2D</span>` : `${icon(look === 'pixel' ? 'box' : 'mountain', 14)}<span class="t">${relief}</span>`;
+  modeBtn.setAttribute('aria-label', mode3d ? 'Carte 2D' : relief);
+  styleBtn.hidden = !mode3d;
+  styleBtn.innerHTML = `${icon(look === 'pixel' ? 'grid' : 'mountain', 14)}<span class="t">${look === 'pixel' ? 'Style pixel' : 'Style réaliste'}</span>`;
+  styleBtn.setAttribute('aria-label', look === 'pixel' ? 'Style pixel' : 'Style réaliste');
+  styleBtn.title = look === 'pixel' ? 'Vue isométrique en gros pixels, façon jeu 16 bits. Toucher pour le style réaliste.' : 'Vue réaliste, inclinable. Toucher pour le style pixel.';
   modeBtn.title = mode3d ? 'Revenir à la carte vue du ciel' : 'Voir le monde en relief';
   qualityBtn.hidden = !mode3d;
   qualityBtn.innerHTML = `${icon('gauge', 14)}<span class="t">${quality === 'high' ? 'Qualité haute' : 'Qualité légère'}</span>`;
@@ -176,7 +184,17 @@ qualityBtn.addEventListener('click', () => {
   quality = quality === 'high' ? 'low' : 'high';
   store('qualite', quality === 'high' ? 'haute' : 'legere');
   if (view3d) {
-    view3d.setQuality(quality);
+    view3d.setLook(quality, look);
+    seed3d = currentSeed;
+  }
+  updateViewButtons();
+  dirty = true;
+});
+styleBtn.addEventListener('click', () => {
+  look = look === 'pixel' ? 'real' : 'pixel';
+  store('style', look === 'pixel' ? 'pixel' : 'reel');
+  if (view3d) {
+    view3d.setLook(quality, look);
     seed3d = currentSeed;
   }
   updateViewButtons();

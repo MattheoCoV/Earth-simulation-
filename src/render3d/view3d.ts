@@ -15,6 +15,8 @@ import { Sky } from './sky';
 import { NIGHT_FLOOR, Terrain3D, dayUniforms } from './terrain3d';
 
 export type Quality = 'low' | 'high';
+/** Style de la vue : isométrique en gros pixels (façon jeu 16 bits) ou réaliste. */
+export type Look = 'pixel' | 'real';
 
 /** Réglages de chaque qualité : légère (téléphone) ou haute (PC). */
 const QUALITY = {
@@ -24,6 +26,8 @@ const QUALITY = {
 
 const FOV = 38;
 const DEG = Math.PI / 180;
+/** Style pixel : inclinaison de la vue (30° donne des cases deux fois plus larges que hautes, comme dans les jeux isométriques). */
+const ISO_PITCH = 30;
 /** En dessous de ce zoom (pixels par case), on montre les tribus ; au-dessus, chaque habitant (comme en 2D). */
 const PEOPLE_ZOOM = 10;
 const smooth = (a: number, b: number, x: number) => {
@@ -72,7 +76,16 @@ export class View3D {
   private bloom: UnrealBloomPass | null = null;
   private canvas!: HTMLCanvasElement;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 1000);
+  private readonly persp = new THREE.PerspectiveCamera(FOV, 1, 0.1, 1000);
+  /** Style pixel : vue sans perspective (les lignes parallèles restent parallèles). */
+  private readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+  private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.persp;
+  /** Style pixel : l'image est rendue en petit, puis agrandie sans lissage (taille d'un gros pixel, en pixels CSS). */
+  private px = 3;
+  private pixel: { target: THREE.WebGLRenderTarget; scene: THREE.Scene; cam: THREE.OrthographicCamera; mat: THREE.ShaderMaterial } | null = null;
+  /** Rotation affichée : en style pixel, elle tourne par quarts de tour, en douceur. */
+  private shownYaw = NaN;
+  private readonly ray = new THREE.Raycaster();
   private terrain: Terrain3D | null = null;
   private sky: Sky | null = null;
   private flora: Flora3D | null = null;
@@ -98,6 +111,7 @@ export class View3D {
   constructor(
     private readonly host: HTMLElement,
     public quality: Quality,
+    public look: Look = 'pixel',
   ) {
     this.createRenderer();
   }
@@ -107,16 +121,21 @@ export class View3D {
   }
 
   private createRenderer(): void {
+    const pixel = this.look === 'pixel';
     this.canvas = document.createElement('canvas');
+    // Les gros pixels restent nets quand le navigateur agrandit l'image.
+    if (pixel) this.canvas.style.imageRendering = 'pixelated';
     this.host.append(this.canvas);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.q.antialias, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.q.antialias && !pixel, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = this.q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.camera = pixel ? this.ortho : this.persp;
     this.composer = null;
     this.bloom = null;
-    if (this.q.bloom) {
+    this.pixel = pixel ? makePixelPass() : null;
+    if (this.q.bloom && !pixel) {
       const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
       this.composer = new EffectComposer(this.renderer, target);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -127,15 +146,23 @@ export class View3D {
     this.resize();
   }
 
-  /** Change de qualité : tout est reconstruit (le relief n'a pas la même finesse). */
-  setQuality(quality: Quality): void {
-    if (quality === this.quality) return;
+  /** Change de qualité ou de style : tout est reconstruit (le relief n'a pas la même finesse). */
+  setLook(quality: Quality, look: Look): void {
+    if (quality === this.quality && look === this.look) return;
     this.clearWorld();
     this.composer?.dispose();
+    if (this.pixel) {
+      this.pixel.target.dispose();
+      this.pixel.target.depthTexture?.dispose();
+      this.pixel.mat.dispose();
+      (this.pixel.scene.children[0] as THREE.Mesh).geometry.dispose();
+    }
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.canvas.remove();
     this.quality = quality;
+    this.look = look;
+    this.shownYaw = NaN;
     this.createRenderer();
     if (this.world) this.setWorld(this.world);
   }
@@ -143,14 +170,24 @@ export class View3D {
   resize(): void {
     this.viewW = Math.max(1, this.host.clientWidth);
     this.viewH = Math.max(1, this.host.clientHeight);
+    if (this.pixel) {
+      // Environ 260 gros pixels sur le petit côté de l'écran (une console 16 bits en affichait 224).
+      this.px = Math.max(2, Math.min(5, Math.round(Math.min(this.viewW, this.viewH) / 260)));
+      this.renderer.setPixelRatio(1 / this.px);
+      this.renderer.setSize(this.viewW, this.viewH, false);
+      const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+      this.pixel.target.setSize(size.x, size.y);
+      this.pixel.mat.uniforms.uRes.value.copy(size);
+      return;
+    }
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.pixelRatio));
     this.renderer.setSize(this.viewW, this.viewH, false);
     if (this.composer) {
       this.composer.setPixelRatio(this.renderer.getPixelRatio());
       this.composer.setSize(this.viewW, this.viewH);
     }
-    this.camera.aspect = this.viewW / this.viewH;
-    this.camera.updateProjectionMatrix();
+    this.persp.aspect = this.viewW / this.viewH;
+    this.persp.updateProjectionMatrix();
   }
 
   private clearWorld(): void {
@@ -181,6 +218,11 @@ export class View3D {
     this.camp = new Camp3D(world, this.terrain.heights, q.shadows, q.lights);
     this.scene.add(this.terrain.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
     this.scene.fog = this.sky.fog;
+    if (this.look === 'pixel') {
+      // Sans perspective, pas de brume au loin : tout est à la même distance.
+      this.sky.fog.near = 1e5;
+      this.sky.fog.far = 2e5;
+    }
 
     // Pluie (traits) et neige (flocons) autour de l'endroit regardé.
     const n = q.drops;
@@ -234,7 +276,22 @@ export class View3D {
 
   /** Faut-il continuer d'animer même si rien d'autre ne bouge (incendie qui s'estompe, averse) ? */
   get animating(): boolean {
-    return !!this.camp?.glowing || this.rainLevel > 0.02;
+    return !!this.camp?.glowing || this.rainLevel > 0.02 || this.turning;
+  }
+
+  /** Style pixel : la vue est-elle en train de tourner d'un quart de tour ? */
+  private turning = false;
+
+  /** Rotation visée : celle de l'utilisateur, ou en style pixel le quart de tour le plus proche (en diagonale, de près). */
+  private yawGoal(cam: Camera): number {
+    if (this.look !== 'pixel') return this.yaw;
+    const quarter = Math.PI / 2;
+    return Math.round(this.yaw / quarter) * quarter + (Math.PI / 4) * this.isoNear(cam);
+  }
+
+  /** Style pixel : 0 de très loin (planète vue d'en haut, nord en haut), 1 de près (vue isométrique). */
+  private isoNear(cam: Camera): number {
+    return smooth(Math.log(5), Math.log(24), Math.log(cam.zoom));
   }
 
   /** Distance de la caméra à l'endroit regardé, pour que le zoom (pixels par case) soit le même qu'en 2D. */
@@ -244,6 +301,7 @@ export class View3D {
 
   /** Inclinaison de la vue au-dessus de l'horizon : presque à la verticale de loin, penchée de près. */
   private pitchOf(cam: Camera): number {
+    if (this.look === 'pixel') return (ISO_PITCH + (78 - ISO_PITCH) * (1 - this.isoNear(cam))) * DEG;
     // De très près, on se met presque à hauteur d'homme.
     const auto = 80 - 48 * smooth(Math.log(3), Math.log(90), Math.log(cam.zoom)) - 10 * smooth(Math.log(300), Math.log(2500), Math.log(cam.zoom));
     return Math.max(10, Math.min(88, auto + this.tilt / DEG)) * DEG;
@@ -256,8 +314,10 @@ export class View3D {
     // La hauteur visée suit le sol en douceur (pas de saut en passant une crête).
     this.targetY = Number.isNaN(this.targetY) ? ground : this.targetY + (ground - this.targetY) * 0.2;
     const pitch = this.pitchOf(cam);
-    const c = this.camera;
-    c.position.set(cam.cx + Math.sin(this.yaw) * Math.cos(pitch) * dist, this.targetY + Math.sin(pitch) * dist, cam.cy + Math.cos(this.yaw) * Math.cos(pitch) * dist);
+    const yaw = this.shownYaw;
+    if (this.look === 'pixel') return this.placeOrtho(cam, pitch, yaw, dist);
+    const c = this.persp;
+    c.position.set(cam.cx + Math.sin(yaw) * Math.cos(pitch) * dist, this.targetY + Math.sin(pitch) * dist, cam.cy + Math.cos(yaw) * Math.cos(pitch) * dist);
     // Jamais sous le relief.
     const floor = Math.max(0, heights.at(c.position.x, c.position.z)) + Math.max(0.02, dist * 0.06);
     if (c.position.y < floor) c.position.y = floor;
@@ -270,11 +330,45 @@ export class View3D {
     return dist;
   }
 
+  /**
+   * Style pixel : vue isométrique sans perspective. La caméra avance par pas d'un gros pixel,
+   * pour que l'image ne scintille pas quand on se déplace.
+   */
+  private placeOrtho(cam: Camera, pitch: number, yaw: number, dist: number): number {
+    const c = this.ortho;
+    const halfW = this.viewW / cam.zoom / 2, halfH = this.viewH / cam.zoom / 2;
+    const back = halfH * 2.2 + 30;
+    c.left = -halfW;
+    c.right = halfW;
+    c.top = halfH;
+    c.bottom = -halfH;
+    c.near = 0.1;
+    c.far = back + halfH * 2.2 + 60;
+    c.position.set(cam.cx + Math.sin(yaw) * Math.cos(pitch) * back, this.targetY + Math.sin(pitch) * back, cam.cy + Math.cos(yaw) * Math.cos(pitch) * back);
+    c.up.set(0, 1, 0);
+    c.lookAt(cam.cx, this.targetY, cam.cy);
+    c.updateMatrixWorld();
+    const step = (halfW * 2) / Math.max(1, this.pixel!.target.width);
+    const right = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1);
+    const r = c.position.dot(right), u = c.position.dot(up);
+    c.position.addScaledVector(right, Math.round(r / step) * step - r).addScaledVector(up, Math.round(u / step) * step - u);
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld();
+    return dist;
+  }
+
   render(f: Frame3D): void {
     const { world, terrain, sky, flora, people, camp } = this;
     if (!world || !terrain || !sky || !flora || !people || !camp) return;
     const cam = f.cam;
     this.lastCam = cam;
+    // Style pixel : la vue tourne d'un quart de tour en douceur.
+    const goal = this.yawGoal(cam);
+    if (Number.isNaN(this.shownYaw) || this.look !== 'pixel') this.shownYaw = goal;
+    else this.shownYaw += (goal - this.shownYaw) * Math.min(1, f.dt / 120);
+    this.turning = Math.abs(goal - this.shownYaw) > 0.002;
+    if (!this.turning) this.shownYaw = goal;
     const dist = this.placeCamera(cam);
     terrain.place(cam.cx);
     terrain.landStrength = 0.6 * (cam.zoom < 20 ? 1 : cam.zoom < 40 ? (40 - cam.zoom) / 20 : 0);
@@ -283,8 +377,10 @@ export class View3D {
     this.showNight += ((f.daylight ? 1 : 0) - this.showNight) * Math.min(1, f.dt / 400);
     this.updateWeather(f, dist);
     sky.update(this.camera, f.tick, cam.cx, cam.cy, this.targetY, dist, this.showNight, this.rainLevel * (this.snowy ? 0.5 : 1));
-    sky.fog.near = dist * 2.5;
-    sky.fog.far = dist * 18 + 30;
+    if (this.look !== 'pixel') {
+      sky.fog.near = dist * 2.5;
+      sky.fog.far = dist * 18 + 30;
+    }
     dayUniforms.uTime.value = f.time / 1000;
     const night = 1 - smooth(NIGHT_FLOOR, 0.5, sky.day);
 
@@ -300,7 +396,11 @@ export class View3D {
     }
     flora.setCamps(clearings);
     flora.update(cam.cx, cam.cy, dist, f.now);
-    flora.setSight(this.camera.position.x, this.camera.position.z, cam.cx, cam.cy, dist);
+    if (this.look === 'pixel') {
+      // Vue isométrique : seuls les arbres juste devant l'endroit regardé peuvent le cacher.
+      const a = this.shownYaw;
+      flora.setSight(cam.cx + Math.sin(a) * 0.6, cam.cy + Math.cos(a) * 0.6, cam.cx, cam.cy, Math.min(dist, 1.2));
+    } else flora.setSight(this.camera.position.x, this.camera.position.z, cam.cx, cam.cy, dist);
     if (f.people && f.x.length === f.people.id.length) {
       people.group.visible = true;
       people.update({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, cx: cam.cx, cy: cam.cy, zoom: cam.zoom, dist, time: f.time, selectedId: f.selectedPerson, pixelRatio: this.renderer.getPixelRatio() });
@@ -308,7 +408,19 @@ export class View3D {
     camp.update({ tribes, climate: f.climate, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
     terrain.setFireGlow(camp.groundGlow);
     this.updateSelection(f.selected, cam.cx);
-    if (this.composer && this.bloom) {
+    if (this.pixel) {
+      // Rendu en petit, puis palette réduite, contours et agrandissement en gros pixels.
+      const px = this.pixel;
+      this.renderer.setRenderTarget(px.target);
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.setRenderTarget(null);
+      const u = px.mat.uniforms;
+      u.uRange.value = this.ortho.far - this.ortho.near;
+      u.uEdge.value = (8 * this.px) / cam.zoom;
+      // Les nuits des jeux de l'époque restent lisibles : on éclaircit l'image quand il fait sombre.
+      u.uExposure.value = 1.3 * (1 + 1.6 * night);
+      this.renderer.render(px.scene, px.cam);
+    } else if (this.composer && this.bloom) {
       // Le halo est discret le jour (reflets du soleil sur la neige ou l'eau) et marqué la nuit autour des feux.
       this.bloom.strength = 0.12 + 0.75 * night;
       this.bloom.threshold = 1.5 - 1.1 * night;
@@ -350,7 +462,7 @@ export class View3D {
       }
       p.needsUpdate = true;
       snow.geometry.setDrawRange(0, n);
-      (snow.material as THREE.PointsMaterial).size = 2.5 * this.renderer.getPixelRatio();
+      (snow.material as THREE.PointsMaterial).size = Math.max(1, 2.5 * this.renderer.getPixelRatio());
     } else {
       const p = rain.geometry.getAttribute('position') as THREE.BufferAttribute;
       const len = box * 0.022;
@@ -422,8 +534,8 @@ export class View3D {
   groundAt(sx: number, sy: number): [number, number] | null {
     if (!this.terrain) return null;
     const hs = this.terrain.heights;
-    const o = this.camera.position;
-    const d = new THREE.Vector3((sx / this.viewW) * 2 - 1, -(sy / this.viewH) * 2 + 1, 0.5).unproject(this.camera).sub(o).normalize();
+    this.ray.setFromCamera(new THREE.Vector2((sx / this.viewW) * 2 - 1, -(sy / this.viewH) * 2 + 1), this.camera);
+    const o = this.ray.ray.origin, d = this.ray.ray.direction;
     let t = 0;
     const max = this.camera.far;
     for (let k = 0; k < 400 && t < max; k++) {
@@ -536,7 +648,8 @@ export class View3D {
     };
     const pan = (cam: Camera, dx: number, dy: number) => {
       const dy2 = dy / Math.max(0.35, Math.sin(this.pitchOf(cam)));
-      const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+      const yaw = Number.isNaN(this.shownYaw) ? this.yaw : this.shownYaw;
+      const c = Math.cos(yaw), s = Math.sin(yaw);
       cam.panBy(c * dx + s * dy2, -s * dx + c * dy2);
     };
     const zoomAt = (cam: Camera, factor: number, sx: number, sy: number) => {
@@ -551,7 +664,8 @@ export class View3D {
         cam.panBy(0, 0);
       }
     };
-    const clampTilt = () => (this.tilt = Math.max(-70 * DEG, Math.min(70 * DEG, this.tilt)));
+    // En style pixel, l'inclinaison est fixe (vue isométrique).
+    const clampTilt = () => (this.tilt = this.look === 'pixel' ? 0 : Math.max(-70 * DEG, Math.min(70 * DEG, this.tilt)));
 
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('pointerdown', (e) => {
@@ -627,4 +741,66 @@ export class View3D {
     };
     for (const t of ['gesturestart', 'gesturechange', 'gestureend']) el.addEventListener(t, gesture as EventListener, { passive: false });
   }
+}
+
+/**
+ * Style pixel : la scène est rendue dans une petite image (avec sa profondeur), puis recopiée à l'écran
+ * avec une palette réduite (et un léger tramage ordonné, comme sur les consoles 16 bits)
+ * et un contour sombre autour de ce qui se détache devant le fond.
+ */
+function makePixelPass() {
+  const depth = new THREE.DepthTexture(1, 1);
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: depth });
+  const mat = new THREE.ShaderMaterial({
+    toneMapped: false,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      tColor: { value: target.texture },
+      tDepth: { value: depth },
+      uRes: { value: new THREE.Vector2(1, 1) },
+      uRange: { value: 100 },
+      uEdge: { value: 0.05 },
+      uExposure: { value: 1.3 },
+      uSat: { value: 1.18 },
+      uLevels: { value: 14 },
+    },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      uniform sampler2D tColor;
+      uniform sampler2D tDepth;
+      uniform vec2 uRes;
+      uniform float uRange, uEdge, uExposure, uLevels, uSat;
+      varying vec2 vUv;
+      vec3 rrtOdt(vec3 v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
+      vec3 aces(vec3 c) {
+        const mat3 inM = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+        const mat3 outM = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+        return clamp(outM * rrtOdt(inM * (c / 0.6)), 0.0, 1.0);
+      }
+      vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+      const float B[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+      float bayer(vec2 p) { vec2 q = mod(floor(p), 4.0); return (B[int(q.y) * 4 + int(q.x)] + 0.5) / 16.0; }
+      void main() {
+        vec2 px = 1.0 / uRes;
+        vec3 c = texture2D(tColor, vUv).rgb;
+        float d = texture2D(tDepth, vUv).x;
+        float n = max(max(d - texture2D(tDepth, vUv + vec2(px.x, 0.0)).x, d - texture2D(tDepth, vUv - vec2(px.x, 0.0)).x),
+                      max(d - texture2D(tDepth, vUv + vec2(0.0, px.y)).x, d - texture2D(tDepth, vUv - vec2(0.0, px.y)).x));
+        float edge = step(uEdge, n * uRange);
+        c = toSRGB(aces(c * uExposure));
+        // Couleurs un peu plus franches, comme les palettes des jeux de l'époque.
+        c = clamp(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, uSat), 0.0, 1.0);
+        // Palette réduite : chaque couleur est arrondie à quelques niveaux, avec un tramage régulier entre deux.
+        // (le tramage ne touche que les couleurs à mi-chemin entre deux niveaux : de grands aplats, comme sur une console).
+        c = clamp(floor(c * uLevels + 0.5 + (bayer(gl_FragCoord.xy) - 0.5) * 0.55) / uLevels, 0.0, 1.0);
+        c = mix(c, c * vec3(0.22, 0.2, 0.24), edge * 0.85);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  const scene = new THREE.Scene();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+  quad.frustumCulled = false;
+  scene.add(quad);
+  return { target, scene, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mat };
 }
