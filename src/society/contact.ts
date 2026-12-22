@@ -1,7 +1,7 @@
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
-import { KNOWS, SKILLS, skill, type Skill } from '../mind/learning';
+import { KNOWS, SKILLS, skillTables, type Skill } from '../mind/learning';
 import { INVENTIONS } from '../mind/inventions';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
 import { GUILD } from '../mind/invention-ids';
@@ -153,11 +153,12 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
 
 /** j (de la tribu To) apprend de i (tribu From) ce que i sait mieux que lui. */
 function exchange(p: People, i: number, j: number, From: Tribe, To: Tribe, u: number, chronicle: Chronicle, tick: number) {
-  for (const s of SKILLS) {
+  const all = skillTables(p).all;
+  for (let n = 0; n < SKILLS.length; n++) {
+    const s = SKILLS[n], k = all[n];
+    if (k[i] < KNOWS || k[j] >= k[i]) continue;
     // Un savoir de métier ne passe qu'entre villages qui en ont l'usage.
     if (GUILD.has(s) && !(isVillage(From) && isVillage(To) && To.found.includes(s === 'seal' ? 'pottery' : 'seal'))) continue;
-    const k = skill(p, s);
-    if (k[i] < KNOWS || k[j] >= k[i]) continue;
     const before = k[j];
     k[j] += (k[i] - k[j]) * 0.15 * (0.5 + p.sociability[j] + p.curiosity[j] * 0.5) * u;
     const verb = VERB[s];

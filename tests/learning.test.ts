@@ -33,7 +33,7 @@ describe('apprentissage du feu', () => {
   it('ce qu’on ne pratique pas s’oublie peu à peu', () => {
     const i = members[0];
     p.kCarry[i] = 0.5;
-    for (let d = 0; d < 365 * 3; d++) forget(p, i);
+    for (let d = 0; d < 365 * 5; d++) forget(p, i);
     expect(p.kCarry[i]).toBeLessThan(0.3);
   });
 

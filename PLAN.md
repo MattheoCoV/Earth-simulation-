@@ -204,9 +204,18 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **Loin de proche en proche** : avec des scribes, on soumet des villages plus lointains en passant par ses vassaux, et les armées partent du village soumis le plus proche.
     - **Trop grand** : plus il y a de sujets, plus il est dur de tous les tenir. Une mort, une disette ou une défaite peut tout emporter.
     - Le jeu reconnaît un empire : une cité avec des scribes qui commande au moins 4 villages de plusieurs peuples. Il raconte aussi son effondrement. Sur la carte diplomatique, un domaine prend la couleur de celle qui le commande.
-35. **Le reste de l'époque** : fer, chevaux, navires, monnaie, lois, conseils et citoyens.
+35. **Rythme et vitesse** (partie normale jusqu'à l'Antiquité) :
+    - **Des tours plus longs** quand il y a du monde : chacun agit pour 1, 2 puis 4 heures d'un coup. Faim, soif, fatigue et froid restent les mêmes. De près (vitesse lente), tout reste heure par heure.
+    - **Le feu** : une torche ne durait pas jusqu'au camp et personne ne savait la nourrir. On apprend maintenant à la nourrir en la portant, et une étincelle de silex peut allumer le foyer.
+    - **La pierre et la chasse** : on trouve vraiment la pierre la plus proche, on chasse davantage, et les savoirs se perdent moins vite.
+    - **Le métal** se découvre aussi au four des artisans.
+    - Ce qui décrit un habitant (raisons, famille, savoirs) n'est préparé que pour celui qu'on regarde.
+36. **La mer** (`world/sea.ts`, `society/seafaring.ts`) : ports, voiles, routes de mer, commerce, colonies.
+37. **Fer, chevaux et armées** : minerai et forges, soldats, sièges, batailles visibles.
+38. **Monnaie, lois et citoyens** : pièces, lois écrites, conseils, esclaves et alliés.
+39. **Religions, monuments et merveilles**.
 
-Étape 14 (simuler les foules en groupe) : toujours reportée. Les plus grandes cités des essais ont environ 170 habitants, il n'y en a pas encore besoin ; à refaire avec les empires (étape 34) si la population l'exige.
+Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 
 ---
 

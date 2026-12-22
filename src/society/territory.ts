@@ -26,13 +26,14 @@ export class Territory {
 }
 
 /** Chaque heure : quelqu'un qui passe sur une case la marque pour sa tribu (ou efface celle d'une autre). */
-export function markLand(land: Territory, tribe: number, tile: number): void {
+export function markLand(land: Territory, tribe: number, tile: number, hours = 1): void {
+  const mark = 0.003 * hours;
   const o = land.owner[tile];
-  if (o === tribe) land.claim[tile] = Math.min(1, land.claim[tile] + 0.003);
-  else if (o < 0 || land.claim[tile] <= 0.003) {
+  if (o === tribe) land.claim[tile] = Math.min(1, land.claim[tile] + mark);
+  else if (o < 0 || land.claim[tile] <= mark) {
     land.owner[tile] = tribe;
-    land.claim[tile] = 0.003;
-  } else land.claim[tile] -= 0.003;
+    land.claim[tile] = mark;
+  } else land.claim[tile] -= mark;
 }
 
 /** Une fois par jour : les marques s'effacent peu à peu ; la chronique note les premiers territoires. */

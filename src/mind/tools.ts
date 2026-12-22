@@ -1,4 +1,4 @@
-import { FireFirst, type People, type Tribe } from '../agents/people';
+import { FireFirst, dist, findNear, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
@@ -14,6 +14,18 @@ import { describeTraits } from './personality';
 
 /** Pierre disponible sur une case (0..1). */
 export const stoneAt = (world: World, tile: number) => world.stone[tile] / 255;
+
+/** Le meilleur gisement de pierre à deux cases à la ronde (la pierre ne bouge pas : chaque réponse est gardée). */
+const quarries = new WeakMap<World, ([number, number] | null | undefined)[]>();
+export function nearestStone(world: World, tile: number): [number, number] | null {
+  let known = quarries.get(world);
+  if (!known) quarries.set(world, (known = []));
+  if (known[tile] === undefined)
+    known[tile] = findNear(world, tile % world.width, Math.floor(tile / world.width), 2, (j) => (world.stone[j] > 80 ? world.stone[j] : -1));
+  return known[tile]!;
+}
+
+const SPARK = 0.0012;
 
 /** Un outil s'use : chaque bête tuée l'émousse un peu. */
 export function wearTool(p: People, i: number, amount: number): void {
@@ -36,6 +48,7 @@ export function performKnap(p: People, i: number, tribe: Tribe, world: World, rn
   p.tool[i] = 1;
   learn(p, i, 'knap', knows ? 0.05 : 0.6);
   teach(p, i, 'knap', rng);
+  if (knows) spark(p, i, tribe, world, rng, chronicle, tick);
   if (!knows && !(tribe.fireFirsts & FireFirst.Tool)) {
     tribe.fireFirsts |= FireFirst.Tool;
     const trait = describeTraits(p.traitsOf(i), p.sex[i] === 1)[0];
@@ -45,6 +58,21 @@ export function performKnap(p: People, i: number, tribe: Tribe, world: World, rn
       tribe.id,
     );
   }
+}
+
+/**
+ * Pierre contre pierre, des étincelles jaillissent (certaines roches contiennent de la pyrite). Tout près du camp,
+ * il arrive qu'une étincelle prenne dans l'herbe sèche : l'autre naissance du feu, avec celle du bois frotté.
+ */
+function spark(p: People, i: number, tribe: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number): void {
+  if (tribe.campFire > 0 || p.kMake[i] >= KNOWS || !rng.chance(SPARK * (0.4 + p.curiosity[i]))) return;
+  if (dist(p.x[i], p.y[i], tribe.campX, tribe.campY, world.width) > 1.5) return;
+  tribe.campFire = 0.6;
+  learn(p, i, 'make', 0.8);
+  teach(p, i, 'make', rng);
+  if (tribe.fireFirsts & FireFirst.Made) return;
+  tribe.fireFirsts |= FireFirst.Made;
+  chronicle.add(tick, `En taillant une pierre, ${p.names[i]} fait jaillir une étincelle qui prend dans l'herbe sèche. On souffle dessus : la tribu ${tribe.name} sait désormais allumer un feu.`, tribe.id);
 }
 
 /** Une fois par jour : la tribu a-t-elle perdu ce savoir ? */

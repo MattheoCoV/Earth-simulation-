@@ -5,6 +5,7 @@ import { KNOWS, fireValue } from './learning';
 import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
 import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
+import { nearestStone } from './tools';
 import { STORE_PER_PERSON, storePerPerson } from './store';
 import type { Rng } from '../core/rng';
 import { tileIndex, type World } from '../world/world';
@@ -154,7 +155,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
       const hunters = countNear(p, i, NEAR, 4, Action.Hunt);
       const boldness = 0.6 + 0.6 * (1 - ca);
       const why = hunters > 0 ? `chasse avec ${hunters} autre${hunters > 1 ? 's' : ''}` : (1 - ca) > 0.65 ? `téméraire, chasse seul${e}` : 'a faim, du gibier passe par ici';
-      add((hungry * 0.9 + stock + 0.15 * hunters + starving * 0.5) * Math.min(1, gameHere * 2) * boldness * nightFactor, Action.Hunt, why);
+      // Les hardis aiment la chasse pour elle-même, surtout avec une bonne pierre en main ; pas s'ils ont déjà les bras pleins.
+      const taste = p.provisions[i] < 0.5 ? 0.22 * (1 - ca) + (p.tool[i] > 0.05 ? 0.1 : 0) : 0;
+      add((hungry * 0.9 + stock + taste + 0.15 * hunters + starving * 0.5) * Math.min(1, gameHere * 2) * boldness * nightFactor, Action.Hunt, why);
     }
     if (hungry > 0.2 && plantsHere + gameHere < 0.25) {
       // Un souvenir n'est utile que s'il n'est ni trop vieux ni trop loin (aller-retour dans la journée).
@@ -243,7 +246,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const stoneHere = world.stone[tile] / 255;
     if (p.kKnap[i] >= KNOWS && p.tool[i] < 0.25) {
       // On sait tailler : on refait un outil quand le sien est émoussé, là où il y a de la bonne pierre.
-      const target = stoneHere >= 0.25 ? null : findNear(world, x, y, 1.5, (j) => (world.stone[j] > 80 ? world.stone[j] : -1));
+      const target = stoneHere >= 0.25 ? null : nearestStone(world, tile);
       if (stoneHere >= 0.25 || target)
         add((0.25 - p.tool[i]) * 2 * (0.5 + dr) + 0.15 - hungry * 0.4 - thirsty * 0.5, Action.Knap, 'son outil est émoussé, en taille un autre', target);
     } else if (p.kKnap[i] < KNOWS && stoneHere >= 0.3 && hungry < 0.3 && thirsty < 0.2) {

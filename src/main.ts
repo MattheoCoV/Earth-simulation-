@@ -1124,7 +1124,11 @@ function render(now: number) {
   }
 }
 
+/** La fiche ouverte : la simulation n'envoie les textes que de cette personne-là. */
+let inspected = -1;
+
 function frame(now: number) {
+  if (selectedPerson !== inspected) send({ type: 'inspect', id: (inspected = selectedPerson) });
   const dt = Math.min(100, now - lastFrame);
   frameDt = dt;
   lastFrame = now;

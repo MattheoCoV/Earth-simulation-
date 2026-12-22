@@ -288,6 +288,8 @@ export class People {
   /** Territoires des tribus (créés au premier pas de la simulation). */
   land: Territory | null = null;
   count = 0;
+  /** L'affichage regarde de près, au ralenti : chacun est suivi heure par heure (voir strideFor). */
+  closeUp = false;
   readonly alive: Uint8Array;
   readonly x: Float32Array;
   readonly y: Float32Array;
@@ -375,6 +377,8 @@ export class People {
   readonly woundedBy: Int16Array;
   /** Branche enflammée portée à la main (0 = rien, 1 = flamme vive). */
   readonly torch: Float32Array;
+  /** Dernière heure vécue (voir strideFor). */
+  readonly livedAt: Int32Array;
   readonly action: Uint8Array;
   /** Pourquoi l'habitant fait ce qu'il fait (affiché dans l'inspecteur). */
   readonly reason: string[] = [];
@@ -469,6 +473,7 @@ export class People {
     this.sick = new Float32Array(capacity);
     this.torch = f();
     this.action = new Uint8Array(capacity);
+    this.livedAt = new Int32Array(capacity);
     // La valeur de départ de chaque tableau (pour en ajouter plus tard).
     for (const [key, arr] of Object.entries(this)) if (ArrayBuffer.isView(arr)) this.blank.set(key, (arr as Float32Array)[capacity - 1]);
   }
@@ -638,6 +643,23 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
   }
 }
 
+/** Gestes d'une heure au plus : une fois faits, on pense à autre chose. */
+const BRIEF: ReadonlySet<number> = new Set([Action.Drink, Action.EatProvisions, Action.TakeStore, Action.Store, Action.Share, Action.MakeClothes]);
+const WALKING: ReadonlySet<number> = new Set([Action.GoDrink, Action.GoEat, Action.GoCamp, Action.Wander, Action.Socialize, Action.Explore]);
+const arrivedAt = (p: People, i: number) => Math.abs(p.targetX[i] - p.x[i]) + Math.abs(p.targetY[i] - p.y[i]) < 0.05;
+
+/**
+ * Combien d'heures chacun vit d'un coup. Une petite population est suivie heure par heure ;
+ * une grande, par tranches de deux puis quatre heures (mêmes besoins, mêmes gestes, moins d'hésitations).
+ * Quand on regarde de près, au ralenti, tout le monde repasse à l'heure par heure.
+ */
+function strideFor(p: People): number {
+  if (p.closeUp) return 1;
+  let n = 0;
+  for (const m of p.members) n += m.length;
+  return n < 300 ? 1 : n < 600 ? 2 : 4;
+}
+
 /** Une heure de vie pour tous les habitants. */
 export function updatePeople(
   people: People,
@@ -658,8 +680,13 @@ export function updatePeople(
   people.refreshMembers();
   for (const t of people.tribes) if (t.campFire > 0) updateCampFire(t, climate, tileAt(world, t.campX, t.campY));
 
+  const stride = strideFor(people);
   for (let i = people.firstAlive; i < people.count; i++) {
     if (!people.alive[i]) continue;
+    // Quand le monde est très peuplé, chacun vit plusieurs heures d'un coup, chacun son tour (sauf près d'un incendie).
+    if (stride > 1 && (i + tick) % stride !== 0 && !(fire.active.length && fire.maybeNear(people.x[i], people.y[i]))) continue;
+    const hours = Math.max(1, Math.min(stride, tick - people.livedAt[i]));
+    people.livedAt[i] = tick;
     const tribe = people.tribes[people.tribe[i]];
     const tile = tileAt(world, people.x[i], people.y[i]);
     const act = people.action[i] as Action;
@@ -669,20 +696,20 @@ export function updatePeople(
     const daily = sun.dailyChill(tile % W);
 
     // --- Corps ---
-    people.age[i] += 1 / TICKS_PER_YEAR;
-    people.hunger[i] = Math.min(1, people.hunger[i] + HUNGER_PER_HOUR);
+    people.age[i] += hours / TICKS_PER_YEAR;
+    people.hunger[i] = Math.min(1, people.hunger[i] + HUNGER_PER_HOUR * hours);
     // Des pots pleins d'eau au camp : on a moins vite soif.
-    people.thirst[i] = Math.min(1, people.thirst[i] + THIRST_PER_HOUR * (tribeHas(tribe, 'pottery') ? 0.8 : 1));
-    if (act === Action.Sleep) people.fatigue[i] = Math.max(0, people.fatigue[i] - REST_PER_HOUR);
-    else people.fatigue[i] = Math.min(1, people.fatigue[i] + FATIGUE_PER_HOUR * (act === Action.Idle ? 0.4 : 1));
+    people.thirst[i] = Math.min(1, people.thirst[i] + THIRST_PER_HOUR * hours * (tribeHas(tribe, 'pottery') ? 0.8 : 1));
+    if (act === Action.Sleep) people.fatigue[i] = Math.max(0, people.fatigue[i] - REST_PER_HOUR * hours);
+    else people.fatigue[i] = Math.min(1, people.fatigue[i] + FATIGUE_PER_HOUR * hours * (act === Action.Idle ? 0.4 : 1));
 
     // Envie de compagnie : monte quand on est seul, d'autant plus qu'on est sociable.
     const company = countNear(people, i, NEAR, 4);
-    if (company === 0) people.loneliness[i] = Math.min(1, people.loneliness[i] + 0.01 + 0.04 * people.sociability[i]);
-    else people.loneliness[i] = Math.max(0, people.loneliness[i] - 0.08 * company * (tribeHas(tribe, 'music') ? 1.5 : 1)); // les chants rapprochent
+    if (company === 0) people.loneliness[i] = Math.min(1, people.loneliness[i] + (0.01 + 0.04 * people.sociability[i]) * hours);
+    else people.loneliness[i] = Math.max(0, people.loneliness[i] - 0.08 * hours * company * (tribeHas(tribe, 'music') ? 1.5 : 1)); // les chants rapprochent
     // Envie de nouveauté : monte avec la curiosité, retombe en explorant.
-    if (act === Action.Explore) people.boredom[i] = Math.max(0, people.boredom[i] - 0.05);
-    else if (!night) people.boredom[i] = Math.min(1, people.boredom[i] + 0.004 + 0.02 * people.curiosity[i]);
+    if (act === Action.Explore) people.boredom[i] = Math.max(0, people.boredom[i] - 0.05 * hours);
+    else if (!night) people.boredom[i] = Math.min(1, people.boredom[i] + (0.004 + 0.02 * people.curiosity[i]) * hours);
 
     // Température ressentie : la forêt protège du vent, dormir serrés au camp réchauffe.
     let felt = climate.temperature[tile] + daily;
@@ -695,30 +722,30 @@ export function updatePeople(
     const heat = Math.max(wildHeat, campHeat(people, i, tribe, W));
     felt += heat * 18;
     // Avoir chaud près du feu, c'est une expérience qu'on retient.
-    if (heat > 0.2 && (night || people.cold[i] > 0.05)) learn(people, i, 'warm', 0.02);
+    if (heat > 0.2 && (night || people.cold[i] > 0.05)) learn(people, i, 'warm', 0.02 * hours);
     // Une grosse branche enflammée se consume en un jour et demi, la pluie l'éteint ; on peut la raviver avec du bois.
     if (people.torch[i] > 0) {
-      people.torch[i] -= 1 / 36;
-      if (people.kFeed[i] >= KNOWS && world.wood[tile] > 60) people.torch[i] = Math.min(1, people.torch[i] + 0.12);
-      if (rng.chance(climate.rain[tile] * 0.15)) people.torch[i] = 0;
+      people.torch[i] -= hours / 36;
+      if (people.kFeed[i] >= KNOWS && world.wood[tile] > 60) people.torch[i] = Math.min(1, people.torch[i] + 0.12 * hours);
+      if (rng.chance(climate.rain[tile] * 0.15 * hours)) people.torch[i] = 0;
       if (people.torch[i] < 0) people.torch[i] = 0;
     }
     people.cold[i] = clamp01((12 - felt) / 30);
     // Là où l'on chasse et cueille, on se sent chez soi.
-    if (people.age[i] >= 12 && !night) markLand(land, tribe.id, tile);
-    hourlyClothes(people, i, tribe, rng, chronicle, tick);
+    if (people.age[i] >= 12 && !night) markLand(land, tribe.id, tile, hours);
+    hourlyClothes(people, i, tribe, rng, chronicle, tick, hours);
 
     let h = people.health[i];
-    if (people.hunger[i] >= 1) h -= 0.003; // ~2 semaines sans manger
-    if (people.thirst[i] >= 1) h -= 0.02;
-    if (felt < 0) h -= -felt * 0.0012;
-    if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4 && people.sick[i] <= 0) h += 0.004;
+    if (people.hunger[i] >= 1) h -= 0.003 * hours; // ~2 semaines sans manger
+    if (people.thirst[i] >= 1) h -= 0.02 * hours;
+    if (felt < 0) h -= -felt * 0.0012 * hours;
+    if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4 && people.sick[i] <= 0) h += 0.004 * hours;
     // La fièvre affaiblit, surtout les tout-petits, les vieux et ceux qui ont faim ou froid.
-    if (people.sick[i] > 0) h -= 0.0025 * feverRisk(people, i) * (tribe.healers ? 0.7 : 1);
+    if (people.sick[i] > 0) h -= 0.0025 * hours * feverRisk(people, i) * (tribe.healers ? 0.7 : 1);
     // Pris dans les flammes : on se brûle (on survit si on en sort vite).
     const burning = wildHeat > 0 ? fire.flame[tile] : 0;
     if (burning > 0.15) {
-      h -= burning * 0.015;
+      h -= burning * 0.015 * hours;
       learn(people, i, 'burn', 0.05);
     }
     people.health[i] = Math.min(1, h);
@@ -732,7 +759,7 @@ export function updatePeople(
       cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else {
       // Avant 60 ans le risque ne dépasse jamais 4 par an : le plus souvent, inutile de le calculer.
-      const luck = rng.next() * TICKS_PER_YEAR;
+      const luck = (rng.next() * TICKS_PER_YEAR) / hours;
       if ((luck < 4 || people.age[i] >= 60) && luck < yearlyRisk()) cause = people.age[i] < 40 ? Cause.Illness : Cause.Age;
     }
     if (cause !== -1) {
@@ -761,26 +788,27 @@ export function updatePeople(
     // --- Petits enfants : leur mère les nourrit et les fait boire ---
     const mother = people.mother[i];
     if (people.age[i] < 6 && mother >= 0 && people.alive[mother] && Math.abs(people.x[mother] - people.x[i]) < NEAR && Math.abs(people.y[mother] - people.y[i]) < NEAR) {
-      people.hunger[i] = Math.max(0, people.hunger[i] - 0.03);
-      people.thirst[i] = Math.max(0, people.thirst[i] - 0.05);
-      people.hunger[mother] = Math.min(1, people.hunger[mother] + 0.006);
+      people.hunger[i] = Math.max(0, people.hunger[i] - 0.03 * hours);
+      people.thirst[i] = Math.max(0, people.thirst[i] - 0.05 * hours);
+      people.hunger[mother] = Math.min(1, people.hunger[mother] + 0.006 * hours);
     }
 
     // --- Perception et mémoire ---
-    if (act !== Action.Sleep && (act === Action.Explore || (i + tick) % 3 === 0)) perceive(people, i, world, climate, tile, day);
+    if (act !== Action.Sleep && (act === Action.Explore || hours > 1 || (i + tick) % 3 === 0)) perceive(people, i, world, climate, tile, day);
 
     const asleep = act === Action.Sleep && night && wildHeat <= 0 && people.thirst[i] <= 0.8 && people.hunger[i] <= 0.85 && people.cold[i] <= 0.5;
 
     // --- Décision : chaque action possible est notée, la meilleure l'emporte ---
     // Pour économiser du calcul, on ne réfléchit qu'une heure sur deux, sauf urgence ou arrivée à destination.
     const urgent =
+      hours > 1 ||
       people.thirst[i] > 0.8 ||
       people.hunger[i] > 0.85 ||
       people.cold[i] > 0.5 ||
       wildHeat > 0 ||
       Math.abs(people.targetX[i] - people.x[i]) + Math.abs(people.targetY[i] - people.y[i]) < 0.05;
     // Un dormeur ne se réveille pour réfléchir que toutes les quatre heures (sauf danger ou besoin pressant).
-    if (asleep ? ((i + tick) & 3) === 0 : urgent || ((i + tick) & 1) === 0) {
+    const think = (tile: number) => {
       const ctx: DecideContext = { people, world, climate, fire, rng, tribe, tile, night, day, company };
       const choice = decide(i, ctx);
       if (choice.target) {
@@ -790,27 +818,36 @@ export function updatePeople(
       if (choice.action !== people.action[i]) fireFirsts(people, i, choice.action, tribe, chronicle, tick);
       people.action[i] = choice.action;
       people.reason[i] = choice.reason;
-    }
+    };
+    if (asleep ? ((i + tick) & 3) === 0 : urgent || ((i + tick) & 1) === 0) think(tile);
 
     // --- Action ---
-    if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, tile, chronicle, tick, () => walk(people, i, world, W, H)))
-      if (people.action[i] === Action.MakeClothes) performMakeClothes(people, i, rng);
-      else if (people.action[i] === Action.Work) performWork(people, i, tribe, rng);
-      else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) performRaise(people, i, tribe, chronicle, tick);
-      else if (people.action[i] === Action.Build || (people.action[i] === Action.Shelter && people.kBuild[i] < KNOWS && world.wood[tile] > 40))
-        // En se serrant contre le froid, on peut avoir l'idée d'appuyer des branches pour couper le vent.
-        performBuild(people, i, tribe, world, tile, rng, chronicle, tick);
-      else if (people.action[i] === Action.Store) performStore(people, i, tribe, rng, chronicle, tick);
-      else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
-      else if (people.action[i] === Action.Sow) performSow(people, i, tribe, rng);
-      else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe);
-      else if (people.action[i] === Action.Tend) performTend(people, i, tribe, rng);
-      else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, tile, chronicle, tick, () => walk(people, i, world, W, H));
-      else perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
-    inventHour(people, i, people.action[i] as Action, tribe, world, climate, tile, rng, chronicle, tick);
-    // En mangeant au camp ce qu'on a cueilli, on jette des graines par terre.
-    if ((people.action[i] === Action.EatProvisions || people.action[i] === Action.TakeStore) && dist(people.x[i], people.y[i], tribe.campX, tribe.campY, W) < CAMP_RADIUS)
-      dropSeeds(tribe, world, tileAt(world, tribe.campX, tribe.campY));
+    const step = () => walk(people, i, world, W, H);
+    // Un dormeur ne fait rien d'autre que dormir.
+    if (people.action[i] === Action.Sleep) continue;
+    for (let q = 0; q < hours; q++) {
+      // Boire ou manger prend une heure, un trajet s'arrête à l'arrivée : ensuite, on passe à autre chose.
+      const here = q > 0 ? tileAt(world, people.x[i], people.y[i]) : tile;
+      if (q > 0 && (BRIEF.has(people.action[i]) || (WALKING.has(people.action[i]) && arrivedAt(people, i)))) think(here);
+      if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, here, chronicle, tick, step))
+        if (people.action[i] === Action.MakeClothes) performMakeClothes(people, i, rng);
+        else if (people.action[i] === Action.Work) performWork(people, i, tribe, rng);
+        else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) performRaise(people, i, tribe, chronicle, tick);
+        else if (people.action[i] === Action.Build || (people.action[i] === Action.Shelter && people.kBuild[i] < KNOWS && world.wood[here] > 40))
+          // En se serrant contre le froid, on peut avoir l'idée d'appuyer des branches pour couper le vent.
+          performBuild(people, i, tribe, world, here, rng, chronicle, tick);
+        else if (people.action[i] === Action.Store) performStore(people, i, tribe, rng, chronicle, tick);
+        else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
+        else if (people.action[i] === Action.Sow) performSow(people, i, tribe, rng);
+        else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe);
+        else if (people.action[i] === Action.Tend) performTend(people, i, tribe, rng);
+        else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, here, chronicle, tick, step);
+        else perform(people, i, people.action[i] as Action, world, climate, fire, rng, here, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
+      inventHour(people, i, people.action[i] as Action, tribe, world, climate, here, rng, chronicle, tick);
+      // En mangeant au camp ce qu'on a cueilli, on jette des graines par terre.
+      if ((people.action[i] === Action.EatProvisions || people.action[i] === Action.TakeStore) && dist(people.x[i], people.y[i], tribe.campX, tribe.campY, W) < CAMP_RADIUS)
+        dropSeeds(tribe, world, tileAt(world, tribe.campX, tribe.campY));
+    }
   }
 
   // Rencontres entre tribus voisines.
@@ -1384,7 +1421,10 @@ export interface TribeView {
   hardship: string[];
 }
 
-export function packPeople(p: People): PeopleView {
+const NO_TRAITS: string[] = [];
+
+/** @param detail la seule personne dont on veut les textes de la fiche (caractère, famille, savoirs…) ; sans elle, tout le monde. */
+export function packPeople(p: People, detail?: number): PeopleView {
   const n = p.population;
   const f = () => new Float32Array(n);
   const v: PeopleView = {
@@ -1507,13 +1547,15 @@ export function packPeople(p: People): PeopleView {
     v.boredom[k] = p.boredom[i];
     v.provisions[k] = p.provisions[i];
     v.names.push(p.names[i]);
-    v.reasons.push(p.reason[i]);
-    v.traits.push(describeTraits(p.traitsOf(i), p.sex[i] === 1));
+    // Ces textes sont longs à écrire et à envoyer : seule la fiche ouverte en a besoin.
+    const full = detail === undefined || detail === i;
+    v.reasons.push(full ? p.reason[i] : '');
+    v.traits.push(full ? describeTraits(p.traitsOf(i), p.sex[i] === 1) : NO_TRAITS);
     v.generation[k] = p.generation[i];
-    v.family.push(familyLine(p, i, children));
-    v.knows.push(knowledgeLine(p, i, inventionVerbs(p, i)));
-    v.fame.push(p.fame[i] ?? '');
-    v.job.push(JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
+    v.family.push(full ? familyLine(p, i, children) : '');
+    v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
+    v.fame.push(full ? p.fame[i] ?? '' : '');
+    v.job.push(!full ? '' : JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
     v.tool[k] = p.tool[i] > 0 ? 1 : 0;

@@ -14,6 +14,8 @@ export type ToWorker =
   | { type: 'setPaused'; paused: boolean }
   /** Vitesse en ticks (heures de jeu) par seconde réelle. */
   | { type: 'setSpeed'; speed: number }
+  /** La personne dont la fiche est ouverte (-1 : aucune). */
+  | { type: 'inspect'; id: number }
   /** IA locale (Ollama) pour le conseil des chefs : activée ou non ; ses réponses ; une question abandonnée. */
   | { type: 'setAi'; on: boolean }
   | { type: 'councilAnswer'; answer: CouncilAnswer }

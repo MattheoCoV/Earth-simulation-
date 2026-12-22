@@ -66,6 +66,20 @@ export function skill(p: People, s: Skill): Float32Array {
   }
 }
 
+/** Tous les tableaux de savoirs, dans l'ordre de SKILLS (gardés en mémoire : on les parcourt des milliers de fois par jour). */
+let tables: { of: Float32Array; all: Float32Array[]; told: Float32Array[]; inventions: Float32Array[] } | null = null;
+export function skillTables(p: People) {
+  // Quand la population grandit, les tableaux sont remplacés : on les relit.
+  if (tables?.of !== p.kWarm)
+    tables = {
+      of: p.kWarm,
+      all: SKILLS.map((s) => skill(p, s)),
+      told: SKILLS.filter((s) => !GUILD.has(s)).map((s) => skill(p, s)),
+      inventions: INVENTION_IDS.map((s) => p.know[s]),
+    };
+  return tables;
+}
+
 /** Ce qu'on dit de quelqu'un qui a trouvé seul un savoir que personne dans sa tribu n'avait. */
 const DEED: Partial<Record<Skill, string>> = {
   carry: 'a su porter le feu',
@@ -113,35 +127,35 @@ export function teach(p: People, i: number, s: Skill, rng: Rng): number {
 /** Le soir, autour du camp, on raconte ce qu'on sait du feu (moins efficace que de le voir faire). */
 export function tellStories(p: People, i: number, j: number, eloquence = 1): void {
   if (p.age[j] < 4) return;
-  for (const s of SKILLS) {
-    if (GUILD.has(s)) continue;
-    const k = skill(p, s);
-    if (k[i] > k[j] + 0.1) k[j] += (k[i] - k[j]) * 0.08 * (0.5 + p.sociability[i]) * eloquence;
+  for (const k of skillTables(p).told) {
+    const gap = k[i] - k[j];
+    if (gap > 0.1) k[j] += gap * 0.08 * (0.5 + p.sociability[i]) * eloquence;
   }
 }
 
 const CUSTOMS = new Set<string>(['burial', 'music', 'ochre', 'jewel', 'count']);
+const FADE = INVENTION_IDS.map((s) => (CUSTOMS.has(s) ? 0.00004 : 0.0001));
 
 /** Oubli : ce qu'on ne pratique pas s'efface peu à peu (une fois par jour). */
 export function forget(p: People, i: number): void {
-  // Environ 5 à 10 % par an : un savoir se perd surtout quand ceux qui le portent meurent sans l'avoir transmis.
-  p.kCarry[i] = Math.max(0, p.kCarry[i] - 0.0003);
-  p.kFeed[i] = Math.max(0, p.kFeed[i] - 0.0003);
-  p.kMake[i] = Math.max(0, p.kMake[i] - 0.00015);
-  p.kKnap[i] = Math.max(0, p.kKnap[i] - 0.0002);
-  p.kWear[i] = Math.max(0, p.kWear[i] - 0.0002);
-  p.kBuild[i] = Math.max(0, p.kBuild[i] - 0.0002);
-  p.kDry[i] = Math.max(0, p.kDry[i] - 0.0002);
-  p.kSow[i] = Math.max(0, p.kSow[i] - 0.00015);
-  p.kHerd[i] = Math.max(0, p.kHerd[i] - 0.00015);
-  p.kHeal[i] = Math.max(0, p.kHeal[i] - 0.00015);
-  p.kWarm[i] = Math.max(0, p.kWarm[i] - 0.00015);
-  p.kFood[i] = Math.max(0, p.kFood[i] - 0.00015);
-  p.kBurn[i] = Math.max(0, p.kBurn[i] - 0.0002);
-  for (const s of INVENTION_IDS) {
-    const k = p.know[s];
+  // Environ 3 à 5 % par an, car on n'oublie guère un geste appris jeune : un savoir se perd surtout quand ceux qui le portent meurent sans l'avoir transmis.
+  p.kCarry[i] = Math.max(0, p.kCarry[i] - 0.00015);
+  p.kFeed[i] = Math.max(0, p.kFeed[i] - 0.00015);
+  p.kMake[i] = Math.max(0, p.kMake[i] - 0.00008);
+  p.kKnap[i] = Math.max(0, p.kKnap[i] - 0.0001);
+  p.kWear[i] = Math.max(0, p.kWear[i] - 0.0001);
+  p.kBuild[i] = Math.max(0, p.kBuild[i] - 0.0001);
+  p.kDry[i] = Math.max(0, p.kDry[i] - 0.0001);
+  p.kSow[i] = Math.max(0, p.kSow[i] - 0.00008);
+  p.kHerd[i] = Math.max(0, p.kHerd[i] - 0.00008);
+  p.kHeal[i] = Math.max(0, p.kHeal[i] - 0.00008);
+  p.kWarm[i] = Math.max(0, p.kWarm[i] - 0.00008);
+  p.kFood[i] = Math.max(0, p.kFood[i] - 0.00008);
+  p.kBurn[i] = Math.max(0, p.kBurn[i] - 0.0001);
+  const known = skillTables(p).inventions;
+  for (let s = 0; s < known.length; s++) {
     // Les coutumes (tombes, chants, peintures, parures, calendrier) s'oublient bien moins que les gestes.
-    if (k[i] > 0) k[i] = Math.max(0, k[i] - (CUSTOMS.has(s) ? 0.00004 : 0.0002));
+    if (known[s][i] > 0) known[s][i] = Math.max(0, known[s][i] - FADE[s]);
   }
 }
 
@@ -204,6 +218,12 @@ export function performFireAction(
     case Action.CarryFire: {
       const atCamp = dist(p.x[i], p.y[i], tribe.campX, tribe.campY, W) < CAMP_RADIUS * 0.6;
       if (!atCamp) {
+        // La flamme baisse en route : qui y ajoute une branche sèche la voit reprendre. C'est ainsi qu'on apprend à la nourrir.
+        if (p.kFeed[i] < KNOWS && p.torch[i] < 0.6 && rng.chance(0.06 * wood * (0.4 + p.curiosity[i]))) {
+          p.torch[i] = 1;
+          learn(p, i, 'feed', 0.5);
+          teach(p, i, 'feed', rng);
+        }
         walk();
         return true;
       }

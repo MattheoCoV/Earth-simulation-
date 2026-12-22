@@ -65,6 +65,9 @@ const coast = (c: Ctx) => {
   return 0;
 };
 
+/** Un métier du feu (potier ou artisan), ou quelqu'un qui n'a pas de métier et fait un peu de tout. Voir Job dans trades.ts. */
+const atKiln = (c: Ctx) => c.p.job[c.i] === 0 || c.p.job[c.i] === 2 || c.p.job[c.i] === 3;
+
 export const INVENTIONS: Def[] = [
   {
     id: 'cord',
@@ -97,7 +100,7 @@ export const INVENTIONS: Def[] = [
     needs: ['knap', 'feed'],
     during: ['Hunt'],
     where: () => 1,
-    rate: 1e-05,
+    rate: 5e-05,
     deed: 'a durci le premier épieu au feu',
     first: (w, t) => `${w} passe la pointe d'un bâton dans les braises : elle devient dure comme la pierre. La tribu ${t} chasse avec des épieux.`,
     lost: 'durcir des épieux',
@@ -143,9 +146,9 @@ export const INVENTIONS: Def[] = [
     verb: 'faire de la musique',
     thing: 'des chants et des flûtes en os',
     needs: ['knap'],
-    during: ['WarmByFire', 'Socialize'],
+    during: ['WarmByFire', 'Socialize', 'Idle'],
     where: (c) => (atCamp(c) ? 1 : 0.2),
-    rate: 5e-06,
+    rate: 1e-06,
     deed: 'a joué la première flûte',
     first: (w, t) => `${w} souffle dans un os creux percé de trous : un son en sort. Le soir, la tribu ${t} chante autour du feu.`,
     lost: 'faire de la musique',
@@ -169,7 +172,7 @@ export const INVENTIONS: Def[] = [
     needs: ['wear', 'knap'],
     during: ['MakeClothes'],
     where: () => 1,
-    rate: 6e-05,
+    rate: 4e-04,
     deed: 'a taillé la première aiguille',
     first: (w, t) => `${w} taille un éclat d'os très fin et le perce : avec cette aiguille, les vêtements de la tribu ${t} tiennent bien plus chaud.`,
     lost: 'coudre avec une aiguille',
@@ -193,7 +196,7 @@ export const INVENTIONS: Def[] = [
     needs: ['cord', 'spear'],
     during: ['Hunt'],
     where: () => 1,
-    rate: 3e-06,
+    rate: 1.5e-05,
     deed: 'a tiré la première flèche',
     first: (w, t) => `${w} tend une corde sur une branche souple et lance une petite lance bien plus loin qu'à la main : la tribu ${t} invente l'arc.`,
     lost: 'chasser à l’arc',
@@ -217,7 +220,7 @@ export const INVENTIONS: Def[] = [
     needs: ['knap'],
     during: ['Knap'],
     where: (c) => stone(c),
-    rate: 2e-05,
+    rate: 1.2e-04,
     deed: 'a poli la première hache',
     first: (w, t) => `${w} frotte longtemps une pierre contre une autre, avec du sable et de l'eau : elle devient lisse et tranchante. La tribu ${t} a des haches qui ne s'émoussent plus.`,
     lost: 'polir la pierre',
@@ -239,9 +242,9 @@ export const INVENTIONS: Def[] = [
     verb: 'compter les lunes',
     thing: 'un calendrier d’encoches',
     needs: ['ochre', 'knap'],
-    during: ['WarmByFire', 'Socialize'],
+    during: ['WarmByFire', 'Socialize', 'Idle'],
     where: (c) => (atCamp(c) ? 1 : 0),
-    rate: 3e-06,
+    rate: 6e-07,
     deed: 'a compté les lunes',
     first: (w, t) => `${w} grave une encoche sur un os à chaque nouvelle lune. La tribu ${t} sait maintenant quand reviendront les beaux jours.`,
     lost: 'compter les lunes',
@@ -263,10 +266,11 @@ export const INVENTIONS: Def[] = [
     verb: 'travailler le cuivre',
     thing: 'des outils en cuivre',
     needs: ['polish', 'pottery', 'feed'],
-    during: ['Knap'],
+    // Qui taille des pierres en ramasse de drôles ; les potiers et les artisans du village ont des fours bien chauds toute l'année.
+    during: ['Knap', 'Work'],
     // Des pierres vertes dans les collines : le cuivre affleure là où la roche est à nu.
-    where: (c) => stone(c) * (c.world.elevation[c.tile] > 800 ? 1 : 0.15),
-    rate: 4e-06,
+    where: (c) => (atKiln(c) ? 1 : 0) * stone(c) * (c.world.elevation[c.tile] > 800 ? 1 : 0.25),
+    rate: 1e-05,
     deed: 'a fondu le premier cuivre',
     first: (w, t) => `${w} jette dans le feu de la poterie des pierres vertes ramassées dans les collines : il en coule un métal rouge qu'on peut marteler. La tribu ${t} découvre le cuivre.`,
     lost: 'travailler le cuivre',
@@ -276,10 +280,10 @@ export const INVENTIONS: Def[] = [
     verb: 'couler le bronze',
     thing: 'des lames de bronze',
     needs: ['copper'],
-    during: ['Knap', 'FeedFire'],
-    // Il faut une autre pierre, plus rare, mêlée au cuivre : l'étain des montagnes.
-    where: (c) => (stone(c) > 0.5 && c.world.elevation[c.tile] > 800 ? 1 : 0.08),
-    rate: 2e-06,
+    during: ['Knap', 'FeedFire', 'Work'],
+    // Il faut une autre pierre, plus rare, mêlée au cuivre : l'étain des montagnes, qu'on trouve sur place ou qui arrive par les chemins.
+    where: (c) => (atKiln(c) ? 1 : 0) * (stone(c) > 0.5 && c.world.elevation[c.tile] > 800 ? 1 : Object.values(c.tribe.roads).some((r) => r > 0.3) ? 0.3 : 0.06),
+    rate: 8e-06,
     deed: 'a coulé le premier bronze',
     first: (w, t) => `${w} fond le cuivre avec une pierre grise des montagnes : le métal qui en sort est bien plus dur. La tribu ${t} entre dans le temps du bronze.`,
     lost: 'couler le bronze',
@@ -322,6 +326,16 @@ function byAction(): Map<Action, Def[]> {
   return BY_ACTION;
 }
 
+/** Pour chaque geste : les découvertes possibles, avec les tableaux de savoirs déjà prêts. */
+let READY: { of: Float32Array; by: ({ d: Def; k: Float32Array; needs: Float32Array[]; shown: boolean }[] | undefined)[] } | null = null;
+function ready(p: People) {
+  if (READY?.of === p.kWarm) return READY.by;
+  READY = { of: p.kWarm, by: [] };
+  for (const [a, defs] of byAction())
+    READY.by[a] = defs.map((d) => ({ d, k: skill(p, d.id as Skill), needs: d.needs.map((s) => skill(p, s as Skill)), shown: !GUILD.has(d.id) }));
+  return READY.by;
+}
+
 export const knowsIt = (p: People, i: number, s: Skill | Invention) => skill(p, s as Skill)[i] >= KNOWS;
 /** La tribu a-t-elle ce savoir (quelqu'un de vivant le porte) ? Mis à jour une fois par jour. */
 export const tribeHas = (t: Tribe, s: Invention) => t.found.includes(s);
@@ -346,18 +360,18 @@ function discover(p: People, i: number, tribe: Tribe, d: Def, chronicle: Chronic
  * Appelé après perform().
  */
 export function inventHour(p: People, i: number, act: Action, tribe: Tribe, world: World, climate: Climate, tile: number, rng: Rng, chronicle: Chronicle, tick: number): void {
-  const defs = byAction().get(act);
+  const defs = ready(p)[act];
   if (!defs || p.age[i] < 10) return;
-  const c: Ctx = { p, i, tribe, world, climate, tile, W: world.width };
-  for (const d of defs) {
-    const k = skill(p, d.id as Skill);
+  let c: Ctx | null = null;
+  for (const { d, k, needs, shown } of defs) {
     if (k[i] >= KNOWS) {
       // On pratique : on garde la main, et ceux qui regardent apprennent.
       k[i] = Math.min(1, k[i] + 0.002);
-      if (!GUILD.has(d.id) && rng.chance(0.03)) teach(p, i, d.id as Skill, rng);
+      if (shown && rng.chance(0.03)) teach(p, i, d.id as Skill, rng);
       continue;
     }
-    if (!d.rate || !d.needs.every((s) => knowsIt(p, i, s))) continue;
+    if (!d.rate || !needs.every((n) => n[i] >= KNOWS)) continue;
+    c ??= { p, i, tribe, world, climate, tile, W: world.width };
     const w = d.where(c);
     if (w <= 0) continue;
     if (rng.chance(d.rate * w * (0.3 + p.curiosity[i]))) discover(p, i, tribe, d, chronicle, tick, rng);
