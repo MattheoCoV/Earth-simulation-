@@ -365,11 +365,11 @@ export const bringsTin = (t: Tribe) => t.answers.outils?.way === 'échanger' || 
 export const hamletMouths = (t: Tribe) => HAMLET_MOUTHS * t.hamlets.filter((h) => h.need === 'nourriture').length;
 
 const LACK: Record<Need, { why: string; what: string; place: string }> = {
-  nourriture: { why: 'nous manquons de nourriture et ils en ont', what: 'de quoi manger', place: 'des terres pleines de gibier et de plantes' },
-  eau: { why: 'nous manquons d’eau et la leur coule encore', what: 'de l’eau', place: 'un cours d’eau' },
-  toit: { why: 'nous n’avons plus de bois pour nos maisons et ils ont des forêts', what: 'du bois pour ses maisons', place: 'une forêt' },
-  vêtements: { why: 'nous avons froid et leur pays est plein de bêtes à fourrure', what: 'des peaux contre le froid', place: 'un pays de gibier' },
-  outils: { why: 'nous n’avons plus de quoi faire nos outils et ils en ont', what: 'de quoi faire ses outils', place: 'un affleurement de bonne pierre' },
+  nourriture: { why: 'nous manquons de nourriture alors qu’ils en ont', what: 'de quoi manger', place: 'des terres pleines de gibier et de plantes' },
+  eau: { why: 'nous manquons d’eau alors que la leur coule encore', what: 'de l’eau', place: 'un cours d’eau' },
+  toit: { why: 'nous n’avons plus de bois pour nos maisons alors qu’ils ont des forêts', what: 'du bois pour ses maisons', place: 'une forêt' },
+  vêtements: { why: 'nous avons froid alors que leur pays est plein de bêtes à fourrure', what: 'des peaux contre le froid', place: 'un pays de gibier' },
+  outils: { why: 'nous n’avons plus de quoi faire nos outils alors qu’ils en ont', what: 'de quoi faire ses outils', place: 'un affleurement de bonne pierre' },
 };
 const place = (t: Tribe, need: Need) => (need === 'outils' && lacksTin(t) ? 'une montagne où l’on trouve de l’étain' : LACK[need].place);
 const what = (t: Tribe, need: Need) => (need === 'outils' && lacksTin(t) ? 'de l’étain pour ses forges' : need === 'toit' && !knowsRoofs(t) ? 'un toit' : LACK[need].what);
@@ -450,7 +450,8 @@ function respond(p: People, t: Tribe, need: Need, world: World, climate: Climate
 
 /** La chronique ne répète pas la même décision avant quelques années. */
 function tell(t: Tribe, need: Need, a: Answer, tick: number): boolean {
-  const key = `${need}/${a.way}/${a.target}`;
+  // Changer de partenaire n'est pas une nouvelle ; changer de proie en est une.
+  const key = `${need}/${a.way}${a.way === 'conquérir' ? a.target : ''}`;
   if (tick - (t.needTold[key] ?? -1e9) < 8 * YEAR) return false;
   t.needTold[key] = tick;
   return true;

@@ -92,7 +92,7 @@ describe('ce qui manque à une tribu', () => {
     expect(told('parle de le prendre')).toBe(true);
     for (let d = now(); d < now() + 200 && !A.atWar.length; d++) dailyDiplomacy(p, sim.rng, sim.chronicle, d * 24, world.width);
     expect(A.atWar).toContain(A.answers.nourriture!.target);
-    expect(told('nous manquons de nourriture et ils en ont')).toBe(true);
+    expect(told('nous manquons de nourriture alors qu’ils en ont')).toBe(true);
   });
 
   it('la même logique vaut pour l’eau, le bois et les peaux', () => {
