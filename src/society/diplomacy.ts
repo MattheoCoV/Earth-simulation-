@@ -4,7 +4,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { understanding } from './speech';
 import { honor } from './prestige';
-import { aiCouncil, askCouncil } from './council-ai';
+import { aiCouncil, askCouncil, type CouncilKind } from './council-ai';
 import { describeTraits } from '../mind/personality';
 import { KNOWS } from '../mind/learning';
 
@@ -260,7 +260,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       if (since < 0.3) continue;
       const losses = (A.memory[B.id] ?? []).filter((m) => m.key === 'tue' || m.key === 'pille' || m.key === 'repousse').reduce((s, m) => s - m.w, 0);
       const want = losses * (0.4 + careful) + since * 0.6 + gen * 0.4 + Math.max(0, sb / Math.max(1, sa) - 1) * careful - grief * bold * 0.35;
-      if (tick - (A.offered[B.id] ?? -1e9) < OFFER_DAYS * TICKS_PER_DAY) continue;
+      if (tick - (A.offered[B.id] ?? -1e9) < OFFER_DAYS * TICKS_PER_DAY || heldBack(A, B, 'paix', tick)) continue;
       // Avec l'IA locale, le chef réfléchit lui-même quand la question se pose vraiment.
       if (aiCouncil.on && want > 0.55 && wantsToAsk(A, B, tick)) {
         A.offered[B.id] = tick;
@@ -317,7 +317,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       if (enemyOfFriend) why.push('ils combattent nos alliés');
       return why;
     };
-    if (d < 14 && tick >= (A.truce[B.id] ?? -1e9)) {
+    if (d < 14 && tick >= (A.truce[B.id] ?? -1e9) && !heldBack(A, B, 'guerre', tick)) {
       if (aiCouncil.on && war > 0.75 && wantsToAsk(A, B, tick)) {
         askCouncil('guerre', facts(p, A, B, chief, `Faut-il déclarer la guerre à la tribu ${B.name} ?`, [
           ...warWhy(),
@@ -333,6 +333,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     }
 
     // --- Proposer une alliance ? Les bienfaits, un ennemi commun, une langue proche. ---
+    if (heldBack(A, B, 'alliance', tick)) continue;
     const common = alive.some((C) => C !== A && C !== B && atWar(A, C) && atWar(B, C));
     const ally = good * (0.5 + soc) + (common ? 0.6 : 0) + Math.max(0, r) * 0.4 + understanding(A, B) * 0.2 - grief;
     if (aiCouncil.on && ally > 0.6 && wantsToAsk(A, B, tick)) {
@@ -419,6 +420,11 @@ function wantsToAsk(A: Tribe, B: Tribe, tick: number): boolean {
   return true;
 }
 
+/** Le chef a dit non après réflexion : il s'y tient un an, son instinct ne passe pas outre. */
+function heldBack(A: Tribe, B: Tribe, kind: CouncilKind, tick: number): boolean {
+  return tick < (A.heldBack[B.id]?.[kind] ?? -1e9);
+}
+
 /** Ce que le chef sait au moment de décider. */
 function facts(p: People, A: Tribe, B: Tribe, chief: number, question: string, why: string[], lean: number) {
   const male = p.sex[chief] === 1;
@@ -450,6 +456,7 @@ function applyAnswers(p: People, alive: Tribe[], chronicle: Chronicle, tick: num
     const chief = leaderOf(p, A);
     if (chief < 0) continue;
     const said = speech.trim().replace(/^«\s*|\s*»$/g, '');
+    if (!yes) (A.heldBack[B.id] ??= {})[q.kind] = tick + 360 * TICKS_PER_DAY;
     if (q.kind === 'guerre') {
       if (atWar(A, B) || allied(A, B)) continue;
       if (yes) declareWar(p, A, B, chief, [], alive, chronicle, tick, said);
@@ -463,6 +470,7 @@ function applyAnswers(p: People, alive: Tribe[], chronicle: Chronicle, tick: num
     } else {
       if (allied(A, B) || atWar(A, B)) continue;
       if (yes) offerAlliance(p, A, B, alive, chronicle, tick, said);
+      else if (said) chronicle.add(tick, `${cap(chiefWords(p, chief, ''))} ne veut pas d'alliance avec la tribu ${B.name} : « ${said} »`, A.id);
     }
   }
 }

@@ -1,5 +1,6 @@
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
+import { renderJournal, type JournalEntry } from './ai-journal';
 import type { AiSettings } from '../llm/ollama';
 
 export interface AiStatus {
@@ -13,7 +14,7 @@ export interface AiStatus {
 }
 
 /** Le panneau « IA locale » : réglages, état de la connexion, et comment installer Ollama. */
-export function renderAiPanel(s: AiSettings, st: AiStatus): string {
+export function renderAiPanel(s: AiSettings, st: AiStatus, journal: JournalEntry[] = []): string {
   const origin = location.origin;
   const models = st.models.length ? st.models : s.model ? [s.model] : [];
   const status =
@@ -35,14 +36,16 @@ export function renderAiPanel(s: AiSettings, st: AiStatus): string {
       <button type="button" class="ai-test link-btn">${icon('rotate-ccw', 14)}Tester la connexion</button>
     </form>
     ${status}
+    ${renderJournal(journal)}
     <h3>Installer Ollama</h3>
     <ol class="ai-steps">
+      <li>Sur Mac, ouvre ce site dans Chrome : Safari bloque la connexion à Ollama.</li>
       <li>Télécharge Ollama sur <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com</a> et installe-le.</li>
       <li>Dans un terminal, installe un petit modèle qui parle bien français, par exemple : <code>ollama pull gemma3:4b</code></li>
       <li>Autorise ce site à lui parler. Quitte Ollama, puis relance-le avec la variable <code>OLLAMA_ORIGINS=${escapeHtml(origin)}</code>.
         <ul>
           <li>Windows : <code>setx OLLAMA_ORIGINS "${escapeHtml(origin)}"</code> puis relance Ollama.</li>
-          <li>Mac : <code>launchctl setenv OLLAMA_ORIGINS "${escapeHtml(origin)}"</code> puis relance Ollama.</li>
+          <li>Mac : <code>launchctl setenv OLLAMA_ORIGINS "${escapeHtml(origin)}"</code> puis relance Ollama (à refaire après un redémarrage du Mac).</li>
           <li>Linux : <code>OLLAMA_ORIGINS=${escapeHtml(origin)} ollama serve</code></li>
         </ul>
       </li>
