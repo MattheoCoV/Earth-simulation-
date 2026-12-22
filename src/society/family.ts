@@ -10,6 +10,7 @@ import type { World } from '../world/world';
 import type { Climate } from '../climate/climate';
 import { FIELD_LAND, tillage } from '../mind/farm';
 import { tributeMouths } from './realm';
+import { colonySite, foundColony } from './seafaring';
 import { BAND_SIZE, BIG_VILLAGE, isVillage, splitReason } from './cohesion';
 
 /** Durée d'une grossesse, en jours. */
@@ -65,6 +66,7 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   const W = world.width, H = world.height;
   const cx = Math.floor(t.campX), cy = Math.floor(t.campY);
   const fish = t.found.includes('fish') ? (t.found.includes('net') ? 0.5 : 0.25) * (t.found.includes('boat') ? 1.4 : 1) : 0;
+  const shoal = t.harbour < 0 ? 0 : t.port >= 0.5 ? 5 : t.found.includes('boat') ? 3 : 1.6;
   let food = 0;
   for (let dy = -5; dy <= 5; dy++) {
     const y = cy + dy;
@@ -72,7 +74,11 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
     for (let dx = -5; dx <= 5; dx++) {
       if (dx * dx + dy * dy > 25) continue;
       const j = y * W + ((cx + dx + W) % W);
-      if (world.elevation[j] < 0) continue;
+      if (world.elevation[j] < 0) {
+        // La mer nourrit qui sait pêcher, d'autant plus loin qu'il a des pirogues et un port pour les abriter.
+        if (dx * dx + dy * dy <= shoal * shoal) food += fish * (t.port >= 0.5 ? 1.3 : 1);
+        continue;
+      }
       food += climate.game[j] + climate.plants[j] * (world.plants[j] / 255) + (climate.water[j] >= 80 ? fish : 0);
     }
   }
@@ -234,9 +240,15 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     const j = Math.floor(y) * W + ((Math.floor(x) % W) + W) % W;
     const spot = water.campSpot(j);
     if (!spot) continue;
-    const s = world.plants[j] + world.game[j] + (world.freshwater[j] >= 45 ? 120 : 0) + rng.next() * 30;
+    // Qui a des pirogues aime vivre au bord de la mer : elle nourrit même quand la terre dort. Sans elles, une côte a surtout moins de terres.
+    const shore = tribe.found.includes('fish') && people.sea && people.sea.harbour(spot[0], spot[1]) >= 0 ? (tribe.found.includes('boat') ? 45 : 5) : 0;
+    const s = world.plants[j] + world.game[j] + (world.freshwater[j] >= 45 ? 120 : 0) + shore + rng.next() * 30;
     if (s > bestScore) (bestScore = s), ([campX, campY] = spot);
   }
+  // Avec des navires, les plus hardis regardent la mer plutôt que la vallée d'à côté.
+  const overseas = rng.chance(0.4 + 0.5 * (1 - people.caution[founder])) ? colonySite(people, tribe, world, rng) : null;
+  const colony = overseas && overseas.score > bestScore - 60;
+  if (colony) (bestScore = overseas.score), (campX = overseas.x), (campY = overseas.y);
   if (bestScore < 0) return;
 
   const id = people.tribes.length;
@@ -253,7 +265,8 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     campY,
     population: 0,
     lastMoveDay: day,
-    fireFirsts: tribe.fireFirsts & (0xf | 256 | 512 | 1024 | 2048 | 8192 | 65536),
+    // Une colonie s'installe pour de bon : elle a ses champs et ses maisons dès la première année.
+    fireFirsts: (tribe.fireFirsts & (0xf | 256 | 512 | 1024 | 2048 | 8192 | 65536)) | (colony ? FireFirst.Village | FireFirst.HadVillage : 0),
     campFire: 0,
     fireDays: 0,
     shelter: 0,
@@ -300,6 +313,7 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     people.waterY[i] = campY;
   }
   people.members[tribe.id] = members.filter((i) => !followers.has(i));
+  if (colony) return foundColony(people, tribe, newTribe, founder, followers.size - 1, chronicle, tick);
   const trait = describeTraits(people.traitsOf(founder), people.sex[founder] === 1)[0];
   chronicle.add(
     tick,

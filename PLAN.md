@@ -210,7 +210,12 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **La pierre et la chasse** : on trouve vraiment la pierre la plus proche, on chasse davantage, et les savoirs se perdent moins vite.
     - **Le métal** se découvre aussi au four des artisans.
     - Ce qui décrit un habitant (raisons, famille, savoirs) n'est préparé que pour celui qu'on regarde.
-36. **La mer** (`world/sea.ts`, `society/seafaring.ts`) : ports, voiles, routes de mer, commerce, colonies.
+36. **La mer** (`world/sea.ts`, `society/seafaring.ts`, dessin dans `render/ships.ts` et `render3d/ships3d.ts`) :
+    - **Lois** : la mer nourrit qui sait pêcher. Une pirogue longe la côte, une voile traverse. L'hiver, des tempêtes prennent des navires et leurs équipages.
+    - **Ports** : un village au bord de la mer, avec des pirogues et du grain, bâtit un port et nourrit des marins. À force de vivre sur l'eau, ils découvrent la voile.
+    - **Routes de mer** : les marins trouvent des peuples qu'aucun marcheur n'aurait atteints. Ils échangent du grain, des outils, des mots, des savoirs (l'étain du bronze, l'écriture) et des fièvres.
+    - **Colonies** : quand il y a trop de monde, des familles embarquent avec des braises du foyer commun et fondent un village libre sur un autre rivage, attaché à sa cité mère.
+    - **Par-dessus la mer** : tribut, serments et guerres passent par bateau quand c'est plus court. Le jeu reconnaît une puissance de la mer quand ses navires relient au moins 4 autres rivages.
 37. **Fer, chevaux et armées** : minerai et forges, soldats, sièges, batailles visibles.
 38. **Monnaie, lois et citoyens** : pièces, lois écrites, conseils, esclaves et alliés.
 39. **Religions, monuments et merveilles**.

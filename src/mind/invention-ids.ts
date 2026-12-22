@@ -19,6 +19,7 @@ export const INVENTION_IDS = [
   'grind',
   'count',
   'boat',
+  'sail',
   'copper',
   'bronze',
   'seal',

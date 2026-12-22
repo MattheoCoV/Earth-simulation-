@@ -5,6 +5,7 @@ import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { honor } from '../society/prestige';
 import { GUILD, INVENTION_IDS, type Invention } from './invention-ids';
+import { trafficOf } from '../society/seafaring';
 import { KNOWS, learn, skill, teach, type Skill } from './learning';
 import { describeTraits } from './personality';
 
@@ -65,6 +66,8 @@ const coast = (c: Ctx) => {
   return 0;
 };
 
+/** Job.Sailor (voir trades.ts). */
+const SAILOR = 7;
 /** Un métier du feu (potier ou artisan), ou quelqu'un qui n'a pas de métier et fait un peu de tout. Voir Job dans trades.ts. */
 const atKiln = (c: Ctx) => c.p.job[c.i] === 0 || c.p.job[c.i] === 2 || c.p.job[c.i] === 3;
 
@@ -262,6 +265,19 @@ export const INVENTIONS: Def[] = [
     lost: 'creuser des pirogues',
   },
   {
+    id: 'sail',
+    verb: 'naviguer à la voile',
+    thing: 'des navires à voile',
+    needs: ['boat', 'cord'],
+    // Il faut passer ses journées sur les bateaux pour remarquer que le vent pousse.
+    during: ['Work'],
+    where: (c) => (c.p.job[c.i] === SAILOR && c.tribe.port >= 0.5 ? 1 : 0),
+    rate: 2e-05,
+    deed: 'a hissé la première voile',
+    first: (w, t) => `Le vent gonfle la natte que ${w} avait tendue contre le soleil, et la pirogue avance sans pagayer. La tribu ${t} a ses premières voiles : elle peut quitter la côte des yeux.`,
+    lost: 'naviguer à la voile',
+  },
+  {
     id: 'copper',
     verb: 'travailler le cuivre',
     thing: 'des outils en cuivre',
@@ -281,8 +297,8 @@ export const INVENTIONS: Def[] = [
     thing: 'des lames de bronze',
     needs: ['copper'],
     during: ['Knap', 'FeedFire', 'Work'],
-    // Il faut une autre pierre, plus rare, mêlée au cuivre : l'étain des montagnes, qu'on trouve sur place ou qui arrive par les chemins.
-    where: (c) => (atKiln(c) ? 1 : 0) * (stone(c) > 0.5 && c.world.elevation[c.tile] > 800 ? 1 : Object.values(c.tribe.roads).some((r) => r > 0.3) ? 0.3 : 0.06),
+    // Il faut une autre pierre, plus rare, mêlée au cuivre : l'étain des montagnes, qu'on trouve sur place ou qui arrive par les chemins et par la mer.
+    where: (c) => (atKiln(c) ? 1 : 0) * (stone(c) > 0.5 && c.world.elevation[c.tile] > 800 ? 1 : trafficOf(c.p, c.tribe) > 0.3 ? 0.3 : 0.06),
     rate: 8e-06,
     deed: 'a coulé le premier bronze',
     first: (w, t) => `${w} fond le cuivre avec une pierre grise des montagnes : le métal qui en sort est bien plus dur. La tribu ${t} entre dans le temps du bronze.`,

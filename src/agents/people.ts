@@ -21,6 +21,8 @@ import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
 import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
+import { type SeaView, dailySea, freshSeafaring, seaView } from '../society/seafaring';
+import { type Sea, seaOf } from '../world/sea';
 import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
 import { Territory, dailyLand, foreignLand, markLand } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
@@ -110,6 +112,7 @@ export enum Cause {
   Fire,
   Fight,
   Fever,
+  Sea,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -121,6 +124,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Fire]: 'dans un incendie',
   [Cause.Fight]: 'de ses blessures après un affrontement',
   [Cause.Fever]: "de la fièvre qui frappe la tribu",
+  [Cause.Sea]: 'en mer',
 };
 
 export interface Tribe {
@@ -233,6 +237,14 @@ export interface Tribe {
   relaysLost: number;
   empire: string;
   peak: number;
+  /** Ports et navires (voir society/seafaring.ts, qui explique chaque valeur). */
+  port: number;
+  ships: number;
+  harbour: number;
+  seaRoutes: Record<number, number>;
+  metropolis: number;
+  seaPower: boolean;
+  seaTold: number;
   ruler: number;
   dynasty: number;
 }
@@ -287,6 +299,9 @@ export class People {
   readonly capacity: number;
   /** Territoires des tribus (créés au premier pas de la simulation). */
   land: Territory | null = null;
+  /** La mer vue par les marins (idem), et ceux que leur navire n'a pas ramenés aujourd'hui. */
+  sea: Sea | null = null;
+  readonly lostAtSea = new Set<number>();
   count = 0;
   /** L'affichage regarde de près, au ralenti : chacun est suivi heure par heure (voir strideFor). */
   closeUp = false;
@@ -675,6 +690,7 @@ export function updatePeople(
   const day = tick / 24;
   people.land ??= new Territory(W * H);
   const land = people.land;
+  people.sea ??= seaOf(world);
   // Le jour et la nuit dépendent de l'endroit : heure solaire locale (longitude), durée du jour (latitude, saison).
   const sun = sunFor(W, H).at(tick);
   people.refreshMembers();
@@ -755,7 +771,8 @@ export function updatePeople(
     // Des guérisseurs dans la tribu : moins de petits emportés par la maladie.
     const yearlyRisk = () => 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.06 : 0) * (tribe.healers ? 0.7 : 1);
     let cause: Cause | -1 = -1;
-    if (people.health[i] <= 0) {
+    if (people.lostAtSea.size && people.lostAtSea.delete(i)) cause = Cause.Sea;
+    else if (people.health[i] <= 0) {
       cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else {
       // Avant 60 ans le risque ne dépasse jamais 4 par an : le plus souvent, inutile de le calculer.
@@ -769,10 +786,11 @@ export function updatePeople(
       if (people.age[i] > 50) witness(tribe, 'ancetres', leaderOf(people, tribe) === i ? 1.5 : 0.5);
       if (cause === Cause.Fight) foughtDeath(people, i, tribe, tick);
       // Ce qu'une catastrophe coûte : les morts de faim, de soif, de froid, de fièvre ou dans les flammes.
-      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight) tribe.deaths++;
+      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea) tribe.deaths++;
       if (tribe.plague > 0) tribe.plagueDeaths++;
       people.alive[i] = 0;
-      mourn(people, i, tribe, rng, chronicle, tick, W);
+      // Ceux que la mer garde n'ont pas de tombe.
+      if (cause !== Cause.Sea) mourn(people, i, tribe, rng, chronicle, tick, W);
       const partner = people.partner[i];
       if (partner >= 0) people.partner[partner] = -1;
       tribe.population--;
@@ -870,6 +888,7 @@ export function updatePeople(
     dailySpeech(people, rng, chronicle, tick);
     dailyLand(people, land, chronicle, tick);
     dailyDiplomacy(people, rng, chronicle, tick, W);
+    dailySea(people, rng, chronicle, tick, Math.floor(day), W, H);
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
   }
@@ -915,8 +934,10 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       // Un ruisseau à sec ne donne que quelques gorgées.
       people.thirst[i] = Math.max(0, people.thirst[i] - (climate.water[tile] >= WATER_MIN || atWell(people, i, W) ? 0.6 : 0.12));
       // Qui sait pêcher en profite pour attraper du poisson (bien plus avec un filet ou une pirogue).
-      if (people.know.fish[i] >= KNOWS && climate.water[tile] >= 60) {
-        const chance = 0.12 * (people.know.net[i] >= KNOWS ? 2.5 : 1) * (people.know.boat[i] >= KNOWS ? 1.4 : 1) * Math.min(1, climate.water[tile] / 150);
+      // Au bord de la mer il y a toujours quelque chose à prendre : coquillages, crabes, poissons des flaques.
+      const seaside = people.know.fish[i] >= KNOWS && !!people.sea && people.sea.harbour(people.x[i], people.y[i]) >= 0;
+      if (people.know.fish[i] >= KNOWS && (climate.water[tile] >= 60 || seaside)) {
+        const chance = 0.12 * (people.know.net[i] >= KNOWS ? 2.5 : 1) * (people.know.boat[i] >= KNOWS ? 1.4 : 1) * Math.min(1, Math.max(climate.water[tile] / 150, seaside ? 0.8 : 0));
         if (rng.chance(chance)) {
           let food = 0.45;
           const eat = Math.min(food, people.hunger[i]);
@@ -1119,7 +1140,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     if (hostileNear(people, tribe, (j % world.width) + 0.5, Math.floor(j / world.width) + 0.5, world.width)) return -1;
     // Ni chez une autre tribu qui n'est pas amie.
     if (foreignLand(people.land, tribe, j)) return -1;
-    return food + water + warmth;
+    // Avec des pirogues, on trouve toujours à manger au bord de la mer, même quand la terre dort.
+    const shore = tribeHas(tribe, 'boat') && people.sea && people.sea.harbour((j % world.width) + 0.5, Math.floor(j / world.width) + 0.5) >= 0 ? 0.2 : 0;
+    return food + water + warmth + shore;
   };
   const restless = 0.45 + 0.2 * people.caution[leader] - 0.15 * people.curiosity[leader];
   // Un champ qui pousse ou du grain en réserve retiennent la tribu.
@@ -1199,6 +1222,7 @@ export function freshTribeState() {
     heldBack: {},
     ...freshTrades(),
     ...freshRealm(),
+    ...freshSeafaring(),
     ruler: -1,
     dynasty: 0,
   };
@@ -1354,6 +1378,7 @@ export interface PeopleView {
 }
 
 const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, vassals: [], kingdom: false, league: '', roads: [] };
+const NO_SEA: SeaView = { port: 0, ships: 0, harbour: -1, sail: false, lanes: [], mother: -1, colonies: [], power: false };
 
 /** Ce que l'affichage reçoit d'une tribu. */
 export interface TribeView {
@@ -1388,6 +1413,7 @@ export interface TribeView {
   atWar: number[];
   ties: TieView[];
   realm: RealmView;
+  sea: SeaView;
   /** Le chef et son caractère. */
   chief: string;
   /** Malades de la fièvre en ce moment (0 = pas d'épidémie). */
@@ -1479,6 +1505,7 @@ export function packPeople(p: People, detail?: number): PeopleView {
       atWar: [],
       ties: [],
       realm: NO_REALM,
+      sea: NO_SEA,
       chief: '',
       sick: 0,
       found: '',
@@ -1509,6 +1536,7 @@ export function packPeople(p: People, detail?: number): PeopleView {
     v2.atWar = t.atWar.filter((id) => p.tribes[id].population > 0);
     v2.ties = ties(p, t);
     v2.realm = realmView(p, t);
+    v2.sea = seaView(p, t);
     const c = v.leaders[t.id];
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;

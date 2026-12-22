@@ -7,6 +7,7 @@ import { isVillage, scribes } from './cohesion';
 import { allied, atWar, avgHunger, balance, declareWar, endWar, remember, startWar, strength, traded } from './diplomacy';
 import { honor } from './prestige';
 import { understanding } from './speech';
+import { goesBySea, seaLeg, wayTo } from './seafaring';
 
 /** Nature du lien : juré, imposé, ou gouverné de l'intérieur par quelqu'un que le suzerain a envoyé. */
 export type Bond = '' | 'serment' | 'conquête' | 'province';
@@ -103,14 +104,15 @@ export const canRule = (t: Tribe) => isVillage(t) && t.granary >= 0.5 && t.popul
 
 export const roadBetween = (A: Tribe, B: Tribe) => (A.id < B.id ? A.roads[B.id] : B.roads[A.id]) ?? 0;
 
-/** Distance ressentie : une bonne route la réduit presque de moitié, des relais encore plus. */
-const travel = (A: Tribe, B: Tribe, W: number) => dist(A.campX, A.campY, B.campX, B.campY, W) * (1 - 0.45 * roadBetween(A, B)) * (A.relays || B.relays ? 0.6 : 1);
+/** Distance ressentie : une bonne route la réduit presque de moitié, des relais encore plus, et des navires passent par la mer. */
+const travel = (p: People, A: Tribe, B: Tribe, W: number) =>
+  Math.min(dist(A.campX, A.campY, B.campX, B.campY, W) * (1 - 0.45 * roadBetween(A, B)) * (A.relays || B.relays ? 0.6 : 1), seaLeg(p, A, B));
 
 /** Distance de B au village le plus proche du domaine de A : on avance de proche en proche. */
-export const realmDistance = (p: People, A: Tribe, B: Tribe, W: number) => Math.min(...realmOf(p, A).map((t) => dist(t.campX, t.campY, B.campX, B.campY, W)));
+export const realmDistance = (p: People, A: Tribe, B: Tribe, W: number) => Math.min(...realmOf(p, A).map((t) => wayTo(p, t, B, W)));
 
 const inReach = (p: People, A: Tribe, B: Tribe, W: number) => {
-  const d = dist(A.campX, A.campY, B.campX, B.campY, W);
+  const d = wayTo(p, A, B, W);
   return d <= REACH || (d <= FAR_REACH && scribes(p, A) && realmDistance(p, A, B, W) <= REACH);
 };
 
@@ -252,7 +254,7 @@ export function dailyRealm(p: People, world: World, rng: Rng, chronicle: Chronic
   }
   if (day % 10 === 0) {
     leagues(alive, rng, chronicle, tick);
-    visits(alive, rng, chronicle, tick, W);
+    visits(p, alive, rng, chronicle, tick, W);
     roads(alive, world, chronicle, tick);
   }
 }
@@ -266,7 +268,7 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
   }
   const cv = leaderOf(p, V), cl = leaderOf(p, L);
   if (cv < 0 || cl < 0) return;
-  const far = travel(V, L, W);
+  const far = travel(p, V, L, W);
 
   // Une fois par an, le tribut prend la route ; une partie se perd en chemin.
   if (day % 360 === V.id % 360) {
@@ -280,7 +282,7 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
     L.flow += got * 0.45;
     if (!V.paid && due > 1) {
       V.paid = true;
-      chronicle.add(tick, `Des porteurs de la tribu ${V.name} apportent à la tribu ${L.name} une part de leur récolte : c'est leur premier tribut.`, V.id);
+      chronicle.add(tick, `${goesBySea(p, V, L, W) ? 'Des navires' : 'Des porteurs'} de la tribu ${V.name} apportent à la tribu ${L.name} une part de leur récolte : c'est leur premier tribut.`, V.id);
     }
   }
 
@@ -454,7 +456,7 @@ function seekProtection(p: People, V: Tribe, alive: Tribe[], rng: Rng, chronicle
   let best: Tribe | null = null, bestScore = 0;
   for (const L of alive) {
     if (L === V || L === enemy || !canRule(L) || atWar(V, L) || sameRealm(p, V, L) || vassalsOf(p, V).includes(L)) continue;
-    const far = travel(V, L, W), r = V.relations[L.id] ?? -1;
+    const far = travel(p, V, L, W), r = V.relations[L.id] ?? -1;
     if (far > 12 || r < 0 || strength(p, L) < 1.3 * own) continue;
     if (!enemy && L.grain < 10 * L.population) continue;
     const s = r + 0.2 * Math.min(3, strength(p, L) / Math.max(1, own)) - 0.04 * far;
@@ -514,12 +516,12 @@ function leagues(alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number): 
 }
 
 /** Un village ne bouge plus : on finit par savoir qui vit à côté, et par y porter ce qu'on a en trop. */
-function visits(alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
+function visits(p: People, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
   for (const A of alive) {
     if (!isVillage(A)) continue;
     for (const B of alive) {
       if (B.id <= A.id || !isVillage(B) || atWar(A, B)) continue;
-      const far = travel(A, B, W);
+      const far = travel(p, A, B, W);
       if (far > 7) continue;
       if (A.relations[B.id] === undefined) {
         if (!rng.chance(0.03 / (1 + far))) continue;
@@ -528,26 +530,26 @@ function visits(alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number, W:
         continue;
       }
       if (A.relations[B.id] < -0.3 || !rng.chance(0.25 / (1 + far))) continue;
-      const deal = exchange(A, B) || exchange(B, A);
-      if (deal) traded(A, B, deal, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`]);
+      const deal = swap(A, B) || swap(B, A);
+      if (deal) traded(A, B, deal.what, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`]);
     }
   }
 }
 
-/** A donne des jarres ou des outils qu'elle a en trop, contre du grain de B. Renvoie ce qui a été échangé. */
-function exchange(A: Tribe, B: Tribe): string {
-  if (B.grain < 15 * B.population || A.grain > 1.5 * B.grain) return '';
-  const lot = 0.1 * B.population;
+/** A donne des jarres ou des outils qu'elle a en trop, contre du grain de B (`load` : combien on peut en porter). Renvoie ce qui a été échangé. */
+export function swap(A: Tribe, B: Tribe, load = 1): { what: string; grain: number } | null {
+  if (B.grain < 15 * B.population || A.grain > 1.5 * B.grain) return null;
+  const lot = 0.1 * B.population * load;
   if (A.tools > 2 * lot && B.tools < A.tools / 2) {
     A.tools -= lot;
     B.tools += lot;
   } else if (A.jars > 10 * lot && B.jars < A.jars / 2) {
     A.jars -= 5 * lot;
     B.jars += 5 * lot;
-  } else return '';
+  } else return null;
   B.grain -= 3 * lot;
   A.grain += 3 * lot;
-  return 'des outils et des jarres contre du grain';
+  return { what: 'des outils et des jarres contre du grain', grain: 3 * lot };
 }
 
 /**

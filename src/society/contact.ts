@@ -137,8 +137,8 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   if (next > 0.1) {
     // On apprend d'autant mieux qu'on se comprend.
     const u = 0.25 + 0.75 * understanding(A, B);
-    exchange(p, i, j, A, B, u, chronicle, tick);
-    exchange(p, j, i, B, A, u, chronicle, tick);
+    shareSkills(p, i, j, A, B, u, chronicle, tick);
+    shareSkills(p, j, i, B, A, u, chronicle, tick);
     // Troc : ce qu'on a en trop contre ce qui nous manque.
     const what = barter(p, i, j);
     if (what) {
@@ -152,7 +152,7 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
 }
 
 /** j (de la tribu To) apprend de i (tribu From) ce que i sait mieux que lui. */
-function exchange(p: People, i: number, j: number, From: Tribe, To: Tribe, u: number, chronicle: Chronicle, tick: number) {
+export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tribe, u: number, chronicle: Chronicle, tick: number) {
   const all = skillTables(p).all;
   for (let n = 0; n < SKILLS.length; n++) {
     const s = SKILLS[n], k = all[n];

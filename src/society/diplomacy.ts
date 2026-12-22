@@ -1,4 +1,4 @@
-import { dist, leaderOf, type People, type Tribe } from '../agents/people';
+import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
@@ -6,6 +6,7 @@ import { understanding } from './speech';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
 import { callRealm, conquers, demandSubmission, hegemony, realmDistance, sameRealm, submit, vassalHelp } from './realm';
+import { goesBySea, wayTo } from './seafaring';
 import { aiCouncil, askCouncil, type CouncilKind } from './council-ai';
 import { describeTraits } from '../mind/personality';
 import { KNOWS } from '../mind/learning';
@@ -256,7 +257,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     if (aiCouncil.on && aiCouncil.busy(A.id, B.id)) continue;
     // Entre suzerain et vassaux, c'est la fidélité qui décide (voir realm.ts).
     if (sameRealm(p, A, B)) continue;
-    const d = dist(A.campX, A.campY, B.campX, B.campY, W);
+    const d = wayTo(p, A, B, W);
     if (d > (A.empire || A.kingdom ? 32 : 25)) continue; // trop loin pour compter
     const { grief, good } = ledger(A, B);
     const sb = power(p, B);
@@ -541,12 +542,13 @@ function maybeRaid(p: People, A: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
     const sa = strength(p, A) + vassalHelp(p, A), sb = (strength(p, B) + vassalHelp(p, B)) * (1 + 0.8 * B.wall); // un rempart décourage et protège
     const want = (0.3 + hunger + covet(B, A)) * (0.3 + bold) * Math.min(1.5, sa / Math.max(1, sb));
     if (!rng.chance(0.03 * want)) continue;
-    raid(p, A, B, sa, sb, rng, chronicle, tick);
+    raid(p, A, B, sa, sb, rng, chronicle, tick, goesBySea(p, A, B, W) ? 'débarque de ses navires et ' : '');
     return;
   }
 }
 
-function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, chronicle: Chronicle, tick: number) {
+/** @param landing « débarque de ses navires et », si l'on vient par la mer. */
+function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, chronicle: Chronicle, tick: number, landing: string) {
   A.lastRaid = tick;
   B.attackedAt = tick;
   // Les défenseurs se battent chez eux : un léger avantage.
@@ -574,7 +576,7 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
   let spoils = '';
   if (win && conquers(p, A, B, sa, sb, rng)) {
     submit(p, B, A, 'conquête', tick);
-    chronicle.add(tick, `La tribu ${A.name} prend le village de la tribu ${B.name}. Au lieu de le vider, elle lui laisse ses champs contre une part de chaque récolte : la tribu ${B.name} devient sa vassale. Blessés : ${hurt.join(', ')}.`, A.id);
+    chronicle.add(tick, `La tribu ${A.name} ${landing}prend le village de la tribu ${B.name}. Au lieu de le vider, elle lui laisse ses champs contre une part de chaque récolte : la tribu ${B.name} devient sa vassale. Blessés : ${hurt.join(', ')}.`, A.id);
     return;
   }
   if (win) {
@@ -598,8 +600,8 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
   chronicle.add(
     tick,
     win
-      ? `La tribu ${A.name} attaque le camp de la tribu ${B.name}${spoils}. Blessés : ${hurt.join(', ')}.`
-      : `La tribu ${A.name} attaque le camp de la tribu ${B.name}, mais elle est repoussée. Blessés : ${hurt.join(', ')}.`,
+      ? `La tribu ${A.name} ${landing}attaque le camp de la tribu ${B.name}${spoils}. Blessés : ${hurt.join(', ')}.`
+      : `La tribu ${A.name} ${landing}attaque le camp de la tribu ${B.name}, mais elle est repoussée. Blessés : ${hurt.join(', ')}.`,
     A.id,
   );
 }
