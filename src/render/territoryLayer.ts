@@ -107,8 +107,9 @@ export function drawTerritory(
   const left = cam.viewW / 2 - cam.cx * z;
   const top = cam.viewH / 2 - cam.cy * z;
   const span = worldW * z;
-  // De loin, un aplat lisible ; de près, presque rien pour laisser voir le paysage, mais la frontière reste.
-  const fill = (z < 12 ? 0.3 : z < 60 ? 0.14 : 0.06) * (roaming ? 0.4 : 1);
+  // De loin, un aplat lisible ; de près, un voile léger qui laisse voir le paysage, et une frontière plus épaisse.
+  const fill = (z < 12 ? 0.3 : z < 60 ? 0.16 : 0.12) * (roaming ? 0.4 : 1);
+  const w = Math.min(4, Math.max(1.75, z / 40));
   ctx.save();
   ctx.lineJoin = 'round';
   for (let ox = left - Math.ceil(left / span) * span - span; ox < cam.viewW + span; ox += span) {
@@ -131,18 +132,18 @@ export function drawTerritory(
       ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${strong ? fill * 1.6 : fill})`;
       ctx.fill('evenodd');
       if (roaming) {
-        ctx.setLineDash([5, 5]);
-        ctx.lineWidth = 1.25;
+        ctx.setLineDash([5 * w / 1.75, 5 * w / 1.75]);
+        ctx.lineWidth = 1.25 * w / 1.75;
         ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.7)`;
         ctx.stroke();
         continue;
       }
       // Un liseré sombre sous la frontière pour qu'elle se lise sur tous les terrains.
       ctx.setLineDash([]);
-      ctx.lineWidth = strong ? 4.5 : 3.5;
+      ctx.lineWidth = (strong ? 4.5 : 3.5) * w / 1.75;
       ctx.strokeStyle = 'rgba(20,17,13,0.45)';
       ctx.stroke();
-      ctx.lineWidth = strong ? 2.5 : 1.75;
+      ctx.lineWidth = (strong ? 2.5 : 1.75) * w / 1.75;
       ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.95)`;
       ctx.stroke();
     }

@@ -6,6 +6,7 @@ import { understanding } from './speech';
 import { honor } from './prestige';
 import { aiCouncil, askCouncil } from './council-ai';
 import { describeTraits } from '../mind/personality';
+import { KNOWS } from '../mind/learning';
 
 /**
  * Échanges et conflits entre tribus, décidés pour de vraies raisons.
@@ -126,7 +127,9 @@ export function strength(p: People, t: Tribe): number {
   let s = 0;
   for (const i of p.members[t.id] ?? []) {
     if (p.age[i] < 15 || p.age[i] > 50 || p.health[i] < 0.4) continue;
-    s += (p.sex[i] ? 1 : 0.6) * (1 + 0.5 * Math.min(1, p.tool[i] * 2)) * (0.6 + 0.6 * (1 - p.caution[i]));
+    // Des armes de métal pèsent lourd dans un combat.
+    const metal = p.know.bronze[i] >= KNOWS ? 1.4 : p.know.copper[i] >= KNOWS ? 1.15 : 1;
+    s += (p.sex[i] ? 1 : 0.6) * (1 + 0.5 * Math.min(1, p.tool[i] * 2)) * (0.6 + 0.6 * (1 - p.caution[i])) * metal;
   }
   return s;
 }

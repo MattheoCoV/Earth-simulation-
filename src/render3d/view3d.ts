@@ -94,7 +94,7 @@ export class View3D {
   private world: World | null = null;
   private climate: ClimateView | null = null;
   private burnt: Uint8Array | undefined;
-  private land: { owner: Int16Array; tribes: { id: number; color: [number, number, number] }[] } | null = null;
+  private land: { owner: Int16Array; tribes: { id: number; color: [number, number, number] }[]; range?: Int16Array | null } | null = null;
   private targetY = 0;
   private showNight = 1;
   private rainLevel = 0;
@@ -248,7 +248,7 @@ export class View3D {
 
     this.targetY = NaN;
     if (this.climate && this.climate.snow.length === world.width * world.height) this.setClimate(this.climate, this.burnt);
-    if (this.land) this.terrain.setTerritory(this.land.owner, this.land.tribes);
+    if (this.land) this.terrain.setTerritory(this.land.owner, this.land.tribes, this.land.range);
   }
 
   /** Nouvelle planète : on oublie les saisons et les territoires de l'ancienne. */
@@ -265,9 +265,9 @@ export class View3D {
     this.flora?.setClimate(c, burnt);
   }
 
-  setTerritory(owner: Int16Array, tribes: { id: number; color: [number, number, number] }[]): void {
-    this.land = { owner, tribes };
-    this.terrain?.setTerritory(owner, tribes);
+  setTerritory(owner: Int16Array, tribes: { id: number; color: [number, number, number] }[], range?: Int16Array | null): void {
+    this.land = { owner, tribes, range };
+    this.terrain?.setTerritory(owner, tribes, range);
   }
 
   setFire(fire: FireView, now: number): void {
@@ -371,7 +371,8 @@ export class View3D {
     if (!this.turning) this.shownYaw = goal;
     const dist = this.placeCamera(cam);
     terrain.place(cam.cx);
-    terrain.landStrength = 0.6 * (cam.zoom < 20 ? 1 : cam.zoom < 40 ? (40 - cam.zoom) / 20 : 0);
+    // Les territoires restent lisibles à tous les zooms : un voile plus fort de loin, une frontière fine de près.
+    terrain.setLandLook(cam.zoom < 20 ? 1 : cam.zoom < 80 ? 1 - (0.6 * (cam.zoom - 20)) / 60 : 0.4, 1, Math.min(0.45, Math.max(0.03, 6 / cam.zoom)));
 
     // Le jour et la nuit apparaissent et disparaissent en douceur.
     this.showNight += ((f.daylight ? 1 : 0) - this.showNight) * Math.min(1, f.dt / 400);
