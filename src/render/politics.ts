@@ -1,5 +1,7 @@
 import type { TribeView } from '../agents/people';
 import type { Camera } from './camera';
+import { iconPath } from '../ui/icons';
+import { STATUS_COLOR, tiePairs, type MapMode, type Status } from './mapModes';
 
 /** Une catastrophe en cours, telle que l'affichage la reçoit. */
 export interface AnomalyView {
@@ -11,9 +13,6 @@ export interface AnomalyView {
   s: number;
 }
 
-const ALLY = '143,179,106';
-const WAR = '217,105,74';
-
 /** Abscisse à l'écran la plus proche du centre de la vue (la planète fait le tour). */
 function screenX(cam: Camera, wx: number, W: number): number {
   let dx = wx - cam.cx;
@@ -21,51 +20,79 @@ function screenX(cam: Camera, wx: number, W: number): number {
   return cam.viewW / 2 + dx * cam.zoom;
 }
 
+/** Où tombe un point de la planète à l'écran (null : hors de vue, derrière la caméra). */
+export type Project = (x: number, y: number) => [number, number] | null;
+
+/** La projection de la carte 2D, sans repli est-ouest (voir drawTies). */
+export const flat = (cam: Camera): Project => (x, y) => [cam.viewW / 2 + (x - cam.cx) * cam.zoom, cam.viewH / 2 + (y - cam.cy) * cam.zoom];
+
+const BADGE: Partial<Record<Status, string>> = { 'en guerre': 'swords', alliée: 'handshake' };
+const badgePaths = new Map<string, Path2D>();
+
 /**
  * Les liens entre tribus, de camp à camp : un trait plein vert pour une alliance,
- * des tirets rouge brique pour une guerre. Discrets de près, nets de loin.
+ * des tirets rouge brique pour une guerre. Sur la carte diplomatique, on ajoute les liens plus
+ * faibles, une icône au milieu du trait, et seuls restent ceux de la tribu choisie (focus).
  */
-export function drawTies(ctx: CanvasRenderingContext2D, cam: Camera, tribes: TribeView[], W: number): void {
+export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, tribes: TribeView[], W: number, mode: MapMode = 'normal', focus = -1): void {
   const z = cam.zoom;
+  const diplomacy = mode === 'diplomatie';
   const alpha = z > 60 ? 0.35 : 0.9;
+  const badges: [number, number, Status][] = [];
   ctx.save();
   ctx.lineCap = 'round';
-  for (const A of tribes) {
-    if (!A.population) continue;
-    for (const [list, color, dash] of [
-      [A.allies, ALLY, []],
-      [A.atWar, WAR, [7, 6]],
-    ] as [number[], string, number[]][]) {
-      for (const id of list) {
-        if (id < A.id) continue; // une seule fois par paire
-        const B = tribes[id];
-        if (!B?.population) continue;
-        const ax = screenX(cam, A.campX, W);
-        let dx = B.campX - A.campX;
-        dx -= Math.round(dx / W) * W;
-        const bx = ax + dx * z;
-        const ay = cam.viewH / 2 + (A.campY - cam.cy) * z;
-        const by = cam.viewH / 2 + (B.campY - cam.cy) * z;
-        // On s'arrête un peu avant les camps pour ne pas les cacher.
-        const len = Math.hypot(bx - ax, by - ay);
-        const gap = Math.min(len / 3, Math.max(10, z * 1.2));
-        if (len < 2 * gap + 4) continue;
-        const ux = (bx - ax) / len, uy = (by - ay) / len;
-        ctx.setLineDash(dash);
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = `rgba(20,17,13,${alpha * 0.5})`;
-        ctx.beginPath();
-        ctx.moveTo(ax + ux * gap, ay + uy * gap);
-        ctx.lineTo(bx - ux * gap, by - uy * gap);
-        ctx.stroke();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = `rgba(${color},${alpha})`;
-        ctx.stroke();
-      }
-    }
+  // Les liens forts par-dessus les faibles.
+  const pairs = tiePairs(tribes, diplomacy, focus).sort((p, q) => strengthOf(p.status) - strengthOf(q.status));
+  for (const { a: A, b: B, status } of pairs) {
+    let ax = A.campX - cam.cx;
+    ax = cam.cx + ax - Math.round(ax / W) * W;
+    let dx = B.campX - A.campX;
+    dx -= Math.round(dx / W) * W;
+    const pa = project(ax, A.campY), pb = project(ax + dx, B.campY);
+    if (!pa || !pb) continue;
+    // On s'arrête un peu avant les camps pour ne pas les cacher.
+    const len = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+    const gap = Math.min(len / 3, Math.max(10, z * 1.2));
+    if (len < 2 * gap + 4) continue;
+    const ux = (pb[0] - pa[0]) / len, uy = (pb[1] - pa[1]) / len;
+    const strong = strengthOf(status) > 0;
+    const w = strong ? (diplomacy ? 3 : 2) : 1.5;
+    const al = strong ? alpha : alpha * (focus >= 0 ? 0.9 : 0.55);
+    const color = STATUS_COLOR[status].join(',');
+    ctx.setLineDash(status === 'en guerre' ? [7, 6] : status === 'méfiante' ? [2, 6] : []);
+    ctx.lineWidth = w + 2;
+    ctx.strokeStyle = `rgba(20,17,13,${al * 0.5})`;
+    ctx.beginPath();
+    ctx.moveTo(pa[0] + ux * gap, pa[1] + uy * gap);
+    ctx.lineTo(pb[0] - ux * gap, pb[1] - uy * gap);
+    ctx.stroke();
+    ctx.lineWidth = w;
+    ctx.strokeStyle = `rgba(${color},${al})`;
+    ctx.stroke();
+    if (diplomacy && BADGE[status] && len > 70) badges.push([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, status]);
+  }
+  ctx.setLineDash([]);
+  for (const [x, y, status] of badges) {
+    const name = BADGE[status]!;
+    if (!badgePaths.has(name)) badgePaths.set(name, iconPath(name));
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, Math.PI * 2);
+    ctx.fillStyle = '#1b1712';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = `rgb(${STATUS_COLOR[status].join(',')})`;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(x - 7, y - 7);
+    ctx.scale(14 / 24, 14 / 24);
+    ctx.lineWidth = 2.2;
+    ctx.stroke(badgePaths.get(name)!);
+    ctx.restore();
   }
   ctx.restore();
 }
+
+const strengthOf = (s: Status) => (s === 'en guerre' ? 2 : s === 'alliée' ? 1 : 0);
 
 /**
  * Les régions frappées par une sécheresse (ocre) ou un grand froid (bleu pâle) : un voile doux

@@ -328,6 +328,13 @@ export function renderLegend(): string {
       ${row(veil('214,160,80'), 'Une région frappée par la sécheresse (vue de loin).')}
       ${row(veil('190,215,240'), 'Une région prise par le grand froid (vue de loin).')}
   </ul>
+    <h3>Les cartes</h3>
+    <ul class="legend">
+      ${row(icon('mountain', 16), 'Paysage : la planète telle qu’elle est.')}
+      ${row(icon('flag', 16), 'Territoires : qui tient quelles terres.')}
+      ${row(icon('handshake', 16), 'Diplomatie : guerres, alliances, amitiés et méfiances. Touchez une tribu pour voir le monde à travers elle.')}
+      ${row(icon('milestone', 16), 'Âges : plus c’est clair, plus la tribu est avancée.')}
+    </ul>
     <h3>Les âges de la préhistoire</h3>
     <ol class="ages">
       ${AGE_STEPS.map((a, k) => `<li><b>${a.name}</b><span>${k ? `Il faut ${listFr(a.needs.map(([n]) => n))}.` : 'Le point de départ : on taille la pierre, on cueille, on chasse.'}</span></li>`).join('')}
@@ -338,7 +345,7 @@ export function renderLegend(): string {
       ${row(icon('play', 16), 'Lecture, pause et vitesses : de 1 heure par seconde jusqu’à ×20.')}
       ${row(icon('skip-forward', 16), 'Avance vite jusqu’au prochain grand moment, puis s’arrête.')}
       ${row(icon('book-open', 16), 'La chronique : tout ce qui s’est passé, tribu par tribu.')}
-      ${row(icon('chart-line', 16), 'L’histoire : la courbe des populations et ses grands moments.')}
+      ${row(icon('chart-line', 16), 'L’histoire : la population, les terres et les savoirs de chaque tribu, ensemble ou une par une.')}
       ${row(icon('milestone', 16), 'Sur la courbe, une tribu qui entre dans un nouvel âge.')}
       ${row(icon('globe', 16), 'Une nouvelle planète.')}
       ${row(icon('box', 16), 'Passer de la carte 2D à la vue en relief, et revenir.')}

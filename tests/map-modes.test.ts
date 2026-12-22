@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import type { TribeView } from '../src/agents/people';
+import { SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, regions, tiePairs } from '../src/render/mapModes';
+import { placeMarks, type TribeMark } from '../src/render/tribeMarks';
+import { TRIBE_COLORS, pickColor, type Rgb } from '../src/society/colors';
+import { highlighted, niceStep, spread } from '../src/ui/history';
+
+const tribe = (id: number, over: Partial<TribeView> = {}) => ({ id, name: `T${id}`, color: TRIBE_COLORS[id], campX: 0, campY: 0, population: 20, ties: [], age: 'A', ...over }) as unknown as TribeView;
+
+/** Couleur en OKLab : la distance y suit ce que l'œil distingue. */
+function oklab([r, g, b]: Rgb): number[] {
+  const f = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const [R, G, B] = [f(r), f(g), f(b)];
+  const l = Math.cbrt(0.4122 * R + 0.5363 * G + 0.0514 * B), m = Math.cbrt(0.2119 * R + 0.6807 * G + 0.1074 * B), s = Math.cbrt(0.0883 * R + 0.2817 * G + 0.63 * B);
+  return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s];
+}
+
+describe('couleurs des tribus', () => {
+  it('24 couleurs, toutes distinctes à l’œil', () => {
+    const lab = TRIBE_COLORS.map(oklab);
+    expect(lab.length).toBe(24);
+    for (let i = 0; i < lab.length; i++) for (let j = 0; j < i; j++) expect(Math.hypot(...lab[i].map((v, k) => v - lab[j][k])) * 100).toBeGreaterThan(8);
+  });
+
+  it('une nouvelle tribu prend une couleur libre, puis celle d’une tribu disparue', () => {
+    const all = TRIBE_COLORS.map((color) => ({ color, population: 10 }));
+    expect(pickColor(all.slice(0, 7))).toBe(TRIBE_COLORS[7]);
+    all[5].population = 0;
+    expect(pickColor(all)).toBe(TRIBE_COLORS[5]);
+  });
+});
+
+describe('cartes à thème', () => {
+  it('diplomatie : une fois par paire, l’avis le plus froid, sans les disparues', () => {
+    const tribes = [
+      tribe(0, { ties: [{ id: 1, status: 'amicale', why: '' }, { id: 2, status: 'en guerre', why: '' }, { id: 3, status: 'alliée', why: '' }] }),
+      tribe(1, { ties: [{ id: 0, status: 'méfiante', why: '' }] }),
+      tribe(2, { ties: [{ id: 0, status: 'en guerre', why: '' }] }),
+      tribe(3, { population: 0 }),
+    ];
+    expect(tiePairs(tribes, true).map((p) => p.status).sort()).toEqual(['en guerre', 'méfiante']);
+    expect(tiePairs(tribes, false).map((p) => p.status)).toEqual(['en guerre']);
+    // Vu par la tribu 0, la tribu 1 est une amie.
+    expect(tiePairs(tribes, true, 0).find((p) => p.b.id === 1)?.status).toBe('amicale');
+    const seen = landColors('diplomatie', [...tribes.slice(0, 3), tribe(3)], 1, []);
+    expect(seen.get(1)).toEqual(SELF_COLOR);
+    expect(seen.get(0)).toEqual(STATUS_COLOR.méfiante);
+    expect(seen.get(3)).toEqual(UNKNOWN_COLOR);
+  });
+
+  it('régions : de proche en proche, même par-dessus le bord de la planète', () => {
+    const at = (id: number, campX: number) => tribe(id, { campX });
+    const groups = regions([at(0, 2), at(1, 198), at(2, 100), at(3, 10)], 200);
+    expect(groups.map((g) => g.map((t) => t.id).sort())).toEqual([[0, 1, 3], [2]]);
+  });
+
+  it('les noms ne se chevauchent pas, et la tribu choisie garde toujours le sien', () => {
+    const marks: TribeMark[] = Array.from({ length: 12 }, (_, k) => ({ x: 100 + k * 5, y: 100, text: `Tribu${k}`, color: [0, 0, 0], weight: k, first: k === 0 }));
+    const at = placeMarks(marks, () => 50);
+    expect(at[0]).not.toBeNull();
+    const boxes = at.filter((p) => p !== null);
+    expect(boxes.length).toBeLessThan(12);
+    for (let i = 0; i < boxes.length; i++) for (let j = 0; j < i; j++) expect(Math.abs(boxes[i]![0] - boxes[j]![0]) >= 56 || Math.abs(boxes[i]![1] - boxes[j]![1]) >= 16).toBe(true);
+  });
+});
+
+describe('histoire en grand', () => {
+  it('colore les plus grandes tribus vivantes, ou celles qu’on a choisies', () => {
+    const v = Array.from({ length: 20 }, (_, id) => ({ id, value: id, alive: id !== 19 }));
+    expect([...highlighted(v, new Set())].sort((a, b) => a - b)).toEqual([11, 12, 13, 14, 15, 16, 17, 18]);
+    expect([...highlighted(v, new Set([3]))]).toEqual([3]);
+  });
+
+  it('écarte les noms au bout des courbes sans sortir du graphique', () => {
+    const ys = spread([100, 100, 98, 101], 15, 0, 110).sort((a, b) => a - b);
+    expect(ys[3]).toBeLessThanOrEqual(110);
+    for (let k = 1; k < 4; k++) expect(ys[k] - ys[k - 1]).toBeGreaterThanOrEqual(15);
+  });
+
+  it('gradue avec des pas ronds', () => {
+    expect([0.3, 1.5, 12, 23, 70].map(niceStep)).toEqual([1, 2, 20, 50, 100]);
+  });
+});
