@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Motion } from '../src/render/motion';
-import { LAKE_MIN, RIVER_MIN, computeRivers } from '../src/render/rivers';
+import { LAKE_MIN, RIVER_MIN, computeRivers } from '../src/world/rivers';
 import { generateWorld } from '../src/world/generate';
 
 const ids = (...v: number[]) => Int32Array.from(v);

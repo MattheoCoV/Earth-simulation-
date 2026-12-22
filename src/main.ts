@@ -20,6 +20,7 @@ import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
 import type { ClimateView } from './climate/climate';
 import type { World } from './world/world';
+import { waterways } from './world/waterways';
 import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
 import type { Look, Quality, View3D } from './render3d/view3d';
 import { listModels, loadSettings, saveSettings } from './llm/ollama';
@@ -954,6 +955,8 @@ function frame(now: number) {
   const paused = !latest || latest.paused;
   if (!paused) visualTime += dt;
   const moving = motion.frame(now);
+  // La simulation place les gens à la case près : on ramène au bord ceux qui seraient au milieu d'un lac.
+  if (world) waterways(world).ashore(motion.ids, motion.x, motion.y);
   // La caméra suit l'habitant choisi.
   if (following >= 0 && camera && latest) {
     const k = latest.people.id.indexOf(following);

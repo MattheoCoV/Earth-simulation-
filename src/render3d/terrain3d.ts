@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import type { World } from '../world/world';
-import { LAKE_MIN, RIVER_MIN, computeRivers } from '../render/rivers';
-import { Heights, hash } from './heights';
+import { LAKE_POINTS, RIVER_STEPS, lakeRadius, waterways } from '../world/waterways';
+import { Heights } from './heights';
 
 /**
  * Valeurs partagées par tous les matériaux qui montrent le jour et la nuit sur la planète
@@ -432,120 +432,63 @@ export class Terrain3D {
     return out;
   }
 
-  /**
-   * Eau douce par case : morceaux de rivière (x0, y0, x1, y1, demi-largeur) et lacs (x, y, rayon, 0, -1),
-   * pour ne pas faire pousser d'arbres dedans.
-   */
-  private readonly wet = new Map<number, number[]>();
-
-  /** Le point (x, y) est-il dans une rivière ou un lac (à `margin` près) ? */
+  /** Le point (x, y) est-il dans une rivière ou un lac (à `margin` près) ? Pour ne pas y faire pousser d'arbres. */
   isWet(x: number, y: number, margin: number): boolean {
-    const W = this.world.width;
-    const list = this.wet.get(Math.floor(y) * W + (((Math.floor(x) % W) + W) % W));
-    if (!list) return false;
-    for (let k = 0; k < list.length; k += 5) {
-      let dx = x - list[k];
-      if (dx > W / 2) dx -= W;
-      if (dx < -W / 2) dx += W;
-      const dy = y - list[k + 1];
-      if (list[k + 4] < 0) {
-        if (Math.hypot(dx, dy) < list[k + 2] + margin) return true;
-        continue;
-      }
-      // Distance au segment.
-      const sx = list[k + 2] - list[k], sy = list[k + 3] - list[k + 1];
-      const t = Math.max(0, Math.min(1, (dx * sx + dy * sy) / (sx * sx + sy * sy || 1)));
-      if (Math.hypot(dx - sx * t, dy - sy * t) < list[k + 4] + margin) return true;
-    }
-    return false;
-  }
-
-  private markWet(x0: number, y0: number, x1: number, y1: number, r: number, entry: number[]): void {
-    const { width: W, height: H } = this.world;
-    const m = r + 0.08;
-    for (let ty = Math.max(0, Math.floor(Math.min(y0, y1) - m)); ty <= Math.min(H - 1, Math.floor(Math.max(y0, y1) + m)); ty++)
-      for (let tx = Math.floor(Math.min(x0, x1) - m); tx <= Math.floor(Math.max(x0, x1) + m); tx++) {
-        const key = ty * W + (((tx % W) + W) % W);
-        let list = this.wet.get(key);
-        if (!list) this.wet.set(key, (list = []));
-        list.push(...entry);
-      }
+    return waterways(this.world).isWet(x, y, margin);
   }
 
   /** Rivières (rubans qui suivent la pente en courbes douces) et lacs (nappes au fond des cuvettes). */
   private buildRivers(): THREE.BufferGeometry {
-    const { world, heights } = this;
-    const { width: W, height: H } = world;
-    const { down, flow } = computeRivers(world);
-    // Pour chaque case, l'affluent principal (celui qui apporte le plus d'eau) : la rivière en vient sans faire d'angle.
-    const up = new Int32Array(W * H).fill(-1);
-    for (let i = 0; i < W * H; i++) {
-      const d = down[i];
-      if (d >= 0 && flow[i] >= RIVER_MIN && (up[d] < 0 || flow[i] > flow[up[d]])) up[d] = i;
-    }
-    const px = (i: number) => (i % W) + 0.5 + (hash(i, 7001) - 0.5) * 0.55;
-    const py = (i: number) => ((i / W) | 0) + 0.5 + (hash(i, 7002) - 0.5) * 0.55;
-    const width = (i: number) => Math.min(0.14, 0.012 + 0.008 * Math.sqrt(flow[i]));
+    const { heights } = this;
+    const { rivers, lakes } = waterways(this.world);
     const pos: number[] = [], idx: number[] = [];
     const LIFT = 0.006;
-    for (let i = 0; i < W * H; i++) {
-      // Pas de rivière sur la banquise ni sur les neiges éternelles.
-      if (world.elevation[i] < 0 || world.biome[i] === Biome.Ice || world.biome[i] === Biome.Snow) continue;
-      const d = down[i];
-      if (d < 0) {
-        // Cuvette sans issue : un lac, si assez d'eau y arrive.
-        if (flow[i] >= LAKE_MIN) {
-          const r = Math.min(0.8, 0.25 + 0.05 * Math.sqrt(flow[i])), y = heights.at(px(i), py(i)) + Math.min(0.05, r * 0.08);
-          this.markWet(px(i) - r * 1.3, py(i) - r * 1.3, px(i) + r * 1.3, py(i) + r * 1.3, 0, [px(i), py(i), r * 1.28, 0, -1]);
-          const base = pos.length / 3;
-          pos.push(px(i), y, py(i));
-          for (let k = 0; k < 16; k++) {
-            const a = (k / 16) * Math.PI * 2, rr = r * (1 + 0.18 * Math.sin(a * 2 + hash(i, 80) * 6) + 0.1 * Math.sin(a * 3 + hash(i, 81) * 6));
-            pos.push(px(i) + Math.cos(a) * rr, y, py(i) + Math.sin(a) * rr);
-            idx.push(base, base + 1 + ((k + 1) % 16), base + 1 + k);
-          }
-        }
-        continue;
+    for (const lake of lakes) {
+      // La nappe est plate : elle monte au plus jusqu'au point le plus bas de son pourtour (sinon elle flotterait
+      // au-dessus du terrain), et s'arrête là où le sol sort de l'eau.
+      const bottom = heights.at(lake.x, lake.y);
+      const RINGS = 24;
+      const rim = (k: number, f: number): [number, number] => {
+        const a = (k / LAKE_POINTS) * Math.PI * 2, r = lakeRadius(lake, a) * f;
+        return [lake.x + Math.cos(a) * r, lake.y + Math.sin(a) * r];
+      };
+      let spill = Infinity;
+      for (let k = 0; k < LAKE_POINTS; k++) {
+        let top = bottom;
+        for (let s = 1; s <= RINGS; s++) top = Math.max(top, heights.at(...rim(k, s / RINGS)));
+        spill = Math.min(spill, top);
       }
-      if (flow[i] < RIVER_MIN) continue;
-      const toSea = world.elevation[d] < 0;
-      // Courbe de Catmull-Rom : de l'affluent principal (avant) à la case suivante (après).
-      const near = (j: number, ref: number) => {
-        let x = px(j);
-        if (x - ref > W / 2) x -= W;
-        if (ref - x > W / 2) x += W;
-        return x;
-      };
-      const x0 = px(i), y0 = py(i), x1 = near(d, x0), y1 = py(d);
-      const u = up[i], dd = toSea ? -1 : down[d];
-      const xa = u >= 0 ? near(u, x0) : x0 - (x1 - x0), ya = u >= 0 ? py(u) : y0 - (y1 - y0);
-      const xb = dd >= 0 ? near(dd, x0) : x1 + (x1 - x0), yb = dd >= 0 ? py(dd) : y1 + (y1 - y0);
-      const curve = (t: number): [number, number] => {
-        const t2 = t * t, t3 = t2 * t;
-        const f = (a: number, b: number, c: number, e: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - e) * t2 + (3 * b - a - 3 * c + e) * t3);
-        return [f(xa, x0, x1, xb), f(ya, y0, y1, yb)];
-      };
-      const w0 = width(i), w1 = toSea ? w0 * 1.6 : Math.max(w0, flow[d] >= RIVER_MIN ? width(d) : w0);
-      const STEPS = 8;
+      const level = Math.max(0.004, bottom + Math.max(LIFT, Math.min(0.05, (spill - bottom) * 0.9)));
       const base = pos.length / 3;
-      let prev = curve(0);
-      for (let s = 0; s <= STEPS; s++) {
-        const t = s / STEPS;
-        const [x, y] = curve(t);
-        const [ex, ey] = curve(Math.min(1, t + 0.02)), [bx, by] = curve(Math.max(0, t - 0.02));
-        let nx = -(ey - by), ny = ex - bx;
+      pos.push(lake.x, level, lake.y);
+      for (let k = 0; k < LAKE_POINTS; k++) {
+        let s = 1;
+        while (s < RINGS && heights.at(...rim(k, s / RINGS)) < level) s++;
+        const [x, y] = rim(k, s / RINGS);
+        // Sur un bord qui redescend, la nappe suit le sol au lieu de dépasser dans le vide.
+        pos.push(x, Math.min(level, Math.max(0.004, heights.at(x, y) + LIFT)), y);
+        idx.push(base, base + 1 + ((k + 1) % LAKE_POINTS), base + 1 + k);
+      }
+    }
+    for (const river of rivers) {
+      const base = pos.length / 3;
+      const w0 = river.w0 / 2, w1 = river.w1 / 2;
+      const P = river.points;
+      for (let s = 0; s <= RIVER_STEPS; s++) {
+        const x = P[s * 2], y = P[s * 2 + 1];
+        const n = Math.min(RIVER_STEPS, s + 1) * 2, p = Math.max(0, s - 1) * 2;
+        let nx = -(P[n + 1] - P[p + 1]), ny = P[n] - P[p];
+        // Aux deux bouts, la direction exacte de la courbe : les tronçons se raccordent sans cassure.
+        if (s === 0) [nx, ny] = [-river.dir[1], river.dir[0]];
+        if (s === RIVER_STEPS) [nx, ny] = [-river.dir[3], river.dir[2]];
         const l = Math.hypot(nx, ny) || 1;
-        nx /= l;
-        ny /= l;
-        const w = (w0 + (w1 - w0) * t) / 2;
+        const w = w0 + ((w1 - w0) * s) / RIVER_STEPS;
         for (const side of [-1, 1]) {
-          const qx = x + nx * w * side, qy = y + ny * w * side;
+          const qx = x + (nx / l) * w * side, qy = y + (ny / l) * w * side;
           pos.push(qx, Math.max(0.004, heights.at(qx, qy) + LIFT), qy);
         }
-        if (s > 0) this.markWet(prev[0], prev[1], x, y, w, [prev[0], prev[1], x, y, w]);
-        prev = [x, y];
         // Une rivière s'arrête au rivage (sinon un trait d'eau claire flotte sur la mer).
-        if (s < STEPS && !(toSea && heights.at(x, y) < 0)) {
+        if (s < RIVER_STEPS && !(river.toSea && heights.at(x, y) < 0)) {
           const a = base + s * 2;
           idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
         }

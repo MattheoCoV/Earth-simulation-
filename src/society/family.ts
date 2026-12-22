@@ -1,3 +1,4 @@
+import { waterways } from '../world/waterways';
 import { noAwe } from './beliefs';
 import { FireFirst, NEAR, type People, type Tribe, freshTribeState } from '../agents/people';
 import type { Rng } from '../core/rng';
@@ -232,15 +233,17 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
 
   // Nouveau camp, à quelques jours de marche, sur une bonne terre.
   const W = world.width;
+  const water = waterways(world);
   let campX = tribe.campX, campY = tribe.campY, bestScore = -1;
   for (let k = 0; k < 60; k++) {
     const a = rng.next() * Math.PI * 2, r = 3 + rng.next() * 3;
     const x = tribe.campX + Math.cos(a) * r, y = tribe.campY + Math.sin(a) * r;
     if (y < 0 || y >= world.height) continue;
     const j = Math.floor(y) * W + ((Math.floor(x) % W) + W) % W;
-    if (world.elevation[j] < 0) continue;
+    const spot = water.campSpot(j);
+    if (!spot) continue;
     const s = world.plants[j] + world.game[j] + (world.freshwater[j] >= 45 ? 120 : 0) + rng.next() * 30;
-    if (s > bestScore) (bestScore = s), (campX = Math.floor(x) + 0.5), (campY = Math.floor(y) + 0.5);
+    if (s > bestScore) (bestScore = s), ([campX, campY] = spot);
   }
   if (bestScore < 0) return;
 

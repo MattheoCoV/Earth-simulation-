@@ -5,6 +5,7 @@ import type { TribeView } from '../agents/people';
 import { Biome } from '../world/biomes';
 import type { World } from '../world/world';
 import { Batch, drape, drapeGlow, merge, tint } from './batch';
+import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
 import { outerHuts } from '../render/village';
 
@@ -345,7 +346,7 @@ export class Camp3D {
           const head = Math.atan2(-Math.sin(th * w2 + p2) * w2, Math.cos(th * w1 + p1) * w1) ;
           for (let k = 0; k < count; k++) {
             const ax = hx + (hash(i, 10 + k) - 0.5) * 0.16 + Math.sin(th * 0.6 + k * 2.1) * 0.008, ay = hy + (hash(i, 30 + k) - 0.5) * 0.11;
-            if (heights.at(ax, ay) < 0.03) continue;
+            if (heights.at(ax, ay) < 0.03 || waterways(world).lakeDistance(ax, ay) < 0.02) continue;
             const grazing = Math.sin(th * 0.9 + k * 1.7 + p2) > 0.1;
             const L = 0.03 * sp.size * (0.85 + hash(i, 50 + k) * 0.3);
             place(grazing ? this.beastDown : this.beastUp, ax, ay, L, L, L, -head + (hash(i, 70 + k) - 0.5) * 1.2, sp.body[0], sp.body[1], sp.body[2]);

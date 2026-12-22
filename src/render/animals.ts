@@ -1,3 +1,4 @@
+import { waterways } from '../world/waterways';
 import type { ClimateView } from '../climate/climate';
 import { Biome } from '../world/biomes';
 import type { World } from '../world/world';
@@ -37,6 +38,7 @@ export function drawAnimals(ctx: CanvasRenderingContext2D, cam: Camera, world: W
   const z = cam.zoom;
   if (!climate || z < ANIMAL_ZOOM) return;
   const W = world.width, H = world.height;
+  const water = waterways(world);
   const x0 = Math.floor(cam.cx - cam.viewW / 2 / z) - 1, x1 = Math.ceil(cam.cx + cam.viewW / 2 / z);
   const y0 = Math.max(0, Math.floor(cam.cy - cam.viewH / 2 / z) - 1), y1 = Math.min(H - 1, Math.ceil(cam.cy + cam.viewH / 2 / z));
   ctx.save();
@@ -63,7 +65,7 @@ export function drawAnimals(ctx: CanvasRenderingContext2D, cam: Camera, world: W
         const ay = hy + (hash(i, 30 + k) - 0.5) * 0.11;
         // Pas dans l'eau.
         const j = Math.min(H - 1, Math.max(0, Math.floor(ay))) * W + (((Math.floor(ax) % W) + W) % W);
-        if (world.elevation[j] < 0) continue;
+        if (world.elevation[j] < 0 || water.lakeDistance(ax, ay) < 0.02) continue;
         let dx = ax - cam.cx;
         if (dx > W / 2) dx -= W;
         if (dx < -W / 2) dx += W;

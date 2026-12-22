@@ -20,7 +20,7 @@ export class Motion {
   private fromY: Float32Array = new Float32Array(0);
   private toX: Float32Array = new Float32Array(0);
   private toY: Float32Array = new Float32Array(0);
-  private ids: Int32Array = new Int32Array(0);
+  ids: Int32Array = new Int32Array(0);
   private fromTick = 0;
   private toTick = 0;
   private start = 0;

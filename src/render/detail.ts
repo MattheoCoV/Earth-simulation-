@@ -1,7 +1,7 @@
 import { BIOMES, Biome } from '../world/biomes';
 import type { World } from '../world/world';
 import type { Camera } from './camera';
-import { LAKE_MIN, RIVER_MIN, computeRivers, type Rivers } from './rivers';
+import { LAKE_POINTS, RIVER_STEPS, lakeRadius, waterways, type Lake } from '../world/waterways';
 import { makeSprites, type Sprite, type SpriteKind } from './sprites';
 
 /**
@@ -59,7 +59,6 @@ export class DetailLayer {
   /** Vrai s'il reste des morceaux à préparer (il faut redessiner à l'image suivante). */
   pending = false;
   private world: World | null = null;
-  private rivers: Rivers | null = null;
   private sprites: Record<SpriteKind, Sprite[]> | null = null;
   private cache = new Map<number, { c: HTMLCanvasElement; used: number }>();
   /**
@@ -77,15 +76,12 @@ export class DetailLayer {
   private grassKind = new Int8Array(0);
   private rockN = new Float32Array(0);
   private dunes = new Uint8Array(0);
-  /** Point (légèrement décalé du centre) par lequel passe la rivière de chaque case. */
-  private riverPt = new Float32Array(0);
   private noisePeriod = 1;
 
   setWorld(world: World): void {
     this.world = world;
     for (const e of this.cache.values()) this.spare.push(e.c);
     this.cache.clear();
-    this.rivers = computeRivers(world);
     const { width: W, height: H } = world;
     const n = W * H;
     this.cover = new Float32Array(n);
@@ -96,12 +92,8 @@ export class DetailLayer {
     this.grassKind = new Int8Array(n).fill(-1);
     this.rockN = new Float32Array(n);
     this.dunes = new Uint8Array(n);
-    this.riverPt = new Float32Array(n * 2);
     this.noisePeriod = Math.round(W * 2.5);
     for (let i = 0; i < n; i++) {
-      const x = i % W, y = (i / W) | 0;
-      this.riverPt[i * 2] = x + 0.5 + (hash(i, 7001) - 0.5) * 0.55;
-      this.riverPt[i * 2 + 1] = y + 0.5 + (hash(i, 7002) - 0.5) * 0.55;
       if (world.elevation[i] < 0) continue;
       const f = FLORA[world.biome[i] as Biome];
       if (!f) continue;
@@ -238,6 +230,9 @@ export class DetailLayer {
         for (let tx = Math.floor(X0 - margin); tx <= Math.floor(X1 + margin); tx++) f(ty * W + (((tx % W) + W) % W), tx, ty);
     };
 
+    // Rien ne pousse au milieu de l'eau.
+    const water = waterways(world);
+
     // 1. Rivières et lacs.
     this.drawWater(g, lod, X0, Y0, X1, Y1);
 
@@ -248,7 +243,7 @@ export class DetailLayer {
         if (!this.dunes[i]) return;
         for (let k = 0; k < 4; k++) {
           const x = tx + hash(i, 100 + k), y = ty + hash(i, 200 + k), w = 0.12 + hash(i, 300 + k) * 0.14;
-          if (!inside(x, y, w) || this.elevAt(x, y) < 14) continue;
+          if (!inside(x, y, w) || this.elevAt(x, y) < 14 || water.isWet(x, y, 0.03)) continue;
           g.lineWidth = Math.max(1.2 / lod, 0.012);
           g.strokeStyle = 'rgba(255,238,200,0.45)';
           g.beginPath();
@@ -271,7 +266,7 @@ export class DetailLayer {
         for (let k = 0; k < count; k++) {
           const x = tx + hash(i, 500 + k), y = ty + hash(i, 600 + k);
           const r = Math.max(minR * 0.8, 0.012 + hash(i, 700 + k) * 0.022);
-          if (!inside(x, y, r * 1.6) || this.elevAt(x, y) < 3) continue;
+          if (!inside(x, y, r * 1.6) || this.elevAt(x, y) < 3 || water.isWet(x, y, r * 0.4)) continue;
           const set = sprites.rock;
           stamp(set[(hash(i, 800 + k) * set.length) | 0], x, y, r);
         }
@@ -288,7 +283,7 @@ export class DetailLayer {
         for (let k = 0; k < count; k++) {
           const x = tx + hash(i, 900 + k), y = ty + hash(i, 1900 + k);
           const r = 0.011 + hash(i, 2900 + k) * 0.006;
-          if (!inside(x, y, r * 2.5) || this.elevAt(x, y) < 14) continue;
+          if (!inside(x, y, r * 2.5) || this.elevAt(x, y) < 14 || water.isWet(x, y, r * 0.4)) continue;
           stamp(set[(hash(i, 3900 + k) * set.length) | 0], x, y, r);
         }
       });
@@ -315,97 +310,51 @@ export class DetailLayer {
         const r = R * (0.75 + hash(i, 25000 + k) * 0.5);
         if (!inside(x, y, r * 1.7)) continue;
         const want = this.coverAt(x, y) * (0.45 + 1.1 * this.noise(x * 2.5, y * 2.5));
-        if (hash(i, 35000 + k) * cmax >= want || this.elevAt(x, y) < 16) continue;
+        if (hash(i, 35000 + k) * cmax >= want || this.elevAt(x, y) < 16 || water.isWet(x, y, r * 0.4)) continue;
         stamp(set[(hash(i, 45000 + k) * set.length) | 0], x, y, r);
       }
     });
     return c;
   }
 
-  /** Rivières (courbes qui s'élargissent vers l'aval) et lacs dans les cuvettes. */
+  /** Rivières (courbes qui s'élargissent vers l'aval) et lacs dans les cuvettes : les mêmes qu'en 3D. */
   private drawWater(g: CanvasRenderingContext2D, lod: number, X0: number, Y0: number, X1: number, Y1: number): void {
-    const world = this.world!, rv = this.rivers!;
-    const W = world.width, H = world.height;
-    const P = this.riverPt;
+    const W = this.world!.width;
+    const { rivers, lakes } = waterways(this.world!);
     g.lineCap = 'round';
     g.lineJoin = 'round';
     const minW = 1.1 / lod;
-    // Coordonnées « dépliées » d'un point de case, près de la case de référence tx.
-    const pt = (j: number, tx: number): [number, number] => {
-      let x = P[j * 2];
-      while (x - tx > W / 2) x -= W;
-      while (tx - x > W / 2) x += W;
-      return [x, P[j * 2 + 1]];
-    };
-    const width = (flow: number) => Math.max(minW, Math.min(0.11, 0.008 + 0.0045 * Math.sqrt(flow)));
-    const strokes: { w: number; path: () => void }[] = [];
-    const lakes: [number, number, number, number][] = [];
-    for (let ty = Math.max(0, Math.floor(Y0) - 2); ty <= Math.min(H - 1, Math.floor(Y1) + 2); ty++) {
-      for (let tx = Math.floor(X0) - 2; tx <= Math.floor(X1) + 2; tx++) {
-        const i = ty * W + (((tx % W) + W) % W);
-        const f = rv.flow[i];
-        if (world.elevation[i] < 0) continue;
-        const d = rv.down[i];
-        if (d < 0) {
-          if (f >= LAKE_MIN) lakes.push([...pt(i, tx), Math.min(0.42, 0.1 + 0.03 * Math.sqrt(f - LAKE_MIN + 1)), i]);
-          continue;
-        }
-        if (f < RIVER_MIN) continue;
-        const [ax, ay] = pt(i, tx);
-        const [bx, by] = pt(d, tx);
-        const w = width(f);
-        if (world.elevation[d] < 0) {
-          // Embouchure : jusqu'à la côte, puis un peu dans la mer.
-          const e0 = world.elevation[i], e1 = world.elevation[d];
-          const t = Math.min(1, e0 / Math.max(1, e0 - e1) + 0.25);
-          strokes.push({ w, path: () => (g.moveTo((ax + bx) / 2, (ay + by) / 2), g.lineTo(ax + (bx - ax) * t, ay + (by - ay) * t)) });
-        } else {
-          const dd = rv.down[d];
-          // De la mi-distance avec l'aval à la mi-distance avec l'aval de l'aval, en courbe autour du point aval.
-          if (dd >= 0 && world.elevation[dd] >= 0 && rv.flow[d] >= RIVER_MIN) {
-            const [cx2, cy2] = pt(dd, tx);
-            strokes.push({ w, path: () => (g.moveTo((ax + bx) / 2, (ay + by) / 2), g.quadraticCurveTo(bx, by, (bx + cx2) / 2, (by + cy2) / 2)) });
-          } else strokes.push({ w, path: () => (g.moveTo((ax + bx) / 2, (ay + by) / 2), g.lineTo(bx, by)) });
-        }
-        // Source : la rivière commence au point de la case.
-        if (!this.hasUpstream(i, tx)) strokes.push({ w: w * 0.8, path: () => (g.moveTo(ax, ay), g.lineTo((ax + bx) / 2, (ay + by) / 2)) });
-      }
-    }
+    const cx = (X0 + X1) / 2;
+    /** Décalage (un tour de planète ou rien) qui amène x près du morceau de carte dessiné. */
+    const shift = (x: number) => Math.round((cx - x) / W) * W;
+    const seen = rivers.filter((r) => {
+      const x = r.points[0] + shift(r.points[0]), y = r.points[1];
+      return x > X0 - 3 && x < X1 + 3 && y > Y0 - 3 && y < Y1 + 3;
+    });
     // Berges un peu plus sombres, puis l'eau.
     for (const pass of [0, 1]) {
       g.strokeStyle = pass ? 'rgba(66,124,164,0.95)' : 'rgba(40,70,60,0.35)';
-      for (const s of strokes) {
-        g.lineWidth = s.w * (pass ? 1 : 1.6);
+      for (const r of seen) {
+        const dx = shift(r.points[0]);
+        // L'embouchure s'arrête peu après la côte.
+        const end = r.toSea ? Math.ceil(RIVER_STEPS * 0.75) : RIVER_STEPS;
+        g.lineWidth = Math.max(minW, Math.min(0.11, r.w0 * 0.6)) * (pass ? 1 : 1.6);
         g.beginPath();
-        s.path();
+        g.moveTo(r.points[0] + dx, r.points[1]);
+        for (let s = 1; s <= end; s++) g.lineTo(r.points[s * 2] + dx, r.points[s * 2 + 1]);
         g.stroke();
       }
     }
-    for (const [x, y, r, i] of lakes) {
-      if (x + r < X0 || x - r > X1 || y + r < Y0 || y - r > Y1) continue;
+    for (const lake of lakes) {
+      const x = lake.x + shift(lake.x), m = lake.r * 1.4;
+      if (x + m < X0 || x - m > X1 || lake.y + m < Y0 || lake.y - m > Y1) continue;
       g.fillStyle = 'rgba(40,70,60,0.35)';
-      blob(g, x, y, r * 1.1, i);
+      lakeShape(g, lake, x, 1);
       g.fill();
       g.fillStyle = 'rgba(62,118,160,0.96)';
-      blob(g, x, y, r, i);
+      lakeShape(g, lake, x, 0.92);
       g.fill();
     }
-  }
-
-  /** Une case reçoit-elle une rivière de l'amont ? */
-  private hasUpstream(i: number, tx: number): boolean {
-    const world = this.world!, rv = this.rivers!;
-    const W = world.width, H = world.height;
-    const y = (i / W) | 0;
-    for (let dy = -1; dy <= 1; dy++) {
-      const yy = y + dy;
-      if (yy < 0 || yy >= H) continue;
-      for (let dx = -1; dx <= 1; dx++) {
-        const j = yy * W + ((((tx + dx) % W) + W) % W);
-        if (j !== i && rv.down[j] === i && rv.flow[j] >= RIVER_MIN) return true;
-      }
-    }
-    return false;
   }
 
   private bestNeighbour(i: number): number {
@@ -453,16 +402,12 @@ export class DetailLayer {
   }
 }
 
-/** Contour irrégulier d'un lac. */
-function blob(g: CanvasRenderingContext2D, x: number, y: number, r: number, seed: number) {
+/** Contour irrégulier d'un lac (réduit d'un facteur `k`). */
+function lakeShape(g: CanvasRenderingContext2D, lake: Lake, x: number, k: number) {
   g.beginPath();
-  const n = 12;
-  for (let k = 0; k <= n; k++) {
-    const a = (k / n) * Math.PI * 2;
-    const rr = r * (0.75 + 0.35 * hash(seed, 8000 + (k % n)));
-    const px = x + Math.cos(a) * rr * 1.25, py = y + Math.sin(a) * rr * 0.85;
-    if (k === 0) g.moveTo(px, py);
-    else g.lineTo(px, py);
+  for (let p = 0; p < LAKE_POINTS; p++) {
+    const a = (p / LAKE_POINTS) * Math.PI * 2, r = lakeRadius(lake, a) * k;
+    g.lineTo(x + Math.cos(a) * r, lake.y + Math.sin(a) * r);
   }
   g.closePath();
 }
