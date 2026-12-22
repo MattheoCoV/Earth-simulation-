@@ -245,6 +245,13 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
 - **Le plan du village** suit la culture : cercles, rues ou blocs serrés. Personne ne bâtit dans une rivière, et le rempart s'interrompt là où elle passe (`render/village.ts`).
 - Les bâtiments sont décrits une seule fois (`render/buildings.ts`), pour la carte 2D et la vue en relief. Rien de tout cela n'utilise le hasard de la partie : une même graine donne la même histoire qu'avant.
 
+### Des villages qui grandissent avec leurs habitants (Mat, 22/12)
+
+- **Maisons** : une pour cinq personnes, jusqu'à un millier d'habitants. Le rempart, les sièges et les batailles suivent la taille du village (`Tribe.reach`).
+- **Champs** (`render/fields.ts`) : la terre défrichée (`Tribe.tilled`) suit ce que la tribu sème, donc sa population et ses outils. Le pays autour du camp est découpé en parcelles irrégulières : en bandes au bord des rivières, en travers des pentes, plus longues ou plus rondes selon la culture. On défriche d'abord la terre proche, plate, fertile et près de l'eau. Une parcelle déjà ouverte ne bouge plus. Quand la tribu diminue, les plus lointaines retournent en friche.
+- **Chemins** : la largeur dépend du passage. Les ruelles se rejoignent en une grande rue jusqu'à la porte sud ; les sentiers des champs s'élargissent en approchant du village ; les routes sont plus larges près des grands villages et contournent le rempart.
+- **Territoire** (`growLand`) : environ une case pour trois habitants, gagnée de proche en proche, vite en plaine fertile, mal en montagne, jamais sur la mer. Entre voisins, la frontière se fixe là où chacun est aussi présent. Avant, un village de 100 personnes qui ne bougeait plus finissait avec 3 cases.
+
 ---
 
 ## 6. Décisions prises (20/12/2026)

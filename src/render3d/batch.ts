@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Plot } from '../render/fields';
+import type { Lane } from '../render/village';
 import type { Heights } from './heights';
 
 /** Beaucoup d'exemplaires d'une même forme (un seul appel de dessin), replacés à chaque image. */
@@ -103,6 +105,78 @@ export function drape(heights: Heights, cx: number, cy: number, hw: number, hh: 
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
+}
+
+/** Une forme posée sur le sol, avec une couleur (sRGB 0..255) et une transparence par sommet. */
+function laid(pos: number[], col: number[], idx: number[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Les parcelles d'un village, chacune de sa couleur. */
+export function drapePlots(heights: Heights, cx: number, cy: number, plots: Plot[], color: (p: Plot) => [number, number, number]): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color();
+  for (const p of plots) {
+    const first = pos.length / 3, [r, g, b] = color(p);
+    c.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+    for (let k = 0; k < p.verts.length; k += 2) {
+      const x = cx + p.verts[k], y = cy + p.verts[k + 1];
+      pos.push(x, heights.at(x, y) + 0.002, y);
+      col.push(c.r, c.g, c.b, 1);
+    }
+    for (let k = 0; k < p.quads.length; k += 4) {
+      const [q, s, t, u] = [0, 1, 2, 3].map((n) => first + p.quads[k + n]);
+      idx.push(q, u, s, s, u, t);
+    }
+    // Les sillons, un trait sombre entre les rangs.
+    const across = [-Math.sin(p.angle) * 0.006, Math.cos(p.angle) * 0.006], shift = 0.018 / 0.006;
+    for (let k = 0; k < p.furrows.length; k += 4) {
+      const [ax, ay, bx, by] = p.furrows.subarray(k, k + 4), cuts = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.08));
+      for (let n = 0; n <= cuts; n++) {
+        for (const side of [shift - 1, shift + 1]) {
+          const x = cx + ax + ((bx - ax) * n) / cuts + across[0] * side, y = cy + ay + ((by - ay) * n) / cuts + across[1] * side;
+          pos.push(x, heights.at(x, y) + 0.0024, y);
+          col.push(c.r * 0.55, c.g * 0.5, c.b * 0.5, 0.8);
+        }
+        const v = pos.length / 3;
+        if (n) idx.push(v - 4, v - 3, v - 2, v - 2, v - 3, v - 1);
+      }
+    }
+  }
+  return laid(pos, col, idx);
+}
+
+/** Des rues ou des sentiers : un ruban par tronçon, avec un bout arrondi là où ils se rejoignent. */
+export function drapeLanes(heights: Heights, cx: number, cy: number, lanes: Lane[], rgb: [number, number, number]): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], idx: number[] = [];
+  const c = new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+  const put = (x: number, y: number) => {
+    pos.push(cx + x, heights.at(cx + x, cy + y) + 0.003, cy + y);
+    col.push(c.r, c.g, c.b, 1);
+    return pos.length / 3 - 1;
+  };
+  for (const { pts, w } of lanes)
+    for (let k = 0; k < pts.length; k++) {
+      const [x, y] = pts[k], r = w[k] / 2;
+      const mid = put(x, y), ring = Array.from({ length: 8 }, (_, n) => put(x + Math.cos((n * Math.PI) / 4) * r, y + Math.sin((n * Math.PI) / 4) * r));
+      for (let n = 0; n < 8; n++) idx.push(mid, ring[(n + 1) % 8], ring[n]);
+      if (!k) continue;
+      const [ax, ay] = pts[k - 1], l = Math.hypot(x - ax, y - ay);
+      if (l < 1e-6) continue;
+      const nx = -(y - ay) / l, ny = (x - ax) / l, s = w[k - 1] / 2, cuts = Math.max(1, Math.ceil(l / 0.06));
+      let a = put(ax + nx * s, ay + ny * s), b = put(ax - nx * s, ay - ny * s);
+      for (let n = 1; n <= cuts; n++) {
+        const f = n / cuts, h = s + (r - s) * f, px = ax + (x - ax) * f, py = ay + (y - ay) * f;
+        const d = put(px + nx * h, py + ny * h), e = put(px - nx * h, py - ny * h);
+        idx.push(a, d, b, b, d, e);
+        (a = d), (b = e);
+      }
+    }
+  return laid(pos, col, idx);
 }
 
 /**

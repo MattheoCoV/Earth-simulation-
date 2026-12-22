@@ -298,6 +298,8 @@ function branchOff(people: People, parent: Tribe, language: Tribe['language'], c
     volunteer: 0,
     field: 0,
     crop: 0,
+    tilled: 0,
+    reach: 0.4,
     grain: 0,
     harvested: 0,
     fieldSkill: 0,

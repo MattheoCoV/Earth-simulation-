@@ -131,7 +131,7 @@ export class ArmyTracker {
         out.push({ kind: 'tente', x: a.x + Math.cos(ang) * r * 1.15, y: a.y + Math.sin(ang) * r, angle: toward + (hash(a.id, k) - 0.5) * 0.6, tribe: a.tribe, seed: a.id * 31 + k });
         if (k % 4 === 1) out.push({ kind: 'feu', x: a.x + Math.cos(ang + 1) * r * 1.15, y: a.y + Math.sin(ang + 1) * r, angle: 0, tribe: a.tribe, seed: a.id * 17 + k });
       }
-      if (a.ram && a.state === 'siège') out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * 0.5, y: T.campY - Math.sin(toward) * 0.5, angle: toward, tribe: a.tribe, seed: a.id });
+      if (a.ram && a.state === 'siège') out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * (T.reach + 0.1), y: T.campY - Math.sin(toward) * (T.reach + 0.1), angle: toward, tribe: a.tribe, seed: a.id });
     }
     return out;
   }
