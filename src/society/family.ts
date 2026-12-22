@@ -1,18 +1,23 @@
 import { noAwe } from './beliefs';
-import { NEAR, type People, type Tribe, freshTribeState } from '../agents/people';
+import { FireFirst, NEAR, type People, type Tribe, freshTribeState } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { DAYS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { describeTraits } from '../mind/personality';
 import type { World } from '../world/world';
 import type { Climate } from '../climate/climate';
+import { FIELD_LAND, tillage } from '../mind/farm';
+import { BAND_SIZE, BIG_VILLAGE, isVillage, splitReason } from './cohesion';
 
 /** Durée d'une grossesse, en jours. */
 const PREGNANCY_DAYS = 270;
 /** Écart minimal entre deux naissances (allaitement), en jours. */
 const BIRTH_SPACING_DAYS = DAYS_PER_YEAR * 3.5;
-/** Au-delà de cette taille, une tribu finit par se diviser. */
-const SPLIT_SIZE = 40;
+/** Dans un village qui a du grain, on ne porte plus ses petits sur la route et la bouillie les sèvre plus tôt :
+ *  les naissances se rapprochent (c'est ce qui a fait bondir la population au Néolithique). */
+const VILLAGE_SPACING_DAYS = DAYS_PER_YEAR * 2.4;
+/** Ceux qui quittent un village pour en fonder un autre sont au plus ce nombre (le village reste debout). */
+const COLONY_SIZE = 35;
 
 const TRIBE_COLORS: [number, number, number][] = [
   [235, 87, 87],
@@ -52,7 +57,13 @@ export function updateFamilies(people: People, world: World, climate: Climate, r
   }
 
   for (const tribe of [...people.tribes]) {
-    if (tribe.population >= SPLIT_SIZE) splitTribe(people, tribe, world, rng, chronicle, tick, day);
+    if (tribe.population < BAND_SIZE) continue;
+    if (tribe.population >= BIG_VILLAGE && isVillage(tribe) && !(tribe.fireFirsts & FireFirst.BigVillage)) {
+      tribe.fireFirsts |= FireFirst.BigVillage;
+      chronicle.add(tick, `Plus de ${BIG_VILLAGE} personnes vivent ensemble chez la tribu ${tribe.name} : son village est devenu un grand village.`, tribe.id);
+    }
+    const why = splitReason(people, tribe);
+    if (why) splitTribe(people, tribe, world, rng, chronicle, tick, day, why);
   }
 }
 
@@ -78,6 +89,8 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   let cap = 0.4 * food + 0.6 * t.herd;
   // Un champ nourrit bien plus de monde que la cueillette ; moudre le grain, encore plus.
   if (t.field > 0 || t.grain > 0.5) cap *= t.found.includes('grind') ? 1.9 : 1.6;
+  // Un village défriche et cultive autour de lui, d'autant plus qu'il a de quoi ouvrir et enrichir la terre.
+  if (isVillage(t)) cap += FIELD_LAND * (world.plants[cy * W + ((cx + W) % W)] / 255) * tillage(t);
   t.capacity = t.capacity > 0 ? t.capacity * 0.995 + cap * 0.005 : cap;
 }
 
@@ -143,12 +156,13 @@ function tryPairing(people: People, i: number, rng: Rng, chronicle: Chronicle, t
 }
 
 function canConceive(people: People, i: number, day: number): boolean {
+  const tribe = people.tribes[people.tribe[i]];
   return (
     people.sex[i] === 0 &&
     people.age[i] >= 16 &&
     people.age[i] <= 42 &&
     people.partner[i] >= 0 &&
-    day - people.lastBirth[i] >= BIRTH_SPACING_DAYS &&
+    day - people.lastBirth[i] >= (isVillage(tribe) && tribe.grain > tribe.population ? VILLAGE_SPACING_DAYS : BIRTH_SPACING_DAYS) &&
     people.hunger[i] < 0.6 &&
     people.health[i] > 0.6
   );
@@ -187,10 +201,10 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
 }
 
 /**
- * Une tribu trop grande se divise : la personne la plus curieuse (hors doyen) part fonder
+ * Une tribu trop grande pour s'entendre, ou à l'étroit sur ses terres, se divise (voir cohesion.ts) : la personne la plus curieuse (hors doyen) part fonder
  * une nouvelle tribu avec sa famille et ceux qui lui ressemblent le plus.
  */
-function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number) {
+function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number, why: 'entente' | 'terres') {
   const members = (people.members[tribe.id] ?? []).filter((i) => people.alive[i]);
   let founder = -1;
   for (const i of members) {
@@ -211,7 +225,7 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
   };
   addWithFamily(founder);
   for (const i of sorted) {
-    if (followers.size >= members.length / 2) break;
+    if (followers.size >= Math.min(members.length / 2, COLONY_SIZE)) break;
     if (people.age[i] < 12 && people.mother[i] >= 0 && !followers.has(people.mother[i])) continue; // les petits restent avec leur mère
     addWithFamily(i);
   }
@@ -291,7 +305,7 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
   const trait = describeTraits(people.traitsOf(founder), people.sex[founder] === 1)[0];
   chronicle.add(
     tick,
-    `${people.names[founder]} (${trait}) quitte la tribu ${tribe.name} avec ${followers.size - 1} autres et fonde la tribu ${name}.`,
+    `${people.names[founder]} (${trait}) quitte la tribu ${tribe.name} avec ${followers.size - 1} autres et fonde la tribu ${name} : ${why === 'terres' ? 'la terre ne nourrissait plus tout le monde' : 'ils étaient trop nombreux pour s’entendre'}.`,
     id,
   );
 }

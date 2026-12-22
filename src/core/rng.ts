@@ -4,10 +4,8 @@
  * Tout le hasard de la simulation doit passer par ici, jamais par Math.random().
  */
 export class Rng {
-  private a: number;
-  private b: number;
-  private c: number;
-  private d: number;
+  /** Les 4 états, en entiers 32 bits (un tableau typé évite au moteur de créer des nombres à virgule). */
+  private readonly s = new Int32Array(4);
 
   constructor(seed: number) {
     // On dérive 4 états de 32 bits à partir de la graine (splitmix32).
@@ -19,22 +17,20 @@ export class Rng {
       z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35);
       return (z ^ (z >>> 16)) >>> 0;
     };
-    this.a = next();
-    this.b = next();
-    this.c = next();
-    this.d = next();
+    for (let k = 0; k < 4; k++) this.s[k] = next();
     for (let i = 0; i < 12; i++) this.nextUint32();
   }
 
   /** Entier non signé sur 32 bits. */
   nextUint32(): number {
-    const t = (((this.a + this.b) >>> 0) + this.d) >>> 0;
-    this.d = (this.d + 1) >>> 0;
-    this.a = this.b ^ (this.b >>> 9);
-    this.b = (this.c + (this.c << 3)) >>> 0;
-    this.c = (this.c << 21) | (this.c >>> 11);
-    this.c = (this.c + t) >>> 0;
-    return t;
+    const s = this.s;
+    const b = s[1], c = s[2], d = s[3];
+    const t = (((s[0] + b) | 0) + d) | 0;
+    s[3] = d + 1;
+    s[0] = b ^ (b >>> 9);
+    s[1] = c + (c << 3);
+    s[2] = ((c << 21) | (c >>> 11)) + t;
+    return t >>> 0;
   }
 
   /** Réel dans [0, 1). */
