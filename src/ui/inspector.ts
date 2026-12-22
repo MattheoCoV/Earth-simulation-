@@ -12,6 +12,7 @@ import { MOTIF_NAMES, PIGMENT_NAMES } from '../render/materials';
 import { SEA_LANE } from '../society/seafaring';
 import type { ArmyView } from '../society/war';
 import { MARKS } from '../society/money';
+import { type Need, PRESSING } from '../society/needs';
 import { LAWS, type LawKind } from '../society/laws';
 import { leaderTitle } from '../society/polity';
 import { elide } from '../core/french';
@@ -203,6 +204,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
   if (t.atWar.length) trials.push(`<li>${icon('swords', 18)}<span>En guerre contre ${t.atWar.map((o) => v.tribes[o]?.name).filter(Boolean).join(', ')}.</span></li>`);
 
+  // Ce qui lui manque, et ce qu'elle a choisi d'y faire.
+  const lackRows = t.needs.map((n) => `<li>${cap(NEED_TEXT[n.need])} : ${n.level > 0.7 ? 'il en manque beaucoup' : n.level >= PRESSING ? 'il en manque' : 'cela va mieux'}, ${escapeHtml(n.doing)}.</li>`);
+
   const siege = v.armies.find((a) => a.id === t.besieged);
   if (siege) trials.push(`<li>${icon('tent', 18)}<span>${t.city || 'Son village'} est assiégé${t.city ? 'e' : ''} par ${siege.men} guerriers de la tribu ${v.tribes[siege.tribe].name}, depuis ${days(siege.days)}.</span></li>`);
   for (const a of v.armies) if (a.tribe === id && a.state !== 'garnison') trials.push(`<li>${icon(a.state === 'siège' ? 'tent' : 'swords', 18)}<span>${armyText(a, v)}</span></li>`);
@@ -234,6 +238,8 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     const decor = t.village || t.city ? `, décorées de ${MOTIF_NAMES[c.motif]} ${PIGMENT_NAMES[c.pigment]}` : '';
     rows.push(['Ses maisons', `${cap(homeWords(c.tradition, dwelling(t)))}${decor}${from && from.id !== id ? `. Une façon de bâtir qui lui vient de la tribu ${from.name}` : ''}`]);
   }
+  if (lackRows.length) rows.push(['Ce qui lui manque', `<ul class="laws">${lackRows.join('')}</ul>`]);
+  if (t.hamlets.length) rows.push([t.hamlets.length > 1 ? 'Ses hameaux' : 'Son hameau', cap(listFr(t.hamlets.map((h) => HAMLET_TEXT[h.need])))]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
   if (t.jobs) rows.push(['Métiers', `${cap(t.jobs)}, nourris par le grain des autres`]);
   const great = v.monuments.filter((k) => k.tribe === id), site = great.find((k) => k.built < 1 && !k.ruin), stand = great.filter((k) => k.built >= 1);
@@ -357,6 +363,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     ${history.length ? `<h3>Son histoire récente</h3><ol class="story">${history.map((e) => `<li><time>${dateLabel(e.tick)}</time>${escapeHtml(e.text)}</li>`).join('')}</ol>` : ''}`;
   el.hidden = false;
 }
+
+const NEED_TEXT: Record<Need, string> = { nourriture: 'la nourriture', eau: 'l’eau', toit: 'le bois pour les maisons', vêtements: 'les peaux contre le froid', outils: 'de quoi faire des outils' };
+const HAMLET_TEXT: Record<Need, string> = { nourriture: 'un pour chasser et cueillir', eau: 'un près de l’eau', toit: 'un pour couper du bois', vêtements: 'un pour les peaux', outils: 'un pour la pierre ou l’étain' };
 
 const days = (n: number) => `${Math.max(1, n)} jour${n > 1 ? 's' : ''}`;
 

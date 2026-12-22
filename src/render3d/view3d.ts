@@ -14,6 +14,7 @@ import type { World } from '../world/world';
 import { fieldPlan, type FieldPlan } from '../render/fields';
 import { villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
+import { HAMLET_RADIUS } from '../render/hamlets';
 import { Roads3D } from './roads3d';
 import { Market3D } from './market3d';
 import { Ships3D } from './ships3d';
@@ -445,6 +446,7 @@ export class View3D {
     let around: [number, number, number] | null = null;
     for (const t of tribes) {
       if (t.population <= 0) continue;
+      for (const h of t.hamlets) clearings.push([h.x, h.y, HAMLET_RADIUS]);
       const { radius } = villagePlan(t, waters);
       clearings.push([t.campX, t.campY, t.village ? radius + 0.04 : radius - 0.04]);
       if (t.village && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < radius) around = [t.campX, t.campY, radius + 0.16];

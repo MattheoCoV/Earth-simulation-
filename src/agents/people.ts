@@ -33,6 +33,7 @@ import { type SeaView, dailySea, freshSeafaring, seaView } from '../society/seaf
 import { type Army, type ArmyView, type Battle, type BattleView, armyViews, battleViews, dailyWar, freshWar, gearOf, underAttack, metalOf, soldierHour, soldierReason, updateArmies } from '../society/war';
 import { type Sea, seaOf } from '../world/sea';
 import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
+import { type Answer, type Hamlet, type Need, type NeedView, ROAM, ROAM_REST, ROAM_TOIL, type Way, dailyNeeds, freshNeeds, leaveHamlets, needsView, pull, roams } from '../society/needs';
 import { Territory, dailyLand, foreignLand, growLand, markLand } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
 import { catchYoung, dailyHerd, performTend } from '../mind/herd';
@@ -324,6 +325,15 @@ export interface Tribe {
   wedAt: Record<number, number>;
   ruler: number;
   dynasty: number;
+  /** Ce qui manque et ce qu'on y fait (voir society/needs.ts, qui explique chaque valeur). */
+  wants: Record<Need, number>;
+  answers: Partial<Record<Need, Answer>>;
+  lessons: Record<Way, number>;
+  hamlets: Hamlet[];
+  waterUntil: number;
+  carried: boolean;
+  wonOver: number;
+  needTold: Record<string, number>;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -1026,7 +1036,7 @@ export function updatePeople(
     dailyPrestige(people, chronicle, tick);
     dailyTools(people, chronicle, tick);
     dailyInventions(people, chronicle, tick);
-    dailyCraft(people, chronicle, tick);
+    dailyCraft(people, world, climate, rng, chronicle, tick);
     dailyStore(people, chronicle, tick, Math.floor(day));
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyHerd(people, world, climate, rng, chronicle, tick);
@@ -1036,6 +1046,7 @@ export function updatePeople(
     dailySpeech(people, rng, chronicle, tick);
     dailyLand(people, land, chronicle, tick);
     growLand(people, land, world, Math.floor(day));
+    dailyNeeds(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyDiplomacy(people, rng, chronicle, tick, W);
     dailyWar(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailySea(people, rng, chronicle, tick, Math.floor(day), W, H);
@@ -1087,7 +1098,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
     case Action.WarmByFire:
     case Action.Drink:
       // Un ruisseau à sec ne donne que quelques gorgées.
-      people.thirst[i] = Math.max(0, people.thirst[i] - (climate.water[tile] >= WATER_MIN || atWell(people, i, W) ? 0.6 : 0.12));
+      people.thirst[i] = Math.max(0, people.thirst[i] - (climate.water[tile] >= WATER_MIN || atWell(people, i, W) ? 0.6 : drinksCarried(people, i, W) ? 0.4 : 0.12));
       // Qui sait pêcher en profite pour attraper du poisson (bien plus avec un filet ou une pirogue).
       // Au bord de la mer il y a toujours quelque chose à prendre : coquillages, crabes, poissons des flaques.
       const seaside = people.know.fish[i] >= KNOWS && !!people.sea && people.sea.harbour(people.x[i], people.y[i]) >= 0;
@@ -1200,6 +1211,12 @@ export function atWell(people: People, i: number, W: number): boolean {
   return t.well && dist(people.x[i], people.y[i], t.campX, t.campY, W) < CAMP_RADIUS;
 }
 
+/** Au village, on boit l'eau que des porteurs rapportent d'un hameau ou de chez un voisin. */
+const drinksCarried = (people: People, i: number, W: number): boolean => {
+  const t = people.tribes[people.tribe[i]];
+  return t.carried && dist(people.x[i], people.y[i], t.campX, t.campY, W) < CAMP_RADIUS;
+};
+
 /** Ce que l'habitant voit autour de lui entre dans sa mémoire. */
 function perceive(people: People, i: number, world: World, climate: Climate, tile: number, day: number) {
   const W = world.width;
@@ -1282,11 +1299,13 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   thirst /= Math.max(1, n);
   // Plus d'eau au camp et la soif monte : on part sans attendre, vers l'eau.
   const dry = thirst > 0.45 && climate.water[tileAt(world, tribe.campX, tribe.campY)] < WATER_MIN;
-  const parched = dry && !digWell(people, tribe, world.moisture[tileAt(world, tribe.campX, tribe.campY)], chronicle, tick);
+  const parched = dry && !tribe.carried && !digWell(people, tribe, world.moisture[tileAt(world, tribe.campX, tribe.campY)], chronicle, tick);
   const patience = 7 + 14 * people.caution[leader];
   if (!parched && day - tribe.lastMoveDay < patience) return;
   const here = tileAt(world, tribe.campX, tribe.campY);
   const clothed = clothedShare(people, tribe);
+  // Il manque quelque chose par ici, et la bande a choisi d'aller le chercher plus loin.
+  const roaming = day - tribe.lastMoveDay >= ROAM_REST && roams(tribe);
   const spots = waterways(world);
   const score = (j: number) => {
     if (world.elevation[j] < 0) return -1;
@@ -1302,7 +1321,7 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     if (foreignLand(people.land, tribe, j)) return -1;
     // Avec des pirogues, on trouve toujours à manger au bord de la mer, même quand la terre dort.
     const shore = tribeHas(tribe, 'boat') && people.sea && people.sea.harbour((j % world.width) + 0.5, Math.floor(j / world.width) + 0.5) >= 0 ? 0.2 : 0;
-    return food + water + warmth + shore;
+    return food + water + warmth + shore + (roaming ? pull(tribe, j, world, climate) - ROAM_TOIL * dist((j % world.width) + 0.5, Math.floor(j / world.width) + 0.5, tribe.campX, tribe.campY, world.width) : 0);
   };
   const restless = 0.45 + 0.2 * people.caution[leader] - 0.15 * people.curiosity[leader];
   // Un champ qui pousse ou du grain en réserve retiennent la tribu.
@@ -1311,9 +1330,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   // Un camp que l'incendie vient de ravager, on le quitte pour un endroit qui n'a pas brûlé.
   // Un village, lui, rebâtit : ses champs et son grenier valent mieux qu'une terre inconnue.
   const scorched = tick - tribe.lastBurn < 60 * TICKS_PER_DAY && !(tribe.fireFirsts & FireFirst.Village);
-  if (!scorched && !parched && hunger < restless + stay && score(here) > 0.6 - stay) return;
+  if (!scorched && !parched && !roaming && hunger < restless + stay && score(here) > 0.6 - stay) return;
 
-  const radius = parched ? 3 : 1 + Math.round(2 * people.curiosity[leader]);
+  const radius = roaming ? ROAM : parched ? 3 : 1 + Math.round(2 * people.curiosity[leader]);
   let best = findNear(world, tribe.campX, tribe.campY, radius, score);
   let bestScore = best ? score(tileAt(world, best[0], best[1])) : -1;
   // Les coins de nourriture dont les membres se souviennent.
@@ -1331,7 +1350,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   // Le feu ne suit la tribu que si quelqu'un sait le transporter.
   if (tribe.campFire > 0 && !(people.members[tribe.id] ?? []).some((j) => people.kCarry[j] >= KNOWS)) tribe.campFire = 0;
   [tribe.campX, tribe.campY] = spot;
-  tribe.shelter = 0;
+  // Avec des bêtes pour les porter, les tentes suivent.
+  tribe.shelter = tribe.herd >= 3 && !(tribe.fireFirsts & FireFirst.Village) ? tribe.shelter * 0.6 : 0;
+  leaveHamlets(tribe);
   // Les réserves sèches se portent ; un tas de nourriture fraîche reste sur place.
   if (!(people.members[tribe.id] ?? []).some((j) => people.kDry[j] >= KNOWS)) tribe.store = 0;
   else tribe.store = Math.min(tribe.store, 0.3 * 2 * tribe.population);
@@ -1388,6 +1409,7 @@ export function freshTribeState() {
     ...freshSeafaring(),
     ...freshWar(),
     ...freshPolity(),
+    ...freshNeeds(),
     ruler: -1,
     dynasty: 0,
   };
@@ -1635,6 +1657,9 @@ export interface TribeView {
   city: string;
   /** Catastrophes en cours sur le camp ('secheresse', 'froid'). */
   hardship: string[];
+  /** Ce qui lui manque et ce qu'elle y fait ; ses hameaux, loin du village. */
+  needs: NeedView[];
+  hamlets: { x: number; y: number; need: Need }[];
 }
 
 const NO_TRAITS: string[] = [];
@@ -1734,6 +1759,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       wall,
       city,
       hardship: [],
+      needs: [],
+      hamlets: [],
     })),
   };
   for (const v2 of v.tribes) {
@@ -1751,6 +1778,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
     v2.hardship = t.hardship.map((h) => h.kind);
+    v2.needs = needsView(p, t);
+    v2.hamlets = t.hamlets.map(({ x, y, need }) => ({ x, y, need }));
     v2.found = foundLine(t);
     v2.age = AGES[t.age];
     v2.skills = tribeSkills(p, t);

@@ -1,3 +1,4 @@
+import { HAMLET_RADIUS, hamletHomes } from './hamlets';
 import { Action, type PeopleView, type TribeView } from '../agents/people';
 import type { Biome } from '../world/biomes';
 import type { Waterways } from '../world/waterways';
@@ -283,6 +284,21 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
         },
       });
     }
+
+  // Les hameaux, loin de leur village.
+  if (z >= CAMP_ZOOM)
+    for (const t of v.tribes)
+      for (const h of t.hamlets) {
+        const x = screenX(cam, h.x, worldW), y = screenY(cam, h.y);
+        if (offscreen(cam, x, y, 0.4 * z)) continue;
+        const colors = tribePalette(t, s.biomeAt(h.x, h.y));
+        // La terre battue entre les maisons.
+        ctx.fillStyle = 'rgba(176,146,102,0.8)';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 0.02 * z, HAMLET_RADIUS * z, HAMLET_RADIUS * 0.8 * z, 0, 0, Math.PI * 2);
+        ctx.fill();
+        for (const o of hamletHomes(t, h)) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, o.kind, colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
+      }
 
   for (const t of v.tribes) {
     if (t.population <= 0) continue;

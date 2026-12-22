@@ -1,3 +1,4 @@
+import { hamletHomes } from '../render/hamlets';
 import * as THREE from 'three';
 import type { Monument } from '../society/monuments';
 import type { ClimateView } from '../climate/climate';
@@ -278,6 +279,21 @@ export class Camp3D {
       this.buildings.add(m.culture.tradition, m.form, M, tribePalette({ culture: m.culture, color: o.tribes[m.tribe].color }, world.biome[tileIndex(world, m.x, m.y)] as Biome), m.culture.motif, m.ruin ? 0.72 : 1);
       if (m.kind === 'phare' && m.built >= 1 && !m.ruin && o.zoom >= 40) flameAt(x, y, 0.03, 900 + m.tribe, 1.42 * size, 3);
     }
+    // Les hameaux, loin de leur village.
+    for (const t of o.tribes)
+      for (const h of t.hamlets) {
+        const x = wrap(h.x), y = h.y;
+        if (!near || Math.hypot(x - cx, y - cy) > Math.max(4, o.dist * 5)) continue;
+        const colors = tribePalette(t, world.biome[tileIndex(world, h.x, h.y)] as Biome);
+        for (const b of hamletHomes(t, h)) {
+          const bx = x + b.x, by = y + b.y, half = b.size * 0.4;
+          p.set(bx, Math.max(0.003, Math.min(heights.at(bx, by), heights.at(bx - half, by - half), heights.at(bx + half, by - half), heights.at(bx - half, by + half), heights.at(bx + half, by + half))), by);
+          q.setFromAxisAngle(up, b.rot);
+          s.set(b.size, b.size, b.size);
+          M.compose(p, q, s);
+          this.buildings.add(t.culture.tradition, b.kind, M, colors, t.culture.motif, 1);
+        }
+      }
     for (const t of o.tribes) {
       if (t.population <= 0) continue;
       const x = wrap(t.campX), y = t.campY;

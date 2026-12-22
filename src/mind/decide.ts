@@ -100,7 +100,8 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const water = climate.water;
     if (water[tile] >= WATER_MIN) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif');
     else if (tribe.well && atCamp) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif, puise au puits du village');
-    else if (tribe.well && dist(x, y, tribe.campX, tribe.campY, W) < 1.5) add(0.3 + thirsty * 1.2, Action.GoDrink, 'a soif, rentre boire au puits', [tribe.campX, tribe.campY]);
+    else if (tribe.carried && atCamp) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif, boit l’eau rapportée au village');
+    else if ((tribe.well || tribe.carried) && dist(x, y, tribe.campX, tribe.campY, W) < 1.5) add(0.3 + thirsty * 1.2, Action.GoDrink, tribe.well ? 'a soif, rentre boire au puits' : 'a soif, rentre boire au village', [tribe.campX, tribe.campY]);
     else {
       // Un point d'eau dont on se souvient (s'il n'a pas tari), s'il est assez proche ; sinon on cherche autour,
       // plus loin quand la soif devient grave.
@@ -274,7 +275,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
       if (atCamp) add(0.55 + 0.4 * dr - hungry * 0.2 + toil, Action.Harvest, bound ? 'moissonne pour ses maîtres' : 'le grain est mûr, récolte le champ');
       else if (d < 3) add(0.35 + 0.3 * dr - d * 0.05, Action.GoCamp, 'rentre pour la moisson', [tribe.campX, tribe.campY]);
     } else if (p.kSow[i] >= KNOWS && tribe.crop < 0.3 && tribe.field < fieldMax(tribe) && growingSeason(climate, tile) && p.provisions[i] > 0.1) {
-      if (atCamp) add(0.25 + 0.4 * dr + 0.15 * ca - hungry * 0.4 + toil, Action.Sow, bound ? 'sème les champs de ses maîtres' : 'sème des graines pour la saison prochaine');
+      if (atCamp) add(0.25 + 0.4 * dr + 0.15 * ca - hungry * 0.4 + toil + 0.3 * tribe.wants.nourriture, Action.Sow, bound ? 'sème les champs de ses maîtres' : 'sème des graines pour la saison prochaine');
       else if (d < 2 && p.provisions[i] > 0.5) add(0.15 + 0.25 * dr - d * 0.05, Action.GoCamp, 'rentre semer au camp', [tribe.campX, tribe.campY]);
     }
   }
@@ -298,8 +299,8 @@ export function decide(i: number, ctx: DecideContext): Choice {
   }
   if (!night && atCamp && p.age[i] >= 12) {
     const coldSeason = climate.temperature[tile] < 14 || climate.rain[tile] > 0.5;
-    // Sans bois, qui sait cuire l'argile bâtit en terre.
-    const canBuild = world.wood[tile] > 30 || tribe.found.includes('pottery');
+    // Sans bois, qui sait cuire l'argile bâtit en terre, et qui coud les peaux dresse une tente.
+    const canBuild = world.wood[tile] > 30 || tribe.found.includes('pottery') || (tribe.fireFirsts & FireFirst.Clothes) !== 0;
     // Une fois les huttes debout, le grenier, puis le temple ou la grande maison.
     if (tribe.site && tribe.shelter >= 0.5 && p.kBuild[i] >= KNOWS && canBuild)
       add(0.22 + 0.3 * dr - hungry * 0.5 + 0.5 * toil, Action.Build, SITE_TEXT[tribe.site][0]);

@@ -1,4 +1,6 @@
-import { CAMP_RADIUS, FireFirst, dist, type People, type Tribe } from '../agents/people';
+import { CAMP_RADIUS, FireFirst, dist, tileAt, type People, type Tribe } from '../agents/people';
+import type { Climate } from '../climate/climate';
+import { TICKS_PER_DAY } from '../core/time';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
@@ -63,7 +65,8 @@ export function performMakeClothes(p: People, i: number, rng: Rng): void {
 /** Bâtir ou réparer l'abri du camp avec les branches des environs. */
 export function performBuild(p: People, i: number, tribe: Tribe, world: World, tile: number, rng: Rng, chronicle: Chronicle, tick: number): void {
   // Avec de l'argile, on monte des murs de terre là où le bois manque.
-  const wood = Math.max(tribe.found.includes('pottery') ? 0.4 : 0, Math.min(1, world.wood[tile] / 255 + 0.1));
+  // Et avec des peaux tendues sur quelques perches, on a une tente, même dans la steppe.
+  const wood = Math.max(tribe.found.includes('pottery') ? 0.4 : 0, tribe.fireFirsts & FireFirst.Clothes ? 0.3 : 0, Math.min(1, world.wood[tile] / 255 + 0.1));
   const knows = p.kBuild[i] >= KNOWS;
   if (knows) {
     if (rng.chance(wood)) {
@@ -85,8 +88,27 @@ export function performBuild(p: People, i: number, tribe: Tribe, world: World, t
   }
 }
 
+/**
+ * Le froid n'est pas la seule raison de bâtir : on en a assez de dormir sous la pluie, ou l'on vit au même endroit
+ * depuis longtemps, et quelqu'un finit par arranger des branches au-dessus de sa couche. Sans cela, un peuple des
+ * pays chauds pouvait fonder un village et fondre le bronze sans avoir une seule maison.
+ */
+function firstRoof(p: People, tribe: Tribe, members: number[], rain: number, rng: Rng, chronicle: Chronicle, tick: number): void {
+  const settled = Math.min(1, (tick / TICKS_PER_DAY - tribe.lastMoveDay) / 720);
+  const why = 0.3 + 1.5 * Math.min(1, rain) + settled + (tribe.fireFirsts & FireFirst.Village ? 6 : 0);
+  if (!rng.chance(0.0002 * why * (tribe.fireFirsts & FireFirst.Tool ? 1.5 : 1))) return;
+  const grown = members.filter((i) => p.alive[i] && p.age[i] >= 12);
+  if (!grown.length) return;
+  const i = grown.reduce((a, b) => (p.curiosity[b] > p.curiosity[a] ? b : a));
+  learn(p, i, 'build', 0.6);
+  teach(p, i, 'build', rng);
+  tribe.shelter = Math.max(tribe.shelter, 0.2);
+  tribe.fireFirsts |= FireFirst.Shelter;
+  chronicle.add(tick, `${who(p, i)} ${settled > 0.9 ? 'en a assez de dormir à la belle étoile au même endroit depuis des années' : 'en a assez de dormir sous la pluie'} et pose un toit de branches et de peaux sur quelques perches : la tribu ${tribe.name} construit son premier abri.`, tribe.id);
+}
+
 /** Une fois par jour : l'abri se dégrade, et la chronique note les savoirs perdus. */
-export function dailyCraft(p: People, chronicle: Chronicle, tick: number): void {
+export function dailyCraft(p: People, world: World, climate: Climate, rng: Rng, chronicle: Chronicle, tick: number): void {
   for (const tribe of p.tribes) {
     if (tribe.population <= 0) continue;
     tribe.shelter = Math.max(0, tribe.shelter - 0.004);
@@ -98,6 +120,11 @@ export function dailyCraft(p: People, chronicle: Chronicle, tick: number): void 
     if (tribe.fireFirsts & FireFirst.Shelter && !members.some((i) => p.kBuild[i] >= KNOWS)) {
       tribe.fireFirsts &= ~FireFirst.Shelter;
       chronicle.add(tick, `Plus personne dans la tribu ${tribe.name} ne sait bâtir d'abri.`, tribe.id);
+    }
+    if (!(tribe.fireFirsts & FireFirst.Shelter)) {
+      // On a pu l'apprendre d'une autre tribu.
+      if (members.some((i) => p.alive[i] && p.kBuild[i] >= KNOWS)) tribe.fireFirsts |= FireFirst.Shelter;
+      else firstRoof(p, tribe, members, climate.rain[tileAt(world, tribe.campX, tribe.campY)], rng, chronicle, tick);
     }
   }
 }

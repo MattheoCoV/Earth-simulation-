@@ -49,7 +49,7 @@ describe('les petites découvertes de la préhistoire', () => {
 
   it('champs, poteries, haches polies et meules : la tribu entre dans le Néolithique', () => {
     for (const id of ['cord', 'fish', 'net', 'basket', 'pottery', 'polish', 'grind'] as const) p.know[id][i] = 1;
-    t.fireFirsts |= FireFirst.Sown;
+    t.fireFirsts |= FireFirst.Sown | FireFirst.Shelter;
     dailyInventions(p, sim.chronicle, 2);
     expect(t.age).toBe(4);
     expect(sim.chronicle.events.some((e) => e.text.includes('entre dans le Néolithique'))).toBe(true);
