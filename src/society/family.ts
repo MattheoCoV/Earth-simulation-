@@ -1,4 +1,4 @@
-import { isCaptive } from './bondage';
+import { isCaptive, isHired } from './bondage';
 import { pickColor } from './colors';
 import { waterways } from '../world/waterways';
 import { noAwe } from './beliefs';
@@ -212,8 +212,8 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
  * une nouvelle tribu avec sa famille et ceux qui lui ressemblent le plus.
  */
 function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number, why: 'entente' | 'terres') {
-  // Les captifs ne choisissent pas de partir : ils restent, ou s'échappent (voir bondage.ts).
-  const members = (people.members[tribe.id] ?? []).filter((i) => people.alive[i] && people.army[i] < 0 && !isCaptive(people, i));
+  // Les captifs ne choisissent pas de partir : ils restent, ou s'échappent (voir bondage.ts). Les soldats payés restent là où est la solde.
+  const members = (people.members[tribe.id] ?? []).filter((i) => people.alive[i] && people.army[i] < 0 && !isCaptive(people, i) && !isHired(people, i));
   let founder = -1;
   for (const i of members) {
     if (!isAdult(people, i) || people.age[i] < 20) continue;

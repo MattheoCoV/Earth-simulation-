@@ -4,7 +4,7 @@ import type { Fire } from '../climate/fire';
 import { KNOWS, fireValue } from './learning';
 import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
-import { isCaptive, isFree } from '../society/bondage';
+import { isBound, isCaptive } from '../society/bondage';
 import { called, seat } from '../society/polity';
 import { localHour } from '../climate/sun';
 import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
@@ -66,7 +66,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
   const atCamp = dist(x, y, tribe.campX, tribe.campY, W) < CAMP_RADIUS;
   const arrived = dist(x, y, p.targetX[i], p.targetY[i], W) < 0.04;
   // Qui n'est plus libre travaille d'abord pour les autres (voir society/bondage.ts).
-  const bound = !isFree(p, i), toil = bound ? 0.3 : 0;
+  const bound = isBound(p, i), toil = bound ? 0.3 : 0;
   const options: Option[] = [];
   const add = (score: number, action: Action, reason: string, target: Option['target'] = null) => {
     if (score > 0) options.push({ score, action, reason, target });

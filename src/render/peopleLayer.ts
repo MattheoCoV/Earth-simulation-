@@ -9,6 +9,7 @@ import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
 import { Gear } from '../society/war';
+import { drawStall, stalls } from './market';
 import { STELE, UNDYED, drawStele } from './civic';
 import { drawArms, drawCampThing, drawHelmet, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
@@ -218,6 +219,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       if (t.hall >= 0.7) stand(t.hallKind === 'temple' ? 'temple' : 'palais', HALL[0], HALL[1], 0.15, -0.7);
       else if (t.hall > 0.02) items.push({ y: sy + HALL[1] * z, draw: () => framework(ctx, sx + HALL[0] * z, sy + HALL[1] * z, 0.15 * z) });
       if (t.polity.laws.length) items.push({ y: sy + STELE[1] * z, draw: () => drawStele(ctx, sx + STELE[0] * z, sy + STELE[1] * z, z, t) });
+      for (const m of stalls(t, s.waters)) items.push({ y: sy + m.y * z, draw: () => drawStall(ctx, sx + m.x * z, sy + m.y * z, z, m) });
       if (t.granary >= 0.7) stand('grenier', GRANARY[0], GRANARY[1], 0.092, -0.5);
       else if (t.granary > 0.02) items.push({ y: sy + GRANARY[1] * z, draw: () => framework(ctx, sx + GRANARY[0] * z, sy + GRANARY[1] * z, 0.09 * z) });
       items.push({ y: sy, draw: () => firePit(ctx, sx, sy, z, t.campFire, s.time) });

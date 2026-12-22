@@ -11,6 +11,7 @@ import { dwelling, homeWords } from '../render/buildings';
 import { MOTIF_NAMES, PIGMENT_NAMES } from '../render/materials';
 import { SEA_LANE } from '../society/seafaring';
 import type { ArmyView } from '../society/war';
+import { MARKS } from '../society/money';
 import { LAWS, type LawKind } from '../society/laws';
 import { leaderTitle } from '../society/polity';
 import { elide } from '../core/french';
@@ -238,6 +239,15 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.site) rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall }[t.site])}`]);
   if (t.granary >= 0.5 || t.levy > 0)
     rows.push(['Le grain', `${t.levy > 0 ? `${g.rule === 'chef' ? `Le chef garde ${pct(t.levy)} de chaque récolte pour lui et les métiers` : `La cité met de côté ${pct(t.levy)} de chaque récolte pour ses dépenses`}` : 'Partagé entre tous'}${t.grudge > 0.35 ? ', et la colère monte' : t.grudge > 0.15 ? ', et certains grondent' : ''}`]);
+  const m = t.money;
+  if (m.coin >= 0) {
+    const own = m.coin === id, maker = v.tribes[m.coin];
+    const worth = m.purity > 0.99 ? '' : m.purity > 0.7 ? '. On y a mis un peu de cuivre' : '. Il y a plus de cuivre que d’argent dedans, et les marchands s’en méfient';
+    rows.push(['Sa monnaie', `${cap(MARKS[m.mark].name)}${own ? ', frappée ici' : `, de ${escapeHtml(maker.city || maker.name)}`}. Elle circule dans ${m.users} village${m.users > 1 ? 's' : ''}${worth}`]);
+  } else if (m.weighed) rows.push(['Pour payer', 'De l’argent, pesé à chaque fois sur une balance']);
+  if (m.silver >= 5) rows.push(['Son trésor', `De quoi acheter ${m.silver.toLocaleString('fr-FR')} mesures de grain`]);
+  if (m.market >= 0.08) rows.push(['Son marché', `${m.market > 0.6 ? 'On vient de loin y acheter et y vendre' : m.market > 0.3 ? 'Animé' : 'Quelques étals devant la porte'}`]);
+  if (m.hired) rows.push(['Soldats payés', `${m.hired} étranger${m.hired > 1 ? 's' : ''}, ${m.coin >= 0 ? 'payés en pièces' : 'payés en argent'}`]);
   const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
   if (r.overlord >= 0) {
     const mood = r.strain > 0.6 ? 'Elle est prête à rompre' : r.strain > 0.35 ? 'Elle s’en plaint' : 'Elle lui est fidèle';
@@ -395,6 +405,7 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('wheat', 16), 'Dans un village : le grenier sur pilotis, le puits, puis un temple ou la grande maison du chef.')}
       ${row(icon('box', 16), 'Une cité : des maisons plus hautes, un rempart et sa porte, des scribes. Avec l’écriture, elle entre dans l’Antiquité.')}
       ${row(icon('scale', 16), 'Une pierre dressée devant le temple ou la grande maison : ses lois écrites, une ligne de signes par loi.')}
+      ${row(icon('coins', 16), 'Devant la porte d’un village : les étals de son marché, plus nombreux quand on y commerce beaucoup. Sur les chemins, les marchands et leurs ânes chargés.')}
       ${row(icon('users', 16), 'Des gens assis en demi-cercle près du feu, le matin : un conseil, ou l’assemblée des citoyens.')}
       ${row(icon('sailboat', 16), 'Au bord de la mer : le ponton d’un port, ses pirogues, puis ses navires à voile, à la couleur de leur tribu.')}
       ${row(line('rgb(233,226,208)', true), 'Une route de mer entre deux rivages (vue de loin).')}

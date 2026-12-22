@@ -231,8 +231,16 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **Décider à plusieurs** : le caractère qui pèse dans la guerre, la paix ou l'impôt est celui de tous les votants, plus celui du seul chef. On voit les citoyens s'asseoir sur la place, le matin.
     - **Captifs** : une armée victorieuse ramène des gens. Ils travaillent aux champs sans voix ni armes, s'échappent, se marient, sont libérés, ou se soulèvent et fondent leur propre tribu.
     - **Dettes** : qui a faim emprunte au grenier du chef ; qui ne peut plus rendre finit par le servir. Une loi peut effacer les dettes.
-39. **Monnaie et marchés, seigneurs, alliés soldats**.
-40. **Religions, monuments et merveilles**.
+39. **Monnaie et marchés** (`society/money.ts`, dessin dans `render/market.ts` et `render3d/market3d.ts`) :
+    - **L'argent** sort de quelques montagnes. Ailleurs, on l'obtient en vendant ce que l'on fabrique : il va vers les villages d'artisans et de marchands, par les routes et par la mer.
+    - **Marchés** : un village bien relié voit des étals se dresser devant sa porte, et des gens vivre du seul commerce. Un marché nourrit plus de métiers et aide une cité à rester unie.
+    - **Pièces** : on pèse d'abord l'argent. Une cité qui commerce et paie beaucoup de monde finit par le découper en morceaux égaux et y frapper sa marque (un cheval, une voile, un épi…). Les voisins l'adoptent, de marché en marché.
+    - **Confiance** : un pouvoir à court d'argent met du cuivre dans ses pièces. Les marchands s'en aperçoivent, et l'on ressort les balances.
+    - **À quoi sert un trésor** : acheter du grain quand la récolte manque, verser un tribut qui ne se perd pas en route, et payer des soldats.
+    - **Soldats payés** : des jeunes d'un pays où la terre manque viennent se battre pour une solde. Ils ne sont ni citoyens ni captifs. La paix venue, ils rapportent les pièces chez eux ; sans solde, ils se paient dans le grenier.
+    - Une carte des **monnaies** montre jusqu'où circulent les pièces de chaque cité.
+40. **Seigneurs, alliés soldats et mariages entre familles de chefs**.
+41. **Religions, monuments et merveilles**.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 

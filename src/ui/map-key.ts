@@ -1,6 +1,7 @@
 import type { TribeView } from '../agents/people';
 import { elide } from '../core/french';
-import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
+import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
+import { MARKS } from '../society/money';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
 
@@ -17,6 +18,7 @@ const STATUS_NAMES: Record<Status, [string, string]> = {
 const DASH: Partial<Record<Status, string>> = { 'en guerre': '6 5', méfiante: '1 5' };
 
 const sw = (c: number[]) => `<span class="sw" style="background:rgb(${c.join(',')})"></span>`;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const sws = (g: TribeView[]) => g.slice(0, 3).map((t) => sw(t.color)).join('');
 const line = (s: Status) =>
   `<svg width="26" height="8" aria-hidden="true"><line x1="2" y1="4" x2="24" y2="4" stroke="rgb(${STATUS_COLOR[s].join(',')})" stroke-width="${s !== 'amicale' && s !== 'méfiante' ? 3 : 2}" stroke-linecap="round" ${DASH[s] ? `stroke-dasharray="${DASH[s]}"` : ''}/></svg>`;
@@ -42,6 +44,12 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
   if (mode === 'ages') {
     const count = ages.map((a) => alive.filter((t) => t.age === a).length);
     return `<h2>Âges</h2><ul>${ages.map((a, k) => `<li class="${count[k] ? '' : 'none'}">${sw(AGE_COLORS[k])}${a}<b>${count[k] || ''}</b></li>`).join('')}</ul>${acts}`;
+  }
+  if (mode === 'monnaies') {
+    const zones = coinZones(tribes), bare = alive.filter((t) => t.money.coin < 0), weigh = bare.filter((t) => t.money.weighed).length;
+    const rows = zones.slice(0, 8).map(({ from, users }) => `<li>${sw(from.color)}${cap(MARKS[from.money.mark || users[0].money.mark].name)}, ${escapeHtml(from.city || from.name)}<b>${users.length}</b></li>`);
+    rows.push(`<li class="${weigh ? '' : 'none'}">${sw(SILVER_COLOR)}Argent pesé<b>${weigh || ''}</b></li>`, `<li class="${bare.length - weigh ? '' : 'none'}">${sw(BARTER_COLOR)}Troc<b>${bare.length - weigh || ''}</b></li>`);
+    return `<h2>Monnaies</h2><ul>${rows.join('')}</ul><p>${zones.length ? 'Chaque couleur va jusqu’où l’on accepte les pièces d’une cité.' : 'Aucune cité ne frappe encore de pièces.'}</p>${acts}`;
   }
   if (f) {
     const n = (s: Status) => f.ties.filter((t) => t.status === s).length;

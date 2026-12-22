@@ -2,6 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { freshMoney } from './money';
 import { freshBondage, isCaptive, isFree } from './bondage';
 import { isVillage } from './cohesion';
 import { avgHunger } from './diplomacy';
@@ -59,6 +60,7 @@ export function freshPolity() {
     crisis: 0,
     ...freshLaws(),
     ...freshBondage(),
+    ...freshMoney(),
   };
 }
 

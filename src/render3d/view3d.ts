@@ -14,6 +14,7 @@ import type { World } from '../world/world';
 import { fieldRect, villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
 import { Roads3D } from './roads3d';
+import { Market3D } from './market3d';
 import { Ships3D } from './ships3d';
 import { Armies3D } from './armies3d';
 import type { ArmyTracker } from '../render/armies';
@@ -117,6 +118,7 @@ export class View3D {
   private camp: Camp3D | null = null;
   private roads: Roads3D | null = null;
   private ships: Ships3D | null = null;
+  private market: Market3D | null = null;
   private armies: Armies3D | null = null;
   private world: World | null = null;
   private climate: ClimateView | null = null;
@@ -232,13 +234,14 @@ export class View3D {
     this.camp?.dispose();
     this.roads?.dispose();
     this.ships?.dispose();
+    this.market?.dispose();
     this.armies?.dispose();
     for (const o of [this.rain, this.snow, this.selection]) {
       o?.geometry.dispose();
       (o?.material as THREE.Material | undefined)?.dispose();
     }
     this.scene.clear();
-    this.terrain = this.sky = this.flora = this.people = this.camp = this.roads = this.ships = this.armies = null;
+    this.terrain = this.sky = this.flora = this.people = this.camp = this.roads = this.ships = this.market = this.armies = null;
     this.rain = this.snow = this.selection = null;
     this.selectionKey = '';
   }
@@ -255,9 +258,10 @@ export class View3D {
     this.camp = new Camp3D(world, this.terrain.heights, q.shadows, q.lights);
     this.roads = new Roads3D(terrain.heights, (x, y) => terrain.isWet(x, y, 0));
     this.ships = new Ships3D(world, q.shadows);
+    this.market = new Market3D(world, terrain.heights, q.shadows);
     this.armies = new Armies3D(this.terrain.heights, world.width, q.shadows);
     this.people.arms = this.armies;
-    this.scene.add(this.terrain.group, this.roads.group, this.ships.group, this.armies.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
+    this.scene.add(this.terrain.group, this.roads.group, this.ships.group, this.market.group, this.armies.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
     this.scene.fog = this.sky.fog;
     if (this.iso) {
       // Sans perspective, pas de brume au loin : tout est à la même distance.
@@ -442,6 +446,8 @@ export class View3D {
       const { radius } = villagePlan(t, waters);
       clearings.push([t.campX, t.campY, radius - 0.04]);
       if (t.village && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < radius) around = [t.campX, t.campY, radius + 0.16];
+      // La place du marché, devant la porte.
+      if (t.money.market >= 0.08) clearings.push([t.campX, t.campY + radius * 0.86 + 0.12, 0.2]);
       if (t.field > 0.01) {
         const [fx, , size] = fieldRect(t, waters);
         clearings.push([t.campX + fx + size / 2, t.campY, 0.36]);
@@ -454,6 +460,7 @@ export class View3D {
     const cleared = this.roads?.update(tribes, world.width, cam.cx);
     if (cleared) flora.setRoads(cleared);
     this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, f.war?.ships(tribes, f.herdTime));
+    this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime);
     this.armies?.begin();
     flora.update(cam.cx, cam.cy, dist, f.now);
     // Sur une carte à thème, les arbres cacheraient les territoires.
