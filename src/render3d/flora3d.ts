@@ -178,6 +178,8 @@ export class Flora3D {
   /** Clairières (centres et rayons des camps), sans arbres. */
   private camps: [number, number, number][] = [];
   private readonly roadCells = new Set<number>();
+  private readonly fieldCells = new Set<number>();
+  private fieldKey = '';
   private campKey = '';
 
   constructor(
@@ -255,6 +257,15 @@ export class Flora3D {
   setRoads(points: [number, number][]): void {
     this.roadCells.clear();
     for (const [x, y] of points) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.roadCells.add(roadCell(x + dx / ROAD_GRID, y + dy / ROAD_GRID, this.world.width));
+    this.stale = true;
+  }
+
+  /** Les champs et leurs sentiers sont défrichés. */
+  setFields(key: string, points: () => [number, number][]): void {
+    if (key === this.fieldKey) return;
+    this.fieldKey = key;
+    this.fieldCells.clear();
+    for (const [x, y] of points()) this.fieldCells.add(roadCell(x, y, this.world.width));
     this.stale = true;
   }
 
@@ -373,7 +384,10 @@ export class Flora3D {
       if (h < 0.035) return;
       if (shape !== GRASS && this.isWet(x, y, size * (shape === 4 ? 0.3 : 0.6))) return;
       if (shape === GRASS && this.isWet(x, y, 0)) return;
-      if (this.roadCells.size && this.roadCells.has(roadCell(x, y, W))) return;
+      if (this.roadCells.size + this.fieldCells.size) {
+        const cell = roadCell(x, y, W);
+        if (this.roadCells.has(cell) || this.fieldCells.has(cell)) return;
+      }
       for (const c of this.camps) {
         let dx = Math.abs(c[0] - x);
         if (dx > W / 2) dx = W - dx;

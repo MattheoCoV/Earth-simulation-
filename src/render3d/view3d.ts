@@ -11,7 +11,8 @@ import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
-import { fieldRect, villagePlan } from '../render/village';
+import { fieldPlan, type FieldPlan } from '../render/fields';
+import { villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
 import { Roads3D } from './roads3d';
 import { Ships3D } from './ships3d';
@@ -435,6 +436,7 @@ export class View3D {
 
     const tribes = f.people?.tribes ?? [];
     const clearings: [number, number, number][] = [], waters = waterways(this.world!);
+    const farmed: [TribeView, FieldPlan][] = [];
     /** Le village sous la caméra : son centre, et jusqu'où l'on efface les arbres devant lui. */
     let around: [number, number, number] | null = null;
     for (const t of tribes) {
@@ -442,15 +444,14 @@ export class View3D {
       const { radius } = villagePlan(t, waters);
       clearings.push([t.campX, t.campY, radius - 0.04]);
       if (t.village && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < radius) around = [t.campX, t.campY, radius + 0.16];
-      if (t.field > 0.01) {
-        const [fx, , size] = fieldRect(t, waters);
-        clearings.push([t.campX + fx + size / 2, t.campY, 0.36]);
-      }
+      // Loin de la vue, les champs ne se voient pas : inutile de les tracer.
+      if (t.tilled > 0 && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) farmed.push([t, fieldPlan(t, tribes, waters)]);
     }
     // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
     for (const a of f.people?.armies ?? []) if (a.state === 'siège') clearings.push([a.x, a.y, 0.36]);
     for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
     flora.setCamps(clearings);
+    flora.setFields(farmed.map(([, p]) => p.key).join('|'), () => farmed.flatMap(([t, p]) => p.plots.flatMap((f) => points(f.verts, t)).concat(p.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y])))));
     const cleared = this.roads?.update(tribes, world.width, cam.cx);
     if (cleared) flora.setRoads(cleared);
     this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, f.war?.ships(tribes, f.herdTime));
@@ -891,4 +892,11 @@ function makePixelPass(style: (typeof ISO)[keyof typeof ISO], samples: number) {
   quad.frustumCulled = false;
   scene.add(quad);
   return { target, scene, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mat };
+}
+
+/** Les sommets d'une parcelle, en cases de la planète. */
+function points(verts: Float32Array, t: TribeView): [number, number][] {
+  const out: [number, number][] = [];
+  for (let k = 0; k < verts.length; k += 2) out.push([t.campX + verts[k], t.campY + verts[k + 1]]);
+  return out;
 }

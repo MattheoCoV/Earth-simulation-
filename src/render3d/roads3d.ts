@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
-import { roadPath, roadWidth } from '../render/politics';
+import { roadPath, roadWidths } from '../render/politics';
 import type { Heights } from './heights';
 
 /** Les chemins entre villages, posés sur le relief. Une forme n'est refaite que si le chemin change nettement. */
@@ -18,7 +18,9 @@ export class Roads3D {
   update(tribes: TribeView[], W: number, cx: number): [number, number][] | null {
     let changed: [number, number][] | null = null;
     let key = '';
-    for (const t of tribes) if (t.population) for (const [id, s] of t.realm.roads) if (tribes[id]?.population) key += `${t.id}-${id}-${Math.round(s * 12)}-${t.campX}-${t.campY}-${tribes[id].campX}-${tribes[id].campY};`;
+    // La route change quand le village grandit nettement.
+    const size = (t: TribeView) => `${t.reach.toFixed(2)}/${Math.round(Math.sqrt(t.population) / 2)}`;
+    for (const t of tribes) if (t.population) for (const [id, s] of t.realm.roads) if (tribes[id]?.population) key += `${t.id}-${id}-${Math.round(s * 12)}-${t.campX}-${t.campY}-${tribes[id].campX}-${tribes[id].campY}-${size(t)}-${size(tribes[id])};`;
     if (key !== this.key) {
       this.key = key;
       this.clear();
@@ -28,7 +30,7 @@ export class Roads3D {
         for (const [id, s] of t.realm.roads) {
           if (!tribes[id]?.population) continue;
           const path = roadPath(t, tribes[id], W);
-          this.group.add(new THREE.Mesh(this.ribbon(path, roadWidth(s)), this.mat));
+          this.group.add(new THREE.Mesh(this.ribbon(path, roadWidths(t, tribes[id], s, path.length)), this.mat));
           if (s > 0.3) changed.push(...path);
         }
       }
@@ -41,10 +43,10 @@ export class Roads3D {
     return changed;
   }
 
-  private ribbon(path: [number, number][], width: number): THREE.BufferGeometry {
+  private ribbon(path: [number, number][], widths: number[]): THREE.BufferGeometry {
     const pos: number[] = [], idx: number[] = [];
     for (let k = 0; k < path.length; k++) {
-      const [x, y] = path[k];
+      const [x, y] = path[k], width = widths[k];
       const [ax, ay] = path[Math.max(0, k - 1)], [bx, by] = path[Math.min(path.length - 1, k + 1)];
       const l = Math.hypot(bx - ax, by - ay) || 1;
       const nx = (-(by - ay) / l) * width * 0.5, ny = ((bx - ax) / l) * width * 0.5;

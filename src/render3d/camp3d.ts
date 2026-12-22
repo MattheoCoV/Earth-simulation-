@@ -3,12 +3,13 @@ import type { ClimateView } from '../climate/climate';
 import type { FireView } from '../climate/fire';
 import type { TribeView } from '../agents/people';
 import { Biome } from '../world/biomes';
-import { Batch, drape, drapeGlow, merge, tint } from './batch';
+import { Batch, drape, drapeGlow, drapeLanes, drapePlots, merge, tint } from './batch';
 import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
 import { type Kind, dwelling } from '../render/buildings';
 import { tribePalette } from '../render/materials';
-import { GRANARY, HALL, WELL, fieldRect, villagePlan, wallFacing } from '../render/village';
+import { fieldPlan, isSown, plotColor } from '../render/fields';
+import { GRANARY, HALL, WELL, villagePlan, wallFacing } from '../render/village';
 import { STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
 import { tileIndex, type World } from '../world/world';
@@ -17,6 +18,9 @@ import { tileIndex, type World } from '../world/world';
 const RACK: [number, number] = [-0.085, 0.065];
 const PILE: [number, number] = [-0.07, 0.06];
 const BASKETS: [number, number] = [0.07, 0.085];
+
+/** Terre battue des rues et des sentiers. */
+const STREET: [number, number, number] = [176, 148, 108];
 
 /** Taille d'une habitation, en cases. */
 const HOME_SIZE: Record<string, number> = { camp: 0.088, village: 0.098, cite: 0.098 };
@@ -125,7 +129,7 @@ export class Camp3D {
     this.stele = new Batch(merge([box(0.62, 0.1, 0.34, 0, 0, 0, 172, 160, 138), box(0.42, 0.7, 0.12, 0, 0.1, 0, 78, 76, 78), tint(new THREE.CylinderGeometry(0.21, 0.21, 0.12, 14).rotateX(Math.PI / 2).translate(0, 0.8, 0), 78, 76, 78), ...signs]), solid, 32, shadows);
     const posts = [-0.45, 0, 0.45].flatMap((x) => [-0.28, 0.28].map((z) => box(0.05, 0.6, 0.05, x, 0, z, 110, 80, 48)));
     this.frameWork = new Batch(merge([...posts, box(1, 0.05, 0.05, 0, 0.55, -0.28, 110, 80, 48), box(1, 0.05, 0.05, 0, 0.55, 0.28, 110, 80, 48)]), solid, 128, shadows);
-    this.sprout = new Batch(tint(new THREE.ConeGeometry(0.28, 1, 4).translate(0, 0.5, 0), 255, 255, 255), solid, 6000);
+    this.sprout = new Batch(tint(new THREE.ConeGeometry(0.28, 1, 4).translate(0, 0.5, 0), 255, 255, 255), solid, 16000);
     this.beastUp = new Batch(tint(beastShape(false), 255, 255, 255), solid, 1500, shadows);
     this.beastDown = new Batch(tint(beastShape(true), 255, 255, 255), solid, 1500, shadows);
     this.flame = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0), tongueMat, 3000);
@@ -267,18 +271,20 @@ export class Camp3D {
       const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
       const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
       this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)}`, () => drape(heights, x, y, ground, ground, true, [124, 106, 76], true));
-      if (t.field > 0.01) {
-        const [fx, fy, size] = fieldRect(t, waters);
-        const ripe = Math.min(1, t.crop);
-        this.decal(`f${t.id}`, `${pos},${fx.toFixed(2)},${size.toFixed(2)}`, () => drape(heights, x + fx + size / 2, y + fy + size / 2, size / 2, size / 2, false, [112, 82, 52], false));
+      if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)}`, () => drapeLanes(heights, x, y, plan.lanes, STREET));
+      const fields = fieldPlan(t, o.tribes, waters);
+      if (fields.plots.length) {
+        const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length;
+        this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)}`, () => drapePlots(heights, x, y, fields.plots, (f) => plotColor(f, isSown(t, f), ripe * 0.74)));
+        if (fields.lanes.length) this.decal(`s${t.id}`, `${pos},${fields.key}`, () => drapeLanes(heights, x, y, fields.lanes, STREET));
         if (o.zoom >= 40 && t.crop > 0.02) {
-          const rows = Math.max(4, Math.round(size / 0.035)), per = Math.max(5, Math.round(size / 0.025));
           const hgt = 0.006 + 0.014 * ripe;
-          for (let r = 0; r < rows; r++)
-            for (let k = 0; k < per; k++) {
-              const px = x + fx + ((k + 0.5 + (hash(r, k) - 0.5) * 0.4) / per) * size, py = y + fy + ((r + 0.5) / rows) * size;
-              place(this.sprout, px, py, hgt * 0.6, hgt, hgt * 0.6, hash(r, k + 50) * 3, 90 + 120 * ripe * ripe, 150 + 30 * ripe, 70 - 20 * ripe);
-            }
+          for (const f of fields.plots) {
+            if (!isSown(t, f)) continue;
+            const dx = f.tone * 24 - 12;
+            for (let k = 0; k < f.plants.length; k += 2)
+              place(this.sprout, x + f.plants[k], y + f.plants[k + 1], hgt * 0.9, hgt, hgt * 0.9, hash(k, 50) * 3, 100 + 140 * ripe * ripe + dx, 160 + 42 * ripe + dx, 70 - 20 * ripe);
+          }
         }
       }
       // Plantes nées des graines jetées autour du camp.

@@ -130,6 +130,8 @@ const SIEGE_DAYS = 45;
 /** Où une armée s'arrête devant un village, où elle plante son camp de siège, où l'on se bat. */
 const RALLY = 0.85;
 const SIEGE_CAMP = 0.74;
+/** Les assiégeants campent hors de portée du rempart, si grand que soit le village. */
+const siegeCamp = (B: Tribe) => Math.max(SIEGE_CAMP, B.reach + 0.34);
 const FIELD = 0.56;
 /** Une bataille reste sur la carte un an. */
 const BATTLE_MEMORY = 360 * TICKS_PER_DAY;
@@ -621,8 +623,8 @@ function besiege(a: Army, B: Tribe, host: Army[], W: number, tick: number): void
   a.patience = tick + 4 * TICKS_PER_DAY;
   host.forEach((o, k) => {
     o.side = a.side + (k ? Math.ceil(k / 2) * (k % 2 ? 0.7 : -0.7) : 0);
-    o.x = (((B.campX + Math.cos(o.side) * SIEGE_CAMP) % W) + W) % W;
-    o.y = B.campY + Math.sin(o.side) * SIEGE_CAMP;
+    o.x = (((B.campX + Math.cos(o.side) * siegeCamp(B)) % W) + W) % W;
+    o.y = B.campY + Math.sin(o.side) * siegeCamp(B);
   });
 }
 
@@ -691,7 +693,7 @@ function relieve(p: People, r: Army, B: Tribe, world: World, chronicle: Chronicl
 
 function engage(p: People, kind: Battle['kind'], A: Tribe, B: Tribe, sideA: Army[], sideB: Army[], angle: number, world: World, tick: number): void {
   const W = world.width;
-  const r = kind === 'assaut' ? 0.42 : kind === 'secours' ? SIEGE_CAMP + 0.08 : FIELD;
+  const r = kind === 'assaut' ? B.reach + 0.02 : kind === 'secours' ? siegeCamp(B) + 0.08 : Math.max(FIELD, B.reach + 0.16);
   // On se range la nuit, on se bat au matin.
   const hour = localHour(tick, B.campX, W);
   const start = tick + Math.round(((8 - hour + 24) % 24) || 1);
@@ -941,7 +943,7 @@ function place(p: People, a: Army, W: number, tick: number): void {
     a.men.forEach((i, k) => {
       const on = night ? k % 4 === 0 : k % 2 === 0;
       const ang = (k / a.men.length) * Math.PI * 2 + 0.3;
-      if (on) put(i, a.x + Math.cos(ang) * 0.38, a.y + Math.sin(ang) * 0.38 * 0.86, Action.Defend);
+      if (on) put(i, a.x + Math.cos(ang) * (T.reach - 0.02), a.y + Math.sin(ang) * (T.reach - 0.02) * 0.86, Action.Defend);
       else put(i, a.x + (noise(i) - 0.5) * 0.4, a.y + (noise(i * 2.3) - 0.5) * 0.3, night ? Action.Sleep : Action.Defend);
     });
     return;
@@ -951,7 +953,7 @@ function place(p: People, a: Army, W: number, tick: number): void {
   a.men.forEach((i, k) => {
     if (siege && !night && k % 3 === 0) {
       const ang = a.side + ((k / a.men.length) * 2 - 1) * 2.2;
-      put(i, T.campX + Math.cos(ang) * 0.52, T.campY + Math.sin(ang) * 0.48, Action.Besiege);
+      put(i, T.campX + Math.cos(ang) * (T.reach + 0.12), T.campY + Math.sin(ang) * (T.reach + 0.08), Action.Besiege);
     } else put(i, a.x + (noise(i) - 0.5) * 0.38, a.y + (noise(i * 2.3) - 0.5) * 0.3, night ? Action.Sleep : siege ? Action.Besiege : Action.Defend);
   });
 }

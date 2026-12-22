@@ -27,10 +27,21 @@ export interface VillagePlan {
   radius: number;
   /** Le rempart entier (voir wallSpots) : il s'interrompt là où passe une rivière. */
   wall: [number, number, number][];
+  /** Rues et ruelles, de chez chacun jusqu'au feu et à la porte. */
+  lanes: Lane[];
+}
+
+/** Un chemin : ses points (en cases, par rapport au centre du camp) et sa largeur en chacun d'eux. */
+export interface Lane {
+  pts: [number, number][];
+  w: number[];
 }
 
 /** Les villages sont un peu aplatis du nord au sud, comme leur rempart. */
-const FLAT = 0.86;
+export const FLAT = 0.86;
+/** Une maison pour cinq personnes, et de la place pour en loger un millier. */
+const PER_HOME = 5;
+const MAX_HOMES = 200;
 /** Rayon d'un village ordinaire. */
 const RADIUS = 0.4;
 
@@ -45,15 +56,17 @@ function seats(tradition: Tradition): Home[] {
     if (Math.hypot(x, y) < 0.13) return;
     if (x > 0.06 && x < 0.4 && y > -0.21 && y < 0.18) return;
     if (x > -0.27 && x < 0.03 && y > 0.15 && y < 0.35) return;
+    // La grande rue, du feu à la porte du sud.
+    if (Math.abs(x) < 0.07 && y > 0) return;
     out.push({ x, y, rot, d });
   };
   if (tradition === 'pilotis' || tradition === 'longue') {
     // Des rues d'est en ouest ; les longues maisons les bordent de leur grand côté, celles sur pilotis de leur façade.
     const side = tradition === 'longue', step = side ? 0.142 : 0.108;
-    const rows = side ? [0.145, 0.25, 0.4, 0.505] : [0.165, 0.31, 0.44, 0.585];
+    const rows = side ? [0.145, 0.25, 0.4, 0.505, 0.655, 0.76, 0.91, 1.015] : [0.165, 0.31, 0.44, 0.585, 0.715, 0.86, 0.99];
     for (let r = 0; r < rows.length; r++)
       for (const s of [-1, 1])
-        for (let k = -5; k <= 5; k++) {
+        for (let k = -10; k <= 10; k++) {
           const x = (k + (r % 2) * 0.5) * step, y = s * rows[r];
           // Chacun ouvre sur la rue qui passe devant chez lui.
           const front = (r % 2 ? 1 : -1) * s > 0 ? 0 : Math.PI;
@@ -61,16 +74,16 @@ function seats(tradition: Tradition): Home[] {
         }
   } else if (tradition === 'terrasse') {
     // Des maisons mitoyennes, par blocs séparés de ruelles.
-    for (let j = -6; j <= 6; j++)
-      for (let k = -6; k <= 6; k++) {
+    for (let j = -12; j <= 12; j++)
+      for (let k = -12; k <= 12; k++) {
         const x = k * 0.092 + Math.floor((k + 6) / 3) * 0.022 - 0.044, y = j * 0.092 + Math.floor((j + 6) / 2) * 0.026 - 0.078;
-        put(x, y, (j + 6) % 2 ? 0 : Math.PI);
+        put(x, y, (j + 12) % 2 ? 0 : Math.PI);
       }
   } else {
     // Des cercles autour du feu, plus ou moins serrés, toutes les portes vers le centre.
     const gap = tradition === 'feutre' ? 0.122 : tradition === 'tertre' ? 0.13 : 0.112;
     const loose = tradition === 'tertre' ? 0.03 : 0.008;
-    for (let ring = 0; ring < 5; ring++) {
+    for (let ring = 0; ring < 9; ring++) {
       const r = 0.185 + ring * (gap + 0.002), n = Math.floor((Math.PI * 2 * r * 0.93) / gap);
       for (let k = 0; k < n; k++) {
         // En partant du nord, une fois à gauche, une fois à droite : le village grandit des deux côtés.
@@ -90,7 +103,7 @@ type Dry = (x: number, y: number, margin: number) => boolean;
 
 const plans = new WeakMap<Waterways, Map<string, VillagePlan>>();
 export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
-  const n = t.shelter < 0.12 ? 0 : Math.max(1, Math.ceil(t.population / 5));
+  const n = t.shelter < 0.12 ? 0 : Math.max(1, Math.ceil(t.population / PER_HOME));
   const key = `${t.village ? t.culture.tradition : t.id}/${n}/${t.campX},${t.campY}`;
   let known = plans.get(waters);
   if (!known || known.size > 400) plans.set(waters, (known = new Map()));
@@ -100,7 +113,7 @@ export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
     const homes = !n ? [] : t.village ? village(t.culture.tradition, n, dry) : camp(t.id, n, dry);
     const reach = t.village ? homes.reduce((m, h) => Math.max(m, Math.hypot(h.x, h.y / FLAT)), 0) : 0;
     const radius = Math.max(RADIUS, reach + 0.075);
-    known.set(key, (plan = { homes, radius, wall: wallSpots(1, radius).filter(([x, y]) => dry(x, y, 0.015)) }));
+    known.set(key, (plan = { homes, radius, wall: wallSpots(1, radius).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius) : [] }));
   }
   return plan;
 }
@@ -109,7 +122,7 @@ function village(tradition: Tradition, n: number, dry: Dry): Home[] {
   let all = places.get(tradition);
   if (!all) places.set(tradition, (all = seats(tradition)));
   // Personne ne bâtit dans la rivière : la maison prend la place suivante.
-  return all.filter((h) => dry(h.x, h.y, 0.045)).slice(0, Math.min(n, 44));
+  return all.filter((h) => dry(h.x, h.y, 0.045)).slice(0, Math.min(n, MAX_HOMES));
 }
 
 /** Un camp de passage : les huttes en arc autour du feu, pas du côté du champ (à l'est). */
@@ -130,10 +143,45 @@ function camp(id: number, n: number, dry: Dry): Home[] {
   return homes.filter((h) => dry(h.x, h.y, 0.03));
 }
 
-/** Le champ, à l'est du village : bord gauche, bord haut, côté. */
-export function fieldRect(t: Plannable & Pick<TribeView, 'field'>, waters: Waterways): [number, number, number] {
-  const size = 0.4 * Math.min(1, 0.4 + t.field / Math.max(1, t.population));
-  return [villagePlan(t, waters).radius + 0.02, -size / 2, size];
+/**
+ * Les rues : une grande rue va du feu à la porte, et chacun rejoint, depuis son seuil, le chemin le plus commode
+ * parmi ceux que les autres ont déjà tracés. Plus il passe de monde quelque part, plus le chemin y est large.
+ */
+function streets(homes: Home[], radius: number): Lane[] {
+  interface Node { x: number; y: number; up: number; far: number; use: number }
+  const nodes: Node[] = [{ x: 0, y: 0.05, up: -1, far: 0, use: 0 }];
+  const gate = radius * FLAT + 0.03, steps = Math.ceil((gate - 0.05) / 0.08);
+  for (let k = 1; k <= steps; k++) nodes.push({ x: 0.012 * Math.sin(k * 1.3) * (k < steps ? 1 : 0), y: 0.05 + ((gate - 0.05) * k) / steps, up: k - 1, far: (k * 0.08) / 2, use: 0 });
+  const main = nodes.length;
+  for (const h of [...homes].sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))) {
+    const x = h.x + Math.sin(h.rot) * 0.062, y = h.y + Math.cos(h.rot) * 0.062;
+    let up = 0, best = Infinity;
+    nodes.forEach((n, k) => {
+      let c = Math.hypot(n.x - x, n.y - y) + 0.5 * n.far;
+      // On ne passe pas à travers la maison du voisin.
+      if (c < best) for (const o of homes) if (toSegment(o.x, o.y, x, y, n.x, n.y) < 0.042) c += 0.12;
+      if (c < best) (best = c), (up = k);
+    });
+    nodes.push({ x, y, up, far: nodes[up].far + Math.hypot(nodes[up].x - x, nodes[up].y - y), use: 0 });
+  }
+  for (let k = main; k < nodes.length; k++) for (let n = k; n >= 0; n = nodes[n].up) nodes[n].use++;
+  const width = (use: number) => Math.min(0.045, 0.008 + 0.0065 * Math.sqrt(use));
+  const out: Lane[] = [];
+  for (let k = main; k < nodes.length; k++) {
+    const a = nodes[k], b = nodes[a.up];
+    out.push({ pts: [[a.x, a.y], [b.x, b.y]], w: [width(a.use), width(Math.min(b.use, a.use * 1.5))] });
+  }
+  // Tout le village emprunte la grande rue pour sortir : elle s'élargit vers la porte.
+  const street = nodes.slice(0, main), wide = Math.min(0.075, 0.018 + 0.0065 * Math.sqrt(homes.length));
+  out.push({ pts: street.map((n) => [n.x, n.y]), w: street.map((n, k) => Math.max(width(n.use), wide * (0.7 + (0.3 * k) / main))) });
+  return out;
+}
+
+/** Distance d'un point à un segment. */
+function toSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(px - ax - dx * t, py - ay - dy * t);
 }
 
 /**

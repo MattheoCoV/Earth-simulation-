@@ -4,7 +4,8 @@ import type { Waterways } from '../world/waterways';
 import { type Kind, dwelling } from './buildings';
 import { drawBuilding } from './building-sprites';
 import { tribePalette } from './materials';
-import { GRANARY, HALL, WELL, fieldRect, villagePlan, wallFacing } from './village';
+import { fieldPlan, isSown, plotColor } from './fields';
+import { GRANARY, HALL, WELL, villagePlan, wallFacing, type Lane, type VillagePlan } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
@@ -75,10 +76,12 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
   for (const t of v.tribes) {
     if (t.population <= 0) continue;
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
-    if (offscreen(cam, sx, sy, 0.9 * z)) continue;
+    if (offscreen(cam, sx, sy, 2.3 * z)) continue;
+    const plan = villagePlan(t, s.waters);
+    drawFields(ctx, s, t, sx, sy);
     // La clairière du camp : sol tassé, sans arbres.
     if (z >= DETAIL_FROM) {
-      const r = (villagePlan(t, s.waters).radius - 0.06) * z;
+      const r = (plan.radius - 0.06) * z;
       const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
       g.addColorStop(0, 'rgba(128,108,78,0.97)');
       g.addColorStop(0.55, 'rgba(118,104,72,0.9)');
@@ -91,7 +94,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     }
     // Le cercle du camp, aux couleurs de la tribu (de plus en plus discret de près).
     ctx.beginPath();
-    ctx.arc(sx, sy, (villagePlan(t, s.waters).radius - 0.05) * z, 0, Math.PI * 2);
+    ctx.arc(sx, sy, (plan.radius - 0.05) * z, 0, Math.PI * 2);
     ctx.fillStyle = rgb(t.color, z >= CAMP_ZOOM ? 0.05 : 0.12);
     ctx.fill();
     ctx.setLineDash([4, 4]);
@@ -99,7 +102,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     ctx.strokeStyle = rgb(t.color, z >= CAMP_ZOOM ? 0.45 : 0.8);
     ctx.stroke();
     ctx.setLineDash([]);
-    drawField(ctx, s, t, sx, sy);
+    if (z >= CAMP_ZOOM && plan.lanes.length) drawLanes(ctx, streetsOf(plan), sx, sy, z);
     // Plantes nées des graines jetées autour du camp.
     if (z >= FIGURE_ZOOM && t.volunteer > 0.03) {
       const n = Math.round(t.volunteer * 40);
@@ -111,53 +114,115 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
   }
 }
 
-/** Le champ, à côté du camp : terre, sillons, puis plantes qui verdissent et dorent en mûrissant. */
-function drawField(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView, sx: number, sy: number): void {
-  if (t.field <= 0.01) return;
-  const z = s.cam.zoom;
-  const [fx0, fy0, size] = fieldRect(t, s.waters);
-  const fx = sx + fx0 * z, fy = sy + fy0 * z, S = size * z;
-  if (z < CAMP_ZOOM) {
-    const c = t.crop >= 1 ? 'rgba(214,180,70,0.85)' : `rgba(${Math.round(110 + 60 * t.crop)},${Math.round(150 + 20 * t.crop)},70,0.75)`;
-    ctx.fillStyle = c;
-    ctx.fillRect(fx, fy, S, S);
-    ctx.strokeStyle = 'rgba(80,60,30,0.7)';
-    ctx.lineWidth = 1;
-    for (let r = 1; r < 4; r++) {
-      ctx.beginPath();
-      ctx.moveTo(fx, fy + (r * S) / 4);
-      ctx.lineTo(fx + S, fy + (r * S) / 4);
-      ctx.stroke();
+/** Formes déjà tracées, en cases : on n'a plus qu'à les agrandir à l'écran. */
+interface Drawn {
+  plots: { edge: Path2D; furrows: Path2D; plants: Path2D; ears: Path2D; ripe: number }[];
+  /** Chemins, rangés par largeur. */
+  lanes: [number, Path2D][];
+}
+const drawn = new WeakMap<object, Drawn>();
+
+function lanePaths(lanes: Lane[]): [number, Path2D][] {
+  const by = new Map<number, Path2D>();
+  for (const { pts, w } of lanes)
+    for (let k = 1; k < pts.length; k++) {
+      const width = Math.round(((w[k] + w[k - 1]) / 2) * 400) / 400;
+      let p = by.get(width);
+      if (!p) by.set(width, (p = new Path2D()));
+      p.moveTo(...pts[k - 1]);
+      p.lineTo(...pts[k]);
     }
-    return;
-  }
-  // Terre retournée, bordée d'une haie de branches.
-  ctx.fillStyle = 'rgba(112,82,52,0.92)';
-  ctx.fillRect(fx, fy, S, S);
-  ctx.strokeStyle = 'rgba(86,62,38,0.9)';
-  ctx.lineWidth = Math.max(1, 0.006 * z);
-  ctx.strokeRect(fx, fy, S, S);
-  const rows = Math.max(4, Math.round(size / 0.035));
-  ctx.strokeStyle = 'rgba(70,50,30,0.55)';
-  ctx.lineWidth = Math.max(1, 0.004 * z);
-  for (let r = 0; r < rows; r++) {
-    const y = fy + ((r + 0.5) / rows) * S;
-    ctx.beginPath();
-    ctx.moveTo(fx + 2, y);
-    ctx.lineTo(fx + S - 2, y);
-    ctx.stroke();
-  }
-  if (z < FIGURE_ZOOM || t.crop <= 0.02) return;
-  // Les plantes, rang par rang : petites et vertes, puis hautes et dorées.
-  const per = Math.max(5, Math.round(size / 0.025));
-  const ripe = Math.min(1, t.crop);
-  for (let r = 0; r < rows; r++) {
-    const y = fy + ((r + 0.5) / rows) * S;
-    for (let k = 0; k < per; k++) {
-      const x = fx + ((k + 0.5 + (hash(r, k) - 0.5) * 0.4) / per) * S;
-      sprout(ctx, x, y, Math.max(2, (0.006 + 0.012 * ripe) * z), ripe);
+  return [...by];
+}
+
+function drawLanes(ctx: CanvasRenderingContext2D, lanes: [number, Path2D][], sx: number, sy: number, z: number): void {
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.scale(z, z);
+  ctx.lineCap = 'round';
+  // Le bord tassé, plus sombre, puis la terre claire.
+  for (const [style, more] of [['rgb(134,110,76)', 0.008], ['rgb(178,150,110)', 0]] as const) {
+    ctx.strokeStyle = style;
+    for (const [w, path] of lanes) {
+      ctx.lineWidth = Math.max(1 / z, w + more);
+      ctx.stroke(path);
     }
   }
+  ctx.restore();
+}
+
+function streetsOf(plan: VillagePlan): [number, Path2D][] {
+  let d = drawn.get(plan);
+  if (!d) drawn.set(plan, (d = { plots: [], lanes: lanePaths(plan.lanes) }));
+  return d.lanes;
+}
+
+/** Les champs autour du village : terre, sillons, puis plantes qui verdissent et dorent en mûrissant. */
+function drawFields(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView, sx: number, sy: number): void {
+  const z = s.cam.zoom, plan = fieldPlan(t, s.v.tribes, s.waters);
+  if (!plan.plots.length) return;
+  let d = drawn.get(plan);
+  if (!d) {
+    d = {
+      lanes: lanePaths(plan.lanes),
+      plots: plan.plots.map((p) => {
+        const edge = new Path2D(), furrows = new Path2D();
+        for (const l of p.loops) {
+          for (let k = 0; k < l.length; k += 2) (k ? edge.lineTo(l[k], l[k + 1]) : edge.moveTo(l[k], l[k + 1]));
+          edge.closePath();
+        }
+        for (let k = 0; k < p.furrows.length; k += 4) furrows.moveTo(p.furrows[k], p.furrows[k + 1]), furrows.lineTo(p.furrows[k + 2], p.furrows[k + 3]);
+        return { edge, furrows, plants: new Path2D(), ears: new Path2D(), ripe: -1 };
+      }),
+    };
+    drawn.set(plan, d);
+  }
+  if (z >= CAMP_ZOOM) drawLanes(ctx, d.lanes, sx, sy, z);
+  const ripe = Math.min(1, t.crop), close = z >= CAMP_ZOOM;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.scale(z, z);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  plan.plots.forEach((p, k) => {
+    const q = d.plots[k], sown = isSown(t, p);
+    // De près on voit la terre entre les rangs, de loin la couleur de ce qui pousse.
+    ctx.fillStyle = rgb(plotColor(p, sown, z >= FIGURE_ZOOM ? ripe * 0.74 : ripe), 0.95);
+    ctx.fill(q.edge, 'evenodd');
+    ctx.strokeStyle = 'rgba(78,60,36,0.75)';
+    ctx.lineWidth = Math.max(0.7 / z, 0.006);
+    ctx.stroke(q.edge);
+    if (!close) return;
+    ctx.strokeStyle = sown ? 'rgba(66,48,28,0.5)' : 'rgba(96,80,48,0.35)';
+    ctx.lineWidth = Math.max(0.8 / z, 0.004);
+    ctx.stroke(q.furrows);
+    if (z < FIGURE_ZOOM || !sown || ripe <= 0.02) return;
+    // Les plantes, rang par rang : petites et vertes, puis hautes et dorées.
+    const step = Math.ceil(ripe * 12) / 12;
+    if (q.ripe !== step) {
+      q.ripe = step;
+      q.plants = new Path2D();
+      q.ears = new Path2D();
+      const h = 0.007 + 0.013 * step;
+      for (let n = 0; n < p.plants.length; n += 2) {
+        const x = p.plants[n], y = p.plants[n + 1];
+        q.plants.moveTo(x - h * 0.3, y - h * 0.8);
+        q.plants.lineTo(x, y);
+        q.plants.lineTo(x, y - h);
+        q.plants.moveTo(x, y);
+        q.plants.lineTo(x + h * 0.3, y - h * 0.8);
+        if (step > 0.85) q.ears.moveTo(x, y - h * 0.8), q.ears.lineTo(x, y - h * 1.2);
+      }
+    }
+    ctx.strokeStyle = `rgb(${Math.round(90 + 120 * ripe * ripe)},${Math.round(150 + 30 * ripe)},${Math.round(70 - 20 * ripe)})`;
+    ctx.lineWidth = Math.max(0.9 / z, 0.003);
+    ctx.stroke(q.plants);
+    if (step > 0.85) {
+      ctx.strokeStyle = 'rgb(222,186,84)';
+      ctx.lineWidth = Math.max(1.2 / z, 0.005);
+      ctx.stroke(q.ears);
+    }
+  });
+  ctx.restore();
 }
 
 /** Une pousse : verte, puis dorée avec un épi quand elle est mûre. */
@@ -204,7 +269,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
   for (const t of v.tribes) {
     if (t.population <= 0) continue;
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
-    if (offscreen(cam, sx, sy, 0.75 * z)) continue;
+    if (offscreen(cam, sx, sy, (t.reach + 0.4) * z)) continue;
     if (z >= CAMP_ZOOM) {
       const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), home = dwelling(t);
       const stand = (kind: Kind, bx: number, by: number, size: number, rot: number) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, colors, sx + bx * z, sy + by * z, size * z, rot) });

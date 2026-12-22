@@ -116,34 +116,65 @@ export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: Tr
       if (!B?.population) continue;
       const path = roadPath(A, B, W);
       const ox = screenX(cam, A.campX, W) - A.campX * z, oy = cam.viewH / 2 - cam.cy * z;
+      const wide = roadWidths(A, B, state, path.length);
+      // Un ruban, dont la largeur change en route.
+      ctx.fillStyle = `rgba(176,146,106,${0.25 + 0.6 * state})`;
       ctx.beginPath();
-      path.forEach(([x, y], k) => (k ? ctx.lineTo(x * z + ox, y * z + oy) : ctx.moveTo(x * z + ox, y * z + oy)));
-      ctx.strokeStyle = `rgba(176,146,106,${0.25 + 0.6 * state})`;
-      ctx.lineWidth = Math.max(1, z * roadWidth(state));
-      ctx.stroke();
+      const sides = path.map(([x, y], k) => {
+        const [ax, ay] = path[Math.max(0, k - 1)], [bx, by] = path[Math.min(path.length - 1, k + 1)];
+        const l = Math.hypot(bx - ax, by - ay) || 1, h = Math.max(0.5, (z * wide[k]) / 2);
+        return [x * z + ox, y * z + oy, (-(by - ay) / l) * h, ((bx - ax) / l) * h];
+      });
+      sides.forEach(([x, y, nx, ny], k) => (k ? ctx.lineTo(x + nx, y + ny) : ctx.moveTo(x + nx, y + ny)));
+      for (let k = sides.length - 1; k >= 0; k--) ctx.lineTo(sides[k][0] - sides[k][2], sides[k][1] - sides[k][3]);
+      ctx.fill();
     }
   }
   ctx.restore();
 }
 
-/** Largeur d'un chemin, en cases. */
-export const roadWidth = (state: number) => 0.012 + 0.03 * state;
+/**
+ * Largeur d'un chemin en chacun de ses points, en cases : un sentier entre deux hameaux, une grande route entre deux cités.
+ * Il est plus large aux abords de chaque village, d'autant plus qu'il y a du monde, et se resserre en pleine nature.
+ */
+export function roadWidths(A: TribeView, B: TribeView, state: number, n: number): number[] {
+  const base = 0.01 + 0.026 * state;
+  const crowd = (t: TribeView) => Math.min(2.2, 0.5 + Math.sqrt(t.population) / 11);
+  const a = crowd(A), b = crowd(B), middle = Math.min(a, b) * 0.75;
+  return Array.from({ length: n }, (_, k) => {
+    const f = k / Math.max(1, n - 1), near = Math.abs(2 * f - 1) ** 3;
+    return base * (middle + ((f < 0.5 ? a : b) - middle) * near) * (1 + 0.16 * Math.sin(k * 0.9 + A.id) * Math.sin(k * 0.37 + B.id));
+  });
+}
+
+/** De la porte d'un village (au sud) jusqu'au départ vers `toward`, en longeant le rempart du côté le plus court. */
+function leave(t: TribeView, toward: number, len: number): [number, number][] {
+  const r = Math.min(t.reach + 0.06, len * 0.4);
+  const at = (a: number): [number, number] => [t.campX + Math.cos(a) * r, t.campY + Math.sin(a) * r * 0.9];
+  let turn = toward - Math.PI / 2;
+  turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
+  const n = Math.ceil(Math.abs(turn) / 0.2), out: [number, number][] = [[t.campX, t.campY + Math.min(t.reach * 0.86, r * 0.8)]];
+  for (let k = 0; k <= n; k++) out.push(at(Math.PI / 2 + (turn * k) / Math.max(1, n)));
+  return out;
+}
 
 /** Le tracé d'un chemin, d'une porte à l'autre, en cases. Le même en 2D et en relief. */
 export function roadPath(A: TribeView, B: TribeView, W: number): [number, number][] {
   let dx = B.campX - A.campX;
   dx -= Math.round(dx / W) * W;
   const dy = B.campY - A.campY;
-  const len = Math.hypot(dx, dy);
+  const len = Math.max(0.01, Math.hypot(dx, dy));
   const n = Math.max(2, Math.ceil(len * 12));
-  // On s'arrête devant le rempart, pas au milieu du village.
-  const edge = Math.min(0.3, 0.45 / Math.max(0.01, len));
-  const out: [number, number][] = [];
-  for (let k = 0; k <= n; k++) {
-    const f = edge + (1 - 2 * edge) * (k / n);
-    const sway = Math.sin(Math.PI * (k / n)) * (0.12 * Math.sin(f * len * 2.1 + A.id) + 0.06 * Math.sin(f * len * 5.3 + B.id));
-    out.push([A.campX + dx * f - (dy / len) * sway, A.campY + dy * f + (dx / len) * sway]);
+  const toward = Math.atan2(dy, dx);
+  const start = leave(A, toward, len), end = leave({ ...B, campX: A.campX + dx }, toward + Math.PI, len).reverse();
+  const [ax, ay] = start[start.length - 1], [bx, by] = end[0];
+  const out = start;
+  for (let k = 1; k < n; k++) {
+    const f = k / n;
+    const sway = Math.sin(Math.PI * f) * (0.12 * Math.sin(f * len * 2.1 + A.id) + 0.06 * Math.sin(f * len * 5.3 + B.id));
+    out.push([ax + (bx - ax) * f - (dy / len) * sway, ay + (by - ay) * f + (dx / len) * sway]);
   }
+  out.push(...end);
   return out;
 }
 const strengthOf = (s: Status) => (s === 'en guerre' ? 3 : s === 'vassale' || s === 'suzeraine' ? 2 : s === 'alliée' || s === 'liguée' ? 1 : 0);

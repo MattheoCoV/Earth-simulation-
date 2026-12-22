@@ -8,6 +8,8 @@ import { describeTraits } from './personality';
 import type { Invention } from './invention-ids';
 import { isFree } from '../society/bondage';
 import { grainLoss, takeLevy } from '../society/trades';
+import { villagePlan } from '../render/village';
+import { waterways } from '../world/waterways';
 
 /**
  * Les premières cultures.
@@ -104,6 +106,10 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
       if (tribe.crop >= 1) tribe.field *= 0.985;
       if (tribe.field < 0.01) (tribe.field = 0), (tribe.crop = 0);
     }
+    // Ce qu'on sème cette année est défriché ; ce qu'on ne sème plus retourne en friche (la moitié en trois ans).
+    tribe.tilled = Math.max(tribe.field, tribe.tilled * 0.9994);
+    if (tribe.tilled < 0.5 && tribe.field <= 0) tribe.tilled = 0;
+    tribe.reach = villagePlan({ ...tribe, village: (tribe.fireFirsts & FireFirst.Village) !== 0 }, waterways(world)).radius;
     tribe.grain *= 1 - grainLoss(p, tribe);
     const members = p.members[tribe.id] ?? [];
     let sowers = 0, best = 0;

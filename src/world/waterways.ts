@@ -62,7 +62,7 @@ export class Waterways {
   private readonly lakesNear = new Map<number, Lake[]>();
   private readonly spots = new Map<number, [number, number] | null>();
 
-  constructor(private readonly world: World) {
+  constructor(readonly world: World) {
     const { width: W, height: H, elevation, biome } = world;
     const { down, flow } = computeRivers(world);
     const n = W * H;
@@ -173,13 +173,23 @@ export class Waterways {
     return this.lakeDistance(x, y) < margin || this.riverDistance(x, y) < margin;
   }
 
-  /** Le point est-il dans la mer, là où la côte est dessinée (altitudes lissées entre les cases) ? */
-  inSea(x: number, y: number): boolean {
+  /** Altitude lissée entre les cases (mètres), celle qui dessine la côte. */
+  elevationAt(x: number, y: number): number {
     const { elevation } = this.world;
     const x0 = Math.floor(x - 0.5), y0 = Math.floor(y - 0.5);
     const tx = x - 0.5 - x0, ty = y - 0.5 - y0;
     const e = (i: number, j: number) => elevation[this.tile(x0 + i, y0 + j)];
-    return (e(0, 0) * (1 - tx) + e(1, 0) * tx) * (1 - ty) + (e(0, 1) * (1 - tx) + e(1, 1) * tx) * ty < 0;
+    return (e(0, 0) * (1 - tx) + e(1, 0) * tx) * (1 - ty) + (e(0, 1) * (1 - tx) + e(1, 1) * tx) * ty;
+  }
+
+  /** Le point est-il dans la mer, là où la côte est dessinée ? */
+  inSea(x: number, y: number): boolean {
+    return this.elevationAt(x, y) < 0;
+  }
+
+  /** Ce que la terre peut porter ici, 0..1. */
+  fertility(x: number, y: number): number {
+    return this.world.plants[this.tile(x, y)] / 255;
   }
 
   /**

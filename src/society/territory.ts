@@ -1,11 +1,12 @@
-import { FireFirst, type People, type Tribe } from '../agents/people';
+import { FireFirst, tileAt, type People, type Tribe } from '../agents/people';
 import type { Chronicle } from '../events/chronicle';
+import type { World } from '../world/world';
 
 /**
  * Territoires.
  * Là où les gens d'une tribu chassent et cueillent jour après jour, ils se sentent chez eux.
  * Chaque case retient quelle tribu la fréquente le plus, et à quel point (la « marque » s'efface
- * si plus personne n'y passe). Quand des étrangers y sont croisés, les habitants sont moins
+ * si plus personne n'y passe). L'étendue du pays suit aussi le nombre d'habitants (voir growLand). Quand des étrangers y sont croisés, les habitants sont moins
  * accueillants, surtout entre tribus qui ne s'aiment pas, et une tribu évite de s'installer chez une autre.
  */
 export class Territory {
@@ -53,6 +54,43 @@ export function dailyLand(p: People, land: Territory, chronicle: Chronicle, tick
     if (tribe.population > 0 && tribe.land >= 10 && !(tribe.fireFirsts & FireFirst.Land)) {
       tribe.fireFirsts |= FireFirst.Land;
       chronicle.add(tick, `La tribu ${tribe.name} considère désormais le pays autour de son camp comme le sien (${tribe.land} cases).`, tribe.id);
+    }
+  }
+}
+
+/** Cases qu'une tribu occupe pour vivre : quelques-unes pour une poignée de gens, bien plus pour une cité. */
+export const landWanted = (population: number) => Math.round(3 + 0.32 * population);
+/** On fait le tour de ses terres tous les dix jours. */
+const ROUND_DAYS = 10;
+
+/**
+ * Le territoire suit la population : plus il y a de bouches, plus on va loin chercher de quoi vivre.
+ * Il s'étend de proche en proche là où le terrain s'y prête : vite le long des plaines fertiles,
+ * mal en montagne et dans les pays pauvres, jamais par-dessus la mer. Près d'un voisin, chacun tire de son côté :
+ * la frontière s'établit là où les deux sont aussi présents. Quand la tribu diminue, ses terres
+ * lointaines ne sont plus entretenues, et leur marque s'efface (voir dailyLand).
+ */
+export function growLand(p: People, land: Territory, world: World, day: number): void {
+  const { width: W, height: H, elevation, plants } = world;
+  for (const t of p.tribes) {
+    if (t.population <= 0 || (day + t.id) % ROUND_DAYS) continue;
+    const want = landWanted(t.population), home = tileAt(world, t.campX, t.campY);
+    const cost = new Map<number, number>([[home, 0]]), done = new Set<number>();
+    for (let k = 0; k < want; k++) {
+      let best = -1, least = Infinity;
+      for (const [i, c] of cost) if (c < least && !done.has(i)) (best = i), (least = c);
+      if (best < 0) break;
+      done.add(best);
+      // Bien tenu près du village, plus lâche au loin.
+      markLand(land, t.id, best, ROUND_DAYS * (2.4 - 1.4 * (k / want)));
+      const x = best % W, y = (best / W) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ny = y + dy, i = ny * W + ((x + dx + W) % W);
+        if (ny < 0 || ny >= H || elevation[i] < 0) continue;
+        const climb = Math.abs(elevation[i] - elevation[best]) / 400, h = land.holder(i);
+        const c = least + 1 + climb + 1.5 * (1 - plants[i] / 255) + (h >= 0 && h !== t.id ? 3 : 0);
+        if (c < (cost.get(i) ?? Infinity)) cost.set(i, c);
+      }
     }
   }
 }

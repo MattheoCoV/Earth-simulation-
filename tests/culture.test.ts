@@ -3,7 +3,7 @@ import { FireFirst } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
 import { KINDS, building, homeWords } from '../src/render/buildings';
 import { MAT_COUNT, TINT_COUNT, tribePalette } from '../src/render/materials';
-import { fieldRect, villagePlan, wallFacing, wallSpots } from '../src/render/village';
+import { villagePlan, wallFacing, wallSpots } from '../src/render/village';
 import { TRADITIONS, childCulture, dailyCulture, firstCulture, suits, type Culture } from '../src/society/culture';
 import { Biome } from '../src/world/biomes';
 import { waterways } from '../src/world/waterways';
@@ -93,7 +93,6 @@ describe('les bâtiments', () => {
           expect(Math.hypot(h.x, h.y / 0.86)).toBeLessThan(plan.radius);
         }
         for (const [x, y] of plan.wall) expect(waters.isWet(campX + x, campY + y)).toBe(false);
-        expect(fieldRect(v, waters)[0]).toBeGreaterThan(plan.radius);
       }
     // Les pans de mur regardent vers le dehors.
     for (const w of wallSpots(1)) {
