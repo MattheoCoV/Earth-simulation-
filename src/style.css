@@ -94,7 +94,7 @@ body.mode-3d #view { pointer-events: none; }
 }
 #tribes::-webkit-scrollbar { display: none; }
 /* Calées à droite, mais toujours toutes atteignables en faisant défiler quand la place manque. */
-#tribes > :first-child { margin-left: auto; }
+#tribes::before { content: ''; margin-left: auto; }
 #tribes button {
   flex: none;
   display: flex;
@@ -111,10 +111,12 @@ body.mode-3d #view { pointer-events: none; }
   cursor: pointer;
 }
 #tribes button:hover { background: rgba(241, 230, 210, 0.08); }
-#tribes button.gone { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(241, 232, 216, 0.35); }
+#tribes button.gone { order: 1; color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(241, 232, 216, 0.35); }
 #tribes .mark { width: 9px; height: 9px; border-radius: 2px; flex: none; }
 #tribes .n { font-variant-numeric: tabular-nums; color: var(--muted); }
 #tribes .has { display: flex; gap: 3px; color: var(--accent); }
+/* Beaucoup de tribus : on ne garde que les alertes, pour en voir davantage d'un coup. */
+#tribes.many .has:not(.trial) { display: none; }
 #tribes .has.trial { color: var(--warn); }
 
 /* La dernière nouvelle de la chronique, juste sous la date. */
@@ -235,35 +237,107 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .panel .close:hover { background: rgba(241, 230, 210, 0.08); color: var(--ink); }
 
 #inspector { top: calc(var(--safe-top) + 64px); right: 16px; width: 340px; max-height: calc(100% - var(--safe-top) - 64px - var(--controls-h) - var(--safe-bottom) - 24px); }
-#history { top: calc(var(--safe-top) + 64px); left: 16px; width: 520px; max-height: calc(100% - var(--safe-top) - 64px - var(--controls-h) - var(--safe-bottom) - 32px); }
+/* L'histoire s'ouvre en grand, entre la date et les commandes du temps. */
+#history { top: calc(var(--safe-top) + 58px); left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + var(--controls-h) + 14px); padding: 16px 20px 18px; }
 #history .sub { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+#history .tools { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 10px 0 12px; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--ground); }
+.seg button { min-height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed='true'] { background: var(--panel-2); color: var(--accent); }
+#history .cols { display: grid; grid-template-columns: var(--w, minmax(0, 1fr)) minmax(0, 1fr); gap: 20px; }
 #history .plot { position: relative; }
-#history svg { display: block; overflow: visible; }
+#history svg.chart { display: block; overflow: visible; cursor: crosshair; }
 #history .grid { stroke: rgba(241, 230, 210, 0.08); }
 #history .base { stroke: rgba(241, 230, 210, 0.25); }
 #history .cross { stroke: rgba(241, 230, 210, 0.45); stroke-dasharray: 3 3; }
-#history .ax { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-#history .lbl { fill: var(--ink); font-size: 12px; }
+#history .ax { fill: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+#history .lbl { fill: var(--ink); font-size: 13px; }
+#history .faded { fill: none; stroke: rgba(241, 230, 210, 0.2); stroke-width: 1.25; }
 #history .tip {
-  position: absolute; top: 6px; min-width: 140px; padding: 8px 10px; border-radius: 7px;
-  background: var(--ground); border: 1px solid var(--line); font-size: 13px; pointer-events: none;
+  position: absolute; top: 6px; min-width: 150px; padding: 8px 10px; border-radius: 7px;
+  background: var(--ground); border: 1px solid var(--line); font-size: 13px; pointer-events: none; z-index: 1;
 }
 #history .tip time { display: block; color: var(--accent); margin-bottom: 4px; }
 #history .tip ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-#history .tip li { display: flex; align-items: center; gap: 6px; }
-#history .tip b { margin-left: auto; padding-left: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-#history .sw { width: 9px; height: 9px; border-radius: 2px; flex: none; }
-#history .marks { position: relative; height: 30px; margin-top: 4px; }
+#history .tip li { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+#history .tip li.near { color: var(--ink); font-weight: 600; }
+#history .tip b { margin-left: auto; padding-left: 12px; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+#history .tip p { margin: 4px 0 0; color: var(--muted); }
+#history .sw { width: 11px; height: 11px; border-radius: 3px; flex: none; background: var(--c); }
+#history .sw.off { background: none; box-shadow: inset 0 0 0 2px var(--c); opacity: 0.6; }
+#history .lanes { position: relative; margin-top: 6px; }
+#history .lane { position: absolute; left: 0; height: 24px; border-bottom: 1px solid rgba(241, 230, 210, 0.06); color: var(--muted); }
+#history .lane span { display: block; padding: 4px 0 0 8px; }
 #history .mark-btn {
-  position: absolute; top: 0; transform: translateX(-50%); display: grid; place-items: center; gap: 1px;
-  width: 24px; height: 30px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer;
+  position: absolute; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 1px;
+  min-width: 22px; height: 24px; padding: 0 2px; border: 0; border-radius: 5px; background: none; color: var(--ink); cursor: pointer;
 }
-#history .mark-btn span { width: 6px; height: 3px; border-radius: 2px; }
-#history .mark-btn:hover, #history .mark-btn:focus-visible { color: var(--ink); background: rgba(241, 230, 210, 0.08); }
-#history .caption { min-height: 2.6em; margin: 8px 0 10px; font-size: 14px; }
-#history .caption time { display: block; color: var(--accent); font-size: 13px; }
-#history .mark-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12.5px; }
-#history .mark-legend span { display: inline-flex; align-items: center; gap: 5px; }
+#history .mark-btn span { width: 5px; height: 13px; border-radius: 2px; }
+#history .mark-btn b { font-size: 11.5px; font-weight: 600; margin-right: 2px; font-variant-numeric: tabular-nums; }
+#history .mark-btn:hover, #history .mark-btn:focus-visible { background: rgba(241, 230, 210, 0.14); }
+#history .caption { min-height: 2.8em; margin: 10px 0 0; font-size: 14px; display: grid; gap: 6px; max-width: 75ch; }
+#history .caption time { color: var(--accent); margin-right: 8px; }
+#history .caption .more { color: var(--muted); }
+#history .side { min-width: 0; }
+#history .side-head { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+#history h3 { margin: 0; font-size: 15px; font-weight: 600; }
+#history .reset { border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; min-height: 30px; padding: 0 4px; cursor: pointer; }
+#history .tribe-list { list-style: none; margin: 4px 0 0; padding: 0; }
+#history .tribe-list li { display: flex; align-items: center; }
+#history .tribe-list button { border: 0; background: none; color: inherit; font: inherit; font-size: 14px; min-height: 34px; border-radius: 6px; cursor: pointer; }
+#history .tribe-list [data-pick] { flex: 1; min-width: 0; display: grid; grid-template-columns: 11px minmax(0, 1fr) auto minmax(28px, auto); align-items: center; gap: 9px; padding: 0 8px; text-align: left; }
+#history .tribe-list button:hover { background: rgba(241, 230, 210, 0.07); }
+#history .tribe-list [aria-pressed='true'] { background: var(--panel-2); }
+#history .tribe-list .go { width: 34px; display: grid; place-items: center; color: var(--muted); }
+#history .tribe-list .go:hover { color: var(--ink); }
+#history .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#history .tribe-list b, #history .card b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+#history .tribe-list i { font-style: normal; font-size: 13px; color: #8fb36a; font-variant-numeric: tabular-nums; }
+#history .tribe-list i.down { color: var(--warn); }
+#history .gone { color: var(--muted); }
+#history .gone b { font-weight: 400; font-size: 13px; }
+#history .cards { display: grid; gap: 12px; }
+#history .card { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+#history .card:hover { background: rgba(241, 230, 210, 0.05); }
+#history .card.gone { color: var(--muted); }
+#history .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+#history .card-head b { margin-left: auto; }
+#history .card svg { display: block; }
+
+/* --- Les cartes à thème : le choix de la carte et sa clé, en bas à gauche --- */
+#map-tools { position: fixed; left: 16px; bottom: var(--safe-bottom); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+#map-tools > * { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+#map-modes { display: grid; gap: 2px; padding: 5px; }
+#map-modes button { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 12px 0 9px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 14px; }
+#map-modes button:hover { color: var(--ink); }
+#map-modes button[aria-pressed='true'] { background: var(--panel-2); color: var(--accent); }
+#map-key { width: 224px; padding: 12px 14px; font-size: 14px; }
+#map-key[hidden] { display: none; }
+#map-key h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+#map-key ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+#map-key li { display: flex; align-items: center; gap: 9px; }
+#map-key li b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+#map-key li.none { color: var(--muted); }
+#map-key p { margin: 9px 0 0; color: var(--muted); font-size: 13px; }
+#map-key .sw { width: 13px; height: 13px; border-radius: 3px; flex: none; }
+#map-key .land { width: 24px; height: 15px; border: 2px solid; border-radius: 4px; flex: none; }
+#map-key .land.roam { border-width: 1.5px; border-style: dashed; }
+#map-key .key-acts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; }
+#map-key .key-acts button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 14px; }
+#map-key details { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+#map-key summary { cursor: pointer; font-weight: 600; min-height: 26px; }
+#map-key .key-regions { display: grid; }
+#map-key .key-regions button { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 14px; text-align: left; }
+#map-key .key-regions button:hover { color: var(--accent); }
+#map-key .key-regions button > span { display: flex; gap: 2px; }
+#map-key .key-regions .sw { width: 8px; }
+#map-key .key-regions i { font-style: normal; color: var(--muted); }
+body:has(#history:not([hidden])) #map-tools { display: none; }
+/* Trop étroit pour tenir à côté des commandes du temps : on passe au-dessus. */
+@media (max-width: 1240px) {
+  #map-tools { bottom: calc(var(--safe-bottom) + var(--controls-h) + 12px); }
+}
 
 #chronicle { top: calc(var(--safe-top) + 64px); left: 16px; width: 400px; bottom: calc(var(--safe-bottom) + var(--controls-h) + 16px); user-select: text; }
 
@@ -391,7 +465,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #mode-btn .t, #style-btn .t, #quality-btn .t, #north-btn .t, #ai-btn .t { display: none; }
   .link-btn { margin-left: 9px; }
   #tribes { flex-basis: 100%; justify-content: flex-start; margin: 4px -8px 0; }
-  #tribes > :first-child { margin-left: 0; }
+  #tribes::before { display: none; }
   #tribes button { font-size: 13px; min-height: 34px; }
   #inspector .act { padding: 0 9px; font-size: 13.5px; gap: 5px; }
   #ticker { top: calc(var(--safe-top) + 92px); left: 12px; font-size: 13px; }
@@ -406,7 +480,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .controls button { min-width: 38px; padding: 0 6px; }
   #speeds { margin: 0; }
   #speeds button { min-width: 0; padding: 0 7px; font-size: 14px; }
-  #inspector, #chronicle, #history {
+  #inspector, #chronicle {
     top: auto;
     left: 8px;
     right: 8px;
@@ -415,7 +489,20 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     max-height: 56vh;
     border-radius: 12px;
   }
-  #chronicle, #history { height: 56vh; }
+  #chronicle { height: 56vh; }
+  #history { top: var(--safe-top); left: 8px; right: 8px; bottom: calc(var(--safe-bottom) + var(--controls-h) + 8px); padding: 12px 14px 16px; }
+  #history .tools { gap: 6px; margin: 8px 0 10px; }
+  .seg button { padding: 0 8px; font-size: 13px; }
+  #history .cols { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #history .tribe-list button { min-height: 42px; }
+  #history .tribe-list .go { width: 42px; }
+  #map-tools { left: 8px; right: 8px; flex-direction: row; align-items: flex-end; justify-content: space-between; bottom: calc(var(--safe-bottom) + var(--controls-h) + 8px); }
+  #map-modes { order: 1; margin-left: auto; }
+  #map-modes .t { display: none; }
+  #map-modes button { width: 42px; min-height: 42px; padding: 0; justify-content: center; }
+  #map-key { width: auto; max-width: calc(100% - 62px); padding: 10px 12px; font-size: 13px; }
+  #map-key h2 { font-size: 15px; margin-bottom: 6px; }
+  #map-key ul { gap: 3px; }
   /* Les jauges sur deux colonnes, l'étiquette au-dessus : la fiche tient sans défiler. */
   #inspector .res { grid-template-columns: 1fr 1fr; gap: 10px 18px; }
   #inspector .res li { grid-template-columns: 1fr; gap: 4px; font-size: 13px; }

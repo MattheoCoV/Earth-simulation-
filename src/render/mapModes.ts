@@ -1,0 +1,118 @@
+import type { TribeView } from '../agents/people';
+import type { TieView } from '../society/diplomacy';
+
+/**
+ * Les cartes à thème : la même planète, mais le paysage s'efface pour ne montrer qu'une chose.
+ * - territoires : qui tient quelles terres, chaque tribu à sa couleur ;
+ * - diplomatie : qui est allié, en guerre, ami ou méfiant (tout le monde, ou vu par une seule tribu) ;
+ * - ages : où en est chaque tribu, de la pierre taillée à l'Antiquité.
+ */
+export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'ages';
+export type Status = TieView['status'];
+type Rgb = [number, number, number];
+
+export const MAP_MODES: { id: MapMode; label: string; icon: string }[] = [
+  { id: 'normal', label: 'Paysage', icon: 'mountain' },
+  { id: 'territoires', label: 'Territoires', icon: 'flag' },
+  { id: 'diplomatie', label: 'Diplomatie', icon: 'handshake' },
+  { id: 'ages', label: 'Âges', icon: 'milestone' },
+];
+
+export const STATUS_COLOR: Record<Status, Rgb> = {
+  'en guerre': [226, 92, 66],
+  alliée: [120, 196, 104],
+  amicale: [176, 208, 190],
+  méfiante: [230, 170, 70],
+  neutre: [150, 142, 128],
+};
+export const STATUS_ORDER: Status[] = ['en guerre', 'alliée', 'amicale', 'méfiante', 'neutre'];
+/** La tribu qui regarde, et celles qu'elle n'a jamais rencontrées. */
+export const SELF_COLOR: Rgb = [241, 232, 216];
+export const UNKNOWN_COLOR: Rgb = [92, 86, 78];
+/** Sans tribu choisie, les terres restent neutres : ce sont les liens qu'on regarde. */
+const PLAIN_COLOR: Rgb = [170, 158, 138];
+
+/** Un seul ton, du sombre au clair : plus c'est clair, plus la tribu est avancée. */
+export const AGE_COLORS: Rgb[] = [
+  [142, 86, 56],
+  [164, 102, 58],
+  [186, 118, 60],
+  [206, 138, 64],
+  [223, 160, 78],
+  [236, 184, 106],
+  [246, 210, 148],
+  [255, 242, 214],
+];
+
+/** La couleur des terres de chaque tribu vivante, selon la carte. */
+export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ages: string[]): Map<number, Rgb> {
+  const out = new Map<number, Rgb>();
+  const seen = new Map(focus >= 0 ? (tribes[focus]?.ties ?? []).map((t) => [t.id, t.status] as const) : []);
+  for (const t of tribes) {
+    if (t.population <= 0) continue;
+    let c = t.color;
+    if (mode === 'ages') c = AGE_COLORS[Math.min(AGE_COLORS.length - 1, Math.max(0, ages.indexOf(t.age)))];
+    else if (mode === 'diplomatie') {
+      const s = seen.get(t.id);
+      c = focus < 0 ? PLAIN_COLOR : t.id === focus ? SELF_COLOR : s ? STATUS_COLOR[s] : UNKNOWN_COLOR;
+    }
+    out.set(t.id, c);
+  }
+  return out;
+}
+
+/** Ce qu'on écrit à côté d'une tribu, selon la carte. */
+export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t: TribeView) => string {
+  if (mode === 'territoires') return (t) => `${t.name} · ${t.land} case${t.land > 1 ? 's' : ''}`;
+  if (mode === 'ages') return (t) => `${t.name} · ${t.age}`;
+  if (mode === 'diplomatie') {
+    if (focus < 0) return (t) => t.name;
+    const seen = new Map((tribes[focus]?.ties ?? []).map((t) => [t.id, t.status] as const));
+    return (t) => (t.id === focus || !seen.has(t.id) ? t.name : `${t.name} · ${seen.get(t.id)}`);
+  }
+  return (t) => `${t.name} · ${t.population}`;
+}
+
+export interface TiePair {
+  a: TribeView;
+  b: TribeView;
+  status: Status;
+}
+
+/** Du plus froid au plus chaud : quand deux tribus ne se voient pas du même œil, on garde l'avis le plus froid. */
+const COLDEST: Status[] = ['en guerre', 'méfiante', 'neutre', 'amicale', 'alliée'];
+
+/**
+ * Les liens à dessiner, une fois par paire de tribus vivantes : guerres et alliances, et si on le
+ * demande (weak) les amitiés et les méfiances. Avec une tribu choisie, seulement les siens, vus par elle.
+ */
+export function tiePairs(tribes: TribeView[], weak: boolean, focus = -1): TiePair[] {
+  const out = new Map<string, TiePair>();
+  for (const a of tribes) {
+    if (!a.population || (focus >= 0 && a.id !== focus)) continue;
+    for (const { id, status } of a.ties) {
+      const b = tribes[id];
+      if (!b?.population) continue;
+      const key = a.id < id ? `${a.id}-${id}` : `${id}-${a.id}`;
+      const had = out.get(key);
+      if (!had || COLDEST.indexOf(status) < COLDEST.indexOf(had.status)) out.set(key, { a, b, status });
+    }
+  }
+  return [...out.values()].filter((p) => p.status !== 'neutre' && (weak || p.status === 'en guerre' || p.status === 'alliée'));
+}
+
+/** Les tribus qui vivent dans la même région, de proche en proche (la planète fait le tour), les plus grands groupes d'abord. */
+export function regions(tribes: TribeView[], W: number, reach = 12): TribeView[][] {
+  const left = tribes.filter((t) => t.population > 0);
+  const out: TribeView[][] = [];
+  while (left.length) {
+    const group = [left.shift()!];
+    for (let k = 0; k < group.length; k++)
+      for (let j = left.length - 1; j >= 0; j--) {
+        const dx = Math.abs(group[k].campX - left[j].campX);
+        if (Math.hypot(Math.min(dx, W - dx), group[k].campY - left[j].campY) <= reach) group.push(...left.splice(j, 1));
+      }
+    out.push(group.sort((a, b) => b.population - a.population));
+  }
+  return out.sort((a, b) => b.length - a.length || b[0].population - a[0].population);
+}

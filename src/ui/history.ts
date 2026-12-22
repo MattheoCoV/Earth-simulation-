@@ -8,6 +8,15 @@ interface Tribe {
   name: string;
   color: [number, number, number];
   population: number;
+  land: number;
+  skills: unknown[];
+}
+
+interface Sample {
+  tick: number;
+  pops: number[];
+  land: number[];
+  skills: number[];
 }
 
 /** Les repères posés sous les courbes : ce qui a pu faire monter ou baisser une population. */
@@ -23,34 +32,83 @@ const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /entre dans (un nouvel âge|le (Paléolithique|Mésolithique|Néolithique|Chalcolithique)|l'âge du bronze|l'Antiquité)/, icon: 'milestone', label: 'Nouvel âge' },
 ];
 
+type Measure = 'pops' | 'land' | 'skills';
+const MEASURES: { id: Measure; label: string; unit: string }[] = [
+  { id: 'pops', label: 'Population', unit: 'habitants' },
+  { id: 'land', label: 'Terres', unit: 'cases tenues' },
+  { id: 'skills', label: 'Savoirs', unit: 'savoirs' },
+];
+const RANGES = [0, 50, 10];
+
 const SAMPLE_DAYS = 30;
+/** Au-delà, une vue d'ensemble n'est plus lisible : les autres tribus passent en gris. */
+export const COLORED = 8;
+/** Au plus un dessin par seconde : en ×20, il arrive plusieurs points par seconde. */
+const REDRAW_MS = 1000;
+
+const rgb = (c: number[]) => `rgb(${c.join(',')})`;
 
 /**
- * Panneau « Histoire » : la population de chaque tribu depuis le début (un point par mois),
- * avec, dessous, les grands moments qui expliquent les creux et les bosses.
- * Survoler ou toucher le graphique donne les chiffres d'une date ; toucher un repère dit ce qui s'est passé.
+ * Les tribus à mettre en couleur : celles qu'on a choisies, sinon les plus grandes du moment.
+ * Une tribu garde toujours sa propre couleur ; les autres restent en gris, derrière.
+ */
+export function highlighted(values: { id: number; value: number; alive: boolean }[], picked: Set<number>, max = COLORED): Set<number> {
+  if (picked.size) return new Set(picked);
+  const live = values.filter((v) => v.alive);
+  return new Set((live.length ? live : values).sort((a, b) => b.value - a.value).slice(0, max).map((v) => v.id));
+}
+
+/** Écarte des étiquettes d'au moins gap, sans sortir de [min, max] (tant qu'elles y tiennent). */
+export function spread(ys: number[], gap: number, min: number, max: number): number[] {
+  const order = ys.map((_, k) => k).sort((a, b) => ys[a] - ys[b]);
+  const out = ys.slice();
+  let floor = min;
+  for (const k of order) floor = (out[k] = Math.max(out[k], floor)) + gap;
+  let ceil = max;
+  for (const k of order.reverse()) ceil = (out[k] = Math.min(out[k], ceil)) - gap;
+  return out;
+}
+
+/**
+ * Panneau « Histoire », en grand : l'évolution de chaque tribu depuis le début (un point par mois).
+ * Avec beaucoup de tribus, on ne colore que les plus grandes, ou celles qu'on choisit dans la liste ;
+ * « Une par une » donne à chacune son petit graphique, à la même échelle.
+ * Dessous, les grands moments, une ligne par sorte.
  */
 export class HistoryView {
-  private samples: { tick: number; pops: number[] }[] = [];
+  private samples: Sample[] = [];
   private marks: { tick: number; kind: number; text: string; tribe: number }[] = [];
   private tribes: Tribe[] = [];
   private lastSample = -1;
   private caption = '';
+  private measure: Measure = 'pops';
+  private range = 0;
+  private grid = false;
+  private readonly picked = new Set<number>();
+  private pressing = false;
+  private stale = false;
+  private drawnAt = 0;
+  /** Les repères affichés, regroupés (indices dans marks). */
+  private groups: number[][] = [];
+  /** Aller voir une tribu sur la carte. */
+  onPick: ((tribe: number) => void) | null = null;
 
   constructor(private readonly panel: HTMLElement) {
-    panel.addEventListener('click', (e) => {
-      const t = e.target as HTMLElement;
-      if (t.closest('.close')) this.panel.hidden = true;
-      const m = t.closest<HTMLElement>('[data-mark]');
-      if (m) {
-        const mk = this.marks[Number(m.dataset.mark)];
-        this.caption = `<time>${dateLabel(mk.tick)}</time>${escapeHtml(mk.text)}`;
-        const cap = this.panel.querySelector('.caption');
-        if (cap) cap.innerHTML = this.caption;
-      }
-    });
+    panel.addEventListener('click', (e) => this.click(e));
     panel.addEventListener('pointermove', (e) => this.hover(e));
     panel.addEventListener('pointerleave', () => this.hover(null));
+    // Pendant un appui, on ne redessine pas : le bouton serait remplacé et le clic perdu.
+    panel.addEventListener('pointerdown', () => (this.pressing = true));
+    const release = () => setTimeout(() => (this.pressing = false), 0);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('resize', () => !panel.hidden && this.render());
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') panel.hidden = true;
+    });
+    window.setInterval(() => {
+      if (this.stale && !panel.hidden && !this.pressing && performance.now() - this.drawnAt >= REDRAW_MS) this.render();
+    }, 250);
   }
 
   toggle(): void {
@@ -61,8 +119,10 @@ export class HistoryView {
   clear(): void {
     this.samples = [];
     this.marks = [];
+    this.tribes = [];
     this.lastSample = -1;
     this.caption = '';
+    this.picked.clear();
     if (!this.panel.hidden) this.render();
   }
 
@@ -72,12 +132,21 @@ export class HistoryView {
     const bucket = Math.floor(tick / (SAMPLE_DAYS * TICKS_PER_DAY));
     if (bucket === this.lastSample) return;
     this.lastSample = bucket;
-    this.samples.push({ tick, pops: tribes.map((t) => t.population) });
-    if (!this.panel.hidden) this.render();
+    this.samples.push({
+      tick,
+      pops: tribes.map((t) => t.population),
+      land: tribes.map((t) => t.land),
+      skills: tribes.map((t) => t.skills.length),
+    });
+    this.stale = true;
   }
 
   /** Comment a changé la population d'une tribu depuis environ un an (null si on ne le sait pas encore). */
   trend(tribe: number, tick: number): { delta: number; years: number } | null {
+    return this.change(tribe, tick, 'pops');
+  }
+
+  private change(tribe: number, tick: number, measure: Measure): { delta: number; years: number } | null {
     if (this.samples.length < 2) return null;
     const goal = tick - TICKS_PER_YEAR;
     let past = this.samples[0];
@@ -88,7 +157,7 @@ export class HistoryView {
     const now = this.samples[this.samples.length - 1];
     const years = (now.tick - past.tick) / TICKS_PER_YEAR;
     if (years < 0.25) return null;
-    return { delta: (now.pops[tribe] ?? 0) - (past.pops[tribe] ?? 0), years };
+    return { delta: (now[measure][tribe] ?? 0) - (past[measure][tribe] ?? 0), years };
   }
 
   addEvents(events: ChronicleEvent[]): void {
@@ -98,109 +167,320 @@ export class HistoryView {
     }
   }
 
-  private geometry() {
-    const W = Math.max(260, this.panel.clientWidth - 40);
-    const H = 230;
-    const pad = { l: 34, r: 86, t: 10, b: 26 };
-    const maxTick = Math.max(TICKS_PER_YEAR, this.samples.length ? this.samples[this.samples.length - 1].tick : 0);
-    let maxPop = 10;
-    for (const s of this.samples) for (const v of s.pops) if (v > maxPop) maxPop = v;
-    maxPop = Math.ceil(maxPop / 10) * 10;
-    const x = (tick: number) => pad.l + (tick / maxTick) * (W - pad.l - pad.r);
-    const y = (v: number) => pad.t + (1 - v / maxPop) * (H - pad.t - pad.b);
-    return { W, H, pad, maxTick, maxPop, x, y };
+  private click(e: MouseEvent): void {
+    const t = e.target as HTMLElement;
+    if (t.closest('.close')) {
+      this.panel.hidden = true;
+      return;
+    }
+    const set = t.closest<HTMLElement>('[data-set]');
+    if (set) {
+      const [key, value] = set.dataset.set!.split(':');
+      if (key === 'measure') this.measure = value as Measure;
+      if (key === 'range') this.range = Number(value);
+      if (key === 'grid') this.grid = value === '1';
+      if (key === 'all') this.picked.clear();
+      this.render();
+      return;
+    }
+    const go = t.closest<HTMLElement>('[data-go]');
+    if (go) {
+      this.panel.hidden = true;
+      this.onPick?.(Number(go.dataset.go));
+      return;
+    }
+    const pick = t.closest<HTMLElement>('[data-pick]');
+    if (pick) {
+      this.toggleTribe(Number(pick.dataset.pick));
+      return;
+    }
+    const m = t.closest<HTMLElement>('[data-mark]');
+    if (m) {
+      const list = this.groups[Number(m.dataset.mark)] ?? [];
+      const shown = list.slice(-4);
+      this.caption =
+        shown.map((k) => `<span><time>${dateLabel(this.marks[k].tick)}</time>${escapeHtml(this.marks[k].text)}</span>`).join('') +
+        (list.length > shown.length ? `<span class="more">et ${list.length - shown.length} de plus dans cette période (choisissez 10 ans pour les séparer).</span>` : '');
+      const cap = this.panel.querySelector('.caption');
+      if (cap) cap.innerHTML = this.caption;
+      return;
+    }
+    // Toucher une courbe : choisir sa tribu.
+    const near = t.closest('svg.chart') ? this.nearest(e) : null;
+    if (near !== null) this.toggleTribe(near);
   }
 
+  private toggleTribe(id: number): void {
+    if (this.grid) {
+      // Depuis les petits graphiques, on passe à la vue d'ensemble centrée sur cette tribu.
+      this.grid = false;
+      this.picked.clear();
+      this.picked.add(id);
+    } else if (!this.picked.delete(id)) this.picked.add(id);
+    this.render();
+  }
+
+  /** Les points à dessiner : la période choisie, sans plus de points que de pixels. */
+  private window(width: number): Sample[] {
+    const last = this.samples[this.samples.length - 1].tick;
+    const from = this.range ? last - this.range * TICKS_PER_YEAR : 0;
+    const inside = this.samples.filter((s) => s.tick >= from);
+    const stride = Math.max(1, Math.ceil(inside.length / Math.max(60, width / 2)));
+    return inside.filter((_, k) => k % stride === 0 || k === inside.length - 1);
+  }
+
+  /** L'échelle commune à toutes les courbes affichées. */
+  private scale(samples: Sample[], W: number, H: number, pad: { l: number; r: number; t: number; b: number }) {
+    const last = samples[samples.length - 1].tick;
+    const t0 = this.range ? Math.max(0, last - this.range * TICKS_PER_YEAR) : 0;
+    const t1 = Math.max(t0 + TICKS_PER_YEAR, last);
+    let top = 0;
+    for (const s of samples) for (const v of s[this.measure]) if (v > top) top = v;
+    const step = niceStep(top / 4);
+    const max = Math.max(step, Math.ceil(top / step) * step);
+    return {
+      t0, t1, step, max,
+      x: (tick: number) => pad.l + ((tick - t0) / (t1 - t0)) * (W - pad.l - pad.r),
+      y: (v: number) => pad.t + (1 - v / max) * (H - pad.t - pad.b),
+    };
+  }
+
+  /** La courbe d'une tribu : elle commence à sa fondation et s'arrête à sa disparition. */
+  private line(k: number, samples: Sample[], x: (t: number) => number, y: (v: number) => number) {
+    const pts: string[] = [];
+    let end: { x: number; y: number } | null = null;
+    for (const s of samples) {
+      if (k >= s.pops.length) continue;
+      const dead = s.pops[k] === 0;
+      if (dead && !pts.length) break;
+      const at = { x: x(s.tick), y: y(dead ? 0 : s[this.measure][k]) };
+      pts.push(`${at.x.toFixed(1)},${at.y.toFixed(1)}`);
+      end = at;
+      if (dead) break;
+    }
+    return pts.length > 1 && end ? { points: pts.join(' '), end } : null;
+  }
+
+  private geo: { samples: Sample[]; W: number; x: (t: number) => number; y: (v: number) => number } | null = null;
+
   private render(): void {
-    const head = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Histoire</h2><p class="sub">Population de chaque tribu depuis le début.</p>`;
+    this.stale = false;
+    this.drawnAt = performance.now();
+    const scroll = this.panel.scrollTop;
+    const listScroll = this.panel.querySelector('.tribe-list')?.scrollTop ?? 0;
+    const seg = (key: string, label: string, items: [string, string, boolean][]) =>
+      `<div class="seg" role="group" aria-label="${label}">${items.map(([v, l, on]) => `<button data-set="${key}:${v}" aria-pressed="${on}">${l}</button>`).join('')}</div>`;
+    const head = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Histoire</h2>
+      <div class="tools">
+        ${seg('measure', 'Quoi montrer', MEASURES.map((m) => [m.id, m.label, m.id === this.measure]))}
+        ${seg('grid', 'Présentation', [['0', 'Ensemble', !this.grid], ['1', 'Une par une', this.grid]])}
+        ${seg('range', 'Période', RANGES.map((r) => [String(r), r ? `${r} ans` : 'Tout', r === this.range]))}
+      </div>`;
+    this.geo = null;
     if (this.samples.length < 2) {
       this.panel.innerHTML = `${head}<p class="sub">Les courbes apparaîtront au bout d'un mois de jeu.</p>`;
       return;
     }
-    const { W, H, pad, maxTick, maxPop, x, y } = this.geometry();
-    // Grille discrète : trois lignes de population, des années en bas.
-    let grid = '';
-    for (let k = 1; k <= 3; k++) {
-      const v = Math.round((maxPop * k) / 3);
-      grid += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${pad.l - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${v}</text>`;
-    }
-    const years = maxTick / TICKS_PER_YEAR;
-    const step = years > 60 ? 20 : years > 25 ? 10 : years > 8 ? 5 : 1;
-    for (let yr = 0; yr <= years; yr += step) grid += `<text x="${x(yr * TICKS_PER_YEAR)}" y="${H - 8}" class="ax" text-anchor="middle">${yr === 0 ? 'an 1' : `an ${yr + 1}`}</text>`;
-    grid += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}" class="base"/>`;
-    // Une courbe par tribu, nommée au bout (plus besoin de légende).
-    let lines = '';
-    const ends: { y: number; name: string; color: string; x: number }[] = [];
-    this.tribes.forEach((t, k) => {
-      const pts: string[] = [];
-      let last: { tick: number; v: number } | null = null;
-      for (const s of this.samples) {
-        if (k >= s.pops.length) continue;
-        const v = s.pops[k];
-        pts.push(`${x(s.tick).toFixed(1)},${y(v).toFixed(1)}`);
-        last = { tick: s.tick, v };
-        if (v === 0) break; // une tribu disparue s'arrête là
-      }
-      if (pts.length < 2 || !last) return;
-      const color = `rgb(${t.color.join(',')})`;
-      lines += `<polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-      ends.push({ y: y(last.v), name: last.v ? t.name : `${t.name} †`, color, x: x(last.tick) });
-    });
-    // Les noms au bout des courbes, écartés pour ne pas se chevaucher.
-    ends.sort((a, b) => a.y - b.y);
-    for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 14) ends[k].y = ends[k - 1].y + 14;
-    let labels = '';
-    for (const e of ends) labels += `<circle cx="${e.x}" cy="${e.y}" r="2.5" fill="${e.color}"/><text x="${Math.min(e.x + 6, W - pad.r + 6)}" y="${e.y + 4}" class="lbl">${escapeHtml(e.name)}</text>`;
-    const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Population de chaque tribu au fil des années">${grid}${lines}${labels}<line class="cross" x1="0" x2="0" y1="${pad.t}" y2="${y(0)}" visibility="hidden"/></svg>`;
-    // Les repères, sous le graphique, à leur date.
-    // Les repères proches ne se chevauchent pas : ils s'empilent sur plusieurs rangées.
-    const rowEnds: number[] = [];
-    const marks = this.marks
-      .map((m, k) => {
-        const t = this.tribes.find((tr) => tr.id === m.tribe);
-        const c = t ? `rgb(${t.color.join(',')})` : 'currentColor';
-        const mx = x(m.tick);
-        let row = rowEnds.findIndex((end) => mx - end >= 24);
-        if (row < 0) row = rowEnds.push(-Infinity) - 1;
-        rowEnds[row] = mx;
-        return `<button class="mark-btn" data-mark="${k}" style="left:${mx}px;top:${row * 30}px" title="${MARKS[m.kind].label}" aria-label="${MARKS[m.kind].label}, ${dateLabel(m.tick)}"><span style="background:${c}"></span>${icon(MARKS[m.kind].icon, 14)}</button>`;
-      })
-      .join('');
-    const legend = MARKS.map((m) => `<span>${icon(m.icon, 14)}${m.label}</span>`).join('');
-    this.panel.innerHTML = `${head}<div class="plot">${svg}<div class="tip" hidden></div></div><div class="marks" style="width:${W}px;height:${Math.max(1, rowEnds.length) * 30}px">${marks}</div>
-      <p class="caption">${this.caption || 'Touchez un repère pour savoir ce qui s’est passé.'}</p><div class="mark-legend">${legend}</div>`;
+    this.panel.innerHTML = head + (this.grid ? this.cards() : this.overview());
+    this.panel.scrollTop = scroll;
+    const list = this.panel.querySelector('.tribe-list');
+    if (list) list.scrollTop = listScroll;
   }
 
-  /** Survol : une ligne verticale et les chiffres de chaque tribu à cette date. */
-  private hover(e: PointerEvent | null): void {
+  private now(): { id: number; value: number; alive: boolean }[] {
+    const s = this.samples[this.samples.length - 1];
+    return this.tribes.map((t, k) => ({ id: t.id, value: s[this.measure][k] ?? 0, alive: t.population > 0 }));
+  }
+
+  private overview(): string {
+    const inner = this.panel.clientWidth - 40;
+    const wide = inner > 760;
+    const W = Math.max(260, wide ? inner - 280 : inner);
+    const lanesH = MARKS.length * 24;
+    const H = wide ? Math.max(240, this.panel.clientHeight - lanesH - 230) : 250;
+    const pad = { l: 36, r: wide ? 110 : 84, t: 10, b: 26 };
+    const samples = this.window(W);
+    const { t0, t1, step, max, x, y } = this.scale(samples, W, H, pad);
+    this.geo = { samples, W, x, y };
+
+    let grid = '';
+    for (let v = step; v <= max; v += step) grid += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${pad.l - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${v}</text>`;
+    const years = (t1 - t0) / TICKS_PER_YEAR;
+    const every = niceStep(years / (wide ? 8 : 4));
+    for (let yr = Math.ceil(t0 / TICKS_PER_YEAR / every) * every; yr <= t1 / TICKS_PER_YEAR; yr += every)
+      grid += `<text x="${x(yr * TICKS_PER_YEAR)}" y="${H - 8}" class="ax" text-anchor="middle">an ${yr + 1}</text>`;
+    grid += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}" class="base"/>`;
+
+    const now = this.now();
+    const lit = highlighted(now, this.picked);
+    let back = '', front = '';
+    const ends: { x: number; y: number; name: string; color: string }[] = [];
+    this.tribes.forEach((t, k) => {
+      const l = this.line(k, samples, x, y);
+      if (!l) return;
+      if (!lit.has(t.id)) {
+        back += `<polyline points="${l.points}" class="faded"/>`;
+        return;
+      }
+      const color = rgb(t.color);
+      front += `<polyline points="${l.points}" fill="none" stroke="${color}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>`;
+      ends.push({ ...l.end, name: t.population ? t.name : `${t.name} †`, color });
+    });
+    // Les noms au bout des courbes, écartés pour ne pas se chevaucher et reliés à leur courbe.
+    const ys = spread(ends.map((e) => e.y), 15, pad.t + 4, H - pad.b);
+    const labels = ends
+      .map((e, k) => {
+        const lx = Math.min(e.x + 18, W - pad.r + 18);
+        return `<circle cx="${e.x}" cy="${e.y}" r="3" fill="${e.color}"/><path d="M${e.x + 4} ${e.y}L${lx - 4} ${ys[k]}" stroke="${e.color}" opacity=".6"/><text x="${lx}" y="${ys[k] + 4}" class="lbl">${escapeHtml(e.name)}</text>`;
+      })
+      .join('');
+    const m = MEASURES.find((q) => q.id === this.measure)!;
+    const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${m.label} de chaque tribu au fil des années, en ${m.unit}">${grid}${back}${front}${labels}<line class="cross" x1="0" x2="0" y1="${pad.t}" y2="${y(0)}" visibility="hidden"/></svg>`;
+
+    const alive = now.filter((n) => n.alive).length;
+    const rest = this.tribes.length - lit.size;
+    const sub = this.picked.size
+      ? `${this.picked.size > 1 ? `${this.picked.size} tribus choisies` : 'Une tribu choisie'}, les autres en gris.`
+      : rest > 0
+        ? `En couleur, les ${lit.size} plus grandes tribus. Touchez-en d'autres dans la liste pour les comparer.`
+        : 'Touchez une tribu dans la liste pour la mettre en avant.';
+    return `<p class="sub">${m.label} (${m.unit}). ${sub}</p>
+      <div class="cols" style="${wide ? `--w:${W}px` : ''}">
+        <div class="main"><div class="plot">${svg}<div class="tip" hidden></div></div>
+          <div class="lanes" style="width:${W}px;height:${lanesH}px">${this.lanes(t0, x, W - pad.r)}</div>
+          <div class="caption">${this.caption || 'Touchez un repère pour savoir ce qui s’est passé.'}</div></div>
+        <div class="side"><div class="side-head"><h3>${alive} tribu${alive > 1 ? 's' : ''} vivante${alive > 1 ? 's' : ''}</h3>${this.picked.size ? '<button class="reset" data-set="all:1">Tout montrer</button>' : ''}</div>${this.list(now, lit)}</div>
+      </div>`;
+  }
+
+  /** La liste des tribus : la légende, le classement et le choix de ce qu'on met en avant. */
+  private list(now: { id: number; value: number; alive: boolean }[], lit: Set<number>): string {
+    const tick = this.samples[this.samples.length - 1].tick;
+    const rows = [...now]
+      .sort((a, b) => Number(b.alive) - Number(a.alive) || b.value - a.value)
+      .map(({ id, value, alive }) => {
+        const t = this.tribes[id];
+        const c = alive ? this.change(id, tick, this.measure) : null;
+        const delta = c?.delta ? `<i class="${c.delta < 0 ? 'down' : ''}" title="En un an">${c.delta > 0 ? '+' : '−'}${Math.abs(c.delta)}</i>` : '<i></i>';
+        return `<li class="${alive ? '' : 'gone'}"><button data-pick="${id}" aria-pressed="${this.picked.has(id)}"><span class="sw ${lit.has(id) ? '' : 'off'}" style="--c:${rgb(t.color)}"></span><span class="nm">${escapeHtml(t.name)}</span>${delta}<b>${alive ? value : 'disparue'}</b></button>${alive ? `<button class="go" data-go="${id}" aria-label="Voir la tribu ${escapeHtml(t.name)} sur la carte" title="Voir sur la carte">${icon('locate', 15)}</button>` : ''}</li>`;
+      })
+      .join('');
+    return `<ul class="tribe-list">${rows}</ul>`;
+  }
+
+  /** Les grands moments, une ligne par sorte ; ceux qui se touchent sont regroupés. */
+  private lanes(t0: number, x: (t: number) => number, right: number): string {
+    this.groups = [];
+    let html = '';
+    const names = [...this.picked].map((id) => this.tribes[id]?.name).filter(Boolean) as string[];
+    MARKS.forEach((kind, row) => {
+      let open: { at: number; list: number[] } | null = null;
+      const found: { at: number; list: number[] }[] = [];
+      this.marks.forEach((m, k) => {
+        if (m.kind !== row || m.tick < t0) return;
+        if (this.picked.size && !this.picked.has(m.tribe) && !names.some((n) => m.text.includes(n))) return;
+        const at = x(m.tick);
+        if (open && at - open.at < 36) open.list.push(k);
+        else found.push((open = { at, list: [k] }));
+      });
+      html += `<div class="lane" style="top:${row * 24}px;width:${right}px"><span title="${kind.label}">${icon(kind.icon, 15, kind.label)}</span></div>`;
+      for (const g of found) {
+        const id = this.groups.push(g.list) - 1;
+        const colors = [...new Set(g.list.map((k) => (this.tribes[this.marks[k].tribe] ? rgb(this.tribes[this.marks[k].tribe].color) : 'var(--muted)')))].slice(0, 3);
+        const label = `${kind.label}, ${dateLabel(this.marks[g.list[0]].tick)}${g.list.length > 1 ? `, ${g.list.length} fois` : ''}`;
+        html += `<button class="mark-btn" data-mark="${id}" style="left:${g.at}px;top:${row * 24}px" title="${label}" aria-label="${label}">${g.list.length > 1 ? `<b>${g.list.length}</b>` : ''}${colors.map((c) => `<span style="background:${c}"></span>`).join('')}</button>`;
+      }
+    });
+    return html;
+  }
+
+  /** « Une par une » : un petit graphique par tribu, tous à la même échelle. */
+  private cards(): string {
+    const inner = this.panel.clientWidth - 40;
+    const cols = Math.max(2, Math.floor((inner + 12) / 232));
+    const W = Math.floor((inner - (cols - 1) * 12) / cols) - 26;
+    const H = 84;
+    const pad = { l: 2, r: 5, t: 6, b: 4 };
+    const samples = this.window(W);
+    const { x, y, max, t0, t1 } = this.scale(samples, W, H, pad);
+    const m = MEASURES.find((q) => q.id === this.measure)!;
+    const cards = this.now()
+      .sort((a, b) => Number(b.alive) - Number(a.alive) || b.value - a.value)
+      .map(({ id, value, alive }) => {
+        const t = this.tribes[id];
+        const l = this.line(id, samples, x, y);
+        if (!l && !alive) return ''; // disparue avant la période affichée
+        return `<button class="card ${alive ? '' : 'gone'}" data-pick="${id}"><span class="card-head"><span class="sw" style="--c:${rgb(t.color)}"></span><span class="nm">${escapeHtml(t.name)}</span><b>${alive ? value : 'disparue'}</b></span>
+          <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><line x1="0" x2="${W}" y1="${y(max)}" y2="${y(max)}" class="grid"/><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="base"/>${
+            l ? `<polyline points="${l.points}" fill="none" stroke="${rgb(t.color)}" stroke-width="2" stroke-linejoin="round"/><circle cx="${l.end.x}" cy="${l.end.y}" r="3" fill="${rgb(t.color)}"/>` : ''
+          }</svg></button>`;
+      })
+      .join('');
+    return `<p class="sub">${m.label} de chaque tribu, à la même échelle : de 0 à ${max} ${m.unit}, de l'an ${Math.floor(t0 / TICKS_PER_YEAR) + 1} à l'an ${Math.floor(t1 / TICKS_PER_YEAR) + 1}. Touchez-en une pour la voir en grand.</p>
+      <div class="cards" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${cards}</div>`;
+  }
+
+  /** Le point du temps sous le pointeur, et la position verticale, dans le graphique. */
+  private under(e: MouseEvent): { s: Sample; k: number; py: number } | null {
     const svg = this.panel.querySelector<SVGSVGElement>('svg.chart');
-    const tip = this.panel.querySelector<HTMLElement>('.tip');
-    const cross = svg?.querySelector<SVGLineElement>('.cross');
-    if (!svg || !tip || !cross) return;
+    if (!svg || !this.geo) return null;
     const r = svg.getBoundingClientRect();
-    if (!e || e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) {
+    if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) return null;
+    const px = e.clientX - r.left;
+    let k = 0;
+    this.geo.samples.forEach((s, j) => {
+      if (Math.abs(this.geo!.x(s.tick) - px) < Math.abs(this.geo!.x(this.geo!.samples[k].tick) - px)) k = j;
+    });
+    return { s: this.geo.samples[k], k, py: e.clientY - r.top };
+  }
+
+  /** La tribu dont la courbe passe le plus près du pointeur, ou null. */
+  private nearest(e: MouseEvent): number | null {
+    const at = this.under(e);
+    if (!at || !this.geo) return null;
+    let best: number | null = null, bestD = 16;
+    for (const t of this.tribes) {
+      if (!at.s.pops[t.id]) continue;
+      const d = Math.abs(this.geo.y(at.s[this.measure][t.id]) - at.py);
+      if (d < bestD) (bestD = d), (best = t.id);
+    }
+    return best;
+  }
+
+  /** Survol : une ligne verticale et les chiffres des tribus à cette date, la plus proche en premier plan. */
+  private hover(e: PointerEvent | null): void {
+    const tip = this.panel.querySelector<HTMLElement>('.tip');
+    const cross = this.panel.querySelector<SVGLineElement>('.cross');
+    if (!tip || !cross || !this.geo) return;
+    const at = e && this.under(e);
+    if (!e || !at) {
       tip.hidden = true;
       cross.setAttribute('visibility', 'hidden');
       return;
     }
-    const { x, pad, W } = this.geometry();
-    const px = ((e.clientX - r.left) / r.width) * W;
-    let best = this.samples[0];
-    for (const s of this.samples) if (Math.abs(x(s.tick) - px) < Math.abs(x(best.tick) - px)) best = s;
-    const cx = x(best.tick);
+    const { x, W } = this.geo;
+    const cx = x(at.s.tick);
     cross.setAttribute('x1', String(cx));
     cross.setAttribute('x2', String(cx));
     cross.setAttribute('visibility', 'visible');
-    const rows = this.tribes
-      .map((t, k) => ({ t, v: best.pops[k] }))
-      .filter((o) => o.v !== undefined && (o.v > 0 || this.samples.some((s) => s.tick <= best.tick && (s.pops[this.tribes.indexOf(o.t)] ?? 0) > 0)))
-      .sort((a, b) => b.v - a.v)
-      .map((o) => `<li><span class="sw" style="background:rgb(${o.t.color.join(',')})"></span>${escapeHtml(o.t.name)}<b>${o.v || 'disparue'}</b></li>`)
+    const near = this.nearest(e);
+    const lit = highlighted(this.now(), this.picked);
+    const all = this.tribes.filter((t) => at.s.pops[t.id] > 0).sort((a, b) => at.s[this.measure][b.id] - at.s[this.measure][a.id]);
+    const shown = all.filter((t) => lit.has(t.id) || t.id === near).slice(0, 12);
+    const rows = shown
+      .map((t) => `<li class="${t.id === near ? 'near' : ''}"><span class="sw" style="--c:${rgb(t.color)}"></span>${escapeHtml(t.name)}<b>${at.s[this.measure][t.id]}</b></li>`)
       .join('');
-    tip.innerHTML = `<time>${dateLabel(best.tick)}</time><ul>${rows}</ul>`;
+    const more = all.length - shown.length;
+    tip.innerHTML = `<time>${dateLabel(at.s.tick)}</time><ul>${rows}</ul>${more > 0 ? `<p>et ${more} autre${more > 1 ? 's' : ''} en gris</p>` : ''}`;
     tip.hidden = false;
-    const left = (cx / W) * r.width;
-    tip.style.left = `${left > r.width / 2 ? left - tip.offsetWidth - 10 : left + 10}px`;
-    void pad;
+    tip.style.left = `${cx > W / 2 ? cx - tip.offsetWidth - 12 : cx + 12}px`;
   }
+}
+
+/** Un pas de graduation rond (1, 2, 5, 10, 20…), entier. */
+export function niceStep(raw: number): number {
+  if (raw <= 1) return 1;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / p;
+  return Math.round((n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p);
 }

@@ -14,7 +14,10 @@ import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawSta
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
 import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/inspector';
-import { drawAnomalies, drawTies, type AnomalyView } from './render/politics';
+import { drawAnomalies, drawTies, flat, type AnomalyView } from './render/politics';
+import { MAP_MODES, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
+import { renderMapKey } from './ui/map-key';
+import { AGES } from './mind/inventions';
 import { drawTerritory, territoryOutlines, type Outline } from './render/territoryLayer';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
@@ -70,6 +73,11 @@ let range: Int16Array | null = null;
 let rangeOutlines: Outline[] = [];
 /** Tribu dont la fiche est ouverte, ou -1. */
 let selectedTribe = -1;
+/** Carte à thème affichée, et la tribu mise en avant dessus (ou -1). */
+let mapMode: MapMode = 'normal';
+let mapTribe = -1;
+/** Couleurs données aux territoires la dernière fois (pour ne les renvoyer à la 3D que si elles changent). */
+let landColorKey = '';
 /** Habitant que la caméra suit, ou -1. */
 let following = -1;
 let currentSeed = -1;
@@ -136,7 +144,7 @@ function sync3d() {
   view3d.forget();
   view3d.setWorld(world);
   if (climate) view3d.setClimate(climate, burnt);
-  if (lastLand && latest) view3d.setTerritory(lastLand, latest.people.tribes, lastRange);
+  land = lastLand; // les territoires seront posés au prochain dessin, aux couleurs de la carte choisie
 }
 
 async function setMode(want3d: boolean) {
@@ -162,6 +170,10 @@ async function setMode(want3d: boolean) {
   if (mode3d) {
     view3d?.resize();
     sync3d();
+  } else {
+    // La vue en relief a pu prendre les dernières terres reçues : la carte 2D les redessine aussi.
+    land = lastLand;
+    landColorKey = '';
   }
   updateViewButtons();
   dirty = true;
@@ -245,6 +257,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     selected = null;
     selectedPerson = -1;
     selectedTribe = -1;
+    mapTribe = -1;
     following = -1;
     inspectorEl.hidden = true;
     loadingEl.hidden = true;
@@ -287,6 +300,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     history.addEvents(msg.events);
     history.record(msg.tick, msg.people.tribes);
     renderTribes();
+    if (mapTribe >= 0 && !msg.people.tribes[mapTribe]?.population) mapTribe = -1;
+    updateMapKey();
     // Nouvelle planète : on commence en regardant la première tribu.
     if (first && msg.people.tribes.length) focusTribe(0, false);
     updateControls();
@@ -311,7 +326,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
  * changeait plusieurs fois par seconde).
  */
 let pressing = false;
-for (const el of [tribesEl, inspectorEl]) el.addEventListener('pointerdown', () => (pressing = true));
+for (const el of [tribesEl, inspectorEl, document.querySelector<HTMLElement>('#map-key')!]) el.addEventListener('pointerdown', () => (pressing = true));
 const release = () => setTimeout(() => (pressing = false), 0);
 window.addEventListener('pointerup', release);
 window.addEventListener('pointercancel', release);
@@ -343,6 +358,8 @@ function showTribe(id: number, force = false) {
 function openTribe(id: number) {
   aiPanelOpen = false;
   selectedTribe = id;
+  mapTribe = id;
+  updateMapKey(true);
   selectedPerson = -1;
   selected = null;
   tribeHtml = '';
@@ -378,9 +395,26 @@ newWorld();
 
 function onTap(sx: number, sy: number) {
   if (!camera || !world) return;
+  // Carte à thème : on touche d'abord le repère d'une tribu, sinon ses terres.
+  if (mapMode !== 'normal' && latest) {
+    const W = world.width;
+    let best = -1, bestD = 22;
+    for (const t of latest.people.tribes) {
+      if (!t.population) continue;
+      const x = t.campX - Math.round((t.campX - camera.cx) / W) * W;
+      const at = mode3d && view3d ? view3d.screenOf(x, t.campY) : flat(camera)(x, t.campY);
+      const d = at ? Math.hypot(at[0] - sx, at[1] - sy) : Infinity;
+      if (d < bestD) (bestD = d), (best = t.id);
+    }
+    if (best >= 0) {
+      setMapTribe(best);
+      return;
+    }
+  }
   if (mode3d && view3d) {
     const hit = view3d.pick(sx, sy, { cam: camera, people: latest?.people ?? null, x: motion.x, y: motion.y });
     if (hit?.kind === 'tile') {
+      if (pickLand(hit.x, hit.y)) return;
       selectedTribe = -1;
       selectedPerson = -1;
       selectTile(hit.x, hit.y);
@@ -396,12 +430,32 @@ function onTap(sx: number, sy: number) {
   selectedPerson = -1;
   const [wx, wy] = camera.screenToWorld(sx, sy);
   if (wy < 0 || wy >= world.height) return;
+  if (pickLand(((Math.floor(wx) % world.width) + world.width) % world.width, Math.floor(wy))) return;
   selectTile(((Math.floor(wx) % world.width) + world.width) % world.width, Math.floor(wy));
+}
+
+/** Sur une carte à thème, toucher des terres choisit la tribu qui les tient (ailleurs : on revoit tout le monde). */
+function pickLand(x: number, y: number): boolean {
+  if (mapMode === 'normal' || !world) return false;
+  const i = y * world.width + x;
+  const owner = lastLand && lastLand[i] >= 0 ? lastLand[i] : lastRange ? lastRange[i] : -1;
+  setMapTribe(owner >= 0 && latest?.people.tribes[owner]?.population ? owner : -1);
+  return true;
+}
+
+function setMapTribe(id: number) {
+  mapTribe = id;
+  updateMapKey(true);
+  dirty = true;
 }
 
 /** On a touché une tribu ou un habitant : sa fiche s'ouvre. */
 function applyHit(hit: { kind: 'person'; k: number } | { kind: 'tribe'; id: number }) {
   if (hit.kind === 'tribe') {
+    if (mapMode !== 'normal') {
+      setMapTribe(hit.id);
+      return;
+    }
     focusTribe(hit.id, true);
     openTribe(hit.id);
     return;
@@ -425,12 +479,35 @@ function selectTile(x: number, y: number) {
 function focusTribe(id: number, zoomIn: boolean) {
   if (!camera || !latest) return;
   const t = latest.people.tribes[id];
+  // Sur une carte à thème, on montre la tribu au milieu de ses voisines.
+  if (zoomIn && mapMode !== 'normal') {
+    frameRegion(id);
+    return;
+  }
   if (zoomIn) {
     const target = Math.min(camera.maxZoom, Math.max(PEOPLE_ZOOM * 3, Math.min(camera.viewW, camera.viewH) / 1.3));
     camera.zoomAt(target / camera.zoom, camera.viewW / 2, camera.viewH / 2);
   }
   camera.cx = t.campX;
   camera.cy = t.campY;
+  camera.panBy(0, 0);
+  dirty = true;
+}
+
+/** Cadre la carte sur une tribu et celles de sa région. */
+function frameRegion(id: number) {
+  if (!camera || !latest || !world) return;
+  const W = world.width;
+  const group = regions(latest.people.tribes, W).find((g) => g.some((t) => t.id === id));
+  if (!group) return;
+  const o = group[0];
+  // Relatif à la première, en passant par le bord est-ouest si c'est plus court.
+  const xs = group.map((t) => t.campX - o.campX - Math.round((t.campX - o.campX) / W) * W), ys = group.map((t) => t.campY - o.campY);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const target = Math.min(40, camera.viewW / (x1 - x0 + 9), camera.viewH / (y1 - y0 + 9)) * (mode3d ? 0.8 : 1);
+  camera.zoomAt(target / camera.zoom, camera.viewW / 2, camera.viewH / 2);
+  camera.cx = o.campX + (x0 + x1) / 2;
+  camera.cy = o.campY + (y0 + y1) / 2;
   camera.panBy(0, 0);
   dirty = true;
 }
@@ -507,14 +584,82 @@ function renderTribes() {
     b.className = t.population ? '' : 'gone';
     b.title = t.population ? `Aller voir la tribu ${t.name}` : `La tribu ${t.name} a disparu`;
   });
+  tribesEl.classList.toggle('many', latest.people.tribes.length > 6);
   while (tribesEl.children.length > latest.people.tribes.length) tribesEl.lastElementChild!.remove();
 }
 tribesEl.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tribe]');
   if (!b) return;
   focusTribe(Number(b.dataset.tribe), true);
-  openTribe(Number(b.dataset.tribe));
+  // Sur téléphone, la fiche cacherait la carte à thème : on la garde pour le bouton « Sa fiche ».
+  if (mapMode !== 'normal' && window.matchMedia('(max-width: 720px)').matches) setMapTribe(Number(b.dataset.tribe));
+  else openTribe(Number(b.dataset.tribe));
 });
+
+// Beaucoup de tribus : la molette fait défiler la barre.
+tribesEl.addEventListener('wheel', (e) => {
+  if (tribesEl.scrollWidth > tribesEl.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) tribesEl.scrollLeft += e.deltaY;
+}, { passive: true });
+
+// --- Les cartes à thème : paysage, territoires, diplomatie, âges. ---
+const mapModesEl = document.querySelector<HTMLElement>('#map-modes')!;
+const mapKeyEl = document.querySelector<HTMLElement>('#map-key')!;
+mapModesEl.innerHTML = MAP_MODES.map((m) => `<button data-map="${m.id}" title="Carte : ${m.label}" aria-label="${m.label}">${icon(m.icon, 18)}<span class="t">${m.label}</span></button>`).join('');
+function setMapMode(m: MapMode) {
+  mapMode = m;
+  store('carte', m);
+  for (const b of mapModesEl.querySelectorAll<HTMLElement>('[data-map]')) b.setAttribute('aria-pressed', String(b.dataset.map === m));
+  updateMapKey(true);
+  dirty = true;
+}
+let mapKeyHtml = '';
+/** « Voir de près » : déplié sur grand écran, replié sur téléphone, puis comme on l'a laissé. */
+let regionsOpen = !window.matchMedia('(max-width: 720px)').matches;
+function updateMapKey(force = false) {
+  if (pressing && !force) return;
+  const html = latest ? renderMapKey(mapMode, latest.people.tribes, mapTribe, AGES, world?.width ?? 1) : '';
+  mapKeyEl.hidden = !html;
+  if (html === mapKeyHtml) return;
+  mapKeyHtml = html;
+  mapKeyEl.innerHTML = html;
+  const more = mapKeyEl.querySelector('details');
+  if (more) more.open = regionsOpen;
+}
+mapModesEl.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-map]');
+  if (!b) return;
+  const before = mapMode;
+  setMapMode(b.dataset.map as MapMode);
+  // De trop loin (ou de trop près), une carte à thème ne dit rien : on cadre la région la plus proche.
+  if (before !== 'normal' || mapMode === 'normal' || !camera || !latest || !world || (camera.zoom > 14 && camera.zoom < 60)) return;
+  following = -1;
+  const W = world.width;
+  let best = -1, bestD = Infinity;
+  for (const t of latest.people.tribes) {
+    if (!t.population) continue;
+    const dx = Math.abs(t.campX - camera.cx);
+    const d = Math.hypot(Math.min(dx, W - dx), t.campY - camera.cy);
+    if (d < bestD) (bestD = d), (best = t.id);
+  }
+  if (best >= 0) frameRegion(best);
+});
+mapKeyEl.addEventListener('toggle', (e) => (regionsOpen = (e.target as HTMLDetailsElement).open), true);
+mapKeyEl.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
+  if (!b) return;
+  pressing = false;
+  // Sur téléphone, la liste repliée laisse voir la région choisie.
+  const more = b.closest('details');
+  if (more && window.matchMedia('(max-width: 720px)').matches) more.open = false;
+  if (b.dataset.key === 'region') frameRegion(Number(b.dataset.tribe));
+  else if (b.dataset.key === 'planet') camera?.fit(), (dirty = true);
+  else if (b.dataset.key === 'all') setMapTribe(-1);
+  else if (mapTribe >= 0) openTribe(mapTribe);
+});
+{
+  const asked = params.get('carte') ?? stored('carte');
+  setMapMode(MAP_MODES.find((m) => m.id === asked)?.id ?? 'normal');
+}
 
 inspectorEl.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('.ai-test')) {
@@ -774,6 +919,10 @@ const history = new HistoryView(historyEl);
 const historyBtn = document.querySelector<HTMLButtonElement>('#history-btn')!;
 historyBtn.innerHTML = `${icon('chart-line', 20)}<span class="label">Histoire</span>`;
 historyBtn.addEventListener('click', () => history.toggle());
+history.onPick = (id) => {
+  focusTribe(id, true);
+  openTribe(id);
+};
 // La chronique et l'histoire occupent la même place : en ouvrir une ferme l'autre.
 {
   const chronicleEl = document.querySelector<HTMLElement>('#chronicle')!;
@@ -796,9 +945,12 @@ newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Nouvelle planè
     }).observe(shown, { attributes: true, attributeFilter: ['hidden'] });
   oneAtATime(inspectorEl, chronicleEl);
   const historyPanel = document.querySelector<HTMLElement>('#history')!;
-  oneAtATime(inspectorEl, historyPanel);
+  // L'histoire s'ouvre en grand sur tous les écrans : jamais en même temps qu'une fiche.
   new MutationObserver(() => {
-    if (narrow.matches && !historyPanel.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
+    if (!inspectorEl.hidden) historyPanel.hidden = true;
+  }).observe(inspectorEl, { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => {
+    if (!historyPanel.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
   }).observe(historyPanel, { attributes: true, attributeFilter: ['hidden'] });
   // Fermer la fiche par son bouton, pour oublier aussi la case ou l'habitant suivi.
   new MutationObserver(() => {
@@ -863,11 +1015,20 @@ let lastDate = '';
  */
 function draw(now: number) {
   if (!camera) return;
+  const themed = mapMode !== 'normal';
+  const tribes = latest?.people.tribes ?? [];
+  const colors = landColors(mapMode, tribes, mapTribe, AGES);
+  const tag = tribeTag(mapMode, tribes, mapTribe);
+  const mark = themed ? mapTribe : -1;
   if (mode3d && view3d && seed3d === currentSeed) {
+    const key = [...colors].join('|');
+    if (key !== landColorKey) land ??= lastLand;
     if (land && latest) {
-      view3d.setTerritory(land, latest.people.tribes, lastRange);
+      landColorKey = key;
+      view3d.setTerritory(land, [...colors].map(([id, color]) => ({ id, color })), lastRange);
       land = null;
     }
+    view3d.veil = themed ? 0.75 : 0;
     const ready = !!latest && motion.x.length === latest.people.id.length;
     const f = {
       cam: camera,
@@ -889,13 +1050,21 @@ function draw(now: number) {
     };
     view3d.render(f);
     ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
-    view3d.drawLabels(ctx, f);
+    if (mapMode === 'diplomatie' && latest && world) {
+      const v3 = view3d;
+      drawTies(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapMode, mapTribe);
+    }
+    view3d.drawLabels(ctx, f, tag, mark, themed);
     if (northBtn.hidden !== (Math.abs(view3d.yaw % (Math.PI * 2)) < 0.01 && Math.abs(view3d.tilt) < 0.01)) updateViewButtons();
     return;
   }
   mapView.drawTerrain(ctx, camera);
   detail.draw(ctx, camera, dpr);
   mapView.drawOverlay(ctx, camera);
+  if (themed) {
+    ctx.fillStyle = 'rgba(24,21,17,0.62)';
+    ctx.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+  }
   if (land && world) {
     outlines = territoryOutlines(land, world.width, world.height);
     land = null;
@@ -905,19 +1074,23 @@ function draw(now: number) {
     range = null;
   }
   if (latest && world) {
-    const colors = new Map(latest.people.tribes.filter((t) => t.population > 0).map((t) => [t.id, t.color] as [number, [number, number, number]]));
-    drawTerritory(ctx, camera, rangeOutlines, colors, world.width, selectedTribe, true);
-    drawTerritory(ctx, camera, outlines, colors, world.width, selectedTribe);
+    const strong = themed ? mapTribe : selectedTribe;
+    const boost = !themed ? 1 : camera.zoom < 12 ? 1.6 : 2.4;
+    drawTerritory(ctx, camera, rangeOutlines, colors, world.width, strong, true, boost);
+    drawTerritory(ctx, camera, outlines, colors, world.width, strong, false, boost);
   }
-  if (world) drawAnomalies(ctx, camera, anomalies, world.width);
+  if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
     scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, selectedId: selectedPerson, time: visualTime };
-    drawCampGrounds(ctx, scene);
-    drawAnimals(ctx, camera, world, climate, herdTime);
-    torches = drawStanding(ctx, scene);
-    drawSmoke(ctx, scene);
+    // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
+    if (!themed || camera.zoom >= 60) {
+      drawCampGrounds(ctx, scene);
+      drawAnimals(ctx, camera, world, climate, herdTime);
+      torches = drawStanding(ctx, scene);
+      drawSmoke(ctx, scene);
+    }
   }
   mapView.drawFireSmoke(ctx, camera, now);
   if (world && night.strength > 0) {
@@ -927,12 +1100,14 @@ function draw(now: number) {
     mapView.fireLights(camera, lights);
     night.draw(ctx, camera, world.width, world.height, lights);
   }
-  mapView.drawFires(ctx, camera, latest?.fire ?? null, now);
-  if (scene) drawGlows(ctx, scene, torches);
+  if (!themed) mapView.drawFires(ctx, camera, latest?.fire ?? null, now);
+  if (scene && !themed) drawGlows(ctx, scene, torches);
   mapView.drawSelection(ctx, camera, selected);
-  if (latest && world) drawTies(ctx, camera, latest.people.tribes, world.width);
-  if (world) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
-  if (scene) drawLabels(ctx, scene);
+  if (latest && world) {
+    if (!themed || mapMode === 'diplomatie') drawTies(ctx, flat(camera), camera, tribes, world.width, mapMode, mark);
+  }
+  if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
+  if (scene) drawLabels(ctx, scene, tag, mark, themed);
 }
 
 let drawFailed = false;
@@ -971,7 +1146,8 @@ function frame(now: number) {
   lastHerdTick = motion.tick;
   if (dTick > 0) herdTime += Math.min(dTick, (dt / 1000) * 2);
   // Le jour et la nuit ne se montrent que si une journée dure assez longtemps à l'écran (sinon ça clignote).
-  const daylight = !!latest && (latest.paused || latest.speed <= DAYLIGHT_MAX_TPS);
+  // Les cartes à thème se lisent toujours en plein jour.
+  const daylight = !!latest && mapMode === 'normal' && (latest.paused || latest.speed <= DAYLIGHT_MAX_TPS);
   daylightNow = daylight;
   const easing = night.ease(daylight ? 1 : 0, dt);
   if (camera && world) {

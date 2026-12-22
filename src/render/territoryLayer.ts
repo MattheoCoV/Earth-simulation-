@@ -101,6 +101,8 @@ export function drawTerritory(
   highlight = -1,
   /** Le pays parcouru : un voile plus léger et une limite en pointillés. */
   roaming = false,
+  /** Force de l'aplat (les cartes à thème le veulent franc à tous les zooms). */
+  boost = 1,
 ): void {
   if (!outlines.length) return;
   const z = cam.zoom;
@@ -108,7 +110,7 @@ export function drawTerritory(
   const top = cam.viewH / 2 - cam.cy * z;
   const span = worldW * z;
   // De loin, un aplat lisible ; de près, un voile léger qui laisse voir le paysage, et une frontière plus épaisse.
-  const fill = (z < 12 ? 0.3 : z < 60 ? 0.16 : 0.12) * (roaming ? 0.4 : 1);
+  const fill = (z < 12 ? 0.3 : z < 60 ? 0.16 : 0.12) * (roaming ? 0.4 : 1) * boost;
   const w = Math.min(4, Math.max(1.75, z / 40));
   ctx.save();
   ctx.lineJoin = 'round';
@@ -129,7 +131,7 @@ export function drawTerritory(
       }
       if (!visible && z < 60) continue;
       const strong = o.tribe === highlight;
-      ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${strong ? fill * 1.6 : fill})`;
+      ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${Math.min(0.8, strong ? fill * 1.6 : fill)})`;
       ctx.fill('evenodd');
       if (roaming) {
         ctx.setLineDash([5 * w / 1.75, 5 * w / 1.75]);
