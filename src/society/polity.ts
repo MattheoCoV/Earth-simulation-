@@ -2,6 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { isWise } from './faith';
 import { freshMoney } from './money';
 import { freshBondage, isCaptive, isFree } from './bondage';
 import { isVillage } from './cohesion';
@@ -66,9 +67,10 @@ export function freshPolity() {
 
 /** Le caractère qui pèse dans les décisions de cette tribu. */
 export function will(p: People, t: Tribe): Temper {
-  if (t.temper) return t.temper;
   const c = leaderOf(p, t);
-  return c < 0 ? { caution: 0.5, generosity: 0.5, sociability: 0.5 } : { caution: p.caution[c], generosity: p.generosity[c], sociability: p.sociability[c] };
+  const own = t.temper ?? (c < 0 ? { caution: 0.5, generosity: 0.5, sociability: 0.5 } : { caution: p.caution[c], generosity: p.generosity[c], sociability: p.sociability[c] });
+  // Une parole de sagesse que l'on a faite sienne retient la main (voir faith.ts).
+  return isWise(p, t) ? { ...own, generosity: Math.min(1, own.generosity + 0.2), caution: Math.min(1, own.caution + 0.1) } : own;
 }
 
 /** Un coup dur : l'ordre des choses est moins sûr pendant quelques années. */

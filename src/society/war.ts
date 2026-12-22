@@ -13,7 +13,7 @@ import { allied, atWar, avgHunger, balance, covet, remember, strength } from './
 import { firstCaptives, isCaptive, keepWounded, release, takeCaptives } from './bondage';
 import { shake, will } from './polity';
 import { honor } from './prestige';
-import { canRule, conquers, roadBetween, submit } from './realm';
+import { canRule, conquers, followers, roadBetween, submit } from './realm';
 import { goesBySea, sails, trafficOf } from './seafaring';
 import { Job } from './trades';
 
@@ -276,7 +276,7 @@ function supporters(p: People, X: Tribe, enemy: Tribe): [Tribe, number][] {
   const out: [Tribe, number][] = [];
   for (const t of p.tribes) {
     if (t === X || t.population <= 0 || !isVillage(t) || !atWar(t, enemy) || t.besieged >= 0 || armyOf(p, t) || garrisonOf(p, t)) continue;
-    if (t.overlord === X.id) t.strain < 0.5 && out.push([t, t.bond === 'province' ? 0.5 : 0.35]);
+    if (t.overlord === X.id) t.strain < 0.5 && out.push([t, 0.85 * followers(t)]);
     else if (X.overlord === t.id) out.push([t, 0.45]);
     else if (allied(t, X) || (X.league && t.league === X.league)) out.push([t, 0.35]);
   }
@@ -841,6 +841,9 @@ function prisoners(p: People, b: Battle, side: Army[], B: Tribe, rng: Rng, chron
 const led = (A: Tribe, n: number) =>
   n ? ` Elle emmène ${n > 1 ? `${n} personnes, qui ne sont plus libres` : 'une personne, qui n’est plus libre'}${firstCaptives(A) ? ' : ce sont ses premiers captifs, et ils cultiveront ses champs' : ''}.` : '';
 
+/** Ce que coûte la défaite à ceux qui gardent leurs champs. */
+export const price = (B: Tribe) => (B.bond === 'alliance' ? `des soldats pour ses prochaines guerres : la tribu ${B.name} devient son alliée, de gré ou de force` : `une part de chaque récolte : la tribu ${B.name} devient sa vassale`);
+
 /** Le village est pris : on le soumet si l'on sait gouverner, sinon on le vide. */
 function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: string, rng: Rng, chronicle: Chronicle, tick: number): void {
   const A = p.tribes[a.tribe];
@@ -852,11 +855,12 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   const fell = how ? `${B.city || `Le village de la tribu ${B.name}`} tombe ${how}. ` : '';
   if (conquers(p, A, B, sa, sb, rng)) {
     // Qui a résisté paie aussi de sa personne ; ceux qui se sont soumis sans combattre n'ont pas connu cela.
-    const captives = takeCaptives(p, A, B, a.men.length / 2, a.id, rng, tick);
+    // (Une cité qui en fait des alliés les laisse libres.)
+    const captives = A.rule !== 'chef' ? [] : takeCaptives(p, A, B, a.men.length / 2, a.id, rng, tick);
     a.captives.push(...captives);
     submit(p, B, A, 'conquête', tick);
     if (captives.length) remember(B, A, 'chaines', -0.4, 'ils ont emmené des nôtres', tick, 1);
-    chronicle.add(tick, `${fell}La tribu ${A.name} prend ${homeOf(B)}. Au lieu de le vider, elle lui laisse ses champs contre une part de chaque récolte : la tribu ${B.name} devient sa vassale.${led(A, captives.length)}`, A.id);
+    chronicle.add(tick, `${fell}La tribu ${A.name} prend ${homeOf(B)}. Au lieu de le vider, elle lui laisse ses champs contre ${price(B)}.${led(A, captives.length)}`, A.id);
     return recall(p, a.id, tick);
   }
   // Le butin : ce que des bras, des chevaux et des navires peuvent rapporter.

@@ -1,6 +1,6 @@
 import type { TribeView } from '../agents/people';
 import { elide } from '../core/french';
-import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
+import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, faithZones, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
 import { MARKS } from '../society/money';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
@@ -50,6 +50,12 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
     const rows = zones.slice(0, 8).map(({ from, users }) => `<li>${sw(from.color)}${cap(MARKS[from.money.mark || users[0].money.mark].name)}, ${escapeHtml(from.city || from.name)}<b>${users.length}</b></li>`);
     rows.push(`<li class="${weigh ? '' : 'none'}">${sw(SILVER_COLOR)}Argent pesé<b>${weigh || ''}</b></li>`, `<li class="${bare.length - weigh ? '' : 'none'}">${sw(BARTER_COLOR)}Troc<b>${bare.length - weigh || ''}</b></li>`);
     return `<h2>Monnaies</h2><ul>${rows.join('')}</ul><p>${zones.length ? 'Chaque couleur va jusqu’où l’on accepte les pièces d’une cité.' : 'Aucune cité ne frappe encore de pièces.'}</p>${acts}`;
+  }
+  if (mode === 'religions') {
+    const zones = faithZones(tribes), others = alive.length - zones.reduce((s, z) => s + z.users, 0);
+    const rows = zones.slice(0, 8).map((z) => `<li>${sw(z.from.color)}${cap(elide(escapeHtml(z.name)))}<b>${z.users}</b></li>`);
+    rows.push(`<li class="${others ? '' : 'none'}">${sw(BARTER_COLOR)}Les esprits de chacun<b>${others || ''}</b></li>`);
+    return `<h2>Religions</h2><ul>${rows.join('')}</ul><p>${zones.length ? 'Chaque couleur est celle de la tribu où cette religion est née.' : 'Aucun esprit n’a encore de prêtres ni de temple à lui.'}</p>${acts}`;
   }
   if (f) {
     const n = (s: Status) => f.ties.filter((t) => t.status === s).length;

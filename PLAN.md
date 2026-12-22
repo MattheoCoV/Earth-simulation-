@@ -239,8 +239,20 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **À quoi sert un trésor** : acheter du grain quand la récolte manque, verser un tribut qui ne se perd pas en route, et payer des soldats.
     - **Soldats payés** : des jeunes d'un pays où la terre manque viennent se battre pour une solde. Ils ne sont ni citoyens ni captifs. La paix venue, ils rapportent les pièces chez eux ; sans solde, ils se paient dans le grenier.
     - Une carte des **monnaies** montre jusqu'où circulent les pièces de chaque cité.
-40. **Seigneurs, alliés soldats et mariages entre familles de chefs**.
-41. **Religions, monuments et merveilles**.
+40. **Seigneurs, alliés soldats et mariages** (`society/lords.ts`) :
+    - **Seigneurs** : un roi confie un village soumis à quelqu'un de sa famille, surtout s'il n'a pas de scribes pour y envoyer des ordres. Le seigneur verse peu, vient avec ses guerriers, et sa place passe à ses enfants. Les cadets d'une maison royale partent aussi fonder leur village.
+    - **La parenté s'use** : à chaque génération, le roi et ses seigneurs deviennent des cousins plus éloignés. Les guerriers viennent moins nombreux, un seigneur peut devenir plus fort que son roi, puis ne plus aller à la cour (comme sous les Zhou, en Chine).
+    - Le jeu reconnaît un **royaume de seigneurs** quand au moins trois villages sont tenus ainsi.
+    - **Alliés soldats** : une cité gouvernée par un conseil ou des citoyens ne prend pas de grain aux vaincus, elle leur demande des soldats. Après quelques guerres, ils veulent y voter. Elle partage, ou ils se lèvent ensemble (comme les alliés de Rome).
+    - **Mariages** : deux familles de chefs s'unissent pour sceller une paix, une alliance ou un serment. Tant que le couple vit, on se fait moins facilement la guerre.
+41. **Religions, monuments et merveilles** (`society/faith.ts`, `society/monuments.ts`, dessins dans `render/buildings.ts`) :
+    - **Le dieu d'une cité** : quand un esprit très prié a une grande maison et des prêtres, il devient un dieu, et la cité lui appartient. Il suit ses marchands, ses colonies et ceux qui lui obéissent.
+    - **La parole d'un sage** : dans un pays qui sait écrire et qui souffre (faim, guerre, captifs, colère), quelqu'un demande comment il faut vivre. Sa parole passe d'un village à l'autre par les chemins, d'abord chez les plus malheureux, sans s'arrêter aux langues.
+    - **Ceux qui gouvernent prennent parti** : ils la font leur (les captifs sont libres, on juge avec mesure) ou la persécutent, et ceux qui s'enfuient la portent ailleurs.
+    - **Sanctuaires** : un dieu prié dans trois villages a un lieu où l'on vient une fois par an, avec des offrandes ; pendant la fête, on pose les armes. Partagé par des peuples qui ne se comprennent pas, c'est une religion.
+    - **Monuments** : une cité riche et en paix bâtit pendant des années ce qui compte pour elle : le tombeau d'un roi, la maison d'un dieu, un phare (moins de naufrages), un lieu d'assemblée, une maison des écrits (les savoirs ne se perdent plus), des géants qui gardent le pays. Le premier du genre sur la planète est une **merveille**. Quand la cité meurt, il reste en ruine.
+    - **À chaque pays les siens** (choix de Mat), 37 formes tirées de l'histoire (`render/monument-shapes.ts`) : pyramide lisse, obélisques, salle aux cent colonnes et sphinx au désert ; ziggourat, temple à colonnes, mausolée, théâtre et colosse au pays sec ; pyramides étroites, grande enceinte, stèle et arbre à palabres dans la savane ; pyramide à degrés, temple aux cinq tours, jeu de balle et têtes géantes dans la jungle ; kourgane, pierres aux cerfs, grande tente et guerriers de pierre dans la steppe ; tertre, cercle de pierres et alignements en forêt ; navire de pierres, temple de bois et totems au nord ; tombeau taillé dans la falaise et terrasses du soleil en montagne. Certaines datent de bien après l'Antiquité (Grand Zimbabwe, Angkor, moaïs) : on garde la façon de bâtir du pays, pas la date.
+    - Nouvelle carte à thème « Religions », et lignes « Sa religion » et « Ses monuments » dans la fiche d'une tribu.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 

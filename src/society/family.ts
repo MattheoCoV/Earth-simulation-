@@ -10,6 +10,7 @@ import { describeTraits } from '../mind/personality';
 import type { World } from '../world/world';
 import type { Climate } from '../climate/climate';
 import { FIELD_LAND, tillage } from '../mind/farm';
+import { isKin } from './lords';
 import { tributeMouths } from './realm';
 import { colonySite, foundColony } from './seafaring';
 import { BAND_SIZE, BIG_VILLAGE, isVillage, splitReason } from './cohesion';
@@ -214,10 +215,13 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
 function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number, why: 'entente' | 'terres') {
   // Les captifs ne choisissent pas de partir : ils restent, ou s'échappent (voir bondage.ts). Les soldats payés restent là où est la solde.
   const members = (people.members[tribe.id] ?? []).filter((i) => people.alive[i] && people.army[i] < 0 && !isCaptive(people, i) && !isHired(people, i));
+  // Dans la famille d'un roi, il n'y a qu'une place : les frères et les cadets vont en chercher une ailleurs.
+  const house = tribe.rule === 'chef' && (tribe.kingdom || tribe.hallKind === 'palais') ? tribe.chief : -1;
+  const urge = (i: number) => people.curiosity[i] + (house >= 0 && people.curiosity[i] >= 0.5 && isKin(people, i, house) ? 0.4 : 0);
   let founder = -1;
   for (const i of members) {
     if (!isAdult(people, i) || people.age[i] < 20) continue;
-    if (founder < 0 || people.curiosity[i] > people.curiosity[founder]) founder = i;
+    if (founder < 0 || urge(i) > urge(founder)) founder = i;
   }
   if (founder < 0 || people.curiosity[founder] < 0.5) return;
   // Les membres qui ressemblent le plus au fondateur le suivent (avec leur famille proche).
@@ -320,6 +324,7 @@ function branchOff(people: People, parent: Tribe, language: Tribe['language'], c
     ...freshTribeState(),
     found: [...parent.found],
     age: parent.age,
+    stem: parent.id,
   };
   tribe.memory[parent.id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
   parent.memory[id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];

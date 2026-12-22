@@ -23,6 +23,9 @@ import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
 import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
 import { dailyBondage, statusLine } from '../society/bondage';
+import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '../society/faith';
+import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
+import { type Union, dailyLords, freshLords } from '../society/lords';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
 import { type PolityView, type Rule, type Temper, NO_POLITY, dailyPolity, freshPolity, polityView } from '../society/polity';
 import type { Law, LawKind } from '../society/laws';
@@ -299,6 +302,24 @@ export interface Tribe {
   idle: number;
   boughtAt: number;
   moneyTold: number;
+  /** Seigneurs, alliés soldats et mariages (voir society/lords.ts, qui explique chaque valeur). */
+  stem: number;
+  lord: number;
+  lineage: number;
+  kin: number;
+  lords: boolean;
+  hollow: boolean;
+  served: number;
+  franchise: boolean;
+  asked: number;
+  /** Religions et chantier en cours (voir society/faith.ts et monuments.ts, qui expliquent chaque valeur). */
+  flock: Record<number, number>;
+  creed: number;
+  judged: Record<number, number>;
+  work: number;
+  workAt: number;
+  unions: Union[];
+  wedAt: Record<number, number>;
   ruler: number;
   dynasty: number;
 }
@@ -360,6 +381,9 @@ export class People {
   armies: Army[] = [];
   battles: Battle[] = [];
   nextArmy = 1;
+  /** Les religions nées sur cette planète, et tout ce qu'on y a bâti de grand (les ruines aussi). */
+  faiths: Faith[] = [];
+  monuments: Monument[] = [];
   count = 0;
   /** L'affichage regarde de près, au ralenti : chacun est suivi heure par heure (voir strideFor). */
   closeUp = false;
@@ -992,8 +1016,11 @@ export function updatePeople(
     dailyWar(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailySea(people, rng, chronicle, tick, Math.floor(day), W, H);
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyLords(people, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
+    dailyFaith(people, rng, chronicle, tick, Math.floor(day));
+    dailyMonuments(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
 
@@ -1331,6 +1358,9 @@ export function freshTribeState() {
     heldBack: {},
     ...freshTrades(),
     ...freshRealm(),
+    ...freshLords(),
+    ...freshFaith(),
+    ...freshMonuments(),
     ...freshSeafaring(),
     ...freshWar(),
     ...freshPolity(),
@@ -1482,6 +1512,8 @@ export interface PeopleView {
   status: string[];
   /** Libre (0), captif (1) ou serviteur pour une dette (2). */
   bound: Uint8Array;
+  /** Tombeaux, phares, théâtres… bâtis, en chantier ou en ruine. */
+  monuments: Monument[];
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
   clothes: Uint8Array;
@@ -1495,7 +1527,7 @@ export interface PeopleView {
   battles: BattleView[];
 }
 
-const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, vassals: [], kingdom: false, league: '', roads: [] };
+const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, lord: '', lineage: 0, kin: 0, franchise: false, lords: false, unions: [], vassals: [], kingdom: false, league: '', roads: [] };
 const NO_SEA: SeaView = { port: 0, ships: 0, harbour: -1, sail: false, lanes: [], mother: -1, colonies: [], power: false };
 
 /** Ce que l'affichage reçoit d'une tribu. */
@@ -1540,6 +1572,8 @@ export interface TribeView {
   polity: PolityView;
   /** Son trésor, son marché, la monnaie qu'elle utilise. */
   money: MoneyView;
+  /** Ses religions, la plus suivie d'abord. */
+  faiths: FaithView[];
   /** Armes de métal, chevaux, et l'armée qui l'assiège (-1 : aucune). */
   arms: number;
   /** Le métal que ses forges travaillent le mieux, en français. */
@@ -1605,6 +1639,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     names: [],
     reasons: [],
     traits: [],
+    monuments: p.monuments,
     family: [],
     knows: [],
     fame: [],
@@ -1649,6 +1684,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       sea: NO_SEA,
       polity: NO_POLITY,
       money: NO_MONEY,
+      faiths: [],
       arms,
       metal: { '': 'métal', copper: 'cuivre', bronze: 'bronze', iron: 'fer' }[metalOf(p.tribes[id])],
       horses,
@@ -1686,6 +1722,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.sea = seaView(p, t);
     v2.polity = polityView(p, t);
     v2.money = moneyView(p, t);
+    v2.faiths = faithView(p, t);
     const c = v.leaders[t.id];
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;

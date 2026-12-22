@@ -1,4 +1,5 @@
-import { building, type Kind, type V3 } from './buildings';
+import { building, type Kind } from './buildings';
+import type { V3 } from './shape';
 import { Mat, TEX, TEX_ONE, Tint, textures, type Palette } from './materials';
 import type { Culture } from '../society/culture';
 
@@ -87,7 +88,7 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTML
  * Pose un bâtiment sur la carte : pied en (x, y), `size` pixels pour une largeur de maison,
  * porte tournée vers `rot` (0 : le sud).
  */
-export function drawBuilding(ctx: CanvasRenderingContext2D, culture: Culture, kind: Kind, palette: Palette, x: number, y: number, size: number, rot: number): void {
+export function drawBuilding(ctx: CanvasRenderingContext2D, culture: Culture, kind: Kind, palette: Palette, x: number, y: number, size: number, rot: number, built = 1): void {
   const turn = ((Math.round((rot / (Math.PI * 2)) * TURNS) % TURNS) + TURNS) % TURNS;
   const k = size / UNIT;
   // Ombre au sol, vers le sud-est.
@@ -95,5 +96,9 @@ export function drawBuilding(ctx: CanvasRenderingContext2D, culture: Culture, ki
   ctx.beginPath();
   ctx.ellipse(x + size * 0.12, y + size * 0.05, size * 0.6, size * 0.4, 0.25, 0, Math.PI * 2);
   ctx.fill();
-  ctx.drawImage(sprite(culture, kind, palette, turn), x - FOOT_X * k, y - FOOT_Y * k, SIZE * k, SIZE * k);
+  const img = sprite(culture, kind, palette, turn);
+  if (built >= 1) return void ctx.drawImage(img, x - FOOT_X * k, y - FOOT_Y * k, SIZE * k, SIZE * k);
+  // En chantier : on ne voit que ce qui est déjà monté, du pied vers le haut.
+  const top = FOOT_Y * (1 - built) * 0.75;
+  ctx.drawImage(img, 0, top, SIZE, SIZE - top, x - FOOT_X * k, y - (FOOT_Y - top) * k, SIZE * k, (SIZE - top) * k);
 }

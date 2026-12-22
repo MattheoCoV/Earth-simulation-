@@ -30,8 +30,8 @@ const childOf = (p: People, i: number, parent: number) => parent >= 0 && (p.moth
  * Dans une bande où tout se partage, être l'enfant du chef ne compte pas.
  */
 function heirloom(p: People, t: Tribe, i: number): number {
-  if (t.levy <= 0 && t.hallKind !== 'palais') return 0;
-  return t.ruler >= 0 && !p.alive[t.ruler] && childOf(p, i, t.ruler) ? 0.5 + 3 * t.levy : 0;
+  if (t.levy <= 0 && t.hallKind !== 'palais' && t.bond !== 'fief') return 0;
+  return t.ruler >= 0 && !p.alive[t.ruler] && childOf(p, i, t.ruler) ? 0.5 + 3 * t.levy + (t.bond === 'fief' ? 1.5 : 0) : 0;
 }
 
 /** La personne la plus respectée de la tribu (adultes seulement), ou -1. */
@@ -76,7 +76,7 @@ export function dailyPrestige(p: People, chronicle: Chronicle, tick: number): vo
     if (next < 0) continue;
     t.chief = t.ruler = next;
     if (next === old) continue;
-    const heir = old >= 0 && !p.alive[old] && childOf(p, next, old) && (t.levy > 0 || t.hallKind === 'palais');
+    const heir = old >= 0 && !p.alive[old] && childOf(p, next, old) && (t.levy > 0 || t.hallKind === 'palais' || t.bond === 'fief');
     t.dynasty = heir ? t.dynasty + 1 : 0;
     if (old < 0 || tick < 24 * 2) continue; // le tout premier chef n'est pas raconté
     const male = p.sex[next] === 1;

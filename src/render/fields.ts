@@ -212,6 +212,7 @@ function sites(seed: number, cost: Float32Array, river: Float32Array, arable: Ui
   return out.sort((a, b) => a.rank - b.rank);
 }
 
+type Place = { x: number; y: number };
 type Farmer = Pick<TribeView, 'id' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'shelter' | 'metal' | 'skills'>;
 
 const countries = new WeakMap<Waterways, Map<string, Country>>();
@@ -232,7 +233,7 @@ function remember<T>(of: WeakMap<Waterways, Map<string, T>>, waters: Waterways, 
 }
 
 /** Les champs d'une tribu tels qu'ils sont défrichés aujourd'hui. */
-export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways): FieldPlan {
+export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, monuments: Place[] = []): FieldPlan {
   const cells = (t.tilled * LAND_PER_UNIT) / (G * G);
   const outer = outerHomes(t);
   if (cells < 1 && !outer) return EMPTY;
@@ -250,16 +251,18 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways): Fi
     if (dx < 2 * N * G && Math.abs(o.campY - t.campY) < 2 * N * G) near.push(o);
     if (o.realm.roads.some(([id]) => id === t.id) || t.realm.roads.some(([id]) => id === o.id)) linked.push(o);
   }
+  // On ne laboure pas au pied d'un monument, même en ruine.
+  const kept = monuments.map((m) => ({ x: m.x - t.campX - Math.round((m.x - t.campX) / W) * W, y: m.y - t.campY })).filter((m) => Math.hypot(m.x, m.y) < 2 * N * G);
   const place = (o: Farmer) => `${o.campX},${o.campY}`;
   const land = `${place(t)}/${t.culture.tradition}`;
-  const key = `${land}/${t.village}/${t.reach.toFixed(2)}/${step}/${outer}${crafts}/${near.map(place).join()}/${linked.map((o) => place(o) + o.reach.toFixed(1)).join()}`;
+  const key = `${land}/${t.village}/${t.reach.toFixed(2)}/${step}/${outer}${crafts}/${near.map(place).join()}/${linked.map((o) => place(o) + o.reach.toFixed(1)).join()}/${kept.map((m) => `${m.x.toFixed(2)},${m.y.toFixed(2)}`).join()}`;
   return remember(plans, waters, key, 120, () => {
     const country = remember(countries, waters, land, 40, () => survey(t.campX, t.campY, t.culture.tradition, waters));
-    return layOut(t, tribes, near, linked, country, step < 0 ? 0 : Math.round(8 * 1.05 ** step), outer, crafts, key, W);
+    return layOut(t, tribes, near, linked, country, step < 0 ? 0 : Math.round(8 * 1.05 ** step), outer, crafts, key, W, kept);
   });
 }
 
-function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: TribeView[], country: Country, cells: number, outer: number, crafts: OuterKind[], key: string, W: number): FieldPlan {
+function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: TribeView[], country: Country, cells: number, outer: number, crafts: OuterKind[], key: string, W: number, kept: Place[]): FieldPlan {
   const { plot, order, effort, angle } = country;
   const wrap = (x: number) => x - Math.round(x / W) * W;
   // Ce que le village, les routes et les voisins gardent pour eux.
@@ -283,6 +286,7 @@ function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: Tribe
     if (taken[c] || Math.hypot(x, y / FLAT) < homeR) return false;
     // La place devant la porte.
     if (Math.abs(x) < 0.17 && y > 0 && y < t.reach * FLAT + 0.28) return false;
+    if (kept.some((m) => Math.hypot(x - m.x, y - m.y) < 0.27)) return false;
     return near.every((o) => Math.hypot(x, y) + 0.03 < Math.hypot(x - wrap(o.campX - t.campX), y - (o.campY - t.campY)));
   };
   // On bâtit d'abord : les champs entourent les fermes.
