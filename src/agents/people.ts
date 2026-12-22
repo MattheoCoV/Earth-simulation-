@@ -12,6 +12,7 @@ import { type Choice, type DecideContext, decide } from '../mind/decide';
 import { describeTraits, rollTrait } from '../mind/personality';
 import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
 import { updateFamilies } from '../society/family';
+import { type Culture, dailyCulture, firstCulture } from '../society/culture';
 import { dailyDisease, feverRisk } from '../society/disease';
 import { chewHerbs, dailyMedicine } from '../mind/medicine';
 import { INVENTION_IDS, type Invention } from '../mind/invention-ids';
@@ -146,6 +147,8 @@ export interface Tribe {
   name: string;
   color: [number, number, number];
   language: Language;
+  /** Sa façon de bâtir et son décor (voir society/culture.ts). */
+  culture: Culture;
   campX: number;
   campY: number;
   population: number;
@@ -652,6 +655,7 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       name: language.word(rng, 2, 2),
       color: TRIBE_COLORS[id % TRIBE_COLORS.length],
       language,
+      culture: firstCulture(id, world.biome[tile] as Biome, people.tribes.map((t) => t.culture)),
       campX,
       campY,
       population: 0,
@@ -968,6 +972,7 @@ export function updatePeople(
     dailySea(people, rng, chronicle, tick, Math.floor(day), W, H);
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
+    dailyCulture(people, world, chronicle, tick);
   }
 
   for (const tribe of people.tribes) {
@@ -1476,6 +1481,7 @@ export interface TribeView {
   id: number;
   name: string;
   color: [number, number, number];
+  culture: Culture;
   campX: number;
   campY: number;
   population: number;
@@ -1586,13 +1592,14 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     battles: battleViews(p),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city, arms, horses, besieged }) => ({
+    tribes: p.tribes.map(({ id, name, color, culture, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city, arms, horses, besieged }) => ({
       herd,
       words,
       beliefs: beliefs.map(({ kind, name }) => ({ kind, name })),
       id,
       name,
       color,
+      culture,
       campX,
       campY,
       population,

@@ -9,20 +9,36 @@ import type { ClimateView } from '../climate/climate';
 import type { TribeView } from '../agents/people';
 import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
+import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
+import { fieldRect, villagePlan } from '../render/village';
+import { Camp3D } from './camp3d';
 import { Roads3D } from './roads3d';
 import { Ships3D } from './ships3d';
 import { Armies3D } from './armies3d';
 import type { ArmyTracker } from '../render/armies';
-import { Camp3D, fieldRect } from './camp3d';
 import { Flora3D } from './flora3d';
 import { PERSON_HEIGHT, People3D } from './people3d';
 import { Sky } from './sky';
 import { NIGHT_FLOOR, Terrain3D, dayUniforms } from './terrain3d';
 
 export type Quality = 'low' | 'high';
-/** Style de la vue : isométrique en gros pixels (façon jeu 16 bits) ou réaliste. */
-export type Look = 'pixel' | 'real';
+/**
+ * Style de la vue. Les trois premiers sont isométriques :
+ * - '16' : gros pixels, palette réduite et contours noirs, comme une console 16 bits ;
+ * - '32' : pixels deux fois plus fins, 32 768 couleurs, contours teintés et arêtes éclairées ;
+ * - '64' : image nette et lissée, textures fines, lumière douce, sans pixels visibles ;
+ * - 'real' : vue réaliste en perspective, inclinable.
+ */
+export type Look = '16' | '32' | '64' | 'real';
+
+/** Réglages des styles isométriques. */
+const ISO = {
+  /** Lignes visées sur le petit côté de l'écran, niveaux par couleur, tramage, force et noirceur des contours, arêtes claires des bâtiments, saturation. */
+  '16': { lines: 260, levels: 14, dither: 0.55, edge: 0.85, ink: 0.22, ridge: 0, sat: 1.18 },
+  '32': { lines: 440, levels: 31, dither: 0.5, edge: 0.7, ink: 0.36, ridge: 0.45, sat: 1.14 },
+  '64': { lines: 0, levels: 0, dither: 0, edge: 0.3, ink: 0.45, ridge: 0.2, sat: 1.1 },
+} as const;
 
 /** Réglages de chaque qualité : légère (téléphone) ou haute (PC). */
 const QUALITY = {
@@ -32,7 +48,7 @@ const QUALITY = {
 
 const FOV = 38;
 const DEG = Math.PI / 180;
-/** Style pixel : inclinaison de la vue (30° donne des cases deux fois plus larges que hautes, comme dans les jeux isométriques). */
+/** Vue isométrique : inclinaison de la vue (30° donne des cases deux fois plus larges que hautes, comme dans les jeux isométriques). */
 const ISO_PITCH = 30;
 /** En dessous de ce zoom (pixels par case), on montre les tribus ; au-dessus, chaque habitant (comme en 2D). */
 const PEOPLE_ZOOM = 10;
@@ -85,10 +101,10 @@ export class View3D {
   private canvas!: HTMLCanvasElement;
   private readonly scene = new THREE.Scene();
   private readonly persp = new THREE.PerspectiveCamera(FOV, 1, 0.1, 1000);
-  /** Style pixel : vue sans perspective (les lignes parallèles restent parallèles). */
+  /** Vue isométrique : vue sans perspective (les lignes parallèles restent parallèles). */
   private readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
   private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.persp;
-  /** Style pixel : l'image est rendue en petit, puis agrandie sans lissage (taille d'un gros pixel, en pixels CSS). */
+  /** Styles isométriques : l'image est rendue en petit, puis agrandie sans lissage (taille d'un gros pixel, en pixels CSS). */
   private px = 3;
   private pixel: { target: THREE.WebGLRenderTarget; scene: THREE.Scene; cam: THREE.OrthographicCamera; mat: THREE.ShaderMaterial } | null = null;
   /** Rotation affichée : en style pixel, elle tourne par quarts de tour, en douceur. */
@@ -122,9 +138,14 @@ export class View3D {
   constructor(
     private readonly host: HTMLElement,
     public quality: Quality,
-    public look: Look = 'pixel',
+    public look: Look = '32',
   ) {
     this.createRenderer();
+  }
+
+  /** Vue isométrique (tous les styles sauf le réaliste) ? */
+  private get iso(): boolean {
+    return this.look !== 'real';
   }
 
   private get q() {
@@ -132,10 +153,10 @@ export class View3D {
   }
 
   private createRenderer(): void {
-    const pixel = this.look === 'pixel';
+    const pixel = this.iso;
     this.canvas = document.createElement('canvas');
     // Les gros pixels restent nets quand le navigateur agrandit l'image.
-    if (pixel) this.canvas.style.imageRendering = 'pixelated';
+    if (pixel && this.look !== '64') this.canvas.style.imageRendering = 'pixelated';
     this.host.append(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.q.antialias && !pixel, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -145,7 +166,7 @@ export class View3D {
     this.camera = pixel ? this.ortho : this.persp;
     this.composer = null;
     this.bloom = null;
-    this.pixel = pixel ? makePixelPass() : null;
+    this.pixel = this.look !== 'real' ? makePixelPass(ISO[this.look], this.look === '64' && this.q.antialias ? 4 : 0) : null;
     if (this.q.bloom && !pixel) {
       const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
       this.composer = new EffectComposer(this.renderer, target);
@@ -182,8 +203,10 @@ export class View3D {
     this.viewW = Math.max(1, this.host.clientWidth);
     this.viewH = Math.max(1, this.host.clientHeight);
     if (this.pixel) {
-      // Environ 260 gros pixels sur le petit côté de l'écran (une console 16 bits en affichait 224).
-      this.px = Math.max(2, Math.min(5, Math.round(Math.min(this.viewW, this.viewH) / 260)));
+      const { lines } = ISO[this.look as '16'], dpr = window.devicePixelRatio || 1;
+      // Chaque gros pixel couvre un nombre entier de vrais pixels, pour rester bien carré.
+      // Une console 16 bits affichait 224 lignes, une 32 bits jusqu'à 480.
+      this.px = lines ? Math.max(1, Math.round((Math.min(this.viewW, this.viewH) * dpr) / lines)) / dpr : 1 / Math.min(dpr, this.q.pixelRatio);
       this.renderer.setPixelRatio(1 / this.px);
       this.renderer.setSize(this.viewW, this.viewH, false);
       const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -227,7 +250,7 @@ export class View3D {
     this.terrain = new Terrain3D(world, { res: q.res, shadows: q.shadows });
     this.sky = new Sky(world.width, world.height, { shadows: q.shadows, clouds: true, octaves: q.octaves });
     const terrain = this.terrain;
-    this.flora = new Flora3D(world, terrain.heights, (x, y, m) => terrain.isWet(x, y, m), q.trees, q.shadows, q.detail, q.grass);
+    this.flora = new Flora3D(world, terrain.heights, (x, y, m) => terrain.isWet(x, y, m), q.trees, q.shadows, q.detail, q.grass, this.look === '32' || this.look === '64');
     this.people = new People3D(this.terrain.heights, world.width, q.shadows);
     this.camp = new Camp3D(world, this.terrain.heights, q.shadows, q.lights);
     this.roads = new Roads3D(terrain.heights, (x, y) => terrain.isWet(x, y, 0));
@@ -236,7 +259,7 @@ export class View3D {
     this.people.arms = this.armies;
     this.scene.add(this.terrain.group, this.roads.group, this.ships.group, this.armies.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
     this.scene.fog = this.sky.fog;
-    if (this.look === 'pixel') {
+    if (this.iso) {
       // Sans perspective, pas de brume au loin : tout est à la même distance.
       this.sky.fog.near = 1e5;
       this.sky.fog.far = 2e5;
@@ -297,17 +320,17 @@ export class View3D {
     return !!this.camp?.glowing || this.rainLevel > 0.02 || this.turning;
   }
 
-  /** Style pixel : la vue est-elle en train de tourner d'un quart de tour ? */
+  /** Vue isométrique : la vue est-elle en train de tourner d'un quart de tour ? */
   private turning = false;
 
   /** Rotation visée : celle de l'utilisateur, ou en style pixel le quart de tour le plus proche (en diagonale, de près). */
   private yawGoal(cam: Camera): number {
-    if (this.look !== 'pixel') return this.yaw;
+    if (!this.iso) return this.yaw;
     const quarter = Math.PI / 2;
     return Math.round(this.yaw / quarter) * quarter + (Math.PI / 4) * this.isoNear(cam);
   }
 
-  /** Style pixel : 0 de très loin (planète vue d'en haut, nord en haut), 1 de près (vue isométrique). */
+  /** Vue isométrique : 0 de très loin (planète vue d'en haut, nord en haut), 1 de près (vue isométrique). */
   private isoNear(cam: Camera): number {
     return smooth(Math.log(5), Math.log(24), Math.log(cam.zoom));
   }
@@ -319,7 +342,7 @@ export class View3D {
 
   /** Inclinaison de la vue au-dessus de l'horizon : presque à la verticale de loin, penchée de près. */
   private pitchOf(cam: Camera): number {
-    if (this.look === 'pixel') return (ISO_PITCH + (78 - ISO_PITCH) * (1 - this.isoNear(cam))) * DEG;
+    if (this.iso) return (ISO_PITCH + (78 - ISO_PITCH) * (1 - this.isoNear(cam))) * DEG;
     // De très près, on se met presque à hauteur d'homme.
     const auto = 80 - 48 * smooth(Math.log(3), Math.log(90), Math.log(cam.zoom)) - 10 * smooth(Math.log(300), Math.log(2500), Math.log(cam.zoom));
     return Math.max(10, Math.min(88, auto + this.tilt / DEG)) * DEG;
@@ -333,7 +356,7 @@ export class View3D {
     this.targetY = Number.isNaN(this.targetY) ? ground : this.targetY + (ground - this.targetY) * 0.2;
     const pitch = this.pitchOf(cam);
     const yaw = this.shownYaw;
-    if (this.look === 'pixel') return this.placeOrtho(cam, pitch, yaw, dist);
+    if (this.iso) return this.placeOrtho(cam, pitch, yaw, dist);
     const c = this.persp;
     c.position.set(cam.cx + Math.sin(yaw) * Math.cos(pitch) * dist, this.targetY + Math.sin(pitch) * dist, cam.cy + Math.cos(yaw) * Math.cos(pitch) * dist);
     // Jamais sous le relief.
@@ -349,7 +372,7 @@ export class View3D {
   }
 
   /**
-   * Style pixel : vue isométrique sans perspective. La caméra avance par pas d'un gros pixel,
+   * Vue isométrique : vue isométrique sans perspective. La caméra avance par pas d'un gros pixel,
    * pour que l'image ne scintille pas quand on se déplace.
    */
   private placeOrtho(cam: Camera, pitch: number, yaw: number, dist: number): number {
@@ -381,9 +404,9 @@ export class View3D {
     if (!world || !terrain || !sky || !flora || !people || !camp) return;
     const cam = f.cam;
     this.lastCam = cam;
-    // Style pixel : la vue tourne d'un quart de tour en douceur.
+    // Vue isométrique : la vue tourne d'un quart de tour en douceur.
     const goal = this.yawGoal(cam);
-    if (Number.isNaN(this.shownYaw) || this.look !== 'pixel') this.shownYaw = goal;
+    if (Number.isNaN(this.shownYaw) || !this.iso) this.shownYaw = goal;
     else this.shownYaw += (goal - this.shownYaw) * Math.min(1, f.dt / 120);
     this.turning = Math.abs(goal - this.shownYaw) > 0.002;
     if (!this.turning) this.shownYaw = goal;
@@ -398,7 +421,12 @@ export class View3D {
     this.showNight += ((f.daylight ? 1 : 0) - this.showNight) * Math.min(1, f.dt / 400);
     this.updateWeather(f, dist);
     sky.update(this.camera, f.tick, cam.cx, cam.cy, this.targetY, dist, this.showNight, this.rainLevel * (this.snowy ? 0.5 : 1));
-    if (this.look !== 'pixel') {
+    if (this.look === '32' || this.look === '64') {
+      // Des ombres plus claires, pour lire les façades et les textures.
+      sky.hemi.intensity *= 1.7;
+      sky.sun.intensity *= 0.94;
+    }
+    if (!this.iso) {
       sky.fog.near = dist * 2.5;
       sky.fog.far = dist * 18 + 30;
     }
@@ -406,31 +434,36 @@ export class View3D {
     const night = 1 - smooth(NIGHT_FLOOR, 0.5, sky.day);
 
     const tribes = f.people?.tribes ?? [];
-    const clearings: [number, number][] = [];
+    const clearings: [number, number, number][] = [], waters = waterways(this.world!);
+    /** Le village sous la caméra : son centre, et jusqu'où l'on efface les arbres devant lui. */
+    let around: [number, number, number] | null = null;
     for (const t of tribes) {
       if (t.population <= 0) continue;
-      clearings.push([t.campX, t.campY]);
+      const { radius } = villagePlan(t, waters);
+      clearings.push([t.campX, t.campY, radius - 0.04]);
+      if (t.village && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < radius) around = [t.campX, t.campY, radius + 0.16];
       if (t.field > 0.01) {
-        const [fx, , size] = fieldRect(t);
-        clearings.push([t.campX + fx + size / 2, t.campY]);
+        const [fx, , size] = fieldRect(t, waters);
+        clearings.push([t.campX + fx + size / 2, t.campY, 0.36]);
       }
     }
     // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
-    for (const a of f.people?.armies ?? []) if (a.state === 'siège') clearings.push([a.x, a.y]);
-    for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y]);
-    // Sur une carte à thème, les arbres cacheraient les territoires.
-    flora.group.visible = this.veil === 0;
+    for (const a of f.people?.armies ?? []) if (a.state === 'siège') clearings.push([a.x, a.y, 0.36]);
+    for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
     flora.setCamps(clearings);
     const cleared = this.roads?.update(tribes, world.width, cam.cx);
     if (cleared) flora.setRoads(cleared);
     this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, f.war?.ships(tribes, f.herdTime));
     this.armies?.begin();
     flora.update(cam.cx, cam.cy, dist, f.now);
-    if (this.look === 'pixel') {
-      // Vue isométrique : seuls les arbres juste devant l'endroit regardé peuvent le cacher.
-      const a = this.shownYaw;
-      flora.setSight(cam.cx + Math.sin(a) * 0.6, cam.cy + Math.cos(a) * 0.6, cam.cx, cam.cy, Math.min(dist, 1.2));
-    } else flora.setSight(this.camera.position.x, this.camera.position.z, cam.cx, cam.cy, dist);
+    // Sur une carte à thème, les arbres cacheraient les territoires.
+    if (this.veil > 0) flora.group.visible = false;
+    if (this.iso) {
+      // Vue isométrique : seuls les arbres juste devant l'endroit regardé peuvent le cacher (ou juste devant le village entier).
+      const [x, y, r] = around ?? [cam.cx, cam.cy, 0.06 + 0.25 * Math.min(dist, 1.2)];
+      const away = around ? 0.3 : 0.6, a = this.shownYaw;
+      flora.setSight(x + Math.sin(a) * away, y + Math.cos(a) * away, x, y, dist < 8 ? r : 0);
+    } else flora.setSight(this.camera.position.x, this.camera.position.z, cam.cx, cam.cy, dist < 8 ? 0.06 + 0.25 * dist : 0);
     if (f.people && f.x.length === f.people.id.length) {
       people.group.visible = true;
       people.update({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, cx: cam.cx, cy: cam.cy, zoom: cam.zoom, dist, time: f.time, selectedId: f.selectedPerson, pixelRatio: this.renderer.getPixelRatio() });
@@ -448,7 +481,8 @@ export class View3D {
       this.renderer.setRenderTarget(null);
       const u = px.mat.uniforms;
       u.uRange.value = this.ortho.far - this.ortho.near;
-      u.uEdge.value = (8 * this.px) / cam.zoom;
+      u.uEdge.value = (8 * Math.max(1, this.px)) / cam.zoom;
+      u.uTexel.value = this.px / cam.zoom;
       // Les nuits des jeux de l'époque restent lisibles : on éclaircit l'image quand il fait sombre.
       u.uExposure.value = 1.3 * (1 + 1.6 * night);
       this.renderer.render(px.scene, px.cam);
@@ -689,18 +723,20 @@ export class View3D {
     };
     const zoomAt = (cam: Camera, factor: number, sx: number, sy: number) => {
       const g = this.lastCam ? this.groundAt(sx, sy) : null;
+      const middle = g && this.groundAt(cam.viewW / 2, cam.viewH / 2);
       const before = cam.zoom;
       cam.zoomAt(factor, cam.viewW / 2, cam.viewH / 2);
       const k = 1 - before / cam.zoom;
-      if (g && Math.abs(k) > 1e-6) {
-        // Le point visé reste (à peu près) sous le curseur.
-        cam.cx += (g[0] - cam.cx) * k;
-        cam.cy += (g[1] - cam.cy) * k;
+      if (g && middle && Math.abs(k) > 1e-6) {
+        // Le point visé reste (à peu près) sous le curseur. On le compare au sol du milieu de l'écran, pas à cam.cx :
+        // zoomer au milieu ne dérive donc jamais, même si l'image affichée a un peu de retard.
+        cam.cx += (g[0] - middle[0]) * k;
+        cam.cy += (g[1] - middle[1]) * k;
         cam.panBy(0, 0);
       }
     };
     // En style pixel, l'inclinaison est fixe (vue isométrique).
-    const clampTilt = () => (this.tilt = this.look === 'pixel' ? 0 : Math.max(-70 * DEG, Math.min(70 * DEG, this.tilt)));
+    const clampTilt = () => (this.tilt = this.iso ? 0 : Math.max(-70 * DEG, Math.min(70 * DEG, this.tilt)));
 
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('pointerdown', (e) => {
@@ -779,13 +815,16 @@ export class View3D {
 }
 
 /**
- * Style pixel : la scène est rendue dans une petite image (avec sa profondeur), puis recopiée à l'écran
- * avec une palette réduite (et un léger tramage ordonné, comme sur les consoles 16 bits)
- * et un contour sombre autour de ce qui se détache devant le fond.
+ * Styles isométriques : la scène est rendue dans une image (petite, en gros pixels) avec sa profondeur,
+ * puis recopiée à l'écran avec la palette du style (et un tramage régulier, comme sur les consoles),
+ * un contour autour de ce qui se détache devant le fond et, en 32 et 64 bits, un filet de lumière sur les arêtes.
  */
-function makePixelPass() {
+function makePixelPass(style: (typeof ISO)[keyof typeof ISO], samples: number) {
   const depth = new THREE.DepthTexture(1, 1);
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: depth });
+  // En simple précision, les arêtes du 32 et du 64 bits seraient noyées dans les arrondis.
+  depth.type = THREE.FloatType;
+  const filter = style.levels ? THREE.NearestFilter : THREE.LinearFilter;
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: filter, magFilter: filter, depthTexture: depth, samples });
   const mat = new THREE.ShaderMaterial({
     toneMapped: false,
     depthTest: false,
@@ -796,16 +835,21 @@ function makePixelPass() {
       uRes: { value: new THREE.Vector2(1, 1) },
       uRange: { value: 100 },
       uEdge: { value: 0.05 },
+      uTexel: { value: 0.01 },
       uExposure: { value: 1.3 },
-      uSat: { value: 1.18 },
-      uLevels: { value: 14 },
+      uSat: { value: style.sat },
+      uLevels: { value: style.levels },
+      uDither: { value: style.dither },
+      uInk: { value: new THREE.Vector2(style.edge, style.ink) },
+      uRidge: { value: style.ridge },
     },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
+      precision highp float;
       uniform sampler2D tColor;
-      uniform sampler2D tDepth;
-      uniform vec2 uRes;
-      uniform float uRange, uEdge, uExposure, uLevels, uSat;
+      uniform highp sampler2D tDepth;
+      uniform vec2 uRes, uInk;
+      uniform float uRange, uEdge, uTexel, uExposure, uLevels, uSat, uDither, uRidge;
       varying vec2 vUv;
       vec3 rrtOdt(vec3 v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
       vec3 aces(vec3 c) {
@@ -816,21 +860,30 @@ function makePixelPass() {
       vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
       const float B[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
       float bayer(vec2 p) { vec2 q = mod(floor(p), 4.0); return (B[int(q.y) * 4 + int(q.x)] + 0.5) / 16.0; }
+      float depthAt(vec2 d) { return texture2D(tDepth, vUv + d / uRes).x * uRange; }
       void main() {
-        vec2 px = 1.0 / uRes;
-        vec3 c = texture2D(tColor, vUv).rgb;
-        float d = texture2D(tDepth, vUv).x;
-        float n = max(max(d - texture2D(tDepth, vUv + vec2(px.x, 0.0)).x, d - texture2D(tDepth, vUv - vec2(px.x, 0.0)).x),
-                      max(d - texture2D(tDepth, vUv + vec2(0.0, px.y)).x, d - texture2D(tDepth, vUv - vec2(0.0, px.y)).x));
-        float edge = step(uEdge, n * uRange);
+        vec4 texel = texture2D(tColor, vUv);
+        vec3 c = texel.rgb;
+        float d = depthAt(vec2(0.0));
+        float r = depthAt(vec2(1.0, 0.0)), l = depthAt(vec2(-1.0, 0.0)), u = depthAt(vec2(0.0, 1.0)), b = depthAt(vec2(0.0, -1.0));
+        float edge = step(uEdge, d - min(min(r, l), min(u, b)));
         c = toSRGB(aces(c * uExposure));
         // Couleurs un peu plus franches, comme les palettes des jeux de l'époque.
         c = clamp(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, uSat), 0.0, 1.0);
-        // Palette réduite : chaque couleur est arrondie à quelques niveaux, avec un tramage régulier entre deux.
-        // (le tramage ne touche que les couleurs à mi-chemin entre deux niveaux : de grands aplats, comme sur une console).
-        c = clamp(floor(c * uLevels + 0.5 + (bayer(gl_FragCoord.xy) - 0.5) * 0.55) / uLevels, 0.0, 1.0);
-        c = mix(c, c * vec3(0.22, 0.2, 0.24), edge * 0.85);
-        gl_FragColor = vec4(c, 1.0);
+        if (uRidge > 0.0) {
+          // Sans perspective, la profondeur d'une face plane est une droite : là où elle se casse vers le fond, c'est une arête
+          // (seuls les bâtiments en ont : ils l'annoncent par une transparence nulle, voir buildings3d.ts).
+          float bend = max(r + l - 2.0 * d, u + b - 2.0 * d) / uTexel;
+          float far = max(max(r, l), max(u, b)) - d;
+          float ridge = (1.0 - min(1.0, texel.a)) * smoothstep(0.5, 1.6, bend) * (1.0 - step(uEdge, far)) * (1.0 - edge);
+          c += ridge * uRidge * (0.25 + c) * 0.6;
+        }
+        // Le contour est l'ombre de la couleur qu'il entoure (presque noir en 16 bits).
+        c = mix(c, c * vec3(uInk.y, uInk.y * 0.92, uInk.y * 1.08), edge * uInk.x);
+        // Palette réduite : chaque couleur est arrondie à quelques niveaux, avec un tramage régulier entre deux
+        // (il ne touche que les couleurs à mi-chemin entre deux niveaux : de grands aplats, comme sur une console).
+        if (uLevels > 0.0) c = floor(c * uLevels + 0.5 + (bayer(gl_FragCoord.xy) - 0.5) * uDither) / uLevels;
+        gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
       }`,
   });
   const scene = new THREE.Scene();

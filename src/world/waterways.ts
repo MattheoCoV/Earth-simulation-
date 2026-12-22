@@ -17,6 +17,8 @@ export interface River {
   w1: number;
   /** La rivière se jette dans la mer. */
   toSea: boolean;
+  /** Elle naît ici : aucune autre ne s'y jette. */
+  source: boolean;
 }
 
 export interface Lake {
@@ -111,7 +113,7 @@ export class Waterways {
         hy = Math.max(hy, y);
       }
       const w0 = width(i), w1 = toSea ? w0 * 1.6 : Math.max(w0, flow[d] >= RIVER_MIN ? width(d) : w0);
-      const river: River = { points, dir: [x1 - xa, y1 - ya, xb - x0, yb - y0], w0, w1, toSea };
+      const river: River = { points, dir: [x1 - xa, y1 - ya, xb - x0, yb - y0], w0, w1, toSea, source: u < 0 };
       this.rivers.push(river);
       const m = w1 + CAMP_CLEAR;
       this.mark(this.riversNear, river, lx - m, ly - m, hx + m, hy + m);

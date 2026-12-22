@@ -1,6 +1,11 @@
+import { Action, type PeopleView, type TribeView } from '../agents/people';
+import type { Biome } from '../world/biomes';
+import type { Waterways } from '../world/waterways';
+import { type Kind, dwelling } from './buildings';
+import { drawBuilding } from './building-sprites';
+import { tribePalette } from './materials';
+import { GRANARY, HALL, WELL, fieldRect, villagePlan, wallFacing } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
-import { GRANARY, HALL, WELL, outerHuts, wallSpots } from './village';
-import { Action, CAMP_RADIUS, type PeopleView, type TribeView } from '../agents/people';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
 import { Gear } from '../society/war';
@@ -30,6 +35,10 @@ export interface PeopleScene {
   vx: Float32Array;
   vy: Float32Array;
   worldW: number;
+  /** Le paysage sous un camp : il donne aux bâtiments leurs matériaux. */
+  biomeAt: (x: number, y: number) => Biome;
+  /** Rivières et lacs : aucune maison n'y est posée. */
+  waters: Waterways;
   selectedId: number;
   /** Temps d'animation (ms réelles, arrêté en pause) : flammes, fumée, jambes. */
   time: number;
@@ -51,25 +60,11 @@ const offscreen = (cam: Camera, sx: number, sy: number, m: number) => sx < -m ||
 
 // --- Disposition du camp (en cases, par rapport au centre du camp) ---
 
-/** Les huttes, en arc autour du feu (pas du côté du champ, à l'est). */
-function hutSpots(t: TribeView): [number, number][] {
-  if (t.shelter < 0.12) return [];
-  const n = Math.max(1, Math.min(8, Math.ceil(t.population / 5)));
-  const out: [number, number][] = [...outerHuts(t)];
-  for (let k = 0; k < n; k++) {
-    const a = 0.9 + ((k + 0.5) / n) * (Math.PI * 2 - 1.8) + (hash(t.id * 31 + k, 3) - 0.5) * 0.3;
-    const r = 0.16 + hash(t.id * 31 + k, 4) * 0.04;
-    out.push([Math.cos(a) * r, Math.sin(a) * r * 0.8]);
-  }
-  return out;
-}
+/** Largeur d'une habitation. */
+const HOME_SIZE = 0.09;
 const RACK: [number, number] = [-0.085, 0.065];
 const PILE: [number, number] = [-0.07, 0.06];
 const BASKETS: [number, number] = [0.07, 0.085];
-function fieldRect(t: TribeView): [number, number, number] {
-  const size = 0.4 * Math.min(1, 0.4 + t.field / Math.max(1, t.population));
-  return [0.4, -size / 2, size];
-}
 
 // --- 1. Au sol : traces du camp, champ, pousses ---
 
@@ -83,7 +78,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     if (offscreen(cam, sx, sy, 0.9 * z)) continue;
     // La clairière du camp : sol tassé, sans arbres.
     if (z >= DETAIL_FROM) {
-      const r = 0.34 * z;
+      const r = (villagePlan(t, s.waters).radius - 0.06) * z;
       const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
       g.addColorStop(0, 'rgba(128,108,78,0.97)');
       g.addColorStop(0.55, 'rgba(118,104,72,0.9)');
@@ -96,7 +91,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     }
     // Le cercle du camp, aux couleurs de la tribu (de plus en plus discret de près).
     ctx.beginPath();
-    ctx.arc(sx, sy, CAMP_RADIUS * z, 0, Math.PI * 2);
+    ctx.arc(sx, sy, (villagePlan(t, s.waters).radius - 0.05) * z, 0, Math.PI * 2);
     ctx.fillStyle = rgb(t.color, z >= CAMP_ZOOM ? 0.05 : 0.12);
     ctx.fill();
     ctx.setLineDash([4, 4]);
@@ -120,7 +115,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
 function drawField(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView, sx: number, sy: number): void {
   if (t.field <= 0.01) return;
   const z = s.cam.zoom;
-  const [fx0, fy0, size] = fieldRect(t);
+  const [fx0, fy0, size] = fieldRect(t, s.waters);
   const fx = sx + fx0 * z, fy = sy + fy0 * z, S = size * z;
   if (z < CAMP_ZOOM) {
     const c = t.crop >= 1 ? 'rgba(214,180,70,0.85)' : `rgba(${Math.round(110 + 60 * t.crop)},${Math.round(150 + 20 * t.crop)},70,0.75)`;
@@ -209,17 +204,22 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
   for (const t of v.tribes) {
     if (t.population <= 0) continue;
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
-    if (offscreen(cam, sx, sy, 0.6 * z)) continue;
+    if (offscreen(cam, sx, sy, 0.75 * z)) continue;
     if (z >= CAMP_ZOOM) {
-      for (const [hx, hy] of hutSpots(t)) items.push({ y: sy + hy * z, draw: () => (t.city ? house : hut)(ctx, sx + hx * z, sy + hy * z, z, t) });
-      if (t.wall > 0.02) for (const [wx, wy, a] of wallSpots(t.wall)) items.push({ y: sy + wy * z, draw: () => rampart(ctx, sx + wx * z, sy + wy * z, z, a) });
+      const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), home = dwelling(t);
+      const stand = (kind: Kind, bx: number, by: number, size: number, rot: number) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, colors, sx + bx * z, sy + by * z, size * z, rot) });
+      const size = HOME_SIZE * (0.6 + 0.4 * Math.min(1, t.shelter));
+      plan.homes.forEach((h, n) => stand(home, h.x, h.y, size * (0.94 + 0.12 * hash(t.id * 13 + n, 1)), h.rot));
+      if (t.wall > 0.02) for (const w of plan.wall.slice(0, Math.round(t.wall * plan.wall.length))) stand('rempart', w[0], w[1], 0.056, wallFacing(w));
       if (t.food > 0.05 && t.dries) items.push({ y: sy + RACK[1] * z, draw: () => rack(ctx, sx + RACK[0] * z, sy + RACK[1] * z, z, t) });
       else if (t.food > 0.05) items.push({ y: sy + PILE[1] * z, draw: () => pile(ctx, sx + PILE[0] * z, sy + PILE[1] * z, z, t) });
       if (t.grain > 0.05) items.push({ y: sy + BASKETS[1] * z, draw: () => baskets(ctx, sx + BASKETS[0] * z, sy + BASKETS[1] * z, z, t) });
       if (t.well) items.push({ y: sy + WELL[1] * z, draw: () => well(ctx, sx + WELL[0] * z, sy + WELL[1] * z, z) });
-      if (t.hall > 0.02) items.push({ y: sy + HALL[1] * z, draw: () => hall(ctx, sx + HALL[0] * z, sy + HALL[1] * z, z, t) });
+      if (t.hall >= 0.7) stand(t.hallKind === 'temple' ? 'temple' : 'palais', HALL[0], HALL[1], 0.15, -0.7);
+      else if (t.hall > 0.02) items.push({ y: sy + HALL[1] * z, draw: () => framework(ctx, sx + HALL[0] * z, sy + HALL[1] * z, 0.15 * z) });
       if (t.polity.laws.length) items.push({ y: sy + STELE[1] * z, draw: () => drawStele(ctx, sx + STELE[0] * z, sy + STELE[1] * z, z, t) });
-      if (t.granary > 0.02) items.push({ y: sy + GRANARY[1] * z, draw: () => granary(ctx, sx + GRANARY[0] * z, sy + GRANARY[1] * z, z, t.granary) });
+      if (t.granary >= 0.7) stand('grenier', GRANARY[0], GRANARY[1], 0.092, -0.5);
+      else if (t.granary > 0.02) items.push({ y: sy + GRANARY[1] * z, draw: () => framework(ctx, sx + GRANARY[0] * z, sy + GRANARY[1] * z, 0.09 * z) });
       items.push({ y: sy, draw: () => firePit(ctx, sx, sy, z, t.campFire, s.time) });
       // Les bêtes gardées paissent au sud-ouest du camp (une silhouette par bête, au plus douze).
       const beasts = Math.min(12, Math.round(t.herd));
@@ -270,147 +270,25 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
   return torches;
 }
 
-/** Hutte de branches (ou, dans un village, hutte au toit de chaume), vue de face. */
-function hut(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: TribeView): void {
-  const k = 0.6 + 0.4 * Math.min(1, t.shelter);
-  const w = (t.village ? 0.085 : 0.075) * z * k, h = (t.village ? 0.07 : 0.058) * z * k;
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+/** Un chantier : la charpente nue, en attendant les murs et le toit. */
+function framework(ctx: CanvasRenderingContext2D, x: number, y: number, w: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
   ctx.beginPath();
-  ctx.ellipse(x + w * 0.08, y, w * 0.62, w * 0.16, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y - w * 0.1, w * 0.58, w * 0.3, 0, 0, Math.PI * 2);
   ctx.fill();
-  const dome = () => {
-    ctx.beginPath();
-    ctx.moveTo(x - w / 2, y);
-    ctx.quadraticCurveTo(x - w * 0.48, y - h * 0.95, x, y - h);
-    ctx.quadraticCurveTo(x + w * 0.48, y - h * 0.95, x + w / 2, y);
-    ctx.closePath();
-  };
-  ctx.fillStyle = t.village ? 'rgb(176,150,92)' : 'rgb(112,84,52)';
-  dome();
-  ctx.fill();
-  // Branches (ou bottes de chaume).
-  ctx.save();
-  dome();
-  ctx.clip();
-  ctx.strokeStyle = t.village ? 'rgba(120,96,52,0.8)' : 'rgba(70,50,30,0.85)';
-  ctx.lineWidth = Math.max(1, w * 0.04);
+  ctx.strokeStyle = 'rgb(110,80,48)';
+  ctx.lineWidth = Math.max(1, w * 0.05);
   ctx.beginPath();
-  if (t.village) {
-    for (let r = 1; r < 5; r++) {
-      ctx.moveTo(x - w / 2, y - (h * r) / 5);
-      ctx.lineTo(x + w / 2, y - (h * r) / 5);
+  for (const back of [1, 0]) {
+    const oy = -back * w * 0.36;
+    for (const px of [-0.45, 0, 0.45]) {
+      ctx.moveTo(x + px * w, y + oy);
+      ctx.lineTo(x + px * w, y + oy - w * 0.42);
     }
-  } else {
-    for (let k2 = -3; k2 <= 3; k2++) {
-      ctx.moveTo(x + (k2 * w) / 7, y);
-      ctx.lineTo(x + (k2 * w) / 20, y - h * 1.05);
-    }
+    ctx.moveTo(x - w * 0.5, y + oy - w * 0.42);
+    ctx.lineTo(x + w * 0.5, y + oy - w * 0.42);
   }
   ctx.stroke();
-  // Lumière à gauche, ombre à droite.
-  const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
-  g.addColorStop(0, 'rgba(255,240,200,0.18)');
-  g.addColorStop(1, 'rgba(0,0,0,0.25)');
-  ctx.fillStyle = g;
-  ctx.fillRect(x - w / 2, y - h, w, h);
-  ctx.restore();
-  // Bouts de branches qui dépassent au sommet.
-  if (!t.village) {
-    ctx.strokeStyle = 'rgb(84,62,38)';
-    ctx.lineWidth = Math.max(1, w * 0.035);
-    ctx.beginPath();
-    ctx.moveTo(x - w * 0.06, y - h * 0.92);
-    ctx.lineTo(x + w * 0.1, y - h * 1.18);
-    ctx.moveTo(x + w * 0.06, y - h * 0.92);
-    ctx.lineTo(x - w * 0.12, y - h * 1.14);
-    ctx.stroke();
-  }
-  // Entrée.
-  ctx.fillStyle = 'rgba(30,20,12,0.9)';
-  ctx.beginPath();
-  ctx.ellipse(x, y, w * 0.13, h * 0.42, 0, Math.PI, 0);
-  ctx.fill();
-}
-
-/** Dans une cité : une maison de brique crue à toit plat, serrée contre ses voisines. */
-function house(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: TribeView): void {
-  const k = 0.7 + 0.3 * Math.min(1, t.shelter);
-  const w = 0.09 * z * k, wall = 0.05 * z * k, top = 0.03 * z * k;
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.fillRect(x - w * 0.5, y - w * 0.04, w * 1.1, w * 0.12);
-  ctx.fillStyle = 'rgb(186,150,108)';
-  ctx.fillRect(x - w / 2, y - wall, w, wall);
-  ctx.fillStyle = 'rgb(214,182,138)';
-  ctx.fillRect(x - w / 2, y - wall - top, w, top);
-  ctx.strokeStyle = 'rgba(110,80,52,0.8)';
-  ctx.lineWidth = Math.max(1, w * 0.03);
-  ctx.strokeRect(x - w / 2, y - wall - top, w, top);
-  ctx.fillStyle = 'rgb(48,32,22)';
-  ctx.fillRect(x - w * 0.1, y - wall * 0.75, w * 0.2, wall * 0.75);
-  ctx.fillRect(x + w * 0.22, y - wall * 0.75, w * 0.1, wall * 0.25);
-}
-
-/** Un pan du rempart de terre et de pierre, tourné selon l'angle du mur. */
-function rampart(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, angle: number): void {
-  const L = 0.058 * z, h = 0.034 * z;
-  const dx = (Math.cos(angle) * L) / 2, dy = (Math.sin(angle) * L) / 2;
-  const t = 0.008 * z;
-  ctx.fillStyle = 'rgb(140,116,88)';
-  ctx.beginPath();
-  ctx.moveTo(x - dx, y - dy);
-  ctx.lineTo(x + dx, y + dy);
-  ctx.lineTo(x + dx, y + dy - h);
-  ctx.lineTo(x - dx, y - dy - h);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = 'rgb(176,150,116)';
-  ctx.beginPath();
-  ctx.moveTo(x - dx, y - dy - h);
-  ctx.lineTo(x + dx, y + dy - h);
-  ctx.lineTo(x + dx, y + dy - h - t);
-  ctx.lineTo(x - dx, y - dy - h - t);
-  ctx.closePath();
-  ctx.fill();
-}
-
-/** Le grenier : une petite maison sur pilotis, à l'abri des rongeurs. Pas fini, on n'en voit que les poteaux et le plancher. */
-function granary(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, built: number): void {
-  const w = 0.1 * z, leg = 0.028 * z, wall = 0.045 * z * Math.min(1, built * 1.6);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath();
-  ctx.ellipse(x, y, w * 0.6, w * 0.14, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgb(92,66,40)';
-  for (const lx of [-0.42, -0.14, 0.14, 0.42]) ctx.fillRect(x + lx * w - w * 0.03, y - leg, w * 0.06, leg);
-  ctx.fillRect(x - w * 0.54, y - leg - w * 0.05, w * 1.08, w * 0.07);
-  ctx.fillStyle = 'rgb(190,158,112)';
-  ctx.fillRect(x - w * 0.46, y - leg - w * 0.05 - wall, w * 0.92, wall);
-  if (built < 0.7) return;
-  ctx.fillStyle = 'rgba(40,26,16,0.85)';
-  ctx.fillRect(x - w * 0.09, y - leg - w * 0.05 - wall * 0.75, w * 0.18, wall * 0.75);
-  roof(ctx, x, y - leg - w * 0.05 - wall, w * 1.2, 0.05 * z, 'rgb(168,138,78)');
-}
-
-/** Le temple (murs clairs, marches) ou la maison du chef (longue maison de bois) : le plus grand bâtiment du village. */
-function hall(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: TribeView): void {
-  const temple = t.hallKind === 'temple';
-  const w = (temple ? 0.15 : 0.18) * z, wall = 0.07 * z * Math.min(1, t.hall * 1.4);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath();
-  ctx.ellipse(x, y, w * 0.62, w * 0.12, 0, 0, Math.PI * 2);
-  ctx.fill();
-  if (temple) {
-    ctx.fillStyle = 'rgb(150,138,118)';
-    ctx.fillRect(x - w * 0.58, y - w * 0.07, w * 1.16, w * 0.09);
-  }
-  ctx.fillStyle = temple ? 'rgb(214,200,172)' : 'rgb(138,100,64)';
-  ctx.fillRect(x - w / 2, y - w * 0.05 - wall, w, wall);
-  ctx.fillStyle = temple ? 'rgb(176,92,60)' : 'rgb(98,68,42)';
-  for (const c of [-0.44, -0.24, 0.24, 0.44]) ctx.fillRect(x + c * w - w * 0.025, y - w * 0.05 - wall, w * 0.05, wall);
-  if (t.hall < 0.7) return;
-  ctx.fillStyle = 'rgb(38,26,18)';
-  ctx.fillRect(x - w * 0.08, y - w * 0.05 - wall * 0.75, w * 0.16, wall * 0.75);
-  roof(ctx, x, y - w * 0.05 - wall, w * 1.14, (temple ? 0.035 : 0.06) * z, temple ? 'rgb(150,120,80)' : 'rgb(150,122,70)');
 }
 
 /** Le puits : une margelle de pierre, l'eau sombre au fond, une perche pour le seau. */
@@ -433,18 +311,6 @@ function well(ctx: CanvasRenderingContext2D, x: number, y: number, z: number): v
   ctx.lineTo(x + r * 0.2, y - r * 2.2);
   ctx.lineTo(x + r * 0.2, y - r * 1.1);
   ctx.stroke();
-}
-
-/** Un toit de chaume à deux pentes, posé à la hauteur y. */
-function roof(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(x - w / 2, y);
-  ctx.lineTo(x - w * 0.3, y - h);
-  ctx.lineTo(x + w * 0.3, y - h);
-  ctx.lineTo(x + w / 2, y);
-  ctx.closePath();
-  ctx.fill();
 }
 
 /** Le foyer : un cercle de pierres, du bois, et le feu s'il brûle (sinon des cendres). */

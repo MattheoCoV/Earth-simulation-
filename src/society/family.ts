@@ -13,6 +13,7 @@ import { FIELD_LAND, tillage } from '../mind/farm';
 import { tributeMouths } from './realm';
 import { colonySite, foundColony } from './seafaring';
 import { BAND_SIZE, BIG_VILLAGE, isVillage, splitReason } from './cohesion';
+import { childCulture } from './culture';
 
 /** Durée d'une grossesse, en jours. */
 const PREGNANCY_DAYS = 270;
@@ -283,6 +284,7 @@ function branchOff(people: People, parent: Tribe, language: Tribe['language'], c
     name,
     color: pickColor(people.tribes),
     language,
+    culture: childCulture(id, parent, people.tribes.filter((t) => t.population > 0).map((t) => t.culture)),
     campX,
     campY,
     population: 0,
@@ -369,6 +371,8 @@ export function foundFreeTribe(people: People, leader: number, who: number[], ma
   }
   tribe.beliefs = roots.beliefs.map((b) => ({ ...b }));
   tribe.words = { ...roots.words };
+  // Ils rebâtissent à la façon de leur peuple d'origine, pas à celle de leurs anciens maîtres.
+  if (roots !== masters) tribe.culture = childCulture(tribe.id, roots, people.tribes.filter((t) => t.population > 0).map((t) => t.culture));
   delete tribe.relations[masters.id];
   tribe.memory[masters.id] = [{ key: 'chaines', tick, w: -1.2, why: 'ils nous ont tenus captifs' }];
   masters.memory[tribe.id] = [{ key: 'fuite', tick, w: -0.5, why: 'ce sont nos anciens captifs' }];

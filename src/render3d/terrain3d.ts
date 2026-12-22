@@ -489,7 +489,8 @@ export class Terrain3D {
         if (s === 0) [nx, ny] = [-river.dir[1], river.dir[0]];
         if (s === RIVER_STEPS) [nx, ny] = [-river.dir[3], river.dir[2]];
         const l = Math.hypot(nx, ny) || 1;
-        const w = w0 + ((w1 - w0) * s) / RIVER_STEPS;
+        // À la source, un mince filet d'eau qui s'élargit.
+        const w = (w0 + ((w1 - w0) * s) / RIVER_STEPS) * (river.source ? Math.min(1, 0.08 + s / 4) : 1);
         for (const side of [-1, 1]) {
           const qx = x + (nx / l) * w * side, qy = y + (ny / l) * w * side;
           pos.push(qx, Math.max(0.004, heights.at(qx, qy) + LIFT), qy);

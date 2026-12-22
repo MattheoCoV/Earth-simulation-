@@ -57,8 +57,8 @@ const TURF: Partial<Record<Biome, [number, [number, number, number]]>> = {
   [Biome.Desert]: [0.04, [170, 156, 100]],
 };
 
-/** Colore tous les sommets d'une forme ; `shade` assombrit le bas (ombre sous le feuillage). */
-function paint(g: THREE.BufferGeometry, r: number, gr: number, b: number, shade = 0): THREE.BufferGeometry {
+/** Colore tous les sommets d'une forme ; `shade` assombrit le bas (ombre sous le feuillage) ; `leaf` : c'est du feuillage. */
+function paint(g: THREE.BufferGeometry, r: number, gr: number, b: number, shade = 0, leaf = shade > 0): THREE.BufferGeometry {
   const g2 = g.index ? g.toNonIndexed() : g;
   const p = g2.getAttribute('position');
   g2.computeBoundingBox();
@@ -72,6 +72,7 @@ function paint(g: THREE.BufferGeometry, r: number, gr: number, b: number, shade 
     c[k * 3 + 2] = b * s;
   }
   g2.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  g2.setAttribute('leaf', new THREE.BufferAttribute(new Float32Array(p.count).fill(leaf ? 1 : 0), 1));
   g2.deleteAttribute('uv');
   return g2;
 }
@@ -119,7 +120,7 @@ function makeShape(shape: Shape, detail: number): THREE.BufferGeometry {
   } else if (shape === 'rock') {
     const r = blob(6, 0, 0.5).scale(1, 0.6, 1).translate(0, 0.3, 0);
     r.computeVertexNormals();
-    parts.push(paint(r, 1, 1, 1, 0.3));
+    parts.push(paint(r, 1, 1, 1, 0.3, false));
   } else if (shape === 'grass') {
     // Une touffe : quelques brins fins, éclairés comme le sol (normales vers le haut).
     const pos: number[] = [], nrm: number[] = [], col: number[] = [];
@@ -174,8 +175,8 @@ export class Flora3D {
   private lastBuild = 0;
   private climate: ClimateView | null = null;
   private burnt: Uint8Array | undefined;
-  /** Clairières (centres des camps), sans arbres. */
-  private camps: [number, number][] = [];
+  /** Clairières (centres et rayons des camps), sans arbres. */
+  private camps: [number, number, number][] = [];
   private readonly roadCells = new Set<number>();
   private campKey = '';
 
@@ -188,25 +189,43 @@ export class Flora3D {
     private readonly shadows: boolean,
     detail: number,
     private readonly grassBudget: number,
+    /** Feuillage en touffes, au bord irrégulier (styles 32 et 64 bits). */
+    leafy = false,
   ) {
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
     // Feuillage moucheté (taches claires et sombres), pour ne pas ressembler à du plastique.
     this.material.onBeforeCompile = (shader) => {
       this.addSight(shader);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = (instanceMatrix * vec4(transformed, 1.0)).xyz;');
+        .replace('#include <common>', '#include <common>\nattribute float leaf;\nvarying vec3 vLeaf;\nvarying float vLeafy;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = (instanceMatrix * vec4(transformed, 1.0)).xyz;\nvLeafy = leaf;');
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
           `#include <common>
           varying vec3 vLeaf;
+          varying float vLeafy;
           float leafHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
           float leafNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
             return mix(mix(mix(leafHash(i), leafHash(i + vec3(1, 0, 0)), f.x), mix(leafHash(i + vec3(0, 1, 0)), leafHash(i + vec3(1, 1, 0)), f.x), f.y),
                        mix(mix(leafHash(i + vec3(0, 0, 1)), leafHash(i + vec3(1, 0, 1)), f.x), mix(leafHash(i + vec3(0, 1, 1)), leafHash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`,
         )
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.62 + 0.5 * leafNoise(vLeaf * 110.0) + 0.3 * leafNoise(vLeaf * 37.0);\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.72) * 0.9;');
+      if (leafy)
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          if (vLeafy > 0.5) {
+            // Des touffes de feuilles : le relief du feuillage penche la lumière, et le bord de la couronne est découpé.
+            vec3 q = vLeaf * 120.0;
+            float n0 = leafNoise(q), fine = leafNoise(vLeaf * 330.0);
+            vec3 bump = vec3(leafNoise(q + vec3(0.4, 0.0, 0.0)), leafNoise(q + vec3(0.0, 0.4, 0.0)), leafNoise(q + vec3(0.0, 0.0, 0.4))) - n0;
+            float rim = isOrthographic ? normal.z : dot(normal, normalize(vViewPosition));
+            if (rim < 0.4 * fine + 0.14 * n0) discard;
+            normal = normalize(normal - 1.5 * mat3(viewMatrix) * bump);
+            diffuseColor.rgb *= 0.86 + 0.22 * n0 + 0.3 * (fine - 0.5);
+          }`,
+        );
     };
     this.grassMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.shadowMat = new THREE.MeshBasicMaterial({ color: 0x0a1206, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -239,8 +258,8 @@ export class Flora3D {
     this.stale = true;
   }
 
-  setCamps(camps: [number, number][]): void {
-    const key = camps.map((c) => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join('|');
+  setCamps(camps: [number, number, number][]): void {
+    const key = camps.map((c) => `${c[0].toFixed(1)},${c[1].toFixed(1)},${c[2].toFixed(1)}`).join('|');
     if (key === this.campKey) return;
     this.campKey = key;
     this.camps = camps;
@@ -264,7 +283,7 @@ export class Flora3D {
           vec2 ct = uSight.zw - uSight.xy;
           float t = dot(vRoot - uSight.xy, ct) / max(1e-6, dot(ct, ct));
           float side = length(vRoot - uSight.xy - ct * clamp(t, 0.0, 1.0));
-          float hide = (1.0 - smoothstep(uSightR * 0.6, uSightR, side)) * step(0.0, t) * (1.0 - smoothstep(0.75, 0.9, t));
+          float hide = (1.0 - smoothstep(uSightR * 0.6, uSightR, side)) * (1.0 - smoothstep(0.75, 0.9, t));
           // Chaque arbre a son seuil : sur les bords du couloir, il est entier ou absent (le pointillé ne sert qu'au passage).
           float seuil = fract(sin(dot(floor(vRoot * 64.0), vec2(12.9898, 78.233))) * 43758.5453);
           float fondu = clamp((hide * 1.2 - seuil) * 6.0, 0.0, 1.0);
@@ -274,10 +293,10 @@ export class Flora3D {
       );
   }
 
-  /** Dégage la vue entre la caméra (camX, camZ) et l'endroit regardé. */
-  setSight(camX: number, camZ: number, cx: number, cy: number, dist: number): void {
+  /** Dégage la vue entre la caméra (camX, camZ) et l'endroit regardé, sur une bande de `radius` cases de chaque côté. */
+  setSight(camX: number, camZ: number, cx: number, cy: number, radius: number): void {
     this.sight.value.set(camX, camZ, cx, cy);
-    this.sightR.value = dist < 8 ? 0.06 + 0.25 * dist : 0;
+    this.sightR.value = radius;
   }
 
   /** À chaque image : replante si on a bougé, zoomé, ou si la saison a changé. */
@@ -358,7 +377,7 @@ export class Flora3D {
       for (const c of this.camps) {
         let dx = Math.abs(c[0] - x);
         if (dx > W / 2) dx = W - dx;
-        if (dx < 0.4 && Math.hypot(dx, c[1] - y) < 0.36) return;
+        if (dx < c[2] && Math.hypot(dx, c[1] - y) < c[2]) return;
       }
       const s = size * edge;
       pos.set(x, h - s * 0.05, y);

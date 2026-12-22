@@ -25,8 +25,9 @@ import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
 import type { ClimateView } from './climate/climate';
-import type { World } from './world/world';
+import { type World, tileIndex } from './world/world';
 import { waterways } from './world/waterways';
+import type { Biome } from './world/biomes';
 import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
 import type { Look, Quality, View3D } from './render3d/view3d';
 import { listModels, loadSettings, saveSettings } from './llm/ollama';
@@ -130,8 +131,14 @@ const touchDevice = window.matchMedia('(pointer: coarse)').matches;
 const askedQuality = params.get('qualite') ?? stored('qualite');
 let quality: Quality = askedQuality === 'haute' ? 'high' : askedQuality === 'legere' ? 'low' : touchDevice ? 'low' : 'high';
 let mode3d = hasWebGL && (params.get('vue') ?? stored('vue')) !== '2d';
-/** Style de la vue en relief : isométrique en gros pixels (par défaut) ou réaliste. */
-let look: Look = (params.get('style') ?? stored('style')) === 'reel' ? 'real' : 'pixel';
+/** Style de la vue en relief : 32 bits par défaut (voir Look dans render3d/view3d.ts). */
+const LOOKS: { id: Look; key: string; name: string; about: string }[] = [
+  { id: '16', key: '16', name: '16 bits', about: 'Gros pixels et contours noirs' },
+  { id: '32', key: '32', name: '32 bits', about: 'Pixels fins, plus de couleurs' },
+  { id: '64', key: '64', name: '64 bits', about: 'Image nette et lissée' },
+  { id: 'real', key: 'reel', name: 'Réaliste', about: 'En perspective, inclinable' },
+];
+let look: Look = LOOKS.find((l) => l.key === (params.get('style') ?? stored('style')))?.id ?? '32';
 let view3d: View3D | null = null;
 /** Zoom maximal en 3D (pixels par case) : un habitant fait alors une centaine de pixels. */
 const MAX_ZOOM_3D = 2400;
@@ -190,13 +197,14 @@ const styleBtn = document.querySelector<HTMLButtonElement>('#style-btn')!;
 const northBtn = document.querySelector<HTMLButtonElement>('#north-btn')!;
 function updateViewButtons() {
   modeBtn.hidden = !hasWebGL;
-  const relief = look === 'pixel' ? 'Vue iso' : 'Vue 3D';
-  modeBtn.innerHTML = mode3d ? `${icon('map', 14)}<span class="t">Carte 2D</span>` : `${icon(look === 'pixel' ? 'box' : 'mountain', 14)}<span class="t">${relief}</span>`;
+  const relief = look === 'real' ? 'Vue 3D' : 'Vue iso';
+  modeBtn.innerHTML = mode3d ? `${icon('map', 14)}<span class="t">Carte 2D</span>` : `${icon(look === 'real' ? 'mountain' : 'box', 14)}<span class="t">${relief}</span>`;
   modeBtn.setAttribute('aria-label', mode3d ? 'Carte 2D' : relief);
   styleBtn.hidden = !mode3d;
-  styleBtn.innerHTML = `${icon(look === 'pixel' ? 'grid' : 'mountain', 14)}<span class="t">${look === 'pixel' ? 'Style pixel' : 'Style réaliste'}</span>`;
-  styleBtn.setAttribute('aria-label', look === 'pixel' ? 'Style pixel' : 'Style réaliste');
-  styleBtn.title = look === 'pixel' ? 'Vue isométrique en gros pixels, façon jeu 16 bits. Toucher pour le style réaliste.' : 'Vue réaliste, inclinable. Toucher pour le style pixel.';
+  const style = LOOKS.find((l) => l.id === look)!;
+  styleBtn.innerHTML = `${icon(look === 'real' ? 'mountain' : 'grid', 14)}<span class="t">Style ${style.name.toLowerCase()}</span>`;
+  styleBtn.setAttribute('aria-label', `Style : ${style.name}`);
+  styleBtn.title = 'Choisir le style de la vue';
   modeBtn.title = mode3d ? 'Revenir à la carte vue du ciel' : 'Voir le monde en relief';
   qualityBtn.hidden = !mode3d;
   qualityBtn.innerHTML = `${icon('gauge', 14)}<span class="t">${quality === 'high' ? 'Qualité haute' : 'Qualité légère'}</span>`;
@@ -218,9 +226,40 @@ qualityBtn.addEventListener('click', () => {
   updateViewButtons();
   dirty = true;
 });
-styleBtn.addEventListener('click', () => {
-  look = look === 'pixel' ? 'real' : 'pixel';
-  store('style', look === 'pixel' ? 'pixel' : 'reel');
+// Le choix du style : un petit menu sous le bouton.
+const styleMenu = document.querySelector<HTMLElement>('#style-menu')!;
+function openStyleMenu(open: boolean) {
+  styleMenu.hidden = !open;
+  styleBtn.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  styleMenu.innerHTML = LOOKS.map((l) => `<button role="menuitemradio" aria-checked="${l.id === look}" data-look="${l.id}"><b>${l.name}</b><span>${l.about}</span></button>`).join('');
+  const r = styleBtn.getBoundingClientRect();
+  styleMenu.style.top = `${r.bottom + 6}px`;
+  styleMenu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - styleMenu.offsetWidth - 8))}px`;
+  styleMenu.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+}
+styleBtn.addEventListener('click', () => openStyleMenu(!!styleMenu.hidden));
+document.addEventListener('pointerdown', (e) => {
+  if (!styleMenu.hidden && !styleMenu.contains(e.target as Node) && !styleBtn.contains(e.target as Node)) openStyleMenu(false);
+});
+styleMenu.addEventListener('keydown', (e) => {
+  const items = [...styleMenu.querySelectorAll('button')], at = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === 'Escape') {
+    openStyleMenu(false);
+    styleBtn.focus();
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  }
+});
+styleMenu.addEventListener('click', (e) => {
+  const picked = (e.target as HTMLElement).closest<HTMLElement>('[data-look]')?.dataset.look as Look | undefined;
+  if (!picked) return;
+  openStyleMenu(false);
+  styleBtn.focus();
+  if (picked === look) return;
+  look = picked;
+  store('style', LOOKS.find((l) => l.id === look)!.key);
   if (view3d) {
     view3d.setLook(quality, look);
     seed3d = currentSeed;
@@ -1121,9 +1160,10 @@ function draw(now: number) {
   if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : war.ships(tribes, herdTime));
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
+  const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
-    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, selectedId: selectedPerson, time: visualTime, things: war.camps(tribes) };
+    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes) };
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
       drawCampGrounds(ctx, scene);
