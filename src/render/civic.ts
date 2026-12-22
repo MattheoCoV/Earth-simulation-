@@ -1,0 +1,46 @@
+import type { TribeView } from '../agents/people';
+
+/**
+ * Ce que la vie de la cité laisse sur la place : la pierre où ses lois sont gravées.
+ * Elle se dresse devant le temple ou la grande maison, une bande de signes par loi.
+ */
+export const STELE: [number, number] = [0.155, -0.045];
+/** Un captif ne porte pas la couleur de la tribu qui le garde : de la laine brute. */
+export const UNDYED: [number, number, number] = [156, 144, 122];
+/** Hauteur de la pierre, en cases (un adulte fait 0,05). */
+export const STELE_HEIGHT = 0.052;
+
+export function drawStele(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: TribeView): void {
+  const h = STELE_HEIGHT * z, w = h * 0.42;
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(x + w * 0.12, y, w * 0.8, w * 0.22, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Un socle clair, puis la dalle sombre, arrondie en haut.
+  ctx.fillStyle = 'rgb(172,160,138)';
+  ctx.fillRect(x - w * 0.75, y - h * 0.1, w * 1.5, h * 0.12);
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2, y - h * 0.1);
+  ctx.lineTo(x - w / 2, y - h * 0.78);
+  ctx.quadraticCurveTo(x - w / 2, y - h, x, y - h);
+  ctx.quadraticCurveTo(x + w / 2, y - h, x + w / 2, y - h * 0.78);
+  ctx.lineTo(x + w / 2, y - h * 0.1);
+  ctx.closePath();
+  ctx.fillStyle = 'rgb(74,72,74)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(190,184,172,0.55)';
+  ctx.lineWidth = Math.max(0.8, w * 0.05);
+  ctx.stroke();
+  // Les signes : une bande par loi.
+  ctx.strokeStyle = 'rgba(224,212,186,0.9)';
+  ctx.lineWidth = Math.max(0.8, h * 0.022);
+  for (let k = 0; k < Math.min(6, t.polity.laws.length); k++) {
+    const yy = y - h * (0.8 - k * 0.115);
+    ctx.setLineDash([w * 0.13, w * 0.06, w * 0.07, w * 0.06]);
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.36, yy);
+    ctx.lineTo(x + w * 0.36, yy);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}

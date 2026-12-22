@@ -11,6 +11,9 @@ import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
 import type { World } from '../world/world';
 import { Roads3D } from './roads3d';
+import { Ships3D } from './ships3d';
+import { Armies3D } from './armies3d';
+import type { ArmyTracker } from '../render/armies';
 import { Camp3D, fieldRect } from './camp3d';
 import { Flora3D } from './flora3d';
 import { PERSON_HEIGHT, People3D } from './people3d';
@@ -60,6 +63,8 @@ export interface Frame3D {
   selectedPerson: number;
   climate: ClimateView | null;
   fire: FireView | null;
+  /** Les armées en campagne. */
+  war: ArmyTracker | null;
 }
 
 export type Hit3D = { kind: 'person'; k: number } | { kind: 'tribe'; id: number } | { kind: 'tile'; x: number; y: number } | null;
@@ -95,6 +100,8 @@ export class View3D {
   private people: People3D | null = null;
   private camp: Camp3D | null = null;
   private roads: Roads3D | null = null;
+  private ships: Ships3D | null = null;
+  private armies: Armies3D | null = null;
   private world: World | null = null;
   private climate: ClimateView | null = null;
   private burnt: Uint8Array | undefined;
@@ -201,12 +208,14 @@ export class View3D {
     this.people?.dispose();
     this.camp?.dispose();
     this.roads?.dispose();
+    this.ships?.dispose();
+    this.armies?.dispose();
     for (const o of [this.rain, this.snow, this.selection]) {
       o?.geometry.dispose();
       (o?.material as THREE.Material | undefined)?.dispose();
     }
     this.scene.clear();
-    this.terrain = this.sky = this.flora = this.people = this.camp = this.roads = null;
+    this.terrain = this.sky = this.flora = this.people = this.camp = this.roads = this.ships = this.armies = null;
     this.rain = this.snow = this.selection = null;
     this.selectionKey = '';
   }
@@ -222,7 +231,10 @@ export class View3D {
     this.people = new People3D(this.terrain.heights, world.width, q.shadows);
     this.camp = new Camp3D(world, this.terrain.heights, q.shadows, q.lights);
     this.roads = new Roads3D(terrain.heights, (x, y) => terrain.isWet(x, y, 0));
-    this.scene.add(this.terrain.group, this.roads.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
+    this.ships = new Ships3D(world, q.shadows);
+    this.armies = new Armies3D(this.terrain.heights, world.width, q.shadows);
+    this.people.arms = this.armies;
+    this.scene.add(this.terrain.group, this.roads.group, this.ships.group, this.armies.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
     this.scene.fog = this.sky.fog;
     if (this.look === 'pixel') {
       // Sans perspective, pas de brume au loin : tout est à la même distance.
@@ -403,11 +415,16 @@ export class View3D {
         clearings.push([t.campX + fx + size / 2, t.campY]);
       }
     }
+    // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
+    for (const a of f.people?.armies ?? []) if (a.state === 'siège') clearings.push([a.x, a.y]);
+    for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y]);
     // Sur une carte à thème, les arbres cacheraient les territoires.
     flora.group.visible = this.veil === 0;
     flora.setCamps(clearings);
     const cleared = this.roads?.update(tribes, world.width, cam.cx);
     if (cleared) flora.setRoads(cleared);
+    this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, f.war?.ships(tribes, f.herdTime));
+    this.armies?.begin();
     flora.update(cam.cx, cam.cy, dist, f.now);
     if (this.look === 'pixel') {
       // Vue isométrique : seuls les arbres juste devant l'endroit regardé peuvent le cacher.
@@ -417,7 +434,9 @@ export class View3D {
     if (f.people && f.x.length === f.people.id.length) {
       people.group.visible = true;
       people.update({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, cx: cam.cx, cy: cam.cy, zoom: cam.zoom, dist, time: f.time, selectedId: f.selectedPerson, pixelRatio: this.renderer.getPixelRatio() });
+      this.armies?.camps(f.war?.camps(tribes) ?? [], tribes, cam.cx, cam.cy, dist, f.time, people.torches);
     } else people.group.visible = false;
+    this.armies?.end();
     camp.update({ tribes, climate: f.climate, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
     terrain.setFireGlow(camp.groundGlow);
     this.updateSelection(f.selected, cam.cx);

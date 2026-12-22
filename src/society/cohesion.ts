@@ -11,7 +11,8 @@ import { storePerPerson } from '../mind/store';
  * Sans écriture ni lois, on plafonne vers 150 : chez les archéologues, c'est entre 127 et 158 personnes
  * que la tension devient critique dans un groupe où tout le monde doit se connaître (Alberti, PLoS ONE, 2014).
  *
- * Une cité va plus loin : des scribes et des règles écrites remplacent la mémoire de chacun, un rempart dit qui est dedans.
+ * Une cité va plus loin : des scribes et des lois remplacent la mémoire de chacun, un rempart dit qui est dedans,
+ * un conseil ou une assemblée donne à chacun sa part des décisions (voir laws.ts et polity.ts).
  *
  * Rien n'est acquis : à la mort d'un chef respecté, ou quand le grenier est vide, la limite baisse,
  * et un village trop grand peut se déchirer.
@@ -48,7 +49,11 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     if (t.hall >= 0.7) bonds.push([15, t.hallKind === 'temple' ? 'son temple' : 'son palais']);
     if (t.wall >= 0.7) bonds.push([10, 'son rempart']);
     if (t.found.includes('seal')) bonds.push([10, 'ses sceaux']);
-    if (scribes(p, t)) bonds.push([90, 'ses scribes et ses règles écrites']);
+    if (scribes(p, t)) bonds.push([90, 'ses scribes']);
+    if (t.laws.length) bonds.push([12 * t.laws.length, t.laws.length > 1 ? 'ses lois' : 'sa loi']);
+    // Qui décide avec les autres accepte mieux de vivre avec eux.
+    if (t.rule === 'conseil') bonds.push([15, 'son conseil']);
+    if (t.rule === 'citoyens') bonds.push([45, 'le vote de ses citoyens']);
   }
   bonds.sort((a, b) => b[0] - a[0]);
   return {

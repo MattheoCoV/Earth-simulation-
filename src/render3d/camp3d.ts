@@ -7,6 +7,7 @@ import type { World } from '../world/world';
 import { Batch, drape, drapeGlow, merge, tint } from './batch';
 import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
+import { STELE, STELE_HEIGHT } from '../render/civic';
 import { GRANARY, HALL, WELL, outerHuts, wallSpots } from '../render/village';
 
 /** Disposition du camp (en cases, par rapport à son centre) : la même que sur la carte 2D. */
@@ -79,6 +80,7 @@ export class Camp3D {
   private readonly house: Batch;
   private readonly rampart: Batch;
   private readonly temple: Batch;
+  private readonly stele: Batch;
   private readonly palace: Batch;
   private readonly frameWork: Batch;
   private readonly sprout: Batch;
@@ -146,6 +148,9 @@ export class Camp3D {
     this.rampart = new Batch(merge([box(1.04, 0.62, 0.3, 0, 0, 0, 158, 132, 100), box(0.3, 0.16, 0.3, -0.3, 0.62, 0, 176, 150, 116), box(0.3, 0.16, 0.3, 0.25, 0.62, 0, 176, 150, 116)]), solid, 1500, shadows);
     this.well = new Batch(merge([tint(new THREE.CylinderGeometry(0.5, 0.54, 0.4, 10).translate(0, 0.2, 0), 128, 122, 114), tint(new THREE.CircleGeometry(0.38, 10).rotateX(-Math.PI / 2).translate(0, 0.41, 0), 34, 58, 74), box(0.08, 1.2, 0.08, -0.5, 0, 0, 92, 66, 40), box(0.7, 0.06, 0.06, -0.2, 1.14, 0, 92, 66, 40)]), solid, 64, shadows);
     const columns = [-0.42, -0.2, 0.2, 0.42].map((x) => box(0.06, 0.46, 0.06, x, 0.1, 0.36, 176, 92, 60));
+    // La pierre des lois : un socle, une dalle sombre au sommet arrondi, des lignes de signes.
+    const signs = [0.8, 0.7, 0.6, 0.5, 0.4, 0.3].map((y) => box(0.3, 0.03, 0.01, 0, y, 0.07, 224, 212, 186));
+    this.stele = new Batch(merge([box(0.62, 0.1, 0.34, 0, 0, 0, 172, 160, 138), box(0.42, 0.7, 0.12, 0, 0.1, 0, 78, 76, 78), tint(new THREE.CylinderGeometry(0.21, 0.21, 0.12, 14).rotateX(Math.PI / 2).translate(0, 0.8, 0), 78, 76, 78), ...signs]), solid, 32, shadows);
     this.temple = new Batch(merge([box(1.16, 0.06, 0.96, 0, 0, 0, 150, 138, 118), box(1.06, 0.05, 0.86, 0, 0.05, 0, 170, 158, 136), box(0.94, 0.46, 0.6, 0, 0.1, -0.03, 214, 200, 172), box(0.18, 0.32, 0.02, 0, 0.1, 0.28, 38, 26, 18), ...columns, box(1.06, 0.08, 0.84, 0, 0.56, 0, 150, 120, 80)]), solid, 64, shadows);
     this.palace = new Batch(merge([box(1, 0.34, 0.46, 0, 0, 0, 138, 100, 64), box(0.16, 0.26, 0.02, 0, 0, 0.24, 38, 26, 18), gable(1.12, 0.46, 0.76, 0.34, 150, 122, 70)]), solid, 64, shadows);
     const posts = [-0.45, 0, 0.45].flatMap((x) => [-0.28, 0.28].map((z) => box(0.05, 0.6, 0.05, x, 0, z, 110, 80, 48)));
@@ -156,7 +161,7 @@ export class Camp3D {
     this.flame = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0), tongueMat, 3000);
     fireMat.dispose();
     this.smoke = new Batch(new THREE.PlaneGeometry(1, 1), smokeMat, 800);
-    this.batches = [this.pit, this.hut, this.rack, this.pile, this.basket, this.granary, this.well, this.house, this.rampart, this.temple, this.palace, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
+    this.batches = [this.pit, this.hut, this.rack, this.pile, this.basket, this.granary, this.well, this.house, this.rampart, this.temple, this.stele, this.palace, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
     this.flame.mesh.renderOrder = 4;
     this.smoke.mesh.renderOrder = 4;
@@ -332,6 +337,7 @@ export class Camp3D {
       }
       if (t.wall > 0.02) for (const [wx, wy, a] of wallSpots(t.wall)) place(this.rampart, x + wx, y + wy, 0.056, 0.056, 0.056, -a);
       if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
+      if (t.polity.laws.length) place(this.stele, x + STELE[0], y + STELE[1], STELE_HEIGHT, STELE_HEIGHT, STELE_HEIGHT, -0.35);
       if (t.granary > 0.02) place(t.granary < 0.7 ? this.frameWork : this.granary, x + GRANARY[0], y + GRANARY[1], 0.1, 0.1, 0.1, -0.5);
       if (t.hall > 0.02) {
         const w = t.hallKind === 'temple' ? 0.16 : 0.19;

@@ -1,4 +1,5 @@
 import type { TribeView } from '../agents/people';
+import { elide } from '../core/french';
 import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
@@ -33,7 +34,7 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
         .join('')}<button data-key="planet">${icon('globe', 14)}Toute la planète</button></div></details>`;
   if (mode === 'territoires') {
     const c = f ? f.color : [241, 230, 210];
-    return `<h2>${f ? `${sw(f.color)}Terres de ${escapeHtml(f.name)}` : 'Territoires'}</h2>
+    return `<h2>${f ? `${sw(f.color)}${elide(`Terres de ${escapeHtml(f.name)}`)}` : 'Territoires'}</h2>
       <ul><li><span class="land" style="border-color:rgb(${c.join(',')});background:rgba(${c.join(',')},.35)"></span>Terres tenues${f ? `<b>${f.land}</b>` : ''}</li>
       <li><span class="land roam" style="border-color:rgb(${c.join(',')})"></span>Pays parcouru parfois</li></ul>
       ${f ? '' : '<p>Touchez des terres pour voir à qui elles sont.</p>'}${acts}`;
@@ -53,6 +54,8 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
   const rows = STATUS_ORDER.filter((s) => s !== 'neutre' && s !== 'suzeraine').map((s) => {
     // Une vassale et sa suzeraine : un seul lien, quel que soit le côté d'où on le regarde.
     const n = pairs.filter((p) => p.status === s || (s === 'vassale' && p.status === 'suzeraine')).length;
+    // Avant les premières cités, il n'y a ni vassales ni ligues : on n'en parle pas encore.
+    if (!n && (s === 'vassale' || s === 'liguée')) return '';
     return `<li class="${n ? '' : 'none'}">${line(s === 'vassale' ? 'suzeraine' : s)}${STATUS_NAMES[s][n > 1 ? 1 : 0].replace(/^./, (c) => c.toUpperCase())}<b>${n}</b></li>`;
   });
   return `<h2>Diplomatie</h2><ul>${rows.join('')}</ul><p>Touchez une tribu pour voir le monde à travers elle.</p>${acts}`;

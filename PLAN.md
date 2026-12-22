@@ -197,10 +197,44 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **Successions** : quand le chef a un palais et du grain à lui, son enfant hérite. Un frère ou un rival peut contester et diviser la tribu.
     - **Routes** : à force d'allées et venues, un chemin devient une route, qui rapproche les villages. Des villages voisins se rendent visite et échangent leurs surplus.
     - Un vassal peut avoir ses propres vassaux. Le jeu reconnaît un royaume (une cité ou un palais, et au moins deux vassaux), il ne le décide jamais.
-34. **Empires** : provinces, gouverneurs, relais, révoltes, effondrement.
-35. **Le reste de l'époque** : fer, chevaux, navires, monnaie, lois, conseils et citoyens.
+34. **Empires** (`society/realm.ts`) :
+    - **Provinces** : une cité qui sait écrire peut remplacer le chef d'un village soumis par un gouverneur choisi parmi les siens. Le tribut augmente, mais les gens du pays peuvent le renvoyer.
+    - **Ambition** : un gouverneur hardi peut garder le tribut et se proclamer maître chez lui quand la capitale faiblit.
+    - **Relais** : bâtis sur les routes et nourris par le grain de la capitale, ils rapprochent les provinces. Sans grain, ils sont abandonnés.
+    - **Loin de proche en proche** : avec des scribes, on soumet des villages plus lointains en passant par ses vassaux, et les armées partent du village soumis le plus proche.
+    - **Trop grand** : plus il y a de sujets, plus il est dur de tous les tenir. Une mort, une disette ou une défaite peut tout emporter.
+    - Le jeu reconnaît un empire : une cité avec des scribes qui commande au moins 4 villages de plusieurs peuples. Il raconte aussi son effondrement. Sur la carte diplomatique, un domaine prend la couleur de celle qui le commande.
+35. **Rythme et vitesse** (partie normale jusqu'à l'Antiquité) :
+    - **Des tours plus longs** quand il y a du monde : chacun agit pour 1, 2 puis 4 heures d'un coup. Faim, soif, fatigue et froid restent les mêmes. De près (vitesse lente), tout reste heure par heure.
+    - **Le feu** : une torche ne durait pas jusqu'au camp et personne ne savait la nourrir. On apprend maintenant à la nourrir en la portant, et une étincelle de silex peut allumer le foyer.
+    - **La pierre et la chasse** : on trouve vraiment la pierre la plus proche, on chasse davantage, et les savoirs se perdent moins vite.
+    - **Le métal** se découvre aussi au four des artisans.
+    - Ce qui décrit un habitant (raisons, famille, savoirs) n'est préparé que pour celui qu'on regarde.
+36. **La mer** (`world/sea.ts`, `society/seafaring.ts`, dessin dans `render/ships.ts` et `render3d/ships3d.ts`) :
+    - **Lois** : la mer nourrit qui sait pêcher. Une pirogue longe la côte, une voile traverse. L'hiver, des tempêtes prennent des navires et leurs équipages.
+    - **Ports** : un village au bord de la mer, avec des pirogues et du grain, bâtit un port et nourrit des marins. À force de vivre sur l'eau, ils découvrent la voile.
+    - **Routes de mer** : les marins trouvent des peuples qu'aucun marcheur n'aurait atteints. Ils échangent du grain, des outils, des mots, des savoirs (l'étain du bronze, l'écriture) et des fièvres.
+    - **Colonies** : quand il y a trop de monde, des familles embarquent avec des braises du foyer commun et fondent un village libre sur un autre rivage, attaché à sa cité mère.
+    - **Par-dessus la mer** : tribut, serments et guerres passent par bateau quand c'est plus court. Le jeu reconnaît une puissance de la mer quand ses navires relient au moins 4 autres rivages.
+37. **Fer, chevaux et armées** (`society/war.ts`, `world/paths.ts`, dessin dans `render/armies.ts` et `render3d/armies3d.ts`) :
+    - **Lois** : le bronze demande de l'étain, le minerai de fer se trouve presque partout. Le fer ne rend pas plus fort, il arme plus de monde. Les chevaux vivent dans les prairies.
+    - **Pourquoi** : une offense, la faim, un chef ambitieux, et surtout la terre. Deux villages voisins qui grandissent finissent par vouloir les mêmes champs, comme Lagash et Umma pendant près de cent cinquante ans.
+    - **Armées** : ce sont de vrais habitants qui quittent leurs champs. Ils marchent sur la carte, dorment la nuit, prennent la mer avec leurs navires, mangent ce qu'ils portent. On part à la belle saison, une fois la moisson rentrée. Les alliés, les vassaux et les ligues envoient les leurs, ou viennent au secours d'un village attaqué.
+    - **Batailles** : on tient tant qu'on ose ; la peur vient avec les pertes. La plupart des vaincus s'enfuient, peu meurent. Un village trop faible ouvre ses portes sans combattre.
+    - **Sièges** : devant un rempart, l'armée plante ses tentes. Dedans on a faim et soif ; dehors aussi, et la fièvre aime les camps. À force d'attendre, quelqu'un invente le bélier.
+    - **Après** : le vaincu devient vassal ou il est pillé. Le grain, les bêtes et les chevaux font vraiment le chemin du retour.
+    - **Soldats de métier** : un chef qui prélève du grain et tient du métal peut nourrir des soldats toute l'année.
+    - **Voir une bataille** : en accéléré elle passe en un clin d'œil. Le temps ralentit quelques secondes quand il s'en prépare une, et un bouton propose d'aller regarder (réglage dans la légende).
+38. **Lois, conseils et citoyens, captifs et dettes** (`society/laws.ts`, `society/polity.ts`, `society/bondage.ts`) :
+    - **Lois écrites** : les mêmes torts reviennent (vengeances, dettes, impôts, captifs, mesures truquées, héritages disputés). Le plus lourd finit gravé sur une pierre dressée devant le temple ou la grande maison. Deux cités n'ont donc pas les mêmes lois, et un chef avide repousse celles qui lui coûtent, jusqu'à la révolte.
+    - **Qui gouverne** : on ne se passe pas de l'avis de ceux dont on a besoin. Quand les armes, le grain et le commerce viennent de tous, la mort d'un chef ou une révolte peut laisser la place à un **conseil**, puis à une **assemblée de citoyens** qui élit quelqu'un pour un an. Quand le pouvoir vit du tribut, des captifs et de soldats payés, il se referme, et quelqu'un peut tout reprendre pour lui seul.
+    - **Décider à plusieurs** : le caractère qui pèse dans la guerre, la paix ou l'impôt est celui de tous les votants, plus celui du seul chef. On voit les citoyens s'asseoir sur la place, le matin.
+    - **Captifs** : une armée victorieuse ramène des gens. Ils travaillent aux champs sans voix ni armes, s'échappent, se marient, sont libérés, ou se soulèvent et fondent leur propre tribu.
+    - **Dettes** : qui a faim emprunte au grenier du chef ; qui ne peut plus rendre finit par le servir. Une loi peut effacer les dettes.
+39. **Monnaie et marchés, seigneurs, alliés soldats**.
+40. **Religions, monuments et merveilles**.
 
-Étape 14 (simuler les foules en groupe) : toujours reportée. Les plus grandes cités des essais ont environ 170 habitants, il n'y en a pas encore besoin ; à refaire avec les empires (étape 34) si la population l'exige.
+Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 
 ---
 

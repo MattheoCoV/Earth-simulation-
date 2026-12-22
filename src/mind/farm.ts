@@ -6,6 +6,7 @@ import type { World } from '../world/world';
 import { KNOWS, learn, teach } from './learning';
 import { describeTraits } from './personality';
 import type { Invention } from './invention-ids';
+import { isFree } from '../society/bondage';
 import { grainLoss, takeLevy } from '../society/trades';
 
 /**
@@ -29,11 +30,11 @@ export const FIELD_LAND = 90;
 
 /**
  * De quoi travailler la terre, 0..1 : des haches polies pour défricher, des bêtes dont le fumier l'enrichit,
- * du métal pour l'ouvrir, un calendrier pour semer au bon moment.
+ * du métal pour l'ouvrir (le fer, dont on peut faire des socs pour tous, mieux que les autres), un calendrier pour semer au bon moment.
  */
 export function tillage(t: Tribe): number {
   const has = (s: Invention) => t.found.includes(s);
-  return 0.2 + (has('polish') ? 0.25 : 0) + (t.herd >= 4 ? 0.2 : 0) + (has('copper') || has('bronze') ? 0.2 : 0) + (has('count') ? 0.15 : 0);
+  return 0.2 + (has('polish') ? 0.25 : 0) + (t.herd >= 4 ? 0.2 : 0) + (has('iron') ? 0.3 : has('copper') || has('bronze') ? 0.2 : 0) + (has('count') ? 0.15 : 0);
 }
 
 /** Ce que la tribu peut semer en tout : un village bien équipé cultive bien plus grand. */
@@ -73,7 +74,7 @@ export function performHarvest(p: People, i: number, tribe: Tribe): void {
   if (tribe.found.includes('count')) food *= 1.15;
   learn(p, i, 'sow', 0.005);
   tribe.grain += food * 0.8;
-  takeLevy(tribe, food * 0.8);
+  takeLevy(tribe, food * 0.8, isFree(p, i));
   food *= 0.2;
   p.provisions[i] = Math.min(1, p.provisions[i] + food);
   tribe.harvested += take;

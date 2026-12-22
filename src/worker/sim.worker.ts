@@ -5,7 +5,8 @@ import { packLand, packRange } from '../society/territory';
 import { packFire } from '../climate/fire';
 import { Simulation } from '../core/simulation';
 import { renderTerrain } from '../render/terrain';
-import { DEFAULT_TPS } from '../core/time';
+import { DAYLIGHT_MAX_TPS, DEFAULT_TPS } from '../core/time';
+import { BattleWatch } from './battle-watch';
 import { Clock } from './clock';
 import type { FromWorker, ToWorker } from './protocol';
 import { aiCouncil, COUNCIL_WAIT_MS } from '../society/council-ai';
@@ -20,11 +21,17 @@ const STEP_BUDGET_MS = 45; // temps de calcul maximum d'une tranche
 
 let sim: Simulation | null = null;
 let paused = false;
+/** La personne dont la fiche est ouverte (-1 : aucune). */
+let inspected = -1;
 let speed = DEFAULT_TPS;
+/** Vitesse tenue en ce moment (plus lente que demandé pendant une bataille). */
+let pace = speed;
 const clock = new Clock();
+const watch = new BattleWatch();
 
 let last = performance.now();
 let lastSnapshot = 0;
+let snapshotEvery = SNAPSHOT_MS;
 let lastClimate = 0;
 let sentClimateVersion = -1;
 let tpsWindowStart = last;
@@ -84,7 +91,7 @@ function snapshot() {
   if (events.length) lastEventId = events[events.length - 1].id;
   const fire = packFire(sim.fire);
   post(
-    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, measuredTps, people: packPeople(sim.people), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a) },
+    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a) },
     [fire.tiles.buffer, fire.flame.buffer, fire.ember.buffer],
   );
 }
@@ -109,13 +116,23 @@ function frame() {
   if (waiting) clock.reset();
 
   if (sim && !paused && !waiting) {
-    const n = clock.ticksFor(elapsed, speed);
+    const before = pace;
+    pace = watch.pace(speed, sim.people.battles, now);
+    if (pace !== before) clock.reset();
+    sim.people.closeUp = pace <= DAYLIGHT_MAX_TPS;
+    const n = clock.ticksFor(elapsed, pace);
     // Si l'appareil ne suit pas, la simulation ralentit au lieu de bloquer : on s'arrête après STEP_BUDGET_MS,
     // pour que la pause et les changements de vitesse répondent tout de suite.
     let done = 0;
     while (done < n) {
       sim.step();
       done++;
+      // Une bataille va s'engager : le temps ralentit tout de suite, au milieu de la tranche.
+      if (watch.spot(sim.people.battles, sim.tick, now, speed)) {
+        pace = watch.pace(speed, sim.people.battles, now);
+        snapshotForced = true;
+        break;
+      }
       if ((done & 15) === 0 && performance.now() - now > STEP_BUDGET_MS) break;
     }
     if (done < n) clock.reset();
@@ -133,9 +150,11 @@ function frame() {
     sendClimate(sim);
   }
 
-  if (now - lastSnapshot >= SNAPSHOT_MS && (snapshotForced || !sim || sim.tick !== snapshotTick || now - lastSnapshot >= 1000)) {
+  if (now - lastSnapshot >= snapshotEvery && (snapshotForced || !sim || sim.tick !== snapshotTick || now - lastSnapshot >= 1000)) {
     lastSnapshot = now;
     snapshot();
+    // Plus il y a de monde, plus un état coûte à préparer : on en envoie un peu moins souvent (5 par seconde au moins).
+    snapshotEvery = Math.min(200, Math.max(SNAPSHOT_MS, (performance.now() - now) * 15));
   }
 
   setTimeout(frame, Math.max(0, FRAME_MS - (performance.now() - now)));
@@ -146,6 +165,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   switch (msg.type) {
     case 'init':
       sim = new Simulation(msg.seed);
+      watch.reset();
       aiCouncil.reset();
       askedAt.clear();
       lastEventId = -1;
@@ -160,6 +180,18 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       break;
     case 'setSpeed':
       speed = msg.speed;
+      if (watch.id < 0) pace = speed;
+      break;
+    case 'watchBattle':
+      if (msg.watch) watch.watch(performance.now());
+      else watch.stop();
+      break;
+    case 'setBattles':
+      watch.on = msg.on;
+      if (!msg.on) watch.stop();
+      break;
+    case 'inspect':
+      inspected = msg.id;
       break;
     case 'setAi':
       aiCouncil.on = msg.on;

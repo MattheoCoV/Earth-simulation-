@@ -40,7 +40,7 @@ describe('soumettre ou s’allier', () => {
     const ca = leaderOf(p, A), cb = leaderOf(p, B);
     p.generosity[ca] = p.caution[ca] = 0;
     p.caution[cb] = 1;
-    for (let k = 0; k < 200 && B.overlord < 0; k++) demandSubmission(p, A, B, 2, p.tribes, sim.rng, sim.chronicle, k * 24);
+    for (let k = 0; k < 200 && B.overlord < 0; k++) demandSubmission(p, A, B, 256, p.tribes, sim.rng, sim.chronicle, k * 24);
     expect(B.overlord).toBe(A.id);
     expect(told('devient sa vassale')).toBe(true);
   });

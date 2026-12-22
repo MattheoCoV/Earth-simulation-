@@ -1,0 +1,472 @@
+import type { PeopleView, TribeView } from '../agents/people';
+import { hash } from '../core/hash';
+import { Gear, facingOf, type ArmyView, type BattleView } from '../society/war';
+import { iconPath } from '../ui/icons';
+import type { Camera } from './camera';
+import type { Project } from './politics';
+import type { Ship } from './ships';
+
+/**
+ * Ce qu'on voit de la guerre : le chemin des armées, les camps de siège, les batailles.
+ * En accéléré, une campagne ne dure qu'une fraction de seconde : le chemin et les batailles restent donc
+ * à l'écran quelques secondes après la fin, puis s'effacent.
+ */
+
+/** Temps réel (ms) pendant lequel on voit encore le chemin d'une armée, et le lieu d'une bataille. */
+const ROUTE_LINGER = 3500;
+const BATTLE_LINGER = 9000;
+const FADE = 1200;
+/** Une bataille s'efface de la carte en un an de jeu (comme dans society/war.ts). */
+const BATTLE_MEMORY = 8640;
+/** Au-delà de ce zoom (pixels par case), on voit les gens : plus besoin de repères. */
+const CLOSE = 110;
+
+export interface ShownArmy {
+  view: ArmyView;
+  /** Position fluide. */
+  x: number;
+  y: number;
+  /** Ses navires, positions fluides (même forme que ArmyView.fleet). */
+  fleet: number[];
+  route: number[];
+  born: number;
+  /** Quand elle a disparu (0 : elle est là). */
+  left: number;
+  alpha: number;
+}
+
+export interface ShownBattle {
+  view: BattleView;
+  born: number;
+  alpha: number;
+  live: boolean;
+}
+
+/** Une tente, un feu ou un bélier d'un camp de siège. */
+export interface CampThing {
+  kind: 'tente' | 'feu' | 'bélier';
+  x: number;
+  y: number;
+  /** Où il est tourné (angle sur la carte). */
+  angle: number;
+  tribe: number;
+  seed: number;
+}
+
+/** Suit les armées d'un état à l'autre, pour un affichage fluide et qui dure assez pour être vu. */
+export class ArmyTracker {
+  readonly armies = new Map<number, ShownArmy>();
+  readonly battles = new Map<number, ShownBattle>();
+  private seed = -1;
+
+  /** @param perSecond vitesse du jeu, en heures par seconde. */
+  update(v: PeopleView, seed: number, tick: number, now: number, dt: number, worldW: number, perSecond: number): void {
+    if (seed !== this.seed) {
+      this.armies.clear();
+      this.battles.clear();
+      this.seed = seed;
+    }
+    const near = (x: number, to: number) => x - Math.round((x - to) / worldW) * worldW;
+    // On rattrape la vraie position en une heure de jeu environ.
+    const glide = 1 - Math.exp(-dt / Math.max(40, Math.min(500, 500 / Math.max(0.1, perSecond))));
+    const here = new Set<number>();
+    for (const a of v.armies) {
+      if (a.state === 'garnison') continue;
+      here.add(a.id);
+      let s = this.armies.get(a.id);
+      if (!s) {
+        const out = a.state !== 'retour' && a.ahead.length ? [a.x, a.y, ...a.ahead] : [];
+        for (let k = 2; k < out.length; k += 2) out[k] = near(out[k], out[k - 2]);
+        this.armies.set(a.id, (s = { view: a, x: a.x, y: a.y, fleet: a.fleet.slice(), route: out, born: now, left: 0, alpha: 1 }));
+      }
+      s.view = a;
+      s.x += (near(a.x, s.x) - s.x) * glide;
+      s.y += (a.y - s.y) * glide;
+      if (s.fleet.length !== a.fleet.length) s.fleet = a.fleet.slice();
+      else for (let k = 0; k < s.fleet.length; k++) s.fleet[k] += ((k % 4 ? a.fleet[k] : near(a.fleet[k], s.fleet[k])) - s.fleet[k]) * glide;
+    }
+    for (const [id, s] of this.armies) {
+      if (here.has(id)) continue;
+      s.left ||= now;
+      const over = now - Math.max(s.left, s.born + ROUTE_LINGER);
+      s.alpha = Math.max(0, Math.min(1, 1 - over / FADE));
+      if (s.alpha <= 0) this.armies.delete(id);
+    }
+    const fought = new Map(v.battles.map((b) => [b.id, b]));
+    for (const b of v.battles) if (!this.battles.has(b.id)) this.battles.set(b.id, { view: b, born: now, alpha: 1, live: true });
+    for (const [id, s] of this.battles) {
+      s.view = fought.get(id) ?? s.view;
+      s.live = s.view.end < 0 && fought.has(id);
+      const recent = 1 - (now - s.born - BATTLE_LINGER) / FADE;
+      const year = fought.has(id) ? 1 - (tick - s.view.end) / BATTLE_MEMORY : 0;
+      s.alpha = s.live ? 1 : Math.max(0, Math.min(1, Math.max(Math.min(1, recent), 0.75 * year)));
+      if (s.alpha <= 0) this.battles.delete(id);
+    }
+  }
+
+  get empty(): boolean {
+    return !this.armies.size && !this.battles.size;
+  }
+
+  /** Les navires des armées en mer, à dessiner comme les autres. */
+  ships(tribes: TribeView[], time: number): Ship[] {
+    const out: Ship[] = [];
+    for (const { view, fleet, left } of this.armies.values()) {
+      if (left) continue;
+      for (let k = 0; k < fleet.length; k += 4) out.push({ x: fleet[k], y: fleet[k + 1], dx: fleet[k + 2], dy: fleet[k + 3], color: tribes[view.tribe].color, sail: view.sail ? 'hissée' : '', roll: Math.sin(time * 0.9 + k + view.id) });
+    }
+    return out;
+  }
+
+  /** Les tentes, les feux et les béliers des armées qui campent devant un village. */
+  camps(tribes: TribeView[]): CampThing[] {
+    const out: CampThing[] = [];
+    for (const { view: a, left } of this.armies.values()) {
+      if (left || (a.state !== 'siège' && a.state !== 'attente')) continue;
+      const T = tribes[a.target];
+      const toward = Math.atan2(T.campY - a.y, T.campX - a.x);
+      const n = Math.max(2, Math.min(14, Math.ceil(a.men / 5)));
+      for (let k = 0; k < n; k++) {
+        const r = 0.058 * Math.sqrt(k + 0.6), ang = k * 2.4 + a.id;
+        out.push({ kind: 'tente', x: a.x + Math.cos(ang) * r * 1.15, y: a.y + Math.sin(ang) * r, angle: toward + (hash(a.id, k) - 0.5) * 0.6, tribe: a.tribe, seed: a.id * 31 + k });
+        if (k % 4 === 1) out.push({ kind: 'feu', x: a.x + Math.cos(ang + 1) * r * 1.15, y: a.y + Math.sin(ang + 1) * r, angle: 0, tribe: a.tribe, seed: a.id * 17 + k });
+      }
+      if (a.ram && a.state === 'siège') out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * 0.5, y: T.campY - Math.sin(toward) * 0.5, angle: toward, tribe: a.tribe, seed: a.id });
+    }
+    return out;
+  }
+}
+
+// --- De loin : le chemin, un repère par armée, des épées croisées là où l'on se bat ---
+
+const icons = new Map<string, Path2D>();
+const iconOf = (name: string) => icons.get(name) ?? icons.set(name, iconPath(name)).get(name)!;
+
+function stamp(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, size: number, color: string, width = 2): void {
+  ctx.save();
+  ctx.translate(x - size / 2, y - size / 2);
+  ctx.scale(size / 24, size / 24);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.setLineDash([]);
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.stroke(iconOf(name));
+  ctx.restore();
+}
+
+export function drawArmies(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, tracker: ArmyTracker, tribes: TribeView[], worldW: number, now: number): void {
+  if (tracker.empty) return;
+  const z = cam.zoom;
+  const wrap = (x: number) => x - Math.round((x - cam.cx) / worldW) * worldW;
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  if (z < 260)
+    for (const s of tracker.armies.values()) {
+      if (s.route.length < 4) continue;
+      const shift = wrap(s.route[0]) - s.route[0];
+      const pts: [number, number][] = [];
+      for (let k = 0; k < s.route.length; k += 2) {
+        const q = project(s.route[k] + shift, s.route[k + 1]);
+        if (q) pts.push(q);
+      }
+      if (pts.length < 2) continue;
+      const color = tribes[s.view.tribe].color.join(',');
+      const line = () => {
+        ctx.beginPath();
+        pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.stroke();
+      };
+      const al = 0.9 * s.alpha;
+      ctx.setLineDash([]);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = `rgba(20,17,13,${al * 0.45})`;
+      line();
+      ctx.setLineDash([1, 6]);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = `rgba(${color},${al})`;
+      line();
+      // La pointe, là où elle va.
+      const [ex, ey] = pts[pts.length - 1];
+      let k = pts.length - 2;
+      while (k > 0 && Math.hypot(ex - pts[k][0], ey - pts[k][1]) < 6) k--;
+      const len = Math.hypot(ex - pts[k][0], ey - pts[k][1]) || 1, ux = (ex - pts[k][0]) / len, uy = (ey - pts[k][1]) / len;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(ex + ux * 6, ey + uy * 6);
+      ctx.lineTo(ex - ux * 4 - uy * 6, ey - uy * 4 + ux * 6);
+      ctx.lineTo(ex - ux * 4 + uy * 6, ey - uy * 4 - ux * 6);
+      ctx.closePath();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(20,17,13,${al * 0.8})`;
+      ctx.stroke();
+      ctx.fillStyle = `rgba(${color},${al})`;
+      ctx.fill();
+    }
+
+  for (const s of tracker.battles.values()) {
+    const at = project(wrap(s.view.x), s.view.y);
+    if (!at || (s.live && z >= CLOSE)) continue;
+    const [x, y] = at;
+    const pulse = s.live ? 0.5 + 0.5 * Math.sin(now / 160) : 0;
+    const R = 12 + pulse * 2;
+    ctx.globalAlpha = s.alpha;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(x, y, R, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(24,19,14,0.88)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(217,105,74,${s.live ? 0.7 + 0.3 * pulse : 0.9})`;
+    ctx.stroke();
+    stamp(ctx, 'swords', x, y, 15, 'rgb(241,230,210)');
+    if (z >= 9 && (s.live || s.alpha > 0.6)) caption(ctx, `${s.view.men[0]} contre ${s.view.men[1]}`, x, y + R + 11);
+    ctx.globalAlpha = 1;
+  }
+
+  if (z < CLOSE)
+    for (const s of tracker.armies.values()) {
+      if (s.left || s.view.state === 'bataille' || (s.view.fleet.length && z >= 7)) continue;
+      const at = project(wrap(s.x), s.y);
+      if (!at) continue;
+      const [r, g, b] = tribes[s.view.tribe].color;
+      const text = String(s.view.men);
+      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      const w = ctx.measureText(text).width + 27, h = 18;
+      const x = at[0] - w / 2, y = at[1] - h - 5;
+      ctx.beginPath();
+      ctx.moveTo(at[0] - 4, y + h - 1);
+      ctx.lineTo(at[0], y + h + 5);
+      ctx.lineTo(at[0] + 4, y + h - 1);
+      ctx.roundRect(x, y, w, h, 5);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(20,17,13,0.85)';
+      ctx.stroke();
+      // Lisible sur toutes les couleurs de tribu.
+      const ink = 0.3 * r + 0.59 * g + 0.11 * b > 130 ? 'rgb(24,19,14)' : 'rgb(250,244,232)';
+      stamp(ctx, s.view.state === 'siège' || s.view.state === 'attente' ? 'tent' : s.view.state === 'retour' ? 'rotate-ccw' : 'swords', x + 11, y + h / 2, 12, ink, 2.4);
+      ctx.fillStyle = ink;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x + 20, y + h / 2 + 0.5);
+      ctx.textBaseline = 'alphabetic';
+    }
+  ctx.restore();
+}
+
+function caption(ctx: CanvasRenderingContext2D, text: string, x: number, y: number): void {
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(20,17,13,0.85)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = 'rgb(241,230,210)';
+  ctx.fillText(text, x, y);
+}
+
+// --- De près, sur la carte 2D : les tentes, et ce que porte un soldat ---
+
+export function drawCampThing(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: CampThing, tribes: TribeView[], time: number): void {
+  const [r, g, b] = tribes[t.tribe].color;
+  if (t.kind === 'tente') {
+    const w = 0.075 * z, h = 0.05 * z, side = Math.cos(t.angle) < 0 ? -1 : 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, w * 0.6, w * 0.14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Une toile sur une perche : un pignon ouvert, un long pan.
+    ctx.fillStyle = 'rgb(196,180,146)';
+    ctx.beginPath();
+    ctx.moveTo(x + side * w * 0.1, y);
+    ctx.lineTo(x - side * w * 0.12, y - h);
+    ctx.lineTo(x - side * w * 0.42, y - h * 0.94);
+    ctx.lineTo(x - side * w * 0.55, y - h * 0.04);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgb(222,208,176)';
+    ctx.beginPath();
+    ctx.moveTo(x + side * w * 0.45, y);
+    ctx.lineTo(x + side * w * 0.12, y - h);
+    ctx.lineTo(x - side * w * 0.18, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgb(58,44,32)';
+    ctx.beginPath();
+    ctx.moveTo(x + side * w * 0.24, y);
+    ctx.lineTo(x + side * w * 0.12, y - h * 0.7);
+    ctx.lineTo(x + side * w * 0.02, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = `rgb(${r},${g},${b})`;
+    ctx.lineWidth = Math.max(1, w * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(x + side * w * 0.12, y - h);
+    ctx.lineTo(x - side * w * 0.42, y - h * 0.94);
+    ctx.stroke();
+  } else if (t.kind === 'feu') {
+    const s = 0.018 * z, f = 0.8 + 0.2 * Math.sin(time * 0.02 + t.seed);
+    ctx.fillStyle = 'rgb(48,36,28)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, s, s * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [c, k] of [['rgba(240,110,30,0.9)', 1], ['rgba(255,214,110,0.95)', 0.55]] as const) {
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.moveTo(x - s * 0.6 * k, y);
+      ctx.quadraticCurveTo(x - s * 0.4 * k, y - s * k, x, y - s * 2 * k * f);
+      ctx.quadraticCurveTo(x + s * 0.4 * k, y - s * k, x + s * 0.6 * k, y);
+      ctx.fill();
+    }
+  } else {
+    // Le bélier : un tronc ferré, pendu sous un toit de peaux.
+    const L = 0.11 * z, h = 0.05 * z, d = Math.cos(t.angle) < 0 ? -1 : 1;
+    const swing = Math.sin(time * 0.003) * L * 0.1;
+    ctx.strokeStyle = 'rgb(84,60,36)';
+    ctx.lineWidth = Math.max(1, L * 0.05);
+    ctx.beginPath();
+    for (const k of [-0.36, 0.36]) {
+      ctx.moveTo(x + k * L, y);
+      ctx.lineTo(x + k * L * 0.8, y - h);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgb(120,86,52)';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(2, L * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(x - d * L * 0.5 + swing, y - h * 0.45);
+    ctx.lineTo(x + d * L * 0.6 + swing, y - h * 0.45);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgb(168,160,150)';
+    ctx.beginPath();
+    ctx.moveTo(x + d * L * 0.58 + swing, y - h * 0.45);
+    ctx.lineTo(x + d * L * 0.64 + swing, y - h * 0.45);
+    ctx.stroke();
+    ctx.fillStyle = 'rgb(134,104,72)';
+    ctx.beginPath();
+    ctx.moveTo(x - L * 0.46, y - h * 0.9);
+    ctx.lineTo(x - L * 0.3, y - h * 1.35);
+    ctx.lineTo(x + L * 0.3, y - h * 1.35);
+    ctx.lineTo(x + L * 0.46, y - h * 0.9);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+/** Gauche ou droite, là où un soldat fait face (0 : il regarde où il marche). */
+export function sideOf(gear: number): number {
+  const a = facingOf(gear);
+  return a === null ? 0 : Math.cos(a) < 0 ? -1 : 1;
+}
+
+/** Un cheval de profil, sous son cavalier. H : taille d'un adulte. */
+export function drawHorse(ctx: CanvasRenderingContext2D, x: number, y: number, H: number, facing: number, moving: boolean, time: number, id: number): void {
+  const coat = ['rgb(112,74,46)', 'rgb(78,54,38)', 'rgb(150,112,74)', 'rgb(176,164,146)'][Math.floor(hash(id, 41) * 4)];
+  const f = facing, L = H * 1.05;
+  ctx.strokeStyle = coat;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(1.4, H * 0.1);
+  ctx.beginPath();
+  for (const [k, lx] of [-0.4, -0.3, 0.3, 0.4].entries()) {
+    const step = moving ? Math.sin(time * 0.018 + k * 1.7 + id) * H * 0.14 : 0;
+    ctx.moveTo(x + lx * L, y - H * 0.42);
+    ctx.lineTo(x + lx * L + step, y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = coat;
+  ctx.beginPath();
+  ctx.ellipse(x, y - H * 0.5, L * 0.52, H * 0.19, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Encolure, tête, crinière et queue.
+  ctx.beginPath();
+  ctx.moveTo(x + f * L * 0.28, y - H * 0.6);
+  ctx.lineTo(x + f * L * 0.56, y - H * 1.0);
+  ctx.lineTo(x + f * L * 0.86, y - H * 0.84);
+  ctx.lineTo(x + f * L * 0.82, y - H * 0.74);
+  ctx.lineTo(x + f * L * 0.62, y - H * 0.8);
+  ctx.lineTo(x + f * L * 0.5, y - H * 0.42);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgb(44,32,24)';
+  ctx.lineWidth = Math.max(1, H * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(x + f * L * 0.3, y - H * 0.66);
+  ctx.lineTo(x + f * L * 0.55, y - H * 1.01);
+  ctx.moveTo(x - f * L * 0.5, y - H * 0.56);
+  ctx.quadraticCurveTo(x - f * L * 0.68, y - H * 0.44, x - f * L * 0.64, y - H * 0.18);
+  ctx.stroke();
+}
+
+/** Lance, bouclier aux couleurs de la tribu, et l'enseigne de celui qui mène. (sx, sy) : l'épaule. */
+export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, color: [number, number, number], gear: number, time: number, id: number): void {
+  const thrust = fighting ? Math.sin(time * 0.012 + hash(id, 9) * 6) * H * 0.16 : 0;
+  const metal = gear & Gear.Helmet ? 'rgb(206,190,150)' : 'rgb(150,146,140)';
+  const [ax, ay, bx, by] = fighting
+    ? [sx - facing * H * 0.35 + facing * thrust, sy + H * 0.2, sx + facing * H * 0.85 + facing * thrust, sy + H * 0.02]
+    : [sx - facing * H * 0.2, sy + H * 0.74, sx - facing * H * 0.14, sy - H * 0.55];
+  ctx.strokeStyle = 'rgb(110,80,46)';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(1, H * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.lineTo(bx, by);
+  ctx.stroke();
+  const len = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / len, uy = (by - ay) / len;
+  ctx.fillStyle = metal;
+  ctx.beginPath();
+  ctx.moveTo(bx + ux * H * 0.16, by + uy * H * 0.16);
+  ctx.lineTo(bx - uy * H * 0.05, by + ux * H * 0.05);
+  ctx.lineTo(bx + uy * H * 0.05, by - ux * H * 0.05);
+  ctx.closePath();
+  ctx.fill();
+  if (gear & Gear.Captain) {
+    // L'enseigne : une étoffe qui claque, plus haut que les lances.
+    const px = sx - facing * H * 0.28, top = sy - H * 1.25, wave = Math.sin(time * 0.006 + id) * H * 0.06;
+    ctx.strokeStyle = 'rgb(84,60,36)';
+    ctx.lineWidth = Math.max(1, H * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(px, sy + H * 0.7);
+    ctx.lineTo(px, top);
+    ctx.stroke();
+    ctx.fillStyle = `rgb(${color.join(',')})`;
+    ctx.strokeStyle = 'rgba(20,14,10,0.7)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px, top);
+    ctx.quadraticCurveTo(px - facing * H * 0.3, top + wave, px - facing * H * 0.62, top + H * 0.06 - wave);
+    ctx.lineTo(px - facing * H * 0.5, top + H * 0.2);
+    ctx.lineTo(px - facing * H * 0.62, top + H * 0.36 - wave);
+    ctx.quadraticCurveTo(px - facing * H * 0.3, top + H * 0.38 + wave, px, top + H * 0.36);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  const cx = sx + facing * H * 0.16, cy = sy + H * 0.2;
+  ctx.fillStyle = `rgb(${color.join(',')})`;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, H * 0.15, H * 0.19, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = gear & Gear.Helmet ? 'rgb(170,140,84)' : 'rgb(92,66,40)';
+  ctx.lineWidth = Math.max(1, H * 0.045);
+  ctx.stroke();
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.beginPath();
+  ctx.arc(cx, cy, H * 0.045, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Un casque de métal, avec son cimier. */
+export function drawHelmet(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, facing: number, captain: boolean): void {
+  ctx.fillStyle = 'rgb(182,150,92)';
+  ctx.beginPath();
+  ctx.arc(x, y - r * 0.12, r * 1.12, Math.PI, 0);
+  ctx.lineTo(x + facing * r * 0.5, y + r * 0.35);
+  ctx.lineTo(x - facing * r * 1.1, y + r * 0.45);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = captain ? 'rgb(176,52,40)' : 'rgb(74,54,36)';
+  ctx.lineWidth = Math.max(1, r * 0.45);
+  ctx.beginPath();
+  ctx.arc(x, y - r * 0.1, r * 1.35, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+}
