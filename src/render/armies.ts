@@ -122,7 +122,8 @@ export class ArmyTracker {
   camps(tribes: TribeView[]): CampThing[] {
     const out: CampThing[] = [];
     for (const { view: a, left } of this.armies.values()) {
-      if (left || (a.state !== 'siège' && a.state !== 'attente')) continue;
+      // Les tentes restent debout pendant que l'on se bat (mais une garnison, elle, est chez elle).
+      if (left || (a.state !== 'siège' && a.state !== 'attente' && (a.state !== 'bataille' || a.target === a.tribe))) continue;
       const T = tribes[a.target];
       const toward = Math.atan2(T.campY - a.y, T.campX - a.x);
       const n = Math.max(2, Math.min(14, Math.ceil(a.men / 5)));
@@ -131,7 +132,8 @@ export class ArmyTracker {
         out.push({ kind: 'tente', x: a.x + Math.cos(ang) * r * 1.15, y: a.y + Math.sin(ang) * r, angle: toward + (hash(a.id, k) - 0.5) * 0.6, tribe: a.tribe, seed: a.id * 31 + k });
         if (k % 4 === 1) out.push({ kind: 'feu', x: a.x + Math.cos(ang + 1) * r * 1.15, y: a.y + Math.sin(ang + 1) * r, angle: 0, tribe: a.tribe, seed: a.id * 17 + k });
       }
-      if (a.ram && a.state === 'siège') out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * (T.reach + 0.1), y: T.campY - Math.sin(toward) * (T.reach + 0.1), angle: toward, tribe: a.tribe, seed: a.id });
+      const assault = a.state === 'bataille' && [...this.battles.values()].some((b) => b.live && b.view.kind === 'assaut' && b.view.a === a.tribe);
+      if (a.ram && (a.state === 'siège' || assault)) out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * (T.reach + 0.1), y: T.campY - Math.sin(toward) * (T.reach + 0.1), angle: toward, tribe: a.tribe, seed: a.id });
     }
     return out;
   }
@@ -397,9 +399,12 @@ export function drawHorse(ctx: CanvasRenderingContext2D, x: number, y: number, H
   ctx.stroke();
 }
 
+/** Le geste de celui qui se bat (-1 : ramassé derrière son bouclier, 1 : fendu en avant). */
+export const thrustOf = (id: number, time: number) => Math.sin(time * 0.012 + hash(id, 9) * 6);
+
 /** Lance, bouclier aux couleurs de la tribu, et l'enseigne de celui qui mène. (sx, sy) : l'épaule. */
 export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, color: [number, number, number], gear: number, time: number, id: number): void {
-  const thrust = fighting ? Math.sin(time * 0.012 + hash(id, 9) * 6) * H * 0.16 : 0;
+  const thrust = fighting ? thrustOf(id, time) * H * 0.16 : 0;
   const metal = gear & Gear.Helmet ? 'rgb(206,190,150)' : 'rgb(150,146,140)';
   const [ax, ay, bx, by] = fighting
     ? [sx - facing * H * 0.35 + facing * thrust, sy + H * 0.2, sx + facing * H * 0.85 + facing * thrust, sy + H * 0.02]

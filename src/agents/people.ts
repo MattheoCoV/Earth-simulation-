@@ -30,7 +30,7 @@ import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/mone
 import { type PolityView, type Rule, type Temper, NO_POLITY, dailyPolity, freshPolity, polityView } from '../society/polity';
 import type { Law, LawKind } from '../society/laws';
 import { type SeaView, dailySea, freshSeafaring, seaView } from '../society/seafaring';
-import { type Army, type ArmyView, type Battle, type BattleView, armyViews, battleViews, dailyWar, freshWar, gearOf, metalOf, soldierHour, soldierReason, updateArmies } from '../society/war';
+import { type Army, type ArmyView, type Battle, type BattleView, armyViews, battleViews, dailyWar, freshWar, gearOf, underAttack, metalOf, soldierHour, soldierReason, updateArmies } from '../society/war';
 import { type Sea, seaOf } from '../world/sea';
 import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
 import { Territory, dailyLand, foreignLand, growLand, markLand } from '../society/territory';
@@ -81,6 +81,7 @@ export enum Action {
   Fight,
   Defend,
   Assemble,
+  Fallen,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -98,7 +99,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.Socialize]: 'rejoint les autres',
   [Action.Explore]: 'explore',
   [Action.Share]: 'partage sa nourriture',
-  [Action.Flee]: "fuit l'incendie",
+  [Action.Flee]: 'prend la fuite',
   [Action.WatchFire]: "s'approche du feu",
   [Action.WarmByFire]: 'se réchauffe près du feu',
   [Action.Scavenge]: 'ramasse des bêtes tuées par le feu',
@@ -118,8 +119,9 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.March]: 'marche avec une armée',
   [Action.Besiege]: 'assiège un village',
   [Action.Fight]: 'se bat',
-  [Action.Defend]: 'monte la garde en armes',
+  [Action.Defend]: 'se tient prêt, en armes',
   [Action.Assemble]: 'prend part aux décisions',
+  [Action.Fallen]: 'est à terre, blessé au combat',
 };
 
 export enum Cause {
@@ -380,6 +382,8 @@ export class People {
   /** Armées en campagne, batailles en cours ou récentes (voir society/war.ts), et le numéro de la prochaine. */
   armies: Army[] = [];
   battles: Battle[] = [];
+  /** Ceux qui rentrent en courant d'une bataille (voir society/war.ts). */
+  readonly homeward = new Set<number>();
   nextArmy = 1;
   /** Les religions nées sur cette planète, et tout ce qu'on y a bâti de grand (les ruines aussi). */
   faiths: Faith[] = [];
@@ -774,6 +778,21 @@ function shutIn(people: People, i: number, choice: Choice): void {
   choice.target = [people.x[i], people.y[i]];
 }
 
+/** On se bat devant le village : ceux qui ne se battent pas restent entre les maisons, loin des lances. */
+function takeCover(people: People, i: number, tribe: Tribe, choice: Choice, W: number): void {
+  const far = dist(people.x[i], people.y[i], tribe.campX, tribe.campY, W);
+  if (far > 1.5) return;
+  if (far > 0.25) {
+    choice.action = Action.GoCamp;
+    choice.reason = 'court se mettre à l’abri, on se bat devant le village';
+    choice.target = [tribe.campX, tribe.campY];
+  } else if (!INDOORS.has(choice.action)) {
+    choice.action = Action.Idle;
+    choice.reason = 'se cache entre les maisons, on se bat devant le village';
+    choice.target = [people.x[i], people.y[i]];
+  }
+}
+
 /**
  * Combien d'heures chacun vit d'un coup. Une petite population est suivie heure par heure ;
  * une grande, par tranches de deux puis quatre heures (mêmes besoins, mêmes gestes, moins d'hésitations).
@@ -809,6 +828,7 @@ export function updatePeople(
 
   updateArmies(people, world, climate, rng, chronicle, tick);
 
+  const attacked = underAttack(people, tick);
   const stride = strideFor(people);
   for (let i = people.firstAlive; i < people.count; i++) {
     if (!people.alive[i]) continue;
@@ -932,6 +952,9 @@ export function updatePeople(
       continue;
     }
 
+    // Tout juste sorti d'une bataille, on court chez soi sans penser à autre chose.
+    if (people.homeward.has(i)) continue;
+
     // --- Perception et mémoire ---
     if (act !== Action.Sleep && (act === Action.Explore || hours > 1 || (i + tick) % 3 === 0)) perceive(people, i, world, climate, tile, day);
 
@@ -951,6 +974,7 @@ export function updatePeople(
       const ctx: DecideContext = { people, world, climate, fire, rng, tribe, tile, night, day, company };
       const choice = decide(i, ctx);
       if (tribe.besieged >= 0 && !INDOORS.has(choice.action) && dist(people.x[i], people.y[i], tribe.campX, tribe.campY, W) < 0.8) shutIn(people, i, choice);
+      else if (attacked.has(tribe.id) && choice.action !== Action.Flee && choice.action !== Action.Sleep) takeCover(people, i, tribe, choice, W);
       if (choice.target) {
         people.targetX[i] = choice.target[0];
         people.targetY[i] = choice.target[1];
@@ -1618,7 +1642,7 @@ const NO_TRAITS: string[] = [];
 /** @param detail la seule personne dont on veut les textes de la fiche (caractère, famille, savoirs…) ; sans elle, tout le monde. */
 export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
   const n = p.population;
-  const gear = gearOf(p);
+  const gear = gearOf(p, tick);
   const f = () => new Float32Array(n);
   const v: PeopleView = {
     id: new Int32Array(n),
@@ -1763,7 +1787,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.names.push(p.names[i]);
     // Ces textes sont longs à écrire et à envoyer : seule la fiche ouverte en a besoin.
     const full = detail === undefined || detail === i;
-    v.reasons.push(!full ? '' : p.army[i] >= 0 ? soldierReason(p, i) : p.reason[i]);
+    v.reasons.push(!full ? '' : p.army[i] >= 0 ? soldierReason(p, i, tick) : p.reason[i]);
     v.traits.push(full ? describeTraits(p.traitsOf(i), p.sex[i] === 1) : NO_TRAITS);
     v.generation[k] = p.generation[i];
     v.family.push(full ? familyLine(p, i, children) : '');

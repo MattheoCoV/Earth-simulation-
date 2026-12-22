@@ -12,7 +12,7 @@ import { DETAIL_FROM, hash } from './detail';
 import { Gear } from '../society/war';
 import { drawStall, stalls } from './market';
 import { MONUMENT_SIZE, STELE, UNDYED, drawStele } from './civic';
-import { drawArms, drawCampThing, drawHelmet, drawHorse, sideOf, type CampThing } from './armies';
+import { thrustOf, drawArms, drawCampThing, drawHelmet, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
 
 /** En dessous de ce zoom (pixels par case), on montre les tribus ; au-dessus, chaque habitant. */
@@ -338,7 +338,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
           const small = v.age[k] < 12 ? 0.7 : 1;
           ctx.beginPath();
           ctx.arc(sx, sy, r * small, 0, Math.PI * 2);
-          ctx.fillStyle = rgb(t.color, v.action[k] === Action.Sleep ? 0.55 : 1);
+          ctx.fillStyle = rgb(t.color, v.action[k] === Action.Sleep || v.action[k] === Action.Fallen ? 0.55 : 1);
           ctx.fill();
           ctx.lineWidth = 1;
           ctx.strokeStyle = 'rgba(10,14,28,0.9)';
@@ -527,14 +527,17 @@ function baskets(ctx: CanvasRenderingContext2D, x: number, y: number, z: number,
 const SKIN: [number, number, number][] = [[214, 170, 128], [190, 140, 100], [160, 112, 76], [128, 88, 60], [100, 68, 46]];
 const HAIR = ['rgb(36,28,22)', 'rgb(58,40,26)', 'rgb(24,20,18)', 'rgb(92,62,36)'];
 
+/** Au-delà de ce déplacement (cases entre deux états), un combattant charge, et un soldat regarde où il marche. */
+const CHARGE = 0.012;
+
 type Pose = 'stand' | 'walk' | 'run' | 'sit' | 'bend' | 'kneel' | 'lie';
 
-function poseOf(action: Action, moving: boolean): Pose {
-  if (action === Action.Sleep) return 'lie';
+function poseOf(action: Action, speed: number): Pose {
+  if (action === Action.Sleep || action === Action.Fallen) return 'lie';
   if (action === Action.Flee) return 'run';
-  // En bataille on se bouscule, mais on ne se promène pas.
-  if (action === Action.Fight) return 'stand';
-  if (moving) return 'walk';
+  // On charge en courant ; dans la mêlée, on se bat sur place.
+  if (action === Action.Fight) return speed > CHARGE ? 'run' : 'stand';
+  if (speed > 0.002) return 'walk';
   switch (action) {
     case Action.Idle:
     case Action.EatProvisions:
@@ -576,14 +579,17 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const speed = Math.hypot(s.vx[k], s.vy[k]);
   const action = v.action[k] as Action;
   // Devant l'assemblée, celui qui parle est debout.
-  const pose = action === Action.Assemble && speed <= 0.002 && v.leaders[v.tribe[k]] === id ? 'stand' : poseOf(action, speed > 0.002);
+  const pose = action === Action.Assemble && speed <= 0.002 && v.leaders[v.tribe[k]] === id ? 'stand' : poseOf(action, speed);
   const gear = v.gear[k];
-  const facing = sideOf(gear) || (s.vx[k] < -0.0005 ? -1 : s.vx[k] > 0.0005 ? 1 : hash(id, 1) < 0.5 ? -1 : 1);
+  const facing = (action !== Action.Fight && speed > CHARGE ? 0 : sideOf(gear)) || (s.vx[k] < -0.0005 ? -1 : s.vx[k] > 0.0005 ? 1 : hash(id, 1) < 0.5 ? -1 : 1);
   const skin = SKIN[(hash(id, 2) * SKIN.length) | 0];
   const skinCss = rgb(skin);
   const hair = age > 50 ? 'rgb(176,174,168)' : HAIR[(hash(id, 3) * HAIR.length) | 0];
   const female = v.sex[k] === 0;
   const body = rgb(v.bound[k] === 1 ? UNDYED : t.color);
+  // Dans la mêlée, chacun avance d'un pas pour frapper, puis recule.
+  const lunge = action === Action.Fight && pose === 'stand' ? thrustOf(id, s.time) : null;
+  if (lunge !== null) x += facing * lunge * H * 0.09;
   const selected = id === s.selectedId;
   const lw = Math.max(1.2, H * 0.1);
 
@@ -616,7 +622,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
     ctx.arc(hx - facing * H * 0.03, y - H * 0.14, H * 0.1, 0, Math.PI * 2);
     ctx.fill();
     // Un blessé tombé au combat ne dort pas.
-    if (z >= NAME_ZOOM * 0.9 && !gear) {
+    if (z >= NAME_ZOOM * 0.9 && action === Action.Sleep) {
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
       ctx.font = `600 ${Math.round(H * 0.32)}px system-ui, sans-serif`;
       const p = (s.time / 900 + hash(id, 4)) % 1;
@@ -662,7 +668,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
     ctx.lineTo(x + facing * H * 0.1, y - H * 0.02);
     ctx.lineTo(x - facing * H * 0.16, y);
   } else {
-    const swing = pose === 'walk' || pose === 'run' ? Math.sin(s.time * (pose === 'run' ? 0.03 : 0.016) + hash(id, 5) * 6) * (pose === 'run' ? 0.5 : 0.32) : 0.08;
+    const swing = pose === 'walk' || pose === 'run' ? Math.sin(s.time * (pose === 'run' ? 0.03 : 0.016) + hash(id, 5) * 6) * (pose === 'run' ? 0.5 : 0.32) : lunge !== null ? 0.42 + 0.14 * lunge : 0.08;
     for (const sgn of [1, -1]) {
       ctx.moveTo(x, hipY);
       ctx.lineTo(x + Math.sin(swing * sgn) * H * 0.46, y);
@@ -757,7 +763,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
     ctx.fill();
   }
 
-  if (gear) drawArms(ctx, shoulderX, shoulderY, H, facing, action === Action.Fight, t.color, gear, s.time, id);
+  if (gear) drawArms(ctx, shoulderX, shoulderY, H, facing, lunge !== null, t.color, gear, s.time, id);
 
   // Tête et cheveux (plus longs chez les femmes).
   const hr = H * 0.13;
@@ -852,7 +858,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (
   const taken: [number, number, number, number][] = [];
   const order: number[] = [];
   for (let k = 0; k < v.id.length; k++) if (v.id[k] === s.selectedId) order.unshift(k);
-  if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId && v.action[k] !== Action.Fight && !(v.gear[k] & Gear.Aboard)) order.push(k);
+  if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId && !(v.gear[k] && (v.action[k] === Action.Fight || v.action[k] === Action.Defend || v.action[k] === Action.Fallen)) && !(v.gear[k] & Gear.Aboard)) order.push(k);
   for (const k of order) {
     const sx = screenX(cam, s.x[k], worldW), sy = screenY(cam, s.y[k]);
     if (offscreen(cam, sx, sy, 40)) continue;
