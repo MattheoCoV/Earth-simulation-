@@ -12,14 +12,17 @@ export const PERSON_HEIGHT = 0.05;
 const SKIN: [number, number, number][] = [[214, 170, 128], [190, 140, 100], [160, 112, 76], [128, 88, 60], [100, 68, 46]];
 const HAIR: [number, number, number][] = [[36, 28, 22], [58, 40, 26], [24, 20, 18], [92, 62, 36]];
 
+/** Au-delà de ce déplacement (cases entre deux états), un combattant charge, et un soldat regarde où il marche. */
+const CHARGE = 0.012;
+
 type Pose = 'stand' | 'walk' | 'run' | 'sit' | 'bend' | 'kneel' | 'lie';
 
-function poseOf(action: Action, moving: boolean): Pose {
-  if (action === Action.Sleep) return 'lie';
+function poseOf(action: Action, speed: number): Pose {
+  if (action === Action.Sleep || action === Action.Fallen) return 'lie';
   if (action === Action.Flee) return 'run';
-  // En bataille on se bouscule, mais on ne se promène pas.
-  if (action === Action.Fight) return 'stand';
-  if (moving) return 'walk';
+  // On charge en courant ; dans la mêlée, on se bat sur place.
+  if (action === Action.Fight) return speed > CHARGE ? 'run' : 'stand';
+  if (speed > 0.002) return 'walk';
   switch (action) {
     case Action.Idle:
     case Action.EatProvisions:
@@ -179,11 +182,11 @@ export class People3D {
       const speed = Math.hypot(f.vx[k], f.vy[k]);
       const moving = speed > 0.002;
       const act = v.action[k] as Action;
-      const pose = act === Action.Assemble && !moving && v.leaders[v.tribe[k]] === v.id[k] ? 'stand' : poseOf(act, moving);
+      const pose = act === Action.Assemble && !moving && v.leaders[v.tribe[k]] === v.id[k] ? 'stand' : poseOf(act, speed);
       // Regard : dans le sens de la marche ; sinon vers le feu du camp s'il est tout près ; sinon une direction à soi.
       let want = this.heading.get(id) ?? hash(id, 5) * Math.PI * 2;
       const front = facingOf(gear);
-      if (front !== null) want = Math.atan2(Math.cos(front), Math.sin(front));
+      if (front !== null && (act === Action.Fight || speed <= CHARGE)) want = Math.atan2(Math.cos(front), Math.sin(front));
       else if (moving) want = Math.atan2(f.vx[k], f.vy[k]);
       else if (pose === 'sit' || pose === 'kneel') {
         let cdx = tribe.campX - f.x[k];
@@ -238,13 +241,18 @@ export class People3D {
         a1 = 0.1;
         a2 = -0.1;
       }
-      const fighting = v.action[k] === Action.Fight;
+      const fighting = act === Action.Fight && pose === 'stand';
       const rides = (gear & Gear.Mounted) > 0 && pose !== 'lie';
       if (gear && pose !== 'lie') {
         // Le bouclier devant soi, la lance droite, ou pointée quand on se bat.
         a1 = -1.1;
         a2 = fighting ? -1.25 + work * 0.3 : -0.75;
-        if (fighting) lean = 0.22;
+        if (fighting) {
+          // Une jambe devant, l'autre derrière : on se fend pour frapper.
+          lean = 0.22 + work * 0.08;
+          l1 = -0.4 - work * 0.15;
+          l2 = 0.35 + work * 0.12;
+        }
       }
       if (rides) {
         l1 = l2 = -0.5;
@@ -256,7 +264,9 @@ export class People3D {
         s.set(size * (pose === 'lie' ? 0.5 : 0.3), 1, size * 0.26);
         this.shade.add(M.compose(p, q.identity(), s));
       }
-      p.set(x, ground, y);
+      // Dans la mêlée, chacun avance d'un pas pour frapper, puis recule.
+      const step = fighting ? work * size * 0.1 : 0;
+      p.set(x + Math.sin(cur) * step, ground, y + Math.cos(cur) * step);
       q.setFromAxisAngle(up, cur);
       s.setScalar(size);
       B.compose(p, q, s);

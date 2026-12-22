@@ -269,7 +269,7 @@ export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chr
     if (form === 'moais' && !seaside(world, spot[0], spot[1])) form = 'tetes';
     const name = `${lookOf(form)[0]} de ${w.to}`;
     p.monuments.push({ kind: w.kind, form, tribe: t.id, x: spot[0], y: spot[1], built: 0, began: tick, done: 0, name, who: w.who, culture: { ...t.culture, tradition: lookOf(form)[2] ?? t.culture.tradition }, wonder: false, closed: false, ruin: false });
-    chronicle.add(tick, `${w.why}. On apporte les premières pierres ${of(name)} : il faudra des années.`, t.id);
+    chronicle.add(tick, `${w.why}. Le chantier ${of(name)} commence : il faudra des années.`, t.id);
   }
 }
 
