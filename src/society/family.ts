@@ -8,6 +8,7 @@ import { describeTraits } from '../mind/personality';
 import type { World } from '../world/world';
 import type { Climate } from '../climate/climate';
 import { FIELD_LAND, tillage } from '../mind/farm';
+import { tributeMouths } from './realm';
 import { BAND_SIZE, BIG_VILLAGE, isVillage, splitReason } from './cohesion';
 
 /** Durée d'une grossesse, en jours. */
@@ -93,6 +94,8 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   // Un village défriche et cultive autour de lui, d'autant plus qu'il a de quoi ouvrir et enrichir la terre.
   // Une cité fait venir le grain de plus loin, et l'écriture permet de le compter, de le répartir et de prévoir.
   if (isVillage(t)) cap += FIELD_LAND * (world.plants[cy * W + ((cx + W) % W)] / 255) * tillage(t) * (t.city ? 1.5 : 1) * (t.found.includes('writing') ? 1.4 : 1);
+  // Le tribut nourrit des bouches au loin, et en retire à ceux qui le versent.
+  cap = Math.max(5, cap + tributeMouths(t));
   t.capacity = t.capacity > 0 ? t.capacity * 0.995 + cap * 0.005 : cap;
 }
 

@@ -14,7 +14,7 @@ import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawSta
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
 import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/inspector';
-import { drawAnomalies, drawTies, type AnomalyView } from './render/politics';
+import { drawAnomalies, drawRoads, drawTies, type AnomalyView } from './render/politics';
 import { drawTerritory, territoryOutlines, type Outline } from './render/territoryLayer';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
@@ -909,6 +909,7 @@ function draw(now: number) {
     drawTerritory(ctx, camera, rangeOutlines, colors, world.width, selectedTribe, true);
     drawTerritory(ctx, camera, outlines, colors, world.width, selectedTribe);
   }
+  if (latest && world) drawRoads(ctx, camera, latest.people.tribes, world.width);
   if (world) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
   let torches: ReturnType<typeof drawStanding> = [];

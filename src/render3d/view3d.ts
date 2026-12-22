@@ -8,6 +8,7 @@ import type { ClimateView } from '../climate/climate';
 import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
 import type { World } from '../world/world';
+import { Roads3D } from './roads3d';
 import { Camp3D, fieldRect } from './camp3d';
 import { Flora3D } from './flora3d';
 import { PERSON_HEIGHT, People3D } from './people3d';
@@ -91,6 +92,7 @@ export class View3D {
   private flora: Flora3D | null = null;
   private people: People3D | null = null;
   private camp: Camp3D | null = null;
+  private roads: Roads3D | null = null;
   private world: World | null = null;
   private climate: ClimateView | null = null;
   private burnt: Uint8Array | undefined;
@@ -196,12 +198,13 @@ export class View3D {
     this.flora?.dispose();
     this.people?.dispose();
     this.camp?.dispose();
+    this.roads?.dispose();
     for (const o of [this.rain, this.snow, this.selection]) {
       o?.geometry.dispose();
       (o?.material as THREE.Material | undefined)?.dispose();
     }
     this.scene.clear();
-    this.terrain = this.sky = this.flora = this.people = this.camp = null;
+    this.terrain = this.sky = this.flora = this.people = this.camp = this.roads = null;
     this.rain = this.snow = this.selection = null;
     this.selectionKey = '';
   }
@@ -216,7 +219,8 @@ export class View3D {
     this.flora = new Flora3D(world, terrain.heights, (x, y, m) => terrain.isWet(x, y, m), q.trees, q.shadows, q.detail, q.grass);
     this.people = new People3D(this.terrain.heights, world.width, q.shadows);
     this.camp = new Camp3D(world, this.terrain.heights, q.shadows, q.lights);
-    this.scene.add(this.terrain.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
+    this.roads = new Roads3D(terrain.heights, (x, y) => terrain.isWet(x, y, 0));
+    this.scene.add(this.terrain.group, this.roads.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
     this.scene.fog = this.sky.fog;
     if (this.look === 'pixel') {
       // Sans perspective, pas de brume au loin : tout est à la même distance.
@@ -396,6 +400,8 @@ export class View3D {
       }
     }
     flora.setCamps(clearings);
+    const cleared = this.roads?.update(tribes, world.width, cam.cx);
+    if (cleared) flora.setRoads(cleared);
     flora.update(cam.cx, cam.cy, dist, f.now);
     if (this.look === 'pixel') {
       // Vue isométrique : seuls les arbres juste devant l'endroit regardé peuvent le cacher.

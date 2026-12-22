@@ -336,6 +336,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .status { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
 .status.war { color: var(--warn); }
 .status.ally { color: #8fb36a; }
+.status.lord { color: #deb25c; }
 .status.warm { color: var(--ink); }
 
 /* Les gestes pratiques de la fiche de tribu, puis ses gens, son âge, ses savoirs. */

@@ -17,7 +17,18 @@ export function honor(p: People, i: number, amount: number, why?: string): void 
 
 /** Ce qui fait l'autorité d'une personne (le chef en place garde un avantage : on ne change pas de chef sans raison). */
 function standing(p: People, t: Tribe, i: number): number {
-  return p.prestige[i] + Math.min(p.age[i], 60) / 30 + 0.3 * p.sociability[i] + (i === t.chief ? 0.5 : 0);
+  return p.prestige[i] + Math.min(p.age[i], 60) / 30 + 0.3 * p.sociability[i] + (i === t.chief ? 0.5 + 0.3 * Math.min(2, t.dynasty) : 0) + heirloom(p, t, i);
+}
+
+const childOf = (p: People, i: number, parent: number) => parent >= 0 && (p.mother[i] === parent || p.father[i] === parent);
+
+/**
+ * Là où le chef a un palais et du grain à lui, il laisse quelque chose à ses enfants : on les écoute avant les autres.
+ * Dans une bande où tout se partage, être l'enfant du chef ne compte pas.
+ */
+function heirloom(p: People, t: Tribe, i: number): number {
+  if (t.levy <= 0 && t.hallKind !== 'palais') return 0;
+  return t.ruler >= 0 && !p.alive[t.ruler] && childOf(p, i, t.ruler) ? 0.5 + 3 * t.levy : 0;
 }
 
 /** La personne la plus respectée de la tribu (adultes seulement), ou -1. */
@@ -31,19 +42,43 @@ export function mostRespected(p: People, t: Tribe): number {
   return best;
 }
 
+/** Un frère, une sœur ou quelqu'un de presque aussi respecté conteste l'héritage : la tribu se partage, et peut se déchirer. */
+function dispute(p: People, t: Tribe, old: number, next: number, chronicle: Chronicle, tick: number): void {
+  let rival = -1;
+  for (const i of p.members[t.id] ?? []) {
+    if (i === next || !p.alive[i] || p.age[i] < 18 || p.caution[i] > 0.5) continue;
+    if (!childOf(p, i, old) && p.prestige[i] < p.prestige[next]) continue;
+    if (rival < 0 || p.prestige[i] > p.prestige[rival]) rival = i;
+  }
+  if (rival < 0) return;
+  t.grudge = Math.min(1, t.grudge + 0.3);
+  p.prestige[next] *= 0.7;
+  chronicle.add(tick, `${p.names[rival]}${childOf(p, rival, old) ? `, ${p.sex[rival] ? 'frère' : 'sœur'} de ${p.names[next]},` : ''} conteste la succession : la tribu ${t.name} est divisée.`, t.id);
+}
+
 /** Une fois par jour : le prestige s'efface un peu, et la tribu suit la personne qu'elle respecte le plus. */
 export function dailyPrestige(p: People, chronicle: Chronicle, tick: number): void {
   for (let i = 0; i < p.count; i++) if (p.alive[i]) p.prestige[i] *= 0.9993;
   for (const t of p.tribes) {
     if (t.population <= 0) continue;
-    const old = t.chief;
+    // Le dernier chef annoncé : à sa mort, un autre a pu prendre sa place dans la journée.
+    const old = t.ruler >= 0 ? t.ruler : t.chief;
     const next = mostRespected(p, t);
-    if (next === old || next < 0) continue;
-    t.chief = next;
+    if (next < 0) continue;
+    t.chief = t.ruler = next;
+    if (next === old) continue;
+    const heir = old >= 0 && !p.alive[old] && childOf(p, next, old) && (t.levy > 0 || t.hallKind === 'palais');
+    t.dynasty = heir ? t.dynasty + 1 : 0;
     if (old < 0 || tick < 24 * 2) continue; // le tout premier chef n'est pas raconté
     const male = p.sex[next] === 1;
     const why = p.fame[next] ? `, ${p.fame[next]},` : p.age[next] >= 45 ? `, ${male ? 'un ancien' : 'une ancienne'},` : `, ${describeTraits(p.traitsOf(next), male)[0]},`;
     const role = male ? 'chef' : 'cheffe';
+    if (heir) {
+      const line = t.dynasty >= 2 ? ` : c'est la ${t.dynasty + 1}e génération de la même famille` : '';
+      chronicle.add(tick, `À la mort de ${p.names[old]}, ${male ? 'son fils' : 'sa fille'} ${p.names[next]} hérite de sa place à la tête de la tribu ${t.name}${line}.`, t.id);
+      dispute(p, t, old, next, chronicle, tick);
+      continue;
+    }
     const gone = !p.alive[old] || p.tribe[old] !== t.id;
     chronicle.add(
       tick,
