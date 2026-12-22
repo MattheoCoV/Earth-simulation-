@@ -133,6 +133,7 @@ const TERRAIN_COLOR = /* glsl */ `
   // (pleine pour les terres de tous les jours, en tirets pour le pays parcouru de temps en temps).
   {
     vec2 cell = vWPos.xz;
+    col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * 0.8, uVeil);
     vec2 base = floor(cell);
     vec2 f = cell - base;
     vec4 land = texture2D(tLand, (base + 0.5) / uSize);
@@ -150,7 +151,7 @@ const TERRAIN_COLOR = /* glsl */ `
       if (distance(ls, land) > 0.02 && 1.0 - f.y < d) { d = 1.0 - f.y; along = cell.x; }
       float edge = 1.0 - smoothstep(uEdgeW * 0.6, uEdgeW, d);
       if (!core) edge *= step(0.45, fract(along * 2.5));
-      col = mix(col, land.rgb, (core ? 0.32 : 0.12) * uLand);
+      col = mix(col, land.rgb, min(0.8, (core ? 0.32 : 0.12) * uLand));
       col = mix(col, land.rgb, edge * uEdge * (core ? 0.95 : 0.6));
     }
   }
@@ -177,6 +178,7 @@ export class Terrain3D {
   private readonly uLand = { value: 0 };
   private readonly uEdge = { value: 0 };
   private readonly uEdgeW = { value: 0.1 };
+  private readonly uVeil = { value: 0 };
   private readonly copies: THREE.Group[] = [];
   private readonly disposables: { dispose(): void }[] = [];
   readonly water: THREE.Mesh;
@@ -206,9 +208,9 @@ export class Terrain3D {
     }
 
     const ground = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 });
-    patch(ground, { tAlbedo: { value: this.albedo }, tData: { value: this.data }, tLand: { value: this.landTex }, tCover: { value: cover }, tFire: { value: this.fireTex }, uLand: this.uLand, uEdge: this.uEdge, uEdgeW: this.uEdgeW }, (src) =>
+    patch(ground, { tAlbedo: { value: this.albedo }, tData: { value: this.data }, tLand: { value: this.landTex }, tCover: { value: cover }, tFire: { value: this.fireTex }, uLand: this.uLand, uEdge: this.uEdge, uEdgeW: this.uEdgeW, uVeil: this.uVeil }, (src) =>
       src
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tAlbedo, tData, tLand, tCover, tFire;\nuniform float uLand, uEdge, uEdgeW;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tAlbedo, tData, tLand, tCover, tFire;\nuniform float uLand, uEdge, uEdgeW, uVeil;')
         .replace('#include <map_fragment>', TERRAIN_COLOR)
         .replace(
           '#include <opaque_fragment>',
@@ -319,6 +321,11 @@ export class Terrain3D {
     this.uLand.value = fill;
     this.uEdge.value = edge;
     this.uEdgeW.value = width;
+  }
+
+  /** Cartes à thème : le paysage passe en gris sombre. */
+  setVeil(v: number): void {
+    this.uVeil.value = v;
   }
 
   /** Saisons : neige, herbe jaunie, brûlis, banquise. */

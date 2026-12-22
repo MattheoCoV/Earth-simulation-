@@ -1,0 +1,59 @@
+import type { TribeView } from '../agents/people';
+import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
+import { escapeHtml } from './chronicle';
+import { icon } from './icons';
+
+const STATUS_NAMES: Record<Status, [string, string]> = {
+  'en guerre': ['guerre', 'guerres'],
+  suzeraine: ['vassale', 'vassales'],
+  vassale: ['vassale', 'vassales'],
+  liguée: ['lien de ligue', 'liens de ligue'],
+  alliée: ['alliance', 'alliances'],
+  amicale: ['amitié', 'amitiés'],
+  méfiante: ['méfiance', 'méfiances'],
+  neutre: ['neutre', 'neutres'],
+};
+const DASH: Partial<Record<Status, string>> = { 'en guerre': '6 5', méfiante: '1 5' };
+
+const sw = (c: number[]) => `<span class="sw" style="background:rgb(${c.join(',')})"></span>`;
+const sws = (g: TribeView[]) => g.slice(0, 3).map((t) => sw(t.color)).join('');
+const line = (s: Status) =>
+  `<svg width="26" height="8" aria-hidden="true"><line x1="2" y1="4" x2="24" y2="4" stroke="rgb(${STATUS_COLOR[s].join(',')})" stroke-width="${s !== 'amicale' && s !== 'méfiante' ? 3 : 2}" stroke-linecap="round" ${DASH[s] ? `stroke-dasharray="${DASH[s]}"` : ''}/></svg>`;
+
+/** La clé de la carte à thème affichée : ce que veulent dire les couleurs et les traits. */
+export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, ages: string[], worldW: number): string {
+  if (mode === 'normal') return '';
+  const alive = tribes.filter((t) => t.population > 0);
+  const f = focus >= 0 && tribes[focus]?.population ? tribes[focus] : null;
+  const acts = f
+    ? `<div class="key-acts"><button data-key="sheet">${icon('book-open', 14)}Sa fiche</button><button data-key="all">${icon('x', 14)}Toutes les tribus</button></div>`
+    : `<details><summary>Voir de près</summary><div class="key-regions">${regions(tribes, worldW)
+        .slice(0, 6)
+        .map((g) => `<button data-key="region" data-tribe="${g[0].id}"><span>${sws(g)}</span>${escapeHtml(g[0].name)}${g.length > 1 ? `<i>et ${g.length - 1} voisine${g.length > 2 ? 's' : ''}</i>` : ''}</button>`)
+        .join('')}<button data-key="planet">${icon('globe', 14)}Toute la planète</button></div></details>`;
+  if (mode === 'territoires') {
+    const c = f ? f.color : [241, 230, 210];
+    return `<h2>${f ? `${sw(f.color)}Terres de ${escapeHtml(f.name)}` : 'Territoires'}</h2>
+      <ul><li><span class="land" style="border-color:rgb(${c.join(',')});background:rgba(${c.join(',')},.35)"></span>Terres tenues${f ? `<b>${f.land}</b>` : ''}</li>
+      <li><span class="land roam" style="border-color:rgb(${c.join(',')})"></span>Pays parcouru parfois</li></ul>
+      ${f ? '' : '<p>Touchez des terres pour voir à qui elles sont.</p>'}${acts}`;
+  }
+  if (mode === 'ages') {
+    const count = ages.map((a) => alive.filter((t) => t.age === a).length);
+    return `<h2>Âges</h2><ul>${ages.map((a, k) => `<li class="${count[k] ? '' : 'none'}">${sw(AGE_COLORS[k])}${a}<b>${count[k] || ''}</b></li>`).join('')}</ul>${acts}`;
+  }
+  if (f) {
+    const n = (s: Status) => f.ties.filter((t) => t.status === s).length;
+    const unknown = alive.length - 1 - f.ties.length;
+    const rows = STATUS_ORDER.filter((s) => n(s)).map((s) => `<li>${sw(STATUS_COLOR[s])}${s.charAt(0).toUpperCase() + s.slice(1)}<b>${n(s)}</b></li>`);
+    if (unknown > 0) rows.push(`<li>${sw(UNKNOWN_COLOR)}Jamais rencontrée<b>${unknown}</b></li>`);
+    return `<h2>${sw(SELF_COLOR)}Vu par ${escapeHtml(f.name)}</h2><ul>${rows.join('')}</ul>${acts}`;
+  }
+  const pairs = tiePairs(tribes, true);
+  const rows = STATUS_ORDER.filter((s) => s !== 'neutre' && s !== 'suzeraine').map((s) => {
+    // Une vassale et sa suzeraine : un seul lien, quel que soit le côté d'où on le regarde.
+    const n = pairs.filter((p) => p.status === s || (s === 'vassale' && p.status === 'suzeraine')).length;
+    return `<li class="${n ? '' : 'none'}">${line(s === 'vassale' ? 'suzeraine' : s)}${STATUS_NAMES[s][n > 1 ? 1 : 0].replace(/^./, (c) => c.toUpperCase())}<b>${n}</b></li>`;
+  });
+  return `<h2>Diplomatie</h2><ul>${rows.join('')}</ul><p>Touchez une tribu pour voir le monde à travers elle.</p>${acts}`;
+}

@@ -1,3 +1,4 @@
+import { drawTribeMarks, type TribeMark } from '../render/tribeMarks';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -5,12 +6,14 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { PeopleView } from '../agents/people';
 import type { ClimateView } from '../climate/climate';
+import type { TribeView } from '../agents/people';
 import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
 import { fieldRect, villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
+import { Roads3D } from './roads3d';
 import { Flora3D } from './flora3d';
 import { PERSON_HEIGHT, People3D } from './people3d';
 import { Sky } from './sky';
@@ -107,6 +110,7 @@ export class View3D {
   private flora: Flora3D | null = null;
   private people: People3D | null = null;
   private camp: Camp3D | null = null;
+  private roads: Roads3D | null = null;
   private world: World | null = null;
   private climate: ClimateView | null = null;
   private burnt: Uint8Array | undefined;
@@ -219,12 +223,13 @@ export class View3D {
     this.flora?.dispose();
     this.people?.dispose();
     this.camp?.dispose();
+    this.roads?.dispose();
     for (const o of [this.rain, this.snow, this.selection]) {
       o?.geometry.dispose();
       (o?.material as THREE.Material | undefined)?.dispose();
     }
     this.scene.clear();
-    this.terrain = this.sky = this.flora = this.people = this.camp = null;
+    this.terrain = this.sky = this.flora = this.people = this.camp = this.roads = null;
     this.rain = this.snow = this.selection = null;
     this.selectionKey = '';
   }
@@ -239,7 +244,8 @@ export class View3D {
     this.flora = new Flora3D(world, terrain.heights, (x, y, m) => terrain.isWet(x, y, m), q.trees, q.shadows, q.detail, q.grass, this.look === '32' || this.look === '64');
     this.people = new People3D(this.terrain.heights, world.width, q.shadows);
     this.camp = new Camp3D(world, this.terrain.heights, q.shadows, q.lights);
-    this.scene.add(this.terrain.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
+    this.roads = new Roads3D(terrain.heights, (x, y) => terrain.isWet(x, y, 0));
+    this.scene.add(this.terrain.group, this.roads.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
     this.scene.fog = this.sky.fog;
     if (this.iso) {
       // Sans perspective, pas de brume au loin : tout est à la même distance.
@@ -395,7 +401,9 @@ export class View3D {
     const dist = this.placeCamera(cam);
     terrain.place(cam.cx);
     // Les territoires restent lisibles à tous les zooms : un voile plus fort de loin, une frontière fine de près.
-    terrain.setLandLook(cam.zoom < 20 ? 1 : cam.zoom < 80 ? 1 - (0.6 * (cam.zoom - 20)) / 60 : 0.4, 1, Math.min(0.45, Math.max(0.03, 6 / cam.zoom)));
+    terrain.setVeil(this.veil);
+    if (this.veil > 0) terrain.setLandLook(1.9, 1, Math.min(0.45, Math.max(0.05, 8 / cam.zoom)));
+    else terrain.setLandLook(cam.zoom < 20 ? 1 : cam.zoom < 80 ? 1 - (0.6 * (cam.zoom - 20)) / 60 : 0.4, 1, Math.min(0.45, Math.max(0.03, 6 / cam.zoom)));
 
     // Le jour et la nuit apparaissent et disparaissent en douceur.
     this.showNight += ((f.daylight ? 1 : 0) - this.showNight) * Math.min(1, f.dt / 400);
@@ -427,7 +435,11 @@ export class View3D {
         clearings.push([t.campX + fx + size / 2, t.campY, 0.36]);
       }
     }
+    // Sur une carte à thème, les arbres cacheraient les territoires.
+    flora.group.visible = this.veil === 0;
     flora.setCamps(clearings);
+    const cleared = this.roads?.update(tribes, world.width, cam.cx);
+    if (cleared) flora.setRoads(cleared);
     flora.update(cam.cx, cam.cy, dist, f.now);
     if (this.iso) {
       // Vue isométrique : seuls les arbres juste devant l'endroit regardé peuvent le cacher (ou juste devant le village entier).
@@ -616,8 +628,18 @@ export class View3D {
     return { kind: 'tile', x: ((Math.floor(g[0]) % W) + W) % W, y: Math.floor(g[1]) };
   }
 
+  /** Où tombe un point du sol à l'écran (null : derrière la caméra). */
+  screenOf(x: number, y: number): [number, number] | null {
+    if (!this.terrain) return null;
+    const pt = { x: 0, y: 0 };
+    return this.project(x, Math.max(0, this.terrain.heights.at(x, y)), y, pt) ? [pt.x, pt.y] : null;
+  }
+
+  /** Cartes à thème : le paysage s'efface (0 : normal, 1 : gris sombre) sous des territoires plus francs. */
+  veil = 0;
+
   /** Noms des tribus (et de la personne choisie) par-dessus la vue, sur le calque 2D. */
-  drawLabels(ctx: CanvasRenderingContext2D, f: Frame3D): void {
+  drawLabels(ctx: CanvasRenderingContext2D, f: Frame3D, tag: (t: TribeView) => string = (t) => `${t.name} · ${t.population}`, focus = -1, always = false): void {
     const v = f.people;
     if (!v || !this.terrain) return;
     const hs = this.terrain.heights;
@@ -636,25 +658,18 @@ export class View3D {
       ctx.fillText(s, x, y);
       ctx.globalAlpha = 1;
     };
-    const alpha = z < 70 ? 1 : Math.max(0, 1 - (z - 70) / 60);
+    const marks: TribeMark[] = [];
+    const alpha = z < 70 || always ? 1 : Math.max(0, 1 - (z - 70) / 60);
     if (alpha > 0)
       for (const t of v.tribes) {
         if (t.population <= 0) continue;
         const x = this.wrapX(t.campX, f.cam.cx);
         if (!this.project(x, Math.max(0, hs.at(x, t.campY)), t.campY, pt)) continue;
         if (pt.x < -80 || pt.y < -40 || pt.x > this.viewW + 80 || pt.y > this.viewH + 40) continue;
-        if (z < PEOPLE_ZOOM) {
-          // De loin : un repère de la couleur de la tribu.
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
-          ctx.fillStyle = `rgb(${t.color.join(',')})`;
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = 'rgba(16,13,9,0.9)';
-          ctx.stroke();
-        }
-        text(`${t.name} · ${t.population}`, pt.x, pt.y - (z < PEOPLE_ZOOM ? 12 : Math.min(60, 0.5 * z + 14)), 13, alpha);
+        if (z < PEOPLE_ZOOM || always) marks.push({ x: pt.x, y: pt.y, text: tag(t), color: t.color, weight: t.population, first: t.id === focus });
+        else text(tag(t), pt.x, pt.y - Math.min(60, 0.5 * z + 14), 13, alpha);
       }
+    drawTribeMarks(ctx, marks);
     if (f.selectedPerson >= 0 && z >= PEOPLE_ZOOM) {
       const k = v.id.indexOf(f.selectedPerson);
       if (k >= 0 && k < f.x.length) {

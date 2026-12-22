@@ -150,6 +150,10 @@ function makeShape(shape: Shape, detail: number): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
+/** Repérage des chemins dégagés, sur une grille de 14 points par case. */
+const ROAD_GRID = 14;
+const roadCell = (x: number, y: number, W: number) => Math.floor(y * ROAD_GRID) * W * ROAD_GRID + (((Math.floor(x * ROAD_GRID) % (W * ROAD_GRID)) + W * ROAD_GRID) % (W * ROAD_GRID));
+
 /**
  * Arbres, buissons et rochers en 3D autour de l'endroit regardé, quand on s'approche.
  * Placés au hasard mais toujours au même endroit (hasard tiré du numéro de la case) ; leur nombre
@@ -173,6 +177,7 @@ export class Flora3D {
   private burnt: Uint8Array | undefined;
   /** Clairières (centres et rayons des camps), sans arbres. */
   private camps: [number, number, number][] = [];
+  private readonly roadCells = new Set<number>();
   private campKey = '';
 
   constructor(
@@ -243,6 +248,13 @@ export class Flora3D {
   setClimate(c: ClimateView, burnt?: Uint8Array): void {
     this.climate = c;
     this.burnt = burnt;
+    this.stale = true;
+  }
+
+  /** Les chemins restent dégagés : ni arbre ni herbe haute sur leurs points (en cases). */
+  setRoads(points: [number, number][]): void {
+    this.roadCells.clear();
+    for (const [x, y] of points) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.roadCells.add(roadCell(x + dx / ROAD_GRID, y + dy / ROAD_GRID, this.world.width));
     this.stale = true;
   }
 
@@ -361,6 +373,7 @@ export class Flora3D {
       if (h < 0.035) return;
       if (shape !== GRASS && this.isWet(x, y, size * (shape === 4 ? 0.3 : 0.6))) return;
       if (shape === GRASS && this.isWet(x, y, 0)) return;
+      if (this.roadCells.size && this.roadCells.has(roadCell(x, y, W))) return;
       for (const c of this.camps) {
         let dx = Math.abs(c[0] - x);
         if (dx > W / 2) dx = W - dx;

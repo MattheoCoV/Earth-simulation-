@@ -1,3 +1,4 @@
+import { TRIBE_COLORS } from '../society/colors';
 import { cohesion } from '../society/cohesion';
 import { Job, JOB_NAMES, abandonTrades, dailyTrades, digWell, freshTrades, jobsLine, performRaise, performWork, type Site } from '../society/trades';
 import { seasonalAmplitude, type Climate } from '../climate/climate';
@@ -20,6 +21,7 @@ import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
 import { type Culture, dailyCulture, firstCulture } from '../society/culture';
+import { dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
 import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
 import { Territory, dailyLand, foreignLand, markLand } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
@@ -216,6 +218,21 @@ export interface Tribe {
   grudge: number;
   levyBan: number;
   told: number;
+  /** Liens de pouvoir (voir society/realm.ts, qui explique chaque valeur) ; dernier chef annoncé, héritiers de suite. */
+  overlord: number;
+  bond: '' | 'serment' | 'conquête';
+  tribute: number;
+  swornTo: number;
+  bondSince: number;
+  strain: number;
+  paid: boolean;
+  flow: number;
+  demanded: Record<number, number>;
+  league: string;
+  roads: Record<number, number>;
+  kingdom: boolean;
+  ruler: number;
+  dynasty: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -259,15 +276,6 @@ export const WATER_MIN = 45;
 export const NEAR = 0.3;
 /** Au-delà, on est compté parmi ceux qui commencent à avoir faim (sous le seuil où l'on partage avec eux). */
 const HUNGRY = 0.45;
-
-const TRIBE_COLORS: [number, number, number][] = [
-  [235, 87, 87],
-  [242, 201, 76],
-  [86, 204, 242],
-  [187, 107, 217],
-  [111, 207, 151],
-  [242, 153, 74],
-];
 
 /**
  * Tous les habitants, stockés « à plat » (une colonne par propriété).
@@ -824,6 +832,7 @@ export function updatePeople(
     dailySpeech(people, rng, chronicle, tick);
     dailyLand(people, land, chronicle, tick);
     dailyDiplomacy(people, rng, chronicle, tick, W);
+    dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
@@ -1152,6 +1161,9 @@ export function freshTribeState() {
     askedAt: -1e9,
     heldBack: {},
     ...freshTrades(),
+    ...freshRealm(),
+    ruler: -1,
+    dynasty: 0,
   };
 }
 
@@ -1304,6 +1316,8 @@ export interface PeopleView {
   tribes: TribeView[];
 }
 
+const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, vassals: [], kingdom: false, league: '', roads: [] };
+
 /** Ce que l'affichage reçoit d'une tribu. */
 export interface TribeView {
   id: number;
@@ -1337,6 +1351,7 @@ export interface TribeView {
   allies: number[];
   atWar: number[];
   ties: TieView[];
+  realm: RealmView;
   /** Le chef et son caractère. */
   chief: string;
   /** Malades de la fièvre en ce moment (0 = pas d'épidémie). */
@@ -1425,6 +1440,7 @@ export function packPeople(p: People): PeopleView {
       allies: [],
       atWar: [],
       ties: [],
+      realm: NO_REALM,
       chief: '',
       sick: 0,
       found: '',
@@ -1454,6 +1470,7 @@ export function packPeople(p: People): PeopleView {
     v2.allies = t.allies.filter((id) => p.tribes[id].population > 0);
     v2.atWar = t.atWar.filter((id) => p.tribes[id].population > 0);
     v2.ties = ties(p, t);
+    v2.realm = realmView(p, t);
     const c = v.leaders[t.id];
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;

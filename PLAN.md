@@ -159,6 +159,12 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
 28. **Voir le territoire des tribus** (demande de Mat : « on n'a que le cercle ») : les terres de chaque tribu (là où ses gens chassent et cueillent tous les jours) sont dessinées avec un aplat léger et une frontière nette aux coins adoucis, à tous les zooms ; le pays qu'elle parcourt de temps en temps est entouré de pointillés. On se souvient plus longtemps des pays où l'on a vécu (la marque s'efface en ~1 an et demi au lieu de ~5 mois). La fiche de tribu dit combien de cases elle tient. Les contours (`territoryOutlines`) servent aussi à la vue 3D.
 29. **Retours de Mat (22/12)** : les boutons des tribus répondent toujours (la barre se redessinait plusieurs fois par seconde en ×20 et le clic se perdait : on ne la redessine plus pendant un appui, et bouton par bouton) ; la préhistoire compte sept âges (Paléolithique inférieur, moyen, supérieur, Mésolithique, Néolithique, Chalcolithique, âge du bronze) avec deux nouvelles découvertes, le cuivre et le bronze (outils plus durables, chasse et combat plus forts), et l'Antiquité reste pour plus tard ; la fiche de tribu devient pratique (boutons « Le camp », « Ses terres », « Suivre le chef », évolution de la population sur un an, âge et ce qui manque pour le suivant, enfants/adultes/anciens, santé, faim, soif, ce que font ses gens, part de la tribu qui porte chaque savoir) ; la légende est complète (carte, âges, boutons) ; les territoires restent visibles de près : frontières nettes case par case en 3D (pleines pour les terres, en tirets pour le pays parcouru), traits plus épais en 2D quand on zoome.
 
+**S'y retrouver avec beaucoup de tribus** (demande de Mat, 22/12) :
+    - **Une couleur par tribu** : 24 couleurs distinctes au lieu de 6 (dès la 7e tribu, deux tribus portaient la même), et plus jamais deux tribus du même nom à la naissance d'une nouvelle.
+    - **L'histoire en grand** : presque tout l'écran. Population, terres ou savoirs ; tout, 50 ans ou 10 ans. Les 8 plus grandes tribus sont en couleur, les autres en gris ; la liste classée sert de légende et permet de choisir qui comparer. « Une par une » donne à chaque tribu son petit graphique, à la même échelle. Les grands moments sont rangés sur une ligne par sorte.
+    - **Des cartes à thème**, en 2D et en relief (`render/mapModes.ts`) : territoires, diplomatie (tout le monde, ou vue par une tribu), âges. « Voir de près » saute d'une région habitée à l'autre.
+    - **Des noms qui ne se chevauchent plus** sur la carte (`render/tribeMarks.ts`).
+
 ### Vers l'Antiquité (Mat, 22/12)
 
 L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux et empires y vivent côte à côte. Recherche et conception : https://claude.ai/artifact/33CMdzASgbmw3mTMhtBpdm. Une seule partie, la normale : chaque peuple part de zéro, il n'y a pas de départ avancé. L'entrée dans l'Antiquité se fera par la ville et l'écriture.
@@ -182,8 +188,15 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **Cité** : plus de 130 habitants, un grenier, un temple ou un palais, des métiers. Elle reçoit un nom et des maisons de brique ; elle cesse d'être une cité si elle se vide.
     - **Grandir encore** : des scribes et des règles écrites repoussent la limite de ceux qui peuvent vivre ensemble au-delà de 200.
     - **L'Antiquité** : une cité et l'écriture, avec ou sans métal.
-    - Les routes viendront avec l'étape 33, où la distance compte.
-33. **Soumettre ou s'allier** : conquête, tribut, serments, vassaux, ligues, successions.
+33. **Soumettre ou s'allier** (`society/realm.ts`) :
+    - **Exiger** : un chef ambitieux dont le village déborde ou dont le palais a besoin de grain demande une part des récoltes à un voisin plus faible. Il cède, ou refuse et risque la guerre. Une victoire peut soumettre au lieu de piller.
+    - **Jurer** : un village menacé ou affamé offre sa fidélité contre une protection. Une alliance très inégale peut finir de la même façon.
+    - **Tenir** : le tribut part chaque année et se perd en partie en chemin. La faim, la distance et les rancunes usent la fidélité ; un suzerain généreux et des croyances communes l'entretiennent. Un suzerain doit défendre ses vassaux.
+    - **Rompre** : le serment est juré à une personne. À la mort du chef, chaque vassal jure de nouveau ou s'en va, et d'autres peuvent suivre.
+    - **Ligues** : trois villages alliés et de force comparable se promettent une défense commune, sans maître.
+    - **Successions** : quand le chef a un palais et du grain à lui, son enfant hérite. Un frère ou un rival peut contester et diviser la tribu.
+    - **Routes** : à force d'allées et venues, un chemin devient une route, qui rapproche les villages. Des villages voisins se rendent visite et échangent leurs surplus.
+    - Un vassal peut avoir ses propres vassaux. Le jeu reconnaît un royaume (une cité ou un palais, et au moins deux vassaux), il ne le décide jamais.
 34. **Empires** : provinces, gouverneurs, relais, révoltes, effondrement.
 35. **Le reste de l'époque** : fer, chevaux, navires, monnaie, lois, conseils et citoyens.
 
