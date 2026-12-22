@@ -11,7 +11,7 @@ import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
 import { Gear } from '../society/war';
 import { drawStall, stalls } from './market';
-import { STELE, UNDYED, drawStele } from './civic';
+import { MONUMENT_SIZE, STELE, UNDYED, drawStele } from './civic';
 import { drawArms, drawCampThing, drawHelmet, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
 
@@ -160,7 +160,7 @@ function streetsOf(plan: VillagePlan): [number, Path2D][] {
 
 /** Les champs autour du village : terre, sillons, puis plantes qui verdissent et dorent en mûrissant. */
 function drawFields(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView, sx: number, sy: number): void {
-  const z = s.cam.zoom, plan = fieldPlan(t, s.v.tribes, s.waters);
+  const z = s.cam.zoom, plan = fieldPlan(t, s.v.tribes, s.waters, s.v.monuments);
   if (!plan.plots.length && !plan.lanes.length) return;
   let d = drawn.get(plan);
   if (!d) {
@@ -267,6 +267,23 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
   if (z < PEOPLE_ZOOM) return torches;
   const items: { y: number; draw: () => void }[] = [];
 
+  // Les monuments restent, même quand la cité qui les a bâtis n'est plus là.
+  if (z >= CAMP_ZOOM)
+    for (const m of v.monuments) {
+      const x = screenX(cam, m.x, worldW), y = screenY(cam, m.y);
+      if (m.built < 0.02 || offscreen(cam, x, y, 0.5 * z)) continue;
+      const colors = tribePalette({ culture: m.culture, color: v.tribes[m.tribe].color }, s.biomeAt(m.x, m.y));
+      items.push({
+        y,
+        draw: () => {
+          // Une ruine : la pluie a emporté les couleurs, et le haut est tombé.
+          if (m.ruin) ctx.filter = 'saturate(0.45) brightness(0.88)';
+          drawBuilding(ctx, m.culture, m.kind, colors, x, y, MONUMENT_SIZE[m.kind] * z, 0, m.ruin ? Math.min(0.8, m.built) : m.built);
+          ctx.filter = 'none';
+        },
+      });
+    }
+
   for (const t of v.tribes) {
     if (t.population <= 0) continue;
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
@@ -277,7 +294,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       const size = HOME_SIZE * (0.6 + 0.4 * Math.min(1, t.shelter));
       plan.homes.forEach((h) => stand(home, h.x, h.y, size * h.size, h.rot));
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
-      for (const o of fieldPlan(t, v.tribes, s.waters).outskirts) stand(o.kind, o.x, o.y, size * o.size, o.rot);
+      for (const o of fieldPlan(t, v.tribes, s.waters, v.monuments).outskirts) stand(o.kind, o.x, o.y, size * o.size, o.rot);
       if (t.wall > 0.02) for (const w of plan.wall.slice(0, Math.round(t.wall * plan.wall.length))) stand('rempart', w[0], w[1], 0.056, wallFacing(w));
       if (t.food > 0.05 && t.dries) items.push({ y: sy + RACK[1] * z, draw: () => rack(ctx, sx + RACK[0] * z, sy + RACK[1] * z, z, t) });
       else if (t.food > 0.05) items.push({ y: sy + PILE[1] * z, draw: () => pile(ctx, sx + PILE[0] * z, sy + PILE[1] * z, z, t) });

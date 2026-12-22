@@ -1,6 +1,7 @@
 import type { TribeView } from '../agents/people';
 import { elide } from '../core/french';
 import type { TieView } from '../society/diplomacy';
+import type { FaithView } from '../society/faith';
 import { MARKS } from '../society/money';
 
 /**
@@ -9,8 +10,9 @@ import { MARKS } from '../society/money';
  * - diplomatie : qui est allié, en guerre, ami ou méfiant (tout le monde, ou vu par une seule tribu) ;
  * - ages : où en est chaque tribu, de la pierre taillée à l'Antiquité.
  * - monnaies : avec quoi l'on paie, et jusqu'où circulent les pièces d'une cité.
+ * - religions : le dieu ou la parole que suit chaque village.
  */
-export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'ages' | 'monnaies';
+export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'ages' | 'monnaies' | 'religions';
 export type Status = TieView['status'];
 type Rgb = [number, number, number];
 
@@ -20,6 +22,7 @@ export const MAP_MODES: { id: MapMode; label: string; icon: string }[] = [
   { id: 'diplomatie', label: 'Diplomatie', icon: 'handshake' },
   { id: 'ages', label: 'Âges', icon: 'milestone' },
   { id: 'monnaies', label: 'Monnaies', icon: 'coins' },
+  { id: 'religions', label: 'Religions', icon: 'landmark' },
 ];
 
 export const STATUS_COLOR: Record<Status, Rgb> = {
@@ -55,6 +58,23 @@ export const AGE_COLORS: Rgb[] = [
 export const SILVER_COLOR: Rgb = [206, 212, 216];
 export const BARTER_COLOR: Rgb = [128, 112, 92];
 
+/** À partir de cette part de ses gens, une religion est celle du village (voir society/faith.ts). */
+const FAITHFUL = 0.35;
+const faithWords = (f: FaithView) => (f.form === 'dieu' ? f.name : `parole de ${f.name}`);
+
+/** Les religions suivies, la plus répandue d'abord. */
+export function faithZones(tribes: TribeView[]): { name: string; from: TribeView; users: number }[] {
+  const out = new Map<number, { name: string; from: TribeView; users: number }>();
+  for (const t of tribes) {
+    const f = t.population > 0 ? t.faiths[0] : undefined;
+    if (!f || f.share < FAITHFUL) continue;
+    const z = out.get(f.id) ?? { name: faithWords(f), from: tribes[f.from], users: 0 };
+    z.users++;
+    out.set(f.id, z);
+  }
+  return [...out.values()].sort((a, b) => b.users - a.users);
+}
+
 /** Les monnaies qui circulent, la plus répandue d'abord : la cité qui les frappe, et les villages qui s'en servent. */
 export function coinZones(tribes: TribeView[]): { from: TribeView; users: TribeView[] }[] {
   const out = new Map<number, TribeView[]>();
@@ -82,6 +102,7 @@ export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ag
     let c = t.color;
     if (mode === 'ages') c = AGE_COLORS[Math.min(AGE_COLORS.length - 1, Math.max(0, ages.indexOf(t.age)))];
     else if (mode === 'monnaies') c = t.money.coin >= 0 ? tribes[t.money.coin].color : t.money.weighed ? SILVER_COLOR : BARTER_COLOR;
+    else if (mode === 'religions') c = t.faiths[0]?.share >= FAITHFUL ? tribes[t.faiths[0].from].color : BARTER_COLOR;
     else if (mode === 'diplomatie') {
       const s = seen.get(t.id);
       c = focus < 0 ? realmColor(tribes, t) : t.id === focus ? SELF_COLOR : s ? STATUS_COLOR[s] : UNKNOWN_COLOR;
@@ -95,6 +116,7 @@ export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ag
 export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t: TribeView) => string {
   if (mode === 'territoires') return (t) => `${t.name} · ${t.land} case${t.land > 1 ? 's' : ''}`;
   if (mode === 'ages') return (t) => `${t.name} · ${t.age}`;
+  if (mode === 'religions') return (t) => `${t.name} · ${t.faiths[0]?.share >= FAITHFUL ? elide(faithWords(t.faiths[0])) : 'ses esprits'}`;
   if (mode === 'monnaies') return (t) => `${t.name} · ${t.money.coin >= 0 ? MARKS[t.money.mark].name.replace('la pièce ', '') : t.money.weighed ? 'argent pesé' : 'troc'}`;
   if (mode === 'diplomatie') {
     if (focus < 0) return realmTitle;

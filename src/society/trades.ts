@@ -7,6 +7,7 @@ import { BAND_SIZE, isVillage } from './cohesion';
 import { isCaptive, isFree, isHired } from './bondage';
 import { LEVY_CAP, hasLaw, wrong } from './laws';
 import { head, shake, title, vacancy, will } from './polity';
+import { building, raiseMonument } from './monuments';
 import { forgeArms, metalOf } from './war';
 
 /**
@@ -62,7 +63,7 @@ export const JOB_REASONS: Record<Job, string> = {
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
-export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port';
+export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument';
 
 /** Un chantier en mots : ce que fait celui qui y travaille, et son nom dans la fiche de tribu. */
 export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
@@ -70,6 +71,7 @@ export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
   temple: ['bâtit le temple', 'Un temple, bâti'],
   palais: ['bâtit la grande maison du chef', 'La grande maison du chef, bâtie'],
   rempart: ['élève le rempart', 'Un rempart, élevé'],
+  monument: ['taille et tire des pierres pour le monument', 'Un monument, bâti'],
   port: ['bâtit les pontons du port', 'Un port, bâti'],
 };
 
@@ -211,6 +213,8 @@ export function performRaise(p: People, i: number, t: Tribe, chronicle: Chronicl
       chronicle.add(tick, `La tribu ${t.name} achève son grenier : le grain y dort au sec, loin des rongeurs.`, t.id);
     }
     if (t.granary >= 1) t.site = '';
+  } else if (t.site === 'monument') {
+    raiseMonument(p, t, chronicle, tick);
   } else if (t.site === 'port') {
     t.port = Math.min(1, t.port + 0.0005);
     if (t.port >= 1) {
@@ -259,6 +263,7 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
   const wallTo = t.site === 'rempart' || !(t.told & TOLD_WALL) ? 1 : 0.7;
   const wantsWall = t.population >= (danger ? 70 : 110) && each > 6 && t.wall < wallTo;
   if (wantsWall && (danger || t.hall >= 0.7)) return 'rempart';
+  if (t.hall >= 0.7 && building(t)) return 'monument';
   // Tant que la grande maison n'a jamais été finie, on y revient ; ensuite on ne fait que la réparer.
   if (t.population < 60 || each < 10 || t.hall >= (t.site || !(t.told & TOLD_HALL) ? 1 : 0.7)) return '';
   if (t.hallKind) return t.hallKind;

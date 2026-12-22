@@ -1,4 +1,5 @@
 import type { TribeView } from '../agents/people';
+import type { MonumentKind } from '../society/monuments';
 
 /**
  * Ce que la vie de la cité laisse sur la place : la pierre où ses lois sont gravées.
@@ -44,3 +45,6 @@ export function drawStele(ctx: CanvasRenderingContext2D, x: number, y: number, z
   }
   ctx.setLineDash([]);
 }
+
+/** Largeur d'un monument, en cases : bien plus grand que les maisons autour. */
+export const MONUMENT_SIZE: Record<MonumentKind, number> = { tombeau: 0.24, montagne: 0.25, phare: 0.24, theatre: 0.23, bibliotheque: 0.2 };

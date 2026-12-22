@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Monument } from '../society/monuments';
 import type { ClimateView } from '../climate/climate';
 import type { FireView } from '../climate/fire';
 import type { TribeView } from '../agents/people';
@@ -10,7 +11,7 @@ import { HEARTHS, type Kind, dwelling } from '../render/buildings';
 import { tribePalette } from '../render/materials';
 import { fieldPlan, isSown, plotColor } from '../render/fields';
 import { GRANARY, HALL, WELL, villagePlan, wallFacing } from '../render/village';
-import { STELE, STELE_HEIGHT } from '../render/civic';
+import { MONUMENT_SIZE, STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
 import { tileIndex, type World } from '../world/world';
 
@@ -202,6 +203,7 @@ export class Camp3D {
 
   update(o: {
     tribes: TribeView[];
+    monuments: Monument[];
     climate: ClimateView | null;
     fire: FireView | null;
     cx: number;
@@ -263,6 +265,19 @@ export class Camp3D {
 
     // --- Les camps ---
     const near = o.zoom >= 14, waters = waterways(world);
+    for (const m of o.monuments) {
+      const x = wrap(m.x), y = m.y;
+      if (!near || m.built < 0.02 || Math.hypot(x - cx, y - cy) > Math.max(4, o.dist * 5)) continue;
+      const size = MONUMENT_SIZE[m.kind], h = size * 0.7;
+      const low = Math.min(heights.at(x, y), heights.at(x - h, y - h), heights.at(x + h, y - h), heights.at(x - h, y + h), heights.at(x + h, y + h));
+      p.set(x, Math.max(0.003, low), y);
+      q.setFromAxisAngle(up, 0.35);
+      // Un chantier monte peu à peu ; une ruine est plus basse et plus sombre.
+      s.set(size, size * (m.ruin ? 0.8 : 1) * Math.max(0.05, m.built), size);
+      M.compose(p, q, s);
+      this.buildings.add(m.culture.tradition, m.kind, M, tribePalette({ culture: m.culture, color: o.tribes[m.tribe].color }, world.biome[tileIndex(world, m.x, m.y)] as Biome), m.culture.motif, m.ruin ? 0.72 : 1);
+      if (m.kind === 'phare' && m.built >= 1 && !m.ruin && o.zoom >= 40) flameAt(x, y, 0.03, 900 + m.tribe, 1.42 * size, 3);
+    }
     for (const t of o.tribes) {
       if (t.population <= 0) continue;
       const x = wrap(t.campX), y = t.campY;
@@ -272,7 +287,7 @@ export class Camp3D {
       const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
       this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)}`, () => drape(heights, x, y, ground, ground, true, [124, 106, 76], true));
       if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)}`, () => drapeLanes(heights, x, y, plan.lanes, STREET));
-      const fields = fieldPlan(t, o.tribes, waters);
+      const fields = fieldPlan(t, o.tribes, waters, o.monuments);
       if (fields.lanes.length) this.decal(`s${t.id}`, `${pos},${fields.key}`, () => drapeLanes(heights, x, y, fields.lanes, STREET));
       if (fields.plots.length) {
         const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length;

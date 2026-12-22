@@ -50,6 +50,10 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     if (t.wall >= 0.7) bonds.push([10, 'son rempart']);
     if (t.found.includes('seal')) bonds.push([10, 'ses sceaux']);
     if (scribes(p, t)) bonds.push([90, 'ses scribes']);
+    const shared = Math.max(0, ...Object.values(t.flock));
+    if (shared > 0.35) bonds.push([25 * shared, 'sa religion']);
+    const great = p.monuments.filter((m) => m.tribe === t.id && m.built >= 1 && !m.ruin).length;
+    if (great) bonds.push([15 * great, great > 1 ? 'ses monuments' : 'son monument']);
     if (t.market > 0.1) bonds.push([20 * t.market, 'son marché']);
     if (t.laws.length) bonds.push([12 * t.laws.length, t.laws.length > 1 ? 'ses lois' : 'sa loi']);
     // Qui décide avec les autres accepte mieux de vivre avec eux.

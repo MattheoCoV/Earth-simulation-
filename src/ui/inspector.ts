@@ -236,7 +236,10 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   }
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
   if (t.jobs) rows.push(['Métiers', `${cap(t.jobs)}, nourris par le grain des autres`]);
-  if (t.site) rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall }[t.site])}`]);
+  const great = v.monuments.filter((k) => k.tribe === id), site = great.find((k) => k.built < 1 && !k.ruin), stand = great.filter((k) => k.built >= 1);
+  if (stand.length) rows.push([stand.length > 1 ? 'Ses monuments' : stand[0].wonder ? 'Sa merveille' : 'Son monument', cap(listFr(stand.map((k) => `${escapeHtml(k.name)} (an ${tickToDate(k.done).year}${k.wonder && stand.length > 1 ? ', une merveille' : ''})`)))]);
+  if (site) rows.push(['Monument', `${cap(escapeHtml(site.name))}, bâti à ${pct(site.built)}`]);
+  if (t.site && t.site !== 'monument') rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall }[t.site])}`]);
   if (t.granary >= 0.5 || t.levy > 0)
     rows.push(['Le grain', `${t.levy > 0 ? `${g.rule === 'chef' ? `Le chef garde ${pct(t.levy)} de chaque récolte pour lui et les métiers` : `La cité met de côté ${pct(t.levy)} de chaque récolte pour ses dépenses`}` : 'Partagé entre tous'}${t.grudge > 0.35 ? ', et la colère monte' : t.grudge > 0.15 ? ', et certains grondent' : ''}`]);
   const m = t.money;
@@ -267,6 +270,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses colonies' : 'Sa colonie', listFr(t.sea.colonies.map(nameOf))]);
   const w = wordsLine(t.words);
   if (w) rows.push(['Sa langue', w]);
+  for (const [k, f] of t.faiths.entries()) {
+    const born = v.tribes[f.from], where = f.from === id ? 'née ici' : `née dans la tribu ${escapeHtml(born.name)}`;
+    const notes = [`${pct(f.share)} de ses gens`, where, f.users > 1 ? `suivie dans ${f.users} villages` : '', f.creed ? 'celle de ceux qui gouvernent' : '', f.shrine ? 'son sanctuaire est ici' : ''].filter(Boolean);
+    rows.push([k ? 'Aussi' : 'Sa religion', `${f.form === 'dieu' ? 'Le dieu' : 'La parole de'} <i>${escapeHtml(f.name)}</i> : ${notes.join(', ')}`]);
+  }
   const b = beliefsLine(t.beliefs);
   if (b) rows.push(['Croyances', b]);
 
@@ -412,6 +420,7 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('box', 16), 'Une cité : des maisons plus hautes, un rempart et sa porte, des scribes. Avec l’écriture, elle entre dans l’Antiquité.')}
       ${row(icon('scale', 16), 'Une pierre dressée devant le temple ou la grande maison : ses lois écrites, une ligne de signes par loi.')}
       ${row(icon('coins', 16), 'Devant la porte d’un village : les étals de son marché, plus nombreux quand on y commerce beaucoup. Sur les chemins, les marchands et leurs ânes chargés.')}
+      ${row(icon('landmark', 16), 'Près d’une grande cité : un monument, bâti en plusieurs années. Tombeau, montagne d’un dieu, phare, théâtre ou bibliothèque, selon ce qui compte pour elle. Il reste en ruine quand elle disparaît.')}
       ${row(icon('users', 16), 'Des gens assis en demi-cercle près du feu, le matin : un conseil, ou l’assemblée des citoyens.')}
       ${row(icon('sailboat', 16), 'Au bord de la mer : le ponton d’un port, ses pirogues, puis ses navires à voile, à la couleur de leur tribu.')}
       ${row(line('rgb(233,226,208)', true), 'Une route de mer entre deux rivages (vue de loin).')}

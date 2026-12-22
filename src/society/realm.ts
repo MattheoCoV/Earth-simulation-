@@ -7,6 +7,7 @@ import { isVillage, scribes } from './cohesion';
 import { allied, atWar, avgHunger, balance, declareWar, endWar, remember, startWar, strength, traded } from './diplomacy';
 import { isFree } from './bondage';
 import { hasLaw } from './laws';
+import { sameFaith } from './faith';
 import { newKing } from './lords';
 import { title, will } from './polity';
 import { honor } from './prestige';
@@ -313,7 +314,7 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
 
   // La fidélité s'use ou se renforce, sur un an ou deux.
   const { grief, good } = balance(V, L);
-  const faith = V.beliefs.some((b) => L.beliefs.some((c) => c.kind === b.kind && c.name === b.name));
+  const faith = V.beliefs.some((b) => L.beliefs.some((c) => c.kind === b.kind && c.name === b.name)) || sameFaith(V, L);
   const heavy = 0.08 + 2.2 * V.tribute + 0.9 * avgHunger(p, V) + 0.3 * grief + 0.018 * far + (V.bond === 'conquête' ? 0.15 : 0) + (V.bond === 'fief' ? 0.45 * (1 - V.kin) : 0) + (V.bond === 'alliance' ? 0.05 * Math.min(8, V.served) : 0) + sprawl(p, L);
   const kept = 0.35 * will(p, L).generosity + (faith ? 0.1 : 0) + 0.2 * Math.min(1, good) + (V.atWar.length ? 0.15 : 0) + (V.bond === 'fief' ? 0.3 * V.kin : 0) + (V.franchise ? 0.5 : 0);
   V.strain += (Math.max(0, Math.min(1, heavy - kept)) - V.strain) * 0.003;

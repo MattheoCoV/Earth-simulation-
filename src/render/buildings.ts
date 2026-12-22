@@ -1,4 +1,5 @@
 import type { Tradition } from '../society/culture';
+import type { MonumentKind } from '../society/monuments';
 import { hash } from '../core/hash';
 import { Mat, Tint } from './materials';
 
@@ -23,7 +24,7 @@ export interface Face {
 /** Ce qu'on bâtit : abri d'un camp, maison d'un village, maison d'une cité, puis les bâtiments communs. */
 type Core = 'camp' | 'village' | 'cite' | 'grenier' | 'temple' | 'palais' | 'rempart';
 /** Puis ce qu'on bâtit hors les murs : la maison de chaque tradition, avec ce qu'il faut au métier de ses gens. */
-export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie';
+export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | MonumentKind;
 export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie'];
 
 /** Taille d'un carreau de texture, en largeur de maison. */
@@ -574,6 +575,85 @@ const tertre: Set = {
   },
 };
 
+/** Des gradins de pierre ou de terre, de plus en plus étroits ; renvoie la hauteur du sommet. */
+function steps(s: Shape, w: number, n: number, h: number, shrink: number, lean: number, mat: Mat, band: boolean): number {
+  let y = 0;
+  for (let k = 0; k < n; k++, w -= shrink) {
+    s.frustum(0, y, 0, w, h, w, w - lean, w - lean, mat === Mat.Stone ? P : W, mat);
+    const z = w / 2 + 0.003;
+    if (band && k < n - 1) s.band([-w / 2 + 0.04, y + h * 0.4, z - lean * 0.2], [w / 2 - 0.04, y + h * 0.4, z - lean * 0.2], h * 0.4, [0, y, 0]);
+    y += h;
+  }
+  return y;
+}
+
+/** Les monuments : la forme vient de ce à quoi ils servent, un peu de la façon de bâtir de ceux qui les élèvent. */
+const MONUMENTS: Record<MonumentKind, (tradition: Tradition) => Shape> = {
+  tombeau: (tradition) => {
+    const s = S();
+    if (tradition === 'terrasse') {
+      // Une pyramide lisse, sa pointe claire, et une chapelle devant.
+      s.frustum(0, 0, 0, 1.7, 1.02, 1.7, 0.26, 0.26, P, Mat.Stone).frustum(0, 1.02, 0, 0.26, 0.18, 0.26, 0.012, 0.012, O, Mat.Plain);
+      return s.box(0, 0, 0.92, 0.34, 0.24, 0.24, P, Mat.Stone).door(0, 0, 1.04, 0.13, 0.18, T).box(0, 0, 1.12, 0.12, 0.03, 0.2, P, Mat.Plain);
+    }
+    if (tradition === 'pilotis' || tradition === 'longue') {
+      // Une pyramide à degrés, son escalier, et une chapelle au sommet.
+      const y = steps(s, 1.6, 5, 0.17, 0.27, 0.05, Mat.Stone, false);
+      s.poly([[-0.14, 0, 1.0], [0.14, 0, 1.0], [0.14, y, 0.26], [-0.14, y, 0.26]], [0, 0, 0], O, Mat.Stone);
+      return s.box(0, y, 0, 0.32, 0.2, 0.28, P, Mat.Stone).door(0, y, 0.14, 0.12, 0.15, T).gable(0, y + 0.2, 0, 0.46, 0.44, 0.2, R, Mat.Thatch);
+    }
+    // Un grand tertre d'herbe ceint de pierres, une porte de dalles et des pierres levées.
+    s.lathe(0, 0, 0, [[0.86, 0], [0.86, 0.14]], 22, P, Mat.Stone).lathe(0, 0.12, 0, [[0.88, 0], [0.8, 0.2], [0.58, 0.5], [0.3, 0.7], [0, 0.76]], 22, R, Mat.Turf);
+    s.box(0, 0, 0.84, 0.44, 0.36, 0.26, P, Mat.Stone).box(0, 0.36, 0.86, 0.58, 0.09, 0.34, P, Mat.Plain).box(0, 0, 0.972, 0.2, 0.28, 0.01, D, Mat.Plain);
+    for (const x of [-0.42, 0.42]) s.frustum(x, 0, 1.04, 0.13, 0.42, 0.1, 0.08, 0.06, P, Mat.Stone);
+    return s;
+  },
+  montagne: () => {
+    // Une montagne de brique : des terrasses peintes, un escalier droit, la maison du dieu tout en haut.
+    const s = S(), y = steps(s, 1.7, 4, 0.25, 0.36, 0.08, Mat.Adobe, true);
+    s.poly([[-0.17, 0, 1.24], [0.17, 0, 1.24], [0.17, y, 0.32], [-0.17, y, 0.32]], [0, 0, 0], P, Mat.Stone);
+    s.box(0, y, 0, 0.46, 0.3, 0.42, O, Mat.Daub).door(0, y, 0.21, 0.15, 0.22, T).band([-0.22, y + 0.22, 0.214], [0.22, y + 0.22, 0.214], 0.07, [0, y, 0]);
+    s.box(0, y + 0.3, 0, 0.52, 0.05, 0.48, T, Mat.Plain);
+    return s.banner(-0.3, y - 0.25, 0.4, 0.62).banner(0.3, y - 0.25, 0.4, 0.62);
+  },
+  phare: () => {
+    // Trois étages, carré puis rond, et le feu en haut.
+    const s = S().box(0, 0, 0, 1.05, 0.14, 1.05, P, Mat.Stone).frustum(0, 0.14, 0, 0.6, 0.72, 0.6, 0.46, 0.46, P, Mat.Stone).door(0, 0.14, 0.3, 0.14, 0.24, T);
+    s.box(0, 0.86, 0, 0.54, 0.05, 0.54, O, Mat.Plain).lathe(0, 0.91, 0, [[0.19, 0], [0.16, 0.42]], 10, W, Mat.Daub).drum(0, 1.33, 0, 0.21, 0.04, 10, O, Mat.Plain);
+    for (let k = 0; k < 4; k++) s.pole([Math.cos(k * 1.571 + 0.78) * 0.13, 1.37, Math.sin(k * 1.571 + 0.78) * 0.13], [Math.cos(k * 1.571 + 0.78) * 0.13, 1.56, Math.sin(k * 1.571 + 0.78) * 0.13], 0.018, P);
+    return s.lathe(0, 1.38, 0, [[0.07, 0], [0.09, 0.06], [0, 0.17]], 7, T, Mat.Plain).cone(0, 1.58, 0, 0.2, 0.13, 10, R, Mat.Plain, 0.02);
+  },
+  theatre: () => {
+    // Des gradins en demi-cercle ouverts vers le sud, la scène et son mur bas.
+    const s = S(), N = 14;
+    for (let ring = 0; ring < 5; ring++) {
+      const r0 = 0.36 + ring * 0.12, r1 = r0 + 0.12, h = 0.08 + ring * 0.1;
+      for (let k = 0; k < N; k++) {
+        const a = Math.PI * (k / N), b = Math.PI * ((k + 1) / N);
+        const q = (t: number, r: number, y: number): V3 => [Math.cos(t) * r, y, -Math.sin(t) * r + 0.2];
+        s.poly([q(a, r0, h), q(b, r0, h), q(b, r1, h), q(a, r1, h)], [0, -1, 0], P, Mat.Stone);
+        s.poly([q(a, r0, h - 0.1), q(b, r0, h - 0.1), q(b, r0, h), q(a, r0, h)], q((a + b) / 2, r1, h), O, Mat.Plain);
+        if (ring === 4) s.poly([q(a, r1, 0), q(b, r1, 0), q(b, r1, h), q(a, r1, h)], [0, 0.2, 0.2], P, Mat.Stone);
+      }
+      for (const x of [-1, 1]) s.box(x * (r0 + 0.06), 0, 0.21, 0.12, h, 0.03, P, Mat.Stone);
+    }
+    s.drum(0, 0, 0.2, 0.34, 0.02, 18, O, Mat.Plain).box(0, 0, 0.62, 0.86, 0.1, 0.22, W, Mat.Planks);
+    for (const x of [-0.36, -0.12, 0.12, 0.36]) s.pole([x, 0.1, 0.7], [x, 0.36, 0.7], 0.026, P);
+    return s.box(0, 0.36, 0.7, 0.86, 0.05, 0.1, T, Mat.Plain);
+  },
+  bibliotheque: () => {
+    // Une longue salle à colonnes sur trois marches.
+    const s = S();
+    for (let k = 0; k < 3; k++) s.box(0, k * 0.06, 0, 1.6 - k * 0.1, 0.06, 1.1 - k * 0.1, P, Mat.Stone);
+    s.box(0, 0.18, -0.08, 1.12, 0.46, 0.62, W, Mat.Daub).door(0, 0.18, 0.23, 0.18, 0.34, T);
+    for (let k = 0; k < 7; k++) s.lathe(-0.63 + k * 0.21, 0.18, 0.36, [[0.05, 0], [0.04, 0.04], [0.035, 0.4], [0.055, 0.46]], 7, O, Mat.Plain);
+    for (const x of [-0.63, 0.63]) for (const z of [0.12, -0.12, -0.36]) s.lathe(x, 0.18, z, [[0.05, 0], [0.04, 0.04], [0.035, 0.4], [0.055, 0.46]], 7, O, Mat.Plain);
+    s.box(0, 0.64, -0.01, 1.44, 0.08, 0.9, P, Mat.Plain).band([-0.7, 0.645, 0.442], [0.7, 0.645, 0.442], 0.07, [0, 0, 0]);
+    // Le fronton regarde vers la porte.
+    return s.gable(0, 0.72, -0.01, 1.52, 0.96, 0.26, T, Mat.Plain, { end: [W, Mat.Daub], thick: 0.04 });
+  },
+};
+
 const SETS: Record<Tradition, Set> = { ronde, longue, terrasse, pilotis, feutre, tertre };
 
 // --- Hors les murs : la maison du pays, et le lieu de travail à côté ---
@@ -607,7 +687,7 @@ const hide = (s: Shape, x: number, z: number, turn = 0.1) => {
 /** Où brûle le feu d'un atelier (x, hauteur, z), et sa taille : la vue en relief y met une flamme et de la fumée. */
 export const HEARTHS: Partial<Record<Kind, [number, number, number, number]>> = { forge: [0.5, 0.3, -0.12, 0.16], potier: [0.5, 0.12, 0.27, 0.12] };
 
-const OUTER: Record<Exclude<Kind, Core>, (t: Tradition) => Shape> = {
+const OUTER: Record<Exclude<Kind, Core | MonumentKind>, (t: Tradition) => Shape> = {
   // La meule de paille, l'appentis des bêtes et des outils, la clôture de la cour.
   ferme: (t) => {
     const s = lean(homestead(t), t, 0.5, -0.36, 0.5, 0.4, 0.42);
@@ -647,7 +727,7 @@ const cache = new Map<string, Face[]>();
 export function building(tradition: Tradition, kind: Kind): Face[] {
   const key = `${tradition}/${kind}`;
   let f = cache.get(key);
-  if (!f) cache.set(key, (f = (kind in OUTER ? OUTER[kind as keyof typeof OUTER](tradition) : SETS[tradition][kind as Core]()).faces));
+  if (!f) cache.set(key, (f = (kind in MONUMENTS ? MONUMENTS[kind as MonumentKind](tradition) : kind in OUTER ? OUTER[kind as keyof typeof OUTER](tradition) : SETS[tradition][kind as Core]()).faces));
   return f;
 }
 

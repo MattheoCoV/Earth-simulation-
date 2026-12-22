@@ -451,11 +451,12 @@ export class View3D {
       // La place du marché, devant la porte.
       if (t.money.market >= 0.08) clearings.push([t.campX, t.campY + radius * 0.86 + 0.12, 0.2]);
       // Loin de la vue, les champs ne se voient pas : inutile de les tracer.
-      if ((t.tilled > 0 || t.village) && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) farmed.push([t, fieldPlan(t, tribes, waters)]);
+      if ((t.tilled > 0 || t.village) && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) farmed.push([t, fieldPlan(t, tribes, waters, f.people?.monuments)]);
     }
     // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
     for (const a of f.people?.armies ?? []) if (a.state === 'siège') clearings.push([a.x, a.y, 0.36]);
     for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
+    for (const m of f.people?.monuments ?? []) if (m.built > 0.02) clearings.push([m.x, m.y, 0.3]);
     flora.setCamps(clearings);
     flora.setFields(farmed.map(([, p]) => p.key).join('|'), () => farmed.flatMap(([t, p]) => p.plots.flatMap((f) => points(f.verts, t)).concat(p.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y])))
       .concat(p.outskirts.flatMap((o) => [-0.07, 0, 0.07].flatMap((dx) => [-0.07, 0, 0.07].map((dy): [number, number] => [t.campX + o.x + dx, t.campY + o.y + dy]))))));
@@ -479,7 +480,7 @@ export class View3D {
       this.armies?.camps(f.war?.camps(tribes) ?? [], tribes, cam.cx, cam.cy, dist, f.time, people.torches);
     } else people.group.visible = false;
     this.armies?.end();
-    camp.update({ tribes, climate: f.climate, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
+    camp.update({ tribes, monuments: f.people?.monuments ?? [], climate: f.climate, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
     terrain.setFireGlow(camp.groundGlow);
     this.updateSelection(f.selected, cam.cx);
     if (this.pixel) {

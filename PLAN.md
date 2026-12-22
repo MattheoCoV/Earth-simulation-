@@ -245,7 +245,13 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - Le jeu reconnaît un **royaume de seigneurs** quand au moins trois villages sont tenus ainsi.
     - **Alliés soldats** : une cité gouvernée par un conseil ou des citoyens ne prend pas de grain aux vaincus, elle leur demande des soldats. Après quelques guerres, ils veulent y voter. Elle partage, ou ils se lèvent ensemble (comme les alliés de Rome).
     - **Mariages** : deux familles de chefs s'unissent pour sceller une paix, une alliance ou un serment. Tant que le couple vit, on se fait moins facilement la guerre.
-41. **Religions, monuments et merveilles**.
+41. **Religions, monuments et merveilles** (`society/faith.ts`, `society/monuments.ts`, dessins dans `render/buildings.ts`) :
+    - **Le dieu d'une cité** : quand un esprit très prié a une grande maison et des prêtres, il devient un dieu, et la cité lui appartient. Il suit ses marchands, ses colonies et ceux qui lui obéissent.
+    - **La parole d'un sage** : dans un pays qui sait écrire et qui souffre (faim, guerre, captifs, colère), quelqu'un demande comment il faut vivre. Sa parole passe d'un village à l'autre par les chemins, d'abord chez les plus malheureux, sans s'arrêter aux langues.
+    - **Ceux qui gouvernent prennent parti** : ils la font leur (les captifs sont libres, on juge avec mesure) ou la persécutent, et ceux qui s'enfuient la portent ailleurs.
+    - **Sanctuaires** : un dieu prié dans trois villages a un lieu où l'on vient une fois par an, avec des offrandes ; pendant la fête, on pose les armes. Partagé par des peuples qui ne se comprennent pas, c'est une religion.
+    - **Monuments** : une cité riche et en paix bâtit pendant des années ce qui compte pour elle : le tombeau d'un roi (sa forme dépend de sa façon de bâtir), la montagne d'un dieu, un phare (moins de naufrages), un théâtre, une bibliothèque (les savoirs ne se perdent plus). Le premier du genre sur la planète est une **merveille**. Quand la cité meurt, il reste en ruine.
+    - Nouvelle carte à thème « Religions », et lignes « Sa religion » et « Ses monuments » dans la fiche d'une tribu.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 
