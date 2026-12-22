@@ -8,10 +8,9 @@ import { renderTerrain } from '../render/terrain';
 import { DEFAULT_TPS } from '../core/time';
 import { Clock } from './clock';
 import type { FromWorker, ToWorker } from './protocol';
-import { aiCouncil } from '../society/council-ai';
+import { aiCouncil, COUNCIL_WAIT_MS } from '../society/council-ai';
 
 /** Le conseil délibère au plus ce temps (réel) ; ensuite le chef décide d'instinct. */
-const COUNCIL_WAIT_MS = 45000;
 const askedAt = new Map<number, number>();
 
 const FRAME_MS = 1000 / 30; // la simulation avance par petites tranches ~30 fois par seconde

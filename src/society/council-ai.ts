@@ -8,6 +8,9 @@
  * décide d'instinct comme d'habitude.
  */
 
+/** Temps laissé au conseil pour répondre ; ensuite le chef décide d'instinct. */
+export const COUNCIL_WAIT_MS = 45000;
+
 export type CouncilKind = 'guerre' | 'paix' | 'alliance';
 
 export interface CouncilFacts {

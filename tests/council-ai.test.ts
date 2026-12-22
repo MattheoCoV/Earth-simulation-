@@ -46,6 +46,34 @@ describe('le conseil des chefs avec une IA locale', () => {
     expect(sim.chronicle.events.some((e) => e.text.includes('« Ils ont pris notre viande'))).toBe(true);
   });
 
+  it('un « non » de l’IA tient un an, même si l’instinct pousse à la guerre', () => {
+    A.atWar = [];
+    B.atWar = [];
+    A.truce = {};
+    A.askedAt = -1e9;
+    A.memory[B.id] = [];
+    aiCouncil.reset();
+    const angry = (t: number) => remember(A, B, 'pille', -2, 'ils ont pillé notre camp', t * 24, 2);
+    angry(2000);
+    days(12, 2000);
+    const q = aiCouncil.outbox.find((r) => r.facts.a === A.id && r.kind === 'guerre')!;
+    aiCouncil.outbox = [];
+    aiCouncil.answer({ id: q.id, yes: false, speech: 'Nos enfants ont besoin de nous.' });
+    for (let d = 2012; d < 2352; d += 20) {
+      angry(d);
+      // B ne doit pas déclencher la guerre à sa place.
+      B.memory[A.id] = [];
+      days(20, d);
+      for (const r of aiCouncil.outbox) aiCouncil.drop(r.id);
+      aiCouncil.outbox = [];
+      expect(A.atWar).not.toContain(B.id);
+    }
+    // Un an plus tard, la question peut se poser de nouveau.
+    angry(2380);
+    days(12, 2380);
+    expect(aiCouncil.outbox.some((r) => r.facts.a === A.id && r.kind === 'guerre')).toBe(true);
+  });
+
   it('sans IA, rien ne change : le chef décide d’instinct', () => {
     aiCouncil.on = false;
     aiCouncil.reset();

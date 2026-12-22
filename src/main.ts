@@ -26,7 +26,8 @@ import { listModels, loadSettings, saveSettings } from './llm/ollama';
 import { deliberate, tellSaga } from './llm/council';
 import { renderAiPanel, type AiStatus } from './ui/ai-panel';
 import type { SagaView } from './ui/inspector';
-import type { CouncilRequest } from './society/council-ai';
+import { COUNCIL_WAIT_MS } from './society/council-ai';
+import { addEntry, type JournalEntry } from './ui/ai-journal';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ctx = canvas.getContext('2d')!;
@@ -79,7 +80,9 @@ let dirty = true;
 let ai = loadSettings();
 const aiStatus: AiStatus = { state: 'off', models: [], message: '', asked: 0, answered: 0 };
 let aiPanelOpen = false;
-const councilQueue: CouncilRequest[] = [];
+/** Les questions posées à l'IA sur cette planète, la plus récente d'abord. */
+let aiJournal: JournalEntry[] = [];
+const councilQueue: { entry: JournalEntry; at: number }[] = [];
 let councilBusy = false;
 const sagas = new Map<number, SagaView>();
 let dpr = 1;
@@ -215,7 +218,8 @@ northBtn.addEventListener('click', () => {
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const msg = e.data;
   if (msg.type === 'council') {
-    for (const q of msg.requests) councilQueue.push(q);
+    for (const q of msg.requests) councilQueue.push({ entry: addEntry(aiJournal, q), at: performance.now() });
+    refreshAiPanel();
     void runCouncils();
     return;
   }
@@ -340,6 +344,8 @@ function newWorld() {
   send({ type: 'init', seed: askedSeed || randomSeed() });
   send({ type: 'setAi', on: ai.on && !!ai.model });
   sagas.clear();
+  aiJournal = [];
+  councilQueue.length = 0;
   askedSeed = 0;
 }
 newWorld();
@@ -558,25 +564,42 @@ async function runCouncils() {
   if (councilBusy) return;
   councilBusy = true;
   while (councilQueue.length) {
-    const q = councilQueue.shift()!;
+    const { entry, at } = councilQueue.shift()!;
+    const q = entry.request;
+    const started = performance.now();
     aiStatus.asked++;
     try {
       const answer = await deliberate(ai, q);
       aiStatus.answered++;
+      // Passé ce délai, la simulation a déjà repris sans la réponse.
+      entry.state = performance.now() - at > COUNCIL_WAIT_MS ? 'late' : answer.yes ? 'yes' : 'no';
+      entry.speech = answer.speech;
       send({ type: 'councilAnswer', answer });
     } catch {
       aiStatus.state = 'error';
       aiStatus.message = "Ollama n'a pas répondu à temps : les chefs décident d'instinct.";
       send({ type: 'councilDrop', id: q.id });
+      entry.state = 'failed';
     }
+    entry.seconds = (performance.now() - started) / 1000;
+    refreshAiPanel();
   }
   councilBusy = false;
-  if (aiPanelOpen) showAiPanel();
+}
+
+/** Met à jour le panneau s'il est à l'écran, sans refermer les détails ouverts ni remonter en haut. */
+function refreshAiPanel() {
+  if (!aiPanelOpen || inspectorEl.hidden || !inspectorEl.querySelector('.ai-form')) return;
+  const open = new Set([...inspectorEl.querySelectorAll<HTMLElement>('.ai-journal details[open]')].map((d) => d.dataset.id));
+  const top = inspectorEl.scrollTop;
+  showAiPanel();
+  for (const d of inspectorEl.querySelectorAll<HTMLDetailsElement>('.ai-journal details')) d.open = open.has(d.dataset.id);
+  inspectorEl.scrollTop = top;
 }
 
 function showAiPanel() {
   aiPanelOpen = true;
-  inspectorEl.innerHTML = renderAiPanel(ai, aiStatus);
+  inspectorEl.innerHTML = renderAiPanel(ai, aiStatus, aiJournal);
   inspectorEl.hidden = false;
 }
 
@@ -589,13 +612,13 @@ async function testAi() {
     saveSettings(ai);
     send({ type: 'setAi', on: ai.on && !!ai.model });
     aiStatus.state = aiStatus.models.length ? 'ok' : 'error';
-    aiStatus.message = aiStatus.models.length ? '' : 'Ollama répond, mais aucun modèle n’est installé (voir l’étape 2).';
+    aiStatus.message = aiStatus.models.length ? '' : 'Ollama répond, mais aucun modèle n’est installé (voir l’étape 3).';
   } catch (err) {
     aiStatus.state = 'error';
     aiStatus.message =
       (err as Error).message === 'refusé'
-        ? "Ollama refuse ce site : il manque l'autorisation OLLAMA_ORIGINS (étape 3)."
-        : "Impossible de joindre Ollama. Est-il lancé ? Si oui, vérifie l'autorisation OLLAMA_ORIGINS (étape 3) et que le navigateur a le droit d'accéder au réseau local.";
+        ? "Ollama refuse ce site : il manque l'autorisation OLLAMA_ORIGINS (étape 4)."
+        : "Impossible de joindre Ollama. Est-il lancé ? Si oui, vérifie que tu n'es pas dans Safari, l'autorisation OLLAMA_ORIGINS (étape 4) et que le navigateur a le droit d'accéder au réseau local.";
   }
   showAiPanel();
 }

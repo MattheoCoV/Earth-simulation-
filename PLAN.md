@@ -155,6 +155,7 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
     - Les grandes questions (guerre, paix, alliance) sont posées à une vraie IA qui joue le chef, avec son caractère, ce que sa tribu a vécu et ce que lui dit son instinct. Au plus une question par an et par tribu, seulement quand le chef hésite vraiment. Le temps s'arrête pendant que le conseil délibère (45 s au plus, sinon le chef décide d'instinct). Les mots du chef entrent dans la chronique.
     - Un conteur raconte l'histoire d'une tribu à partir de sa chronique (bouton dans sa fiche).
     - Panneau « IA locale » : activer, adresse, modèle, test de connexion, et comment installer Ollama (avec `OLLAMA_ORIGINS` pour autoriser le site).
+    - Un journal, dans le même panneau, liste chaque question posée à l'IA, ce qui a pesé, sa réponse et les mots du chef. Un « non » de l'IA tient un an : l'instinct ne passe pas outre.
 28. **Voir le territoire des tribus** (demande de Mat : « on n'a que le cercle ») : les terres de chaque tribu (là où ses gens chassent et cueillent tous les jours) sont dessinées avec un aplat léger et une frontière nette aux coins adoucis, à tous les zooms ; le pays qu'elle parcourt de temps en temps est entouré de pointillés. On se souvient plus longtemps des pays où l'on a vécu (la marque s'efface en ~1 an et demi au lieu de ~5 mois). La fiche de tribu dit combien de cases elle tient. Les contours (`territoryOutlines`) servent aussi à la vue 3D.
 
 Étape 14 seulement quand la population aura beaucoup grossi.

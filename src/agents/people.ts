@@ -190,6 +190,8 @@ export interface Tribe {
   capacity: number;
   /** Dernière fois que le chef a vraiment réfléchi (IA locale, voir society/council-ai.ts). */
   askedAt: number;
+  /** Ce que l'IA locale a refusé, par tribu voisine et par sujet : jusqu'à quel tick le chef s'y tient. */
+  heldBack: Record<number, Partial<Record<'guerre' | 'paix' | 'alliance', number>>>;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -1058,6 +1060,7 @@ export function freshTribeState() {
     age: 0,
     capacity: 0,
     askedAt: -1e9,
+    heldBack: {},
   };
 }
 
