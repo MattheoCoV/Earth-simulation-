@@ -54,8 +54,17 @@ export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: numb
       if (dist(A.campX, A.campY, B.campX, B.campY, W) > 9) continue;
       const ma = p.members[A.id] ?? [], mb = p.members[B.id] ?? [];
       let meetings = 0;
+      // Où sont les gens de B : on écarte d'un coup ceux de A qui en sont loin.
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const j of mb) {
+        x0 = Math.min(x0, p.x[j]);
+        x1 = Math.max(x1, p.x[j]);
+        y0 = Math.min(y0, p.y[j]);
+        y1 = Math.max(y1, p.y[j]);
+      }
       for (const i of ma) {
         if (meetings >= 4) break;
+        if (p.x[i] < x0 - SIGHT || p.x[i] > x1 + SIGHT || p.y[i] < y0 - SIGHT || p.y[i] > y1 + SIGHT) continue;
         for (const j of mb) {
           // On se voit de loin dans la plaine (une case fait des dizaines de km : c'est « dans les parages »).
           if (Math.abs(p.x[j] - p.x[i]) > SIGHT || Math.abs(p.y[j] - p.y[i]) > SIGHT) continue;

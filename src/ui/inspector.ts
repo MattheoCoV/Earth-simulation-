@@ -198,6 +198,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const rows: [string, string][] = [];
   if (t.chief) rows.push(['Guidée par', v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
   if (t.capacity > 0) rows.push(['Ses terres', `${t.land ? `${t.land} case${t.land > 1 ? 's' : ''} où ses gens chassent et cueillent tous les jours, ` : ''}de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
+  if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ${t.bonds.length ? `, grâce à ${listFr(t.bonds)}` : ' : au-delà, elle se séparera'}`]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
   const w = wordsLine(t.words);
   if (w) rows.push(['Sa langue', w]);
@@ -321,7 +322,7 @@ export function renderLegend(): string {
       ${row(line('rgba(86,204,242,0.8)', true), 'Le pays qu’elle parcourt de temps en temps.')}
       ${row(line('rgb(143,179,106)', false), 'Deux tribus alliées.')}
       ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
-      ${row(icon('wheat', 16), 'Un champ semé près du camp ; plus tard, des huttes : un village.')}
+      ${row(icon('wheat', 16), 'Un champ semé près du camp ; plus tard, des huttes : un village, qui grandit en cercles autour du feu.')}
       ${row(icon('paw-print', 16), 'Les bêtes gardées en troupeau, ou le gibier sauvage.')}
       ${row('<span class="burn"></span>', 'Un incendie : flammes, fumée, puis la terre noircie qui repousse lentement.')}
       ${row(veil('214,160,80'), 'Une région frappée par la sécheresse (vue de loin).')}

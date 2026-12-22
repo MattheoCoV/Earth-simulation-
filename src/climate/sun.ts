@@ -70,6 +70,38 @@ export class Sun {
     return Math.sin(lat) * this.sinDec + Math.cos(lat) * this.cosDec * Math.cos(hourAngle);
   }
 
+  // Pour les habitants, au milieu de leur case : des tables préparées une fois (un cosinus par personne et par heure coûte cher).
+  private cosTable: Float32Array | null = null;
+  private latSin: Float32Array | null = null;
+  private latCos: Float32Array | null = null;
+
+  private tables(): void {
+    const n = HOURS_PER_DAY * 2 * this.worldW;
+    this.cosTable = Float32Array.from({ length: n }, (_, k) => Math.cos((k / n) * Math.PI * 2));
+    const lat = (y: number) => (90 - ((y + 0.5) / this.worldH) * 180) * DEG;
+    this.latSin = Float32Array.from({ length: this.worldH }, (_, y) => Math.sin(lat(y)));
+    this.latCos = Float32Array.from({ length: this.worldH }, (_, y) => Math.cos(lat(y)));
+  }
+
+  /** Cosinus de l'heure solaire locale dans la colonne x (1 à minuit), décalée de `shift` heures. L'instant doit être une heure entière. */
+  cosHour(x: number, shift = 0): number {
+    if (!this.cosTable) this.tables();
+    const n = this.cosTable!.length;
+    const hour = (this.tick + shift) % HOURS_PER_DAY;
+    return this.cosTable![(((hour * 2 * this.worldW + (2 * x + 1) * HOURS_PER_DAY) % n) + n) % n];
+  }
+
+  /** Fait-il nuit dans la rangée y, à cette heure locale (voir cosHour) ? */
+  nightAt(y: number, cosHour: number): boolean {
+    if (!this.latSin) this.tables();
+    return this.latSin![y] * this.sinDec - this.latCos![y] * this.cosDec * cosHour < NIGHT_SUN;
+  }
+
+  /** Écart de température entre le jour et la nuit (°C) : le plus froid vers 3 h du matin, heure locale. */
+  dailyChill(x: number): number {
+    return -5 * this.cosHour(x, -3);
+  }
+
   /** Fait-il nuit en ce point ? */
   night(x: number, y: number): boolean {
     return this.height(x, y) < NIGHT_SUN;

@@ -1,3 +1,4 @@
+import { cohesion } from '../society/cohesion';
 import { seasonalAmplitude, type Climate } from '../climate/climate';
 import { Sun, localHour } from '../climate/sun';
 import type { Fire } from '../climate/fire';
@@ -217,6 +218,8 @@ export enum FireFirst {
   Land = 262144,
   Heal = 524288,
   Healed = 1048576,
+  BigVillage = 2097152,
+  HadVillage = 4194304,
 }
 
 // Rythme des besoins, par heure de jeu.
@@ -231,6 +234,8 @@ export const CAMP_RADIUS = 0.35;
 export const WATER_MIN = 45;
 /** Distance (en cases) à laquelle on voit et on entend les autres. */
 export const NEAR = 0.3;
+/** Au-delà, on est compté parmi ceux qui commencent à avoir faim (sous le seuil où l'on partage avec eux). */
+const HUNGRY = 0.45;
 
 const TRIBE_COLORS: [number, number, number][] = [
   [235, 87, 87],
@@ -343,10 +348,26 @@ export class People {
   /** Membres vivants de chaque tribu, recalculé à chaque heure (évite de parcourir tout le monde). */
   members: number[][] = [];
 
+  /** Ceux qui commencent à avoir faim, par tribu (pour trouver vite à qui donner). */
+  hungry: number[][] = [];
+
   refreshMembers(): void {
     this.members = this.tribes.map(() => []);
-    for (let i = 0; i < this.count; i++) if (this.alive[i]) this.members[this.tribe[i]].push(i);
+    this.hungry = this.tribes.map(() => []);
+    for (let i = this.firstAlive; i < this.count; i++) {
+      if (!this.alive[i]) {
+        // Les plus anciens sont morts depuis longtemps : inutile de les relire à chaque heure.
+        if (i === this.firstAlive) this.firstAlive++;
+        continue;
+      }
+      const t = this.tribe[i];
+      this.members[t].push(i);
+      if (this.hunger[i] > HUNGRY) this.hungry[t].push(i);
+    }
   }
+
+  /** Avant cet indice, tout le monde est mort. */
+  firstAlive = 0;
 
   constructor(capacity = 4096) {
     this.capacity = capacity;
@@ -598,14 +619,15 @@ export function updatePeople(
   people.refreshMembers();
   for (const t of people.tribes) if (t.campFire > 0) updateCampFire(t, climate, tileAt(world, t.campX, t.campY));
 
-  for (let i = 0; i < people.count; i++) {
+  for (let i = people.firstAlive; i < people.count; i++) {
     if (!people.alive[i]) continue;
     const tribe = people.tribes[people.tribe[i]];
     const tile = tileAt(world, people.x[i], people.y[i]);
     const act = people.action[i] as Action;
-    const night = sun.night(people.x[i], people.y[i]);
+    const cosHour = sun.cosHour(tile % W);
+    const night = sun.nightAt((tile / W) | 0, cosHour);
     // Écart de température entre le jour et la nuit (le plus froid vers 3 h du matin, heure locale).
-    const daily = -5 * Math.cos(((localHour(tick, people.x[i], W) - 3) / 24) * Math.PI * 2);
+    const daily = sun.dailyChill(tile % W);
 
     // --- Corps ---
     people.age[i] += 1 / TICKS_PER_YEAR;
@@ -665,12 +687,14 @@ export function updatePeople(
     // --- Mort ---
     // Risque de mourir de vieillesse ou de maladie : élevé chez les tout-petits, puis après 35 ans.
     // Des guérisseurs dans la tribu : moins de petits emportés par la maladie.
-    const yearlyRisk = 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.06 : 0) * (tribe.healers ? 0.7 : 1);
+    const yearlyRisk = () => 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.06 : 0) * (tribe.healers ? 0.7 : 1);
     let cause: Cause | -1 = -1;
     if (people.health[i] <= 0) {
       cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
-    } else if (rng.next() < yearlyRisk / TICKS_PER_YEAR) {
-      cause = people.age[i] < 40 ? Cause.Illness : Cause.Age;
+    } else {
+      // Avant 60 ans le risque ne dépasse jamais 4 par an : le plus souvent, inutile de le calculer.
+      const luck = rng.next() * TICKS_PER_YEAR;
+      if ((luck < 4 || people.age[i] >= 60) && luck < yearlyRisk()) cause = people.age[i] < 40 ? Cause.Illness : Cause.Age;
     }
     if (cause !== -1) {
       // Ce qui marque la tribu : la faim, le feu, la mort des anciens.
@@ -704,7 +728,9 @@ export function updatePeople(
     }
 
     // --- Perception et mémoire ---
-    if (people.action[i] === Action.Explore || (i + tick) % 3 === 0) perceive(people, i, world, climate, tile, day);
+    if (act !== Action.Sleep && (act === Action.Explore || (i + tick) % 3 === 0)) perceive(people, i, world, climate, tile, day);
+
+    const asleep = act === Action.Sleep && night && wildHeat <= 0 && people.thirst[i] <= 0.8 && people.hunger[i] <= 0.85 && people.cold[i] <= 0.5;
 
     // --- Décision : chaque action possible est notée, la meilleure l'emporte ---
     // Pour économiser du calcul, on ne réfléchit qu'une heure sur deux, sauf urgence ou arrivée à destination.
@@ -712,9 +738,10 @@ export function updatePeople(
       people.thirst[i] > 0.8 ||
       people.hunger[i] > 0.85 ||
       people.cold[i] > 0.5 ||
-      heat > 0 ||
+      wildHeat > 0 ||
       Math.abs(people.targetX[i] - people.x[i]) + Math.abs(people.targetY[i] - people.y[i]) < 0.05;
-    if (urgent || ((i + tick) & 1) === 0) {
+    // Un dormeur ne se réveille pour réfléchir que toutes les quatre heures (sauf danger ou besoin pressant).
+    if (asleep ? ((i + tick) & 3) === 0 : urgent || ((i + tick) & 1) === 0) {
       const ctx: DecideContext = { people, world, climate, fire, rng, tribe, tile, night, day, company };
       const choice = decide(i, ctx);
       if (choice.target) {
@@ -895,6 +922,7 @@ function fireFirsts(people: People, i: number, act: Action, tribe: Tribe, chroni
     tribe.fireFirsts |= flag;
     chronicle.add(tick, text, tribe.id);
   };
+  if ((tribe.fireFirsts & 15) === 15 || (act !== Action.Flee && act !== Action.WatchFire && act !== Action.WarmByFire && act !== Action.Scavenge)) return;
   const n = people.names[i], e = people.sex[i] ? '' : 'e';
   const trait = describeTraits(people.traitsOf(i), people.sex[i] === 1)[0];
   const who = trait ? `${n} (${trait})` : n;
@@ -945,15 +973,24 @@ function perceive(people: People, i: number, world: World, climate: Climate, til
   void tile;
 }
 
+/** Combien de gens peuvent écouter un même conteur. */
+const CIRCLE = 40;
+
 /** Le soir, les gens sociables racontent aux autres le meilleur coin de nourriture qu'ils connaissent. */
 function shareKnowledge(people: People, rng: Rng, tribeId: number) {
   const members = people.members[tribeId] ?? [];
+  const n = members.length;
+  const tribe = people.tribes[tribeId];
+  const told = eloquence(tribe) * (tribeHas(tribe, 'ochre') ? 1.4 : 1); // les peintures aident à raconter
   for (const i of members) {
     if (!people.alive[i] || !rng.chance(people.sociability[i] * 0.5)) continue;
-    for (const j of members) {
+    // Autour d'un feu on n'est qu'une quarantaine : dans un grand village, chaque conteur a son cercle.
+    const start = n > CIRCLE ? rng.int(n) : 0;
+    for (let k = 0; k < Math.min(n, CIRCLE); k++) {
+      const j = members[(start + k) % n];
       if (j === i || !people.alive[j]) continue;
       if (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR) continue;
-      tellStories(people, i, j, eloquence(people.tribes[people.tribe[i]]) * (tribeHas(people.tribes[people.tribe[i]], 'ochre') ? 1.4 : 1)); // les peintures aident à raconter
+      tellStories(people, i, j, told);
       if (people.foodValue[i] > people.foodValue[j] * 1.2 && people.foodDay[i] >= people.foodDay[j] - 10) {
         people.foodX[j] = people.foodX[i];
         people.foodY[j] = people.foodY[i];
@@ -1023,6 +1060,11 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   // Les réserves sèches se portent ; un tas de nourriture fraîche reste sur place.
   if (!(people.members[tribe.id] ?? []).some((j) => people.kDry[j] >= KNOWS)) tribe.store = 0;
   else tribe.store = Math.min(tribe.store, 0.3 * 2 * tribe.population);
+  if (tribe.fireFirsts & FireFirst.Village) {
+    // On n'est plus un village quand on reprend la route.
+    tribe.fireFirsts &= ~(FireFirst.Village | FireFirst.BigVillage);
+    chronicle.add(tick, `La tribu ${tribe.name} abandonne son village et reprend la route.`, tribe.id);
+  }
   // Le champ reste sur place ; on emporte un peu de grain.
   tribe.field = tribe.crop = tribe.volunteer = 0;
   tribe.grain = Math.min(tribe.grain, 0.6 * tribe.population);
@@ -1109,10 +1151,10 @@ export function countNear(people: People, i: number, radius: number, max: number
   return n;
 }
 
-/** La personne la plus affamée à côté (même tribu), ou -1. */
+/** La personne la plus affamée à côté (même tribu), parmi celles qui ont vraiment faim, ou -1. */
 export function hungriestNear(people: People, i: number): number {
   let best = -1;
-  for (const j of people.members[people.tribe[i]] ?? []) {
+  for (const j of people.hungry[people.tribe[i]] ?? people.members[people.tribe[i]] ?? []) {
     if (j === i || !people.alive[j]) continue;
     if (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR) continue;
     if (best < 0 || people.hunger[j] > people.hunger[best]) best = j;
@@ -1150,7 +1192,8 @@ export function tileAt(world: World, x: number, y: number): number {
 export function dist(x1: number, y1: number, x2: number, y2: number, W: number): number {
   let dx = Math.abs(x1 - x2);
   if (dx > W / 2) dx = W - dx;
-  return Math.hypot(dx, y1 - y2);
+  const dy = y1 - y2;
+  return Math.sqrt(dx * dx + dy * dy); // bien plus rapide que Math.hypot, et appelé des milliers de fois par heure de jeu
 }
 
 function tileDistance(a: number, b: number, W: number): number {
@@ -1257,6 +1300,9 @@ export interface TribeView {
   /** Combien de monde la terre autour du camp peut nourrir ; combien de cases elle tient. */
   capacity: number;
   land: number;
+  /** Combien de gens peuvent vivre ensemble, et ce qui les lie (voir society/cohesion.ts). */
+  limit: number;
+  bonds: string[];
   /** Catastrophes en cours sur le camp ('secheresse', 'froid'). */
   hardship: string[];
 }
@@ -1322,6 +1368,8 @@ export function packPeople(p: People): PeopleView {
       next: null,
       capacity: 0,
       land: 0,
+      limit: 0,
+      bonds: [],
       hardship: [],
     })),
   };
@@ -1341,6 +1389,7 @@ export function packPeople(p: People): PeopleView {
     v2.next = nextAge(t);
     v2.capacity = Math.round(t.capacity);
     v2.land = t.land;
+    ({ limit: v2.limit, bonds: v2.bonds } = cohesion(p, t));
   }
   // Nombre d'enfants vivants de chaque personne.
   const children = new Map<number, number>();
