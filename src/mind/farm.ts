@@ -5,6 +5,7 @@ import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { KNOWS, learn, teach } from './learning';
 import { describeTraits } from './personality';
+import type { Invention } from './invention-ids';
 
 /**
  * Les premières cultures.
@@ -20,8 +21,22 @@ const who = (p: People, i: number) => {
   return trait ? `${p.names[i]} (${trait})` : p.names[i];
 };
 
-/** Surface semée au plus, par habitant (en unités de nourriture semées). */
-export const FIELD_PER_PERSON = 0.6;
+/** Surface semée au plus, par habitant (en unités de nourriture semées), avec un simple bâton pour creuser. */
+const FIELD_PER_PERSON = 0.6;
+/** Combien de monde les champs d'un village nourrissent en plus, au mieux, sur une bonne terre. */
+export const FIELD_LAND = 90;
+
+/**
+ * De quoi travailler la terre, 0..1 : des haches polies pour défricher, des bêtes dont le fumier l'enrichit,
+ * du métal pour l'ouvrir, un calendrier pour semer au bon moment.
+ */
+export function tillage(t: Tribe): number {
+  const has = (s: Invention) => t.found.includes(s);
+  return 0.2 + (has('polish') ? 0.25 : 0) + (t.herd >= 4 ? 0.2 : 0) + (has('copper') || has('bronze') ? 0.2 : 0) + (has('count') ? 0.15 : 0);
+}
+
+/** Ce que la tribu peut semer en tout : un village bien équipé cultive bien plus grand. */
+export const fieldMax = (t: Tribe) => FIELD_PER_PERSON * Math.max(1, t.population) * (t.fireFirsts & FireFirst.Village ? 1 + 1.5 * tillage(t) : 1);
 
 /** La belle saison : assez chaud et des plantes qui poussent autour. */
 export const growingSeason = (climate: Climate, tile: number) => climate.temperature[tile] > 9 && climate.plants[tile] > 0.25;
@@ -36,7 +51,7 @@ export function dropSeeds(tribe: Tribe, world: World, campTile: number): void {
 export function performSow(p: People, i: number, tribe: Tribe, rng: Rng): void {
   if (p.provisions[i] < 0.05 || !rng.chance(0.5)) return;
   const k = p.kSow[i];
-  const max = FIELD_PER_PERSON * Math.max(1, tribe.population);
+  const max = fieldMax(tribe);
   const put = Math.min(0.03 + 0.03 * k, max - tribe.field, p.provisions[i]);
   if (put <= 0) return;
   p.provisions[i] -= put * 0.5; // une graine, c'est un peu de nourriture qu'on ne mange pas
@@ -119,13 +134,15 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
     }
     // Un village : une tribu qui cultive et ne quitte plus son camp depuis trois ans.
     if (tribe.harvested > 0 && day - tribe.lastMoveDay > 3 * 360 && !(tribe.fireFirsts & FireFirst.Village)) {
-      tribe.fireFirsts |= FireFirst.Village;
-      chronicle.add(tick, `Cela fait trois ans que la tribu ${tribe.name} ne quitte plus ses champs : c'est son premier village.`, tribe.id);
+      const again = tribe.fireFirsts & FireFirst.HadVillage;
+      tribe.fireFirsts |= FireFirst.Village | FireFirst.HadVillage;
+      chronicle.add(tick, `Cela fait trois ans que la tribu ${tribe.name} ne quitte plus ses champs : ${again ? 'elle a de nouveau un village' : "c'est son premier village"}.`, tribe.id);
     }
   }
 }
 
 /** Une tribu qui a un champ en train de pousser ou du grain en réserve hésite à partir. */
 export function attachment(tribe: Tribe): number {
-  return (tribe.field > 0 ? 0.6 + 0.4 * tribe.crop : 0) + Math.min(0.6, tribe.grain / 0.3 / Math.max(1, tribe.population) / 10);
+  // Un village a ses huttes, ses champs défrichés et son grenier : on ne l'abandonne que pour de graves raisons.
+  return (tribe.fireFirsts & FireFirst.Village ? 0.5 : 0) + (tribe.field > 0 ? 0.6 + 0.4 * tribe.crop : 0) + Math.min(0.6, tribe.grain / 0.3 / Math.max(1, tribe.population) / 10);
 }

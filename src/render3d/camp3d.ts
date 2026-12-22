@@ -7,12 +7,13 @@ import type { World } from '../world/world';
 import { Batch, drape, drapeGlow, merge, tint } from './batch';
 import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
+import { outerHuts } from '../render/village';
 
 /** Disposition du camp (en cases, par rapport à son centre) : la même que sur la carte 2D. */
 function hutSpots(t: TribeView): [number, number][] {
   if (t.shelter < 0.12) return [];
   const n = Math.max(1, Math.min(8, Math.ceil(t.population / 5)));
-  const out: [number, number][] = [];
+  const out: [number, number][] = [...outerHuts(t)];
   for (let k = 0; k < n; k++) {
     const a = 0.9 + ((k + 0.5) / n) * (Math.PI * 2 - 1.8) + (hash2(t.id * 31 + k, 3) - 0.5) * 0.3;
     const r = 0.16 + hash2(t.id * 31 + k, 4) * 0.04;
@@ -116,7 +117,7 @@ export class Camp3D {
     // Hutte : un dôme de branches (diamètre 1), entrée sombre du côté +z.
     const profile = [0.5, 0.49, 0.44, 0.34, 0.18, 0.02].map((r, k) => new THREE.Vector2(r, (k / 5) * 0.78));
     const hut = [tint(new THREE.LatheGeometry(profile, 9), 255, 255, 255), tint(new THREE.SphereGeometry(0.15, 6, 4).scale(1, 1.5, 0.5).translate(0, 0.1, 0.44), 26, 18, 12)];
-    this.hut = new Batch(merge(hut), solid, 400, shadows);
+    this.hut = new Batch(merge(hut), solid, 1500, shadows);
 
     // Séchoir à viande, tas de nourriture, panier de grain.
     const rack = [-0.5, 0.5].map((x) => tint(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 4).translate(x, 0.35, 0), 96, 70, 42));

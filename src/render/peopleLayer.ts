@@ -1,3 +1,4 @@
+import { outerHuts } from './village';
 import { Action, CAMP_RADIUS, type PeopleView, type TribeView } from '../agents/people';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
@@ -48,7 +49,7 @@ const offscreen = (cam: Camera, sx: number, sy: number, m: number) => sx < -m ||
 function hutSpots(t: TribeView): [number, number][] {
   if (t.shelter < 0.12) return [];
   const n = Math.max(1, Math.min(8, Math.ceil(t.population / 5)));
-  const out: [number, number][] = [];
+  const out: [number, number][] = [...outerHuts(t)];
   for (let k = 0; k < n; k++) {
     const a = 0.9 + ((k + 0.5) / n) * (Math.PI * 2 - 1.8) + (hash(t.id * 31 + k, 3) - 0.5) * 0.3;
     const r = 0.16 + hash(t.id * 31 + k, 4) * 0.04;

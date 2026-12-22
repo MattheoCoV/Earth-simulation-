@@ -159,7 +159,24 @@ Chaque étape donne une version que tu peux ouvrir sur ton téléphone. Une éta
 28. **Voir le territoire des tribus** (demande de Mat : « on n'a que le cercle ») : les terres de chaque tribu (là où ses gens chassent et cueillent tous les jours) sont dessinées avec un aplat léger et une frontière nette aux coins adoucis, à tous les zooms ; le pays qu'elle parcourt de temps en temps est entouré de pointillés. On se souvient plus longtemps des pays où l'on a vécu (la marque s'efface en ~1 an et demi au lieu de ~5 mois). La fiche de tribu dit combien de cases elle tient. Les contours (`territoryOutlines`) servent aussi à la vue 3D.
 29. **Retours de Mat (22/12)** : les boutons des tribus répondent toujours (la barre se redessinait plusieurs fois par seconde en ×20 et le clic se perdait : on ne la redessine plus pendant un appui, et bouton par bouton) ; la préhistoire compte sept âges (Paléolithique inférieur, moyen, supérieur, Mésolithique, Néolithique, Chalcolithique, âge du bronze) avec deux nouvelles découvertes, le cuivre et le bronze (outils plus durables, chasse et combat plus forts), et l'Antiquité reste pour plus tard ; la fiche de tribu devient pratique (boutons « Le camp », « Ses terres », « Suivre le chef », évolution de la population sur un an, âge et ce qui manque pour le suivant, enfants/adultes/anciens, santé, faim, soif, ce que font ses gens, part de la tribu qui porte chaque savoir) ; la légende est complète (carte, âges, boutons) ; les territoires restent visibles de près : frontières nettes case par case en 3D (pleines pour les terres, en tirets pour le pays parcouru), traits plus épais en 2D quand on zoome.
 
-Étape 14 seulement quand la population aura beaucoup grossi.
+### Vers l'Antiquité (Mat, 22/12)
+
+L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux et empires y vivent côte à côte. Recherche et conception : https://claude.ai/artifact/33CMdzASgbmw3mTMhtBpdm. Une seule partie, la normale : chaque peuple part de zéro, il n'y a pas de départ avancé. L'entrée dans l'Antiquité se fera par la ville et l'écriture.
+
+30. **Les grands villages** :
+    - **Vivre ensemble** : une bande se sépare toujours vers 40 personnes (jusqu'à 55 avec des coutumes communes). Un village peut dépasser 100 si quelque chose le tient : ses champs, ses rites, son grenier, un chef respecté. Sans écriture ni lois, il plafonne vers 145. Quand un chef meurt ou que le grenier se vide, la limite baisse et le village peut se déchirer (`society/cohesion.ts`).
+    - **Partir** : ceux qui quittent un village sont 35 au plus, le village reste debout. On part aussi quand la terre ne nourrit plus tout le monde. La chronique dit pourquoi.
+    - **Cultiver plus grand** : haches polies, bêtes, métal et calendrier permettent d'ouvrir plus de champs, donc de nourrir plus de monde. Dans un village qui a du grain, les naissances se rapprochent.
+    - **Rester** : un village tient davantage à ses champs ; s'il reprend la route, il cesse d'être un village, et peut en refonder un plus tard.
+    - **Voir** : les huttes forment un deuxième puis un troisième cercle, en 2D et en relief. La fiche de tribu dit combien de gens peuvent vivre ensemble et grâce à quoi.
+    - **Calcul plus rapide** : environ deux fois, pour que la longue préhistoire passe mieux.
+31. **Greniers et métiers** : surplus, impôt, artisans, prêtres, gardes, temple ou palais.
+32. **Cités et écriture** : murs, routes, sceaux, tablettes. La première tribu entre dans l'Antiquité.
+33. **Soumettre ou s'allier** : conquête, tribut, serments, vassaux, ligues, successions.
+34. **Empires** : provinces, gouverneurs, relais, révoltes, effondrement.
+35. **Le reste de l'époque** : fer, chevaux, navires, monnaie, lois, conseils et citoyens.
+
+Étape 14 (simuler les foules en groupe) : reportée aux étapes 31 et 32, quand les villes dépasseront quelques centaines d'habitants.
 
 ---
 

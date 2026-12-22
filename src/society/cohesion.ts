@@ -1,0 +1,58 @@
+import type { People, Tribe } from '../agents/people';
+import { FireFirst } from '../agents/people';
+import { storePerPerson } from '../mind/store';
+
+/**
+ * Combien de gens peuvent vivre ensemble sans se séparer.
+ *
+ * Au-delà d'une quarantaine de personnes, une bande de chasseurs-cueilleurs se dispute et se coupe en deux.
+ * Un village peut grandir bien plus, mais seulement si quelque chose le tient ensemble : des champs qu'on ne
+ * veut pas quitter, des rites, un grenier commun, des coutumes, un chef qu'on écoute.
+ * Sans écriture ni lois, on plafonne vers 150 : chez les archéologues, c'est entre 127 et 158 personnes
+ * que la tension devient critique dans un groupe où tout le monde doit se connaître (Alberti, PLoS ONE, 2014).
+ *
+ * Rien n'est acquis : à la mort d'un chef respecté, ou quand le grenier est vide, la limite baisse,
+ * et un village trop grand peut se déchirer.
+ */
+export const BAND_SIZE = 40;
+
+/** À partir de cette taille, un village entre dans la chronique comme un grand village. */
+export const BIG_VILLAGE = 80;
+
+const CUSTOMS = ['music', 'burial', 'ochre', 'jewel', 'count'] as const;
+
+export interface Cohesion {
+  /** Nombre de personnes qui peuvent vivre ensemble. */
+  limit: number;
+  /** Ce qui les tient ensemble, en mots, du plus fort au plus faible. */
+  bonds: string[];
+}
+
+export const isVillage = (t: Tribe) => (t.fireFirsts & FireFirst.Village) !== 0;
+
+export function cohesion(p: People, t: Tribe): Cohesion {
+  const bonds: [number, string][] = [];
+  const customs = CUSTOMS.filter((c) => t.found.includes(c)).length;
+  bonds.push([customs * 3, 'ses coutumes']);
+  if (isVillage(t)) {
+    bonds.push([25, 'ses champs']);
+    bonds.push([25 * t.beliefs.reduce((m, b) => Math.max(m, b.strength), 0), 'ses rites']);
+    bonds.push([20 * Math.min(1, storePerPerson(t) / 6), 'son grenier']);
+    const chief = t.chief >= 0 && p.alive[t.chief] ? p.prestige[t.chief] : 0;
+    bonds.push([20 * Math.min(1, chief / 2.5), 'le respect de son chef']);
+  }
+  bonds.sort((a, b) => b[0] - a[0]);
+  return {
+    limit: Math.round(BAND_SIZE + bonds.reduce((s, [n]) => s + n, 0)),
+    bonds: bonds.filter(([n]) => n >= 5).map(([, w]) => w),
+  };
+}
+
+/** Pourquoi une partie de la tribu voudrait partir aujourd'hui (null : personne ne part). */
+export function splitReason(p: People, t: Tribe): 'entente' | 'terres' | null {
+  if (t.population < BAND_SIZE) return null;
+  if (t.population >= cohesion(p, t).limit) return 'entente';
+  // La terre ne nourrit plus tout le monde : les nomades se séparent vite, un village serre les rangs plus longtemps.
+  const crowd = t.population / Math.max(1, t.capacity);
+  return crowd > (isVillage(t) ? 1.25 : 0.9) ? 'terres' : null;
+}

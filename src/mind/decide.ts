@@ -2,7 +2,7 @@ import { Action, CAMP_RADIUS, FireFirst, NEAR, WATER_MIN, countNear, dist, findN
 import type { Climate } from '../climate/climate';
 import type { Fire } from '../climate/fire';
 import { KNOWS, fireValue } from './learning';
-import { FIELD_PER_PERSON, growingSeason } from './farm';
+import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
 import { STORE_PER_PERSON, storePerPerson } from './store';
 import type { Rng } from '../core/rng';
@@ -254,7 +254,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
       // La moisson n'attend pas : tout le monde s'y met.
       if (atCamp) add(0.55 + 0.4 * dr - hungry * 0.2, Action.Harvest, 'le grain est mûr, récolte le champ');
       else if (d < 3) add(0.35 + 0.3 * dr - d * 0.05, Action.GoCamp, 'rentre pour la moisson', [tribe.campX, tribe.campY]);
-    } else if (p.kSow[i] >= KNOWS && tribe.crop < 0.3 && tribe.field < FIELD_PER_PERSON * tribe.population && growingSeason(climate, tile) && p.provisions[i] > 0.1) {
+    } else if (p.kSow[i] >= KNOWS && tribe.crop < 0.3 && tribe.field < fieldMax(tribe) && growingSeason(climate, tile) && p.provisions[i] > 0.1) {
       if (atCamp) add(0.25 + 0.4 * dr + 0.15 * ca - hungry * 0.4, Action.Sow, 'sème des graines pour la saison prochaine');
       else if (d < 2 && p.provisions[i] > 0.5) add(0.15 + 0.25 * dr - d * 0.05, Action.GoCamp, 'rentre semer au camp', [tribe.campX, tribe.campY]);
     }
