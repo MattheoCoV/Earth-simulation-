@@ -5,6 +5,7 @@ import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
 import { icon } from './icons';
 import { dateLabel, escapeHtml } from './chronicle';
+import { SITE_TEXT } from '../society/trades';
 import { AGE_STEPS } from '../mind/inventions';
 
 /** Panneau d'informations sur la case touchée. */
@@ -180,6 +181,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.granary >= 0.7) has.push('un grenier');
   if (t.well) has.push('un puits');
   if (t.hall >= 0.7) has.push(t.hallKind === 'temple' ? 'un temple' : 'la grande maison du chef');
+  if (t.wall >= 0.7) has.push('un rempart');
   if (t.herd >= 1) has.push(`${Math.floor(t.herd)} bête${t.herd >= 2 ? 's' : ''}`);
   const trials: string[] = [];
   if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
@@ -204,7 +206,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ${t.bonds.length ? `, grâce à ${listFr(t.bonds)}` : ' : au-delà, elle se séparera'}`]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
   if (t.jobs) rows.push(['Métiers', `${cap(t.jobs)}, nourris par le grain des autres`]);
-  if (t.site) rows.push(['Chantier', t.site === 'grenier' ? `Un grenier, bâti à ${pct(t.granary)}` : `${t.site === 'temple' ? 'Un temple, bâti' : 'La grande maison du chef, bâtie'} à ${pct(t.hall)}`]);
+  if (t.site) rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct(t.site === 'grenier' ? t.granary : t.site === 'rempart' ? t.wall : t.hall)}`]);
   if (t.granary >= 0.5 || t.levy > 0)
     rows.push(['Le grain', `${t.levy > 0 ? `Le chef garde ${pct(t.levy)} de chaque récolte pour lui et les métiers` : 'Partagé entre tous'}${t.grudge > 0.35 ? ', et la colère monte' : t.grudge > 0.15 ? ', et certains grondent' : ''}`]);
   const w = wordsLine(t.words);
@@ -233,7 +235,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const next = t.next;
   const ageBlock = t.age
     ? `<div class="age">
-        <p><b>${t.age}</b>${next ? ` · vers le ${next.name}` : ' · aux portes de l’Antiquité'}</p>
+        <p><b>${t.age}</b>${next ? ` · vers le ${next.name}` : ''}</p>
         ${next ? `<span class="bar"><i style="width:${Math.round((next.done / next.total) * 100)}%"></i></span><p class="sub">${next.missing.length ? `Il lui manque ${listFr(next.missing)}.` : 'Elle a tout ce qu’il faut.'}</p>` : ''}
       </div>`
     : '';
@@ -247,7 +249,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>Tribu ${t.name}</h2>
-    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.village ? ' · un village' : ''}` : 'Disparue'}</p>
+    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.city ? ` · cité de ${t.city}` : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
     ${
       t.population
         ? `<div class="acts">
@@ -331,6 +333,7 @@ export function renderLegend(): string {
       ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
       ${row(icon('wheat', 16), 'Un champ semé près du camp ; plus tard, des huttes : un village, qui grandit en cercles autour du feu.')}
       ${row(icon('wheat', 16), 'Dans un village : le grenier sur pilotis, le puits, puis un temple ou la grande maison du chef.')}
+      ${row(icon('box', 16), 'Une cité : des maisons de brique, un rempart et sa porte, des scribes. Avec l’écriture, elle entre dans l’Antiquité.')}
       ${row(icon('paw-print', 16), 'Les bêtes gardées en troupeau, ou le gibier sauvage.')}
       ${row('<span class="burn"></span>', 'Un incendie : flammes, fumée, puis la terre noircie qui repousse lentement.')}
       ${row(veil('214,160,80'), 'Une région frappée par la sécheresse (vue de loin).')}
@@ -343,11 +346,11 @@ export function renderLegend(): string {
       ${row(icon('handshake', 16), 'Diplomatie : guerres, alliances, amitiés et méfiances. Touchez une tribu pour voir le monde à travers elle.')}
       ${row(icon('milestone', 16), 'Âges : plus c’est clair, plus la tribu est avancée.')}
     </ul>
-    <h3>Les âges de la préhistoire</h3>
+    <h3>Les âges</h3>
     <ol class="ages">
       ${AGE_STEPS.map((a, k) => `<li><b>${a.name}</b><span>${k ? `Il faut ${listFr(a.needs.map(([n]) => n))}.` : 'Le point de départ : on taille la pierre, on cueille, on chasse.'}</span></li>`).join('')}
     </ol>
-    <p class="sub">Une tribu peut sauter un âge (cultiver sans avoir connu l'arc) et redescendre si elle perd ses savoirs. L'Antiquité viendra plus tard, avec l'écriture et les villes.</p>
+    <p class="sub">Une tribu peut sauter un âge (cultiver sans avoir connu l'arc) et redescendre si elle perd ses savoirs.</p>
     <h3>Les boutons</h3>
     <ul class="legend">
       ${row(icon('play', 16), 'Lecture, pause et vitesses : de 1 heure par seconde jusqu’à ×20.')}

@@ -7,7 +7,7 @@ import type { World } from '../world/world';
 import { Batch, drape, drapeGlow, merge, tint } from './batch';
 import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
-import { GRANARY, HALL, WELL, outerHuts } from '../render/village';
+import { GRANARY, HALL, WELL, outerHuts, wallSpots } from '../render/village';
 
 /** Disposition du camp (en cases, par rapport à son centre) : la même que sur la carte 2D. */
 function hutSpots(t: TribeView): [number, number][] {
@@ -76,6 +76,8 @@ export class Camp3D {
   private readonly basket: Batch;
   private readonly granary: Batch;
   private readonly well: Batch;
+  private readonly house: Batch;
+  private readonly rampart: Batch;
   private readonly temple: Batch;
   private readonly palace: Batch;
   private readonly frameWork: Batch;
@@ -139,6 +141,9 @@ export class Camp3D {
       tint(new THREE.CylinderGeometry(0.5, 0.5, 1, 3, 1).rotateX(Math.PI / 2).rotateY(Math.PI / 2).rotateX(Math.PI).scale(w, h, d).translate(0, y + h * 0.25, 0), r, g, b);
     const legs = [-0.4, 0.4].flatMap((x) => [-0.28, 0.28].map((z) => box(0.07, 0.3, 0.07, x, 0, z, 92, 66, 40)));
     this.granary = new Batch(merge([...legs, box(1.08, 0.06, 0.8, 0, 0.3, 0, 104, 76, 46), box(0.92, 0.42, 0.64, 0, 0.36, 0, 190, 158, 112), box(0.2, 0.3, 0.02, 0, 0.36, 0.33, 40, 26, 16), gable(1.2, 0.5, 1, 0.78, 168, 138, 78)]), solid, 64, shadows);
+    this.house = new Batch(merge([box(1, 0.56, 0.8, 0, 0, 0, 255, 255, 255), box(1.04, 0.06, 0.84, 0, 0.56, 0, 225, 225, 225), box(0.86, 0.02, 0.66, 0, 0.61, 0, 170, 165, 160), box(0.2, 0.36, 0.02, 0, 0, 0.4, 48, 32, 22), box(0.12, 0.12, 0.02, 0.3, 0.3, 0.4, 48, 32, 22)]), solid, 1500, shadows);
+    // Un pan de rempart (longueur 1), avec ses créneaux.
+    this.rampart = new Batch(merge([box(1.04, 0.62, 0.3, 0, 0, 0, 158, 132, 100), box(0.3, 0.16, 0.3, -0.3, 0.62, 0, 176, 150, 116), box(0.3, 0.16, 0.3, 0.25, 0.62, 0, 176, 150, 116)]), solid, 1500, shadows);
     this.well = new Batch(merge([tint(new THREE.CylinderGeometry(0.5, 0.54, 0.4, 10).translate(0, 0.2, 0), 128, 122, 114), tint(new THREE.CircleGeometry(0.38, 10).rotateX(-Math.PI / 2).translate(0, 0.41, 0), 34, 58, 74), box(0.08, 1.2, 0.08, -0.5, 0, 0, 92, 66, 40), box(0.7, 0.06, 0.06, -0.2, 1.14, 0, 92, 66, 40)]), solid, 64, shadows);
     const columns = [-0.42, -0.2, 0.2, 0.42].map((x) => box(0.06, 0.46, 0.06, x, 0.1, 0.36, 176, 92, 60));
     this.temple = new Batch(merge([box(1.16, 0.06, 0.96, 0, 0, 0, 150, 138, 118), box(1.06, 0.05, 0.86, 0, 0.05, 0, 170, 158, 136), box(0.94, 0.46, 0.6, 0, 0.1, -0.03, 214, 200, 172), box(0.18, 0.32, 0.02, 0, 0.1, 0.28, 38, 26, 18), ...columns, box(1.06, 0.08, 0.84, 0, 0.56, 0, 150, 120, 80)]), solid, 64, shadows);
@@ -151,7 +156,7 @@ export class Camp3D {
     this.flame = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0), tongueMat, 3000);
     fireMat.dispose();
     this.smoke = new Batch(new THREE.PlaneGeometry(1, 1), smokeMat, 800);
-    this.batches = [this.pit, this.hut, this.rack, this.pile, this.basket, this.granary, this.well, this.temple, this.palace, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
+    this.batches = [this.pit, this.hut, this.rack, this.pile, this.basket, this.granary, this.well, this.house, this.rampart, this.temple, this.palace, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
     this.flame.mesh.renderOrder = 4;
     this.smoke.mesh.renderOrder = 4;
@@ -310,6 +315,10 @@ export class Camp3D {
         const w = (t.village ? 0.085 : 0.075) * k * 1.15;
         const c: [number, number, number] = t.village ? [176, 150, 92] : [112, 84, 52];
         const v = 0.9 + 0.2 * hash(t.id * 13 + Math.round(hx * 1000), 1);
+        if (t.city) {
+          place(this.house, x + hx, y + hy, w, w, w, Math.atan2(-hx, -hy), 206 * v, 172 * v, 128 * v);
+          continue;
+        }
         place(this.hut, x + hx, y + hy, w, w * (t.village ? 1.05 : 0.98), w, Math.atan2(-hx, -hy), c[0] * v, c[1] * v, c[2] * v);
       }
       if (t.food > 0.05 && t.dries) place(this.rack, x + RACK[0], y + RACK[1], 0.05, 0.05, 0.05, 0.4);
@@ -321,6 +330,7 @@ export class Camp3D {
         const n = Math.max(1, Math.min(6, Math.round((t.grain / Math.max(1, t.population)) * 6)));
         for (let b = 0; b < n; b++) place(this.basket, x + BASKETS[0] + (b % 3) * 0.021, y + BASKETS[1] + Math.floor(b / 3) * 0.02, 0.018, 0.018, 0.018, b);
       }
+      if (t.wall > 0.02) for (const [wx, wy, a] of wallSpots(t.wall)) place(this.rampart, x + wx, y + wy, 0.056, 0.056, 0.056, -a);
       if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
       if (t.granary > 0.02) place(t.granary < 0.7 ? this.frameWork : this.granary, x + GRANARY[0], y + GRANARY[1], 0.1, 0.1, 0.1, -0.5);
       if (t.hall > 0.02) {

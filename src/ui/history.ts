@@ -27,7 +27,9 @@ const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /à la guerre contre/, icon: 'swords', label: 'Guerre' },
   { re: /deviennent alliées/, icon: 'handshake', label: 'Alliance' },
   { re: /incendie atteint le camp/, icon: 'flame', label: 'Incendie' },
-  { re: /entre dans (un nouvel âge|le (Paléolithique|Mésolithique|Néolithique|Chalcolithique)|l'âge du bronze)/, icon: 'milestone', label: 'Nouvel âge' },
+  { re: /est devenu une cité/, icon: 'milestone', label: 'Une cité naît' },
+  { re: /invente l'écriture/, icon: 'milestone', label: 'Écriture' },
+  { re: /entre dans (un nouvel âge|le (Paléolithique|Mésolithique|Néolithique|Chalcolithique)|l'âge du bronze|l'Antiquité)/, icon: 'milestone', label: 'Nouvel âge' },
 ];
 
 type Measure = 'pops' | 'land' | 'skills';

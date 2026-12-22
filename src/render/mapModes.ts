@@ -5,7 +5,7 @@ import type { TieView } from '../society/diplomacy';
  * Les cartes à thème : la même planète, mais le paysage s'efface pour ne montrer qu'une chose.
  * - territoires : qui tient quelles terres, chaque tribu à sa couleur ;
  * - diplomatie : qui est allié, en guerre, ami ou méfiant (tout le monde, ou vu par une seule tribu) ;
- * - ages : où en est chaque tribu, de la pierre taillée au bronze.
+ * - ages : où en est chaque tribu, de la pierre taillée à l'Antiquité.
  */
 export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'ages';
 export type Status = TieView['status'];
@@ -34,13 +34,14 @@ const PLAIN_COLOR: Rgb = [170, 158, 138];
 
 /** Un seul ton, du sombre au clair : plus c'est clair, plus la tribu est avancée. */
 export const AGE_COLORS: Rgb[] = [
-  [150, 92, 58],
-  [172, 108, 60],
-  [194, 126, 62],
-  [214, 148, 70],
-  [231, 174, 94],
-  [244, 204, 138],
-  [253, 236, 196],
+  [142, 86, 56],
+  [164, 102, 58],
+  [186, 118, 60],
+  [206, 138, 64],
+  [223, 160, 78],
+  [236, 184, 106],
+  [246, 210, 148],
+  [255, 242, 214],
 ];
 
 /** La couleur des terres de chaque tribu vivante, selon la carte. */
@@ -50,7 +51,7 @@ export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ag
   for (const t of tribes) {
     if (t.population <= 0) continue;
     let c = t.color;
-    if (mode === 'ages') c = AGE_COLORS[Math.max(0, ages.indexOf(t.age))];
+    if (mode === 'ages') c = AGE_COLORS[Math.min(AGE_COLORS.length - 1, Math.max(0, ages.indexOf(t.age)))];
     else if (mode === 'diplomatie') {
       const s = seen.get(t.id);
       c = focus < 0 ? PLAIN_COLOR : t.id === focus ? SELF_COLOR : s ? STATUS_COLOR[s] : UNKNOWN_COLOR;

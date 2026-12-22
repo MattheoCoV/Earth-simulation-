@@ -182,12 +182,18 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **Partager ou prélever** : un chef avare garde une part des récoltes et nourrit plus de métiers. Si les autres ont faim devant un grenier plein, la colère monte : il cède ou il est renversé.
     - **Bâtir** : le grenier d'abord, puis un temple (croyances fortes) ou la grande maison du chef (impôt), qui aident le village à rester uni. Sans bois, on bâtit en terre.
     - **Durer** : un village à sec creuse un puits si la terre est assez humide, et rebâtit après un incendie au lieu de partir. Ses terres défrichées arrêtent une partie des flammes.
-32. **Cités et écriture** : murs, routes, sceaux, tablettes. La première tribu entre dans l'Antiquité.
+32. **Cités et écriture** :
+    - **Compter** : quand le grain est trop abondant pour s'en souvenir, un artisan peut inventer les sceaux, puis l'écriture. Ces savoirs passent de maître à apprenti : sans scribe pour la suite, l'écriture se perd.
+    - **Rempart** : un village attaqué ou très peuplé s'entoure d'un mur, qui décourage les raids et aide à les repousser.
+    - **Cité** : plus de 130 habitants, un grenier, un temple ou un palais, des métiers. Elle reçoit un nom et des maisons de brique ; elle cesse d'être une cité si elle se vide.
+    - **Grandir encore** : des scribes et des règles écrites repoussent la limite de ceux qui peuvent vivre ensemble au-delà de 200.
+    - **L'Antiquité** : une cité et l'écriture, avec ou sans métal.
+    - Les routes viendront avec l'étape 33, où la distance compte.
 33. **Soumettre ou s'allier** : conquête, tribut, serments, vassaux, ligues, successions.
 34. **Empires** : provinces, gouverneurs, relais, révoltes, effondrement.
 35. **Le reste de l'époque** : fer, chevaux, navires, monnaie, lois, conseils et citoyens.
 
-Étape 14 (simuler les foules en groupe) : reportée aux étapes 31 et 32, quand les villes dépasseront quelques centaines d'habitants.
+Étape 14 (simuler les foules en groupe) : toujours reportée. Les plus grandes cités des essais ont environ 170 habitants, il n'y en a pas encore besoin ; à refaire avec les empires (étape 34) si la population l'exige.
 
 ---
 

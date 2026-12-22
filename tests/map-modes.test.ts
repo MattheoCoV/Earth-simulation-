@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { TribeView } from '../src/agents/people';
-import { SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, regions, tiePairs } from '../src/render/mapModes';
+import '../src/agents/people'; // d'abord : inventions.ts et people.ts s'importent l'un l'autre
+import { AGES } from '../src/mind/inventions';
+import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, regions, tiePairs } from '../src/render/mapModes';
 import { placeMarks, type TribeMark } from '../src/render/tribeMarks';
 import { TRIBE_COLORS, pickColor, type Rgb } from '../src/society/colors';
 import { highlighted, niceStep, spread } from '../src/ui/history';
@@ -46,6 +48,11 @@ describe('cartes à thème', () => {
     expect(seen.get(1)).toEqual(SELF_COLOR);
     expect(seen.get(0)).toEqual(STATUS_COLOR.méfiante);
     expect(seen.get(3)).toEqual(UNKNOWN_COLOR);
+  });
+
+  it('âges : une couleur par âge, jusqu’à l’Antiquité', () => {
+    expect(AGE_COLORS.length).toBe(AGES.length);
+    expect(landColors('ages', [tribe(0, { age: 'Antiquité' })], -1, AGES).get(0)).toEqual(AGE_COLORS[AGES.indexOf('Antiquité')]);
   });
 
   it('régions : de proche en proche, même par-dessus le bord de la planète', () => {

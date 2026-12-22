@@ -4,7 +4,7 @@ import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { describeTraits } from './personality';
-import { INVENTION_IDS } from './invention-ids';
+import { GUILD, INVENTION_IDS } from './invention-ids';
 import type { World } from '../world/world';
 
 /**
@@ -114,6 +114,7 @@ export function teach(p: People, i: number, s: Skill, rng: Rng): number {
 export function tellStories(p: People, i: number, j: number, eloquence = 1): void {
   if (p.age[j] < 4) return;
   for (const s of SKILLS) {
+    if (GUILD.has(s)) continue;
     const k = skill(p, s);
     if (k[i] > k[j] + 0.1) k[j] += (k[i] - k[j]) * 0.08 * (0.5 + p.sociability[i]) * eloquence;
   }

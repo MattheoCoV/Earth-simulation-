@@ -21,9 +21,10 @@ export enum Job {
   Smith,
   Priest,
   Guard,
+  Scribe,
 }
 
-export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard];
+export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe];
 
 /** Nom du métier : au masculin, au féminin, au pluriel. */
 export const JOB_NAMES: Record<Job, [string, string, string]> = {
@@ -33,6 +34,7 @@ export const JOB_NAMES: Record<Job, [string, string, string]> = {
   [Job.Smith]: ['artisan des outils', 'artisane des outils', 'artisans des outils'],
   [Job.Priest]: ['prêtre', 'prêtresse', 'prêtres'],
   [Job.Guard]: ['garde', 'garde', 'gardes'],
+  [Job.Scribe]: ['scribe', 'scribe', 'scribes'],
 };
 
 /** Pourquoi il ou elle travaille (affiché dans sa fiche). */
@@ -43,10 +45,26 @@ export const JOB_REASONS: Record<Job, string> = {
   [Job.Smith]: 'fait des outils pour tout le village, nourri par le grenier',
   [Job.Priest]: 'prépare les rites, nourri par le grenier',
   [Job.Guard]: 'monte la garde, nourri par le grenier',
+  [Job.Scribe]: 'compte le grain et les bêtes sur des tablettes d’argile',
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
-export type Site = '' | 'grenier' | 'temple' | 'palais';
+export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart';
+
+/** Un chantier en mots : ce que fait celui qui y travaille, et son nom dans la fiche de tribu. */
+export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
+  grenier: ['bâtit le grenier du village', 'Un grenier, bâti'],
+  temple: ['bâtit le temple', 'Un temple, bâti'],
+  palais: ['bâtit la grande maison du chef', 'La grande maison du chef, bâtie'],
+  rempart: ['élève le rempart', 'Un rempart, élevé'],
+};
+
+/** Une cité : tant de monde au même endroit, avec sa grande maison et des gens de métier ; elle cesse de l'être si elle se vide. */
+export const CITY_SIZE = 130;
+const CITY_LOST = 90;
+
+/** Les savoirs qu'un maître transmet à un apprenti. */
+const GUILD_SKILLS = ['seal', 'writing'] as const;
 
 /** Grain qu'une personne peut garder dans de simples paniers sans perte de plus, puis avec un grenier plein. */
 const LOOSE_PER_PERSON = 10;
@@ -60,6 +78,10 @@ export function freshTrades() {
     hall: 0,
     hallKind: '' as '' | 'temple' | 'palais',
     site: '' as Site,
+    /** Rempart (0..1), nom de la cité ('' : ce n'en est pas une), dernière attaque subie. */
+    wall: 0,
+    city: '',
+    attackedAt: -1e9,
     /** Un puits creusé au milieu du village : on y boit même quand les ruisseaux sont à sec. */
     well: false,
     /** Jarres et outils faits par les artisans. */
@@ -79,6 +101,7 @@ export function freshTrades() {
 const TOLD_GRANARY = 256;
 const TOLD_HALL = 512;
 const TOLD_LEVY = 1024;
+const TOLD_WALL = 2048;
 
 /** Ceux que le grain prélevé nourrit : les métiers et le chef. */
 export const isFed = (p: People, t: Tribe, i: number) => p.job[i] !== Job.None || t.chief === i;
@@ -104,7 +127,8 @@ export function jobSlots(t: Tribe): number {
 export function grainLoss(p: People, t: Tribe): number {
   if (t.grain <= 0) return 0;
   const safe = (LOOSE_PER_PERSON + GRANARY_PER_PERSON * t.granary) * t.population + GRAIN_PER_JAR * t.jars;
-  const kept = countJob(p, t, Job.Keeper) ? 0.0012 : 0.002;
+  // Un gardien surveille, des sceaux disent qui a pris quoi.
+  const kept = (countJob(p, t, Job.Keeper) ? 0.0012 : 0.002) * (t.found.includes('seal') ? 0.7 : 1);
   const exposed = Math.max(0, 1 - safe / t.grain);
   return kept + 0.006 * exposed;
 }
@@ -133,6 +157,20 @@ export function performWork(p: People, i: number, t: Tribe, rng: Rng): void {
     case Job.Priest:
       for (const b of t.beliefs) b.strength = Math.min(1, b.strength + 0.00004);
       break;
+    case Job.Scribe:
+      learn(p, i, 'writing', 0.002);
+      break;
+  }
+  // Un savoir de métier se transmet à un apprenti, choisi parmi les jeunes les plus curieux.
+  for (const s of GUILD_SKILLS) {
+    const k = p.know[s];
+    if (k[i] < KNOWS || !rng.chance(0.004)) continue;
+    let best = -1;
+    for (const j of p.members[t.id] ?? []) {
+      if (!p.alive[j] || p.age[j] < 12 || p.age[j] > 35 || k[j] >= 0.6) continue;
+      if (best < 0 || p.curiosity[j] + k[j] > p.curiosity[best] + k[best]) best = j;
+    }
+    if (best >= 0) k[best] = Math.min(k[i], k[best] + 0.35);
   }
 }
 
@@ -146,6 +184,15 @@ export function performRaise(p: People, i: number, t: Tribe, chronicle: Chronicl
       chronicle.add(tick, `La tribu ${t.name} achève son grenier : le grain y dort au sec, loin des rongeurs.`, t.id);
     }
     if (t.granary >= 1) t.site = '';
+  } else if (t.site === 'rempart') {
+    t.wall = Math.min(1, t.wall + 0.00012);
+    if (t.wall >= 1) {
+      t.site = '';
+      if (!(t.told & TOLD_WALL)) {
+        t.told |= TOLD_WALL;
+        chronicle.add(tick, `La tribu ${t.name} ferme son rempart : il faut maintenant passer la porte pour entrer.`, t.id);
+      }
+    }
   } else if (t.site) {
     t.hallKind = t.site;
     t.hall = Math.min(1, t.hall + 0.00015);
@@ -164,11 +211,16 @@ export function performRaise(p: People, i: number, t: Tribe, chronicle: Chronicl
 }
 
 /** Ce qu'il faut bâtir maintenant, quand les huttes tiennent debout. */
-function nextSite(p: People, t: Tribe): Site {
+function nextSite(p: People, t: Tribe, tick: number): Site {
   if (!isVillage(t)) return '';
   const each = t.grain / t.population;
   if (t.granary < (t.site === 'grenier' ? 1 : 0.7) && each > 6) return 'grenier';
   const faith = t.beliefs.reduce((m, b) => Math.max(m, b.strength), 0);
+  // Un rempart : tout de suite si l'on est attaqué, sinon quand il y a beaucoup à défendre.
+  const danger = t.atWar.length > 0 || tick - t.attackedAt < 24 * 360 * 20;
+  const wallTo = t.site === 'rempart' || !(t.told & TOLD_WALL) ? 1 : 0.7;
+  const wantsWall = t.population >= (danger ? 70 : 110) && each > 6 && t.wall < wallTo;
+  if (wantsWall && (danger || t.hall >= 0.7)) return 'rempart';
   // Tant que la grande maison n'a jamais été finie, on y revient ; ensuite on ne fait que la réparer.
   if (t.population < 60 || each < 10 || t.hall >= (t.site || !(t.told & TOLD_HALL) ? 1 : 0.7)) return '';
   if (t.hallKind) return t.hallKind;
@@ -192,6 +244,8 @@ function need(p: People, t: Tribe, job: Job): number {
       return faith > 0.3 ? (0.4 + 0.5 * faith) * share(50) : 0;
     case Job.Guard:
       return (t.atWar.length ? 1.1 : t.levy > 0 ? 0.5 + t.levy : 0) * share(15);
+    case Job.Scribe:
+      return t.found.includes('writing') ? 1 * share(40) : 0;
     default:
       return 0;
   }
@@ -212,6 +266,8 @@ function gift(p: People, i: number, job: Job): number {
       return p.sociability[i] + Math.min(p.age[i], 60) / 60 + 0.2 * p.prestige[i];
     case Job.Guard:
       return p.age[i] <= 45 ? 1 - p.caution[i] + 0.5 * p.drive[i] + 0.3 * p.health[i] : -1;
+    case Job.Scribe:
+      return p.know.writing[i] >= KNOWS ? p.know.writing[i] + 0.5 * p.caution[i] : -1;
     default:
       return -1;
   }
@@ -224,6 +280,7 @@ const FIRST: Record<Job, (n: string, t: Tribe, male: boolean) => string> = {
   [Job.Smith]: (n, t, m) => `${n} fabrique les outils de tous et vit du grain commun : la tribu ${t.name} a ${m ? 'son premier artisan' : 'sa première artisane'}.`,
   [Job.Priest]: (n, t, m) => `${n} se consacre aux rites de la tribu ${t.name}, qui ${m ? 'le' : 'la'} nourrit : c'est ${m ? 'son premier prêtre' : 'sa première prêtresse'}.`,
   [Job.Guard]: (n, t) => `La tribu ${t.name} nourrit désormais des gens pour la garder : ${n} prend la première veille.`,
+  [Job.Scribe]: (n, t) => `${n} ne fait plus qu'écrire : dans la tribu ${t.name}, chaque mesure de grain qui entre ou sort est notée.`,
 };
 
 /** Une fois par jour : places ouvertes ou fermées, prélèvement, colère, bâtiments qui vieillissent. */
@@ -232,14 +289,16 @@ export function dailyTrades(p: People, rng: Rng, chronicle: Chronicle, tick: num
     if (t.population <= 0) continue;
     const members = p.members[t.id] ?? [];
     if (!isVillage(t)) {
-      if (t.levy || t.granary || t.hall || t.site || t.well) abandonTrades(p, t);
+      if (t.levy || t.granary || t.hall || t.site || t.well || t.wall || t.city) abandonTrades(p, t);
       continue;
     }
     t.granary = Math.max(0, t.granary - 0.0003);
     t.hall = Math.max(0, t.hall - 0.0002);
+    t.wall = Math.max(0, t.wall - 0.0001);
     if (t.hall <= 0) t.hallKind = '';
     t.jars *= 0.998;
-    t.site = nextSite(p, t);
+    t.site = nextSite(p, t, tick);
+    dailyCity(p, t, members, rng, chronicle, tick);
 
     // Les outils des artisans vont à ceux dont l'outil est usé.
     for (const i of members) {
@@ -251,6 +310,20 @@ export function dailyTrades(p: People, rng: Rng, chronicle: Chronicle, tick: num
     levyAndGrudge(p, t, members, rng, chronicle, tick, day);
     t.reserved = Math.min(t.reserved, t.grain);
   }
+}
+
+/** Une cité naît, ou cesse d'en être une. */
+function dailyCity(p: People, t: Tribe, members: number[], rng: Rng, chronicle: Chronicle, tick: number): void {
+  if (t.city) {
+    if (t.population >= CITY_LOST) return;
+    chronicle.add(tick, `${t.city} se vide : il reste ${t.population} personnes entre ses murs, ce n'est plus une cité.`, t.id);
+    t.city = '';
+    return;
+  }
+  if (t.population < CITY_SIZE || t.hall < 0.7 || t.granary < 0.5) return;
+  if (members.filter((i) => p.job[i]).length < 8) return;
+  t.city = t.language.word(rng, 2, 3);
+  chronicle.add(tick, `Plus de ${CITY_SIZE} personnes, des métiers, un grenier et ${t.hallKind === 'temple' ? 'un temple' : 'un palais'} : le village de la tribu ${t.name} est devenu une cité. On l'appelle ${t.city}.`, t.id);
 }
 
 function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, tick: number): void {
@@ -269,7 +342,8 @@ function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, 
   for (const [, job] of wanted) {
     let best = -1, bestGift = 0;
     for (const i of members) {
-      if (!p.alive[i] || p.job[i] || i === t.chief || p.age[i] < 16 || p.age[i] > 60 || p.health[i] < 0.5) continue;
+      // Qui sait écrire peut laisser son ancien métier ; pour les autres, on prend des bras libres.
+      if (!p.alive[i] || (job === Job.Scribe ? p.job[i] === job : p.job[i]) || i === t.chief || p.age[i] < 16 || p.age[i] > 60 || p.health[i] < 0.5) continue;
       const g = gift(p, i, job);
       if (g > bestGift) (bestGift = g), (best = i);
     }
@@ -284,7 +358,7 @@ function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, 
 }
 
 /** Dans la disette, on garde en dernier le gardien du grain, puis les gardes si l'on est en guerre. */
-const usefulness = (t: Tribe, job: number) => (job === Job.Keeper ? 5 : job === Job.Guard ? (t.atWar.length ? 4 : 0) : job === Job.Smith ? 3 : job === Job.Potter ? 2 : 1);
+const usefulness = (t: Tribe, job: number) => (job === Job.Keeper ? 5 : job === Job.Guard ? (t.atWar.length ? 4 : 0) : job === Job.Scribe ? 4.5 : job === Job.Smith ? 3 : job === Job.Potter ? 2 : 1);
 
 function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   const chief = t.chief;
@@ -353,7 +427,7 @@ export function digWell(p: People, t: Tribe, moisture: number, chronicle: Chroni
 /** On reprend la route : ce qui est bâti reste sur place, et chacun redevient chasseur ou cueilleur. */
 export function abandonTrades(p: People, t: Tribe): void {
   const told = t.told, ban = t.levyBan, tools = t.tools;
-  Object.assign(t, freshTrades(), { told: told & ~(TOLD_GRANARY | TOLD_HALL), levyBan: ban, tools });
+  Object.assign(t, freshTrades(), { told: told & ~(TOLD_GRANARY | TOLD_HALL | TOLD_WALL), levyBan: ban, tools });
   for (const i of p.members[t.id] ?? []) p.job[i] = Job.None;
 }
 

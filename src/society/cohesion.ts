@@ -11,6 +11,8 @@ import { storePerPerson } from '../mind/store';
  * Sans écriture ni lois, on plafonne vers 150 : chez les archéologues, c'est entre 127 et 158 personnes
  * que la tension devient critique dans un groupe où tout le monde doit se connaître (Alberti, PLoS ONE, 2014).
  *
+ * Une cité va plus loin : des scribes et des règles écrites remplacent la mémoire de chacun, un rempart dit qui est dedans.
+ *
  * Rien n'est acquis : à la mort d'un chef respecté, ou quand le grenier est vide, la limite baisse,
  * et un village trop grand peut se déchirer.
  */
@@ -18,6 +20,9 @@ export const BAND_SIZE = 40;
 
 /** À partir de cette taille, un village entre dans la chronique comme un grand village. */
 export const BIG_VILLAGE = 80;
+
+/** Job.Scribe (voir trades.ts, qui importe ce module). */
+const SCRIBE = 6;
 
 const CUSTOMS = ['music', 'burial', 'ochre', 'jewel', 'count'] as const;
 
@@ -41,6 +46,9 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     const chief = t.chief >= 0 && p.alive[t.chief] ? p.prestige[t.chief] : 0;
     bonds.push([20 * Math.min(1, chief / 2.5), 'le respect de son chef']);
     if (t.hall >= 0.7) bonds.push([15, t.hallKind === 'temple' ? 'son temple' : 'son palais']);
+    if (t.wall >= 0.7) bonds.push([10, 'son rempart']);
+    if (t.found.includes('seal')) bonds.push([10, 'ses sceaux']);
+    if (scribes(p, t)) bonds.push([90, 'ses scribes et ses règles écrites']);
   }
   bonds.sort((a, b) => b[0] - a[0]);
   return {
@@ -49,6 +57,9 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     bonds: bonds.filter(([n]) => n >= 5).map(([, w]) => w),
   };
 }
+
+/** La tribu a-t-elle quelqu'un dont c'est le métier d'écrire ? */
+export const scribes = (p: People, t: Tribe) => t.found.includes('writing') && (p.members[t.id] ?? []).some((i) => p.alive[i] && p.job[i] === SCRIBE);
 
 /** Pourquoi une partie de la tribu voudrait partir aujourd'hui (null : personne ne part). */
 export function splitReason(p: People, t: Tribe): 'entente' | 'terres' | null {
