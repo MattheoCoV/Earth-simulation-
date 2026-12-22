@@ -1,3 +1,4 @@
+import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import { GRANARY, HALL, WELL, outerHuts, wallSpots } from './village';
 import { Action, CAMP_RADIUS, type PeopleView, type TribeView } from '../agents/people';
 import type { Camera } from './camera';
@@ -851,29 +852,17 @@ export function drawSmoke(ctx: CanvasRenderingContext2D, s: PeopleScene): void {
 
 // --- 4. Étiquettes (toujours lisibles, même la nuit) ---
 
-export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene): void {
+export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (t: TribeView) => string = (t) => `${t.name} · ${t.population}`, focus = -1, always = false): void {
   const { cam, v, worldW } = s;
   const z = cam.zoom;
-  if (z < PEOPLE_ZOOM) {
+  if (z < PEOPLE_ZOOM || always) {
     // Vue lointaine : un repère par tribu, avec son nom et sa population.
-    ctx.font = '600 13px system-ui, sans-serif';
-    ctx.textAlign = 'center';
+    const marks: TribeMark[] = [];
     for (const t of v.tribes) {
       if (t.population <= 0) continue;
-      const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
-      ctx.beginPath();
-      ctx.arc(sx, sy, 7, 0, Math.PI * 2);
-      ctx.fillStyle = rgb(t.color);
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = 'rgba(10,14,28,0.9)';
-      ctx.stroke();
-      const label = `${t.name} · ${t.population}`;
-      ctx.lineWidth = 4;
-      ctx.strokeText(label, sx, sy - 13);
-      ctx.fillStyle = '#fff';
-      ctx.fillText(label, sx, sy - 13);
+      marks.push({ x: screenX(cam, t.campX, worldW), y: screenY(cam, t.campY), text: tag(t), color: t.color, weight: t.population, first: t.id === focus });
     }
+    drawTribeMarks(ctx, marks);
     return;
   }
   // De près : le prénom sous chaque personnage (sans chevauchement), toujours celui de la personne suivie.

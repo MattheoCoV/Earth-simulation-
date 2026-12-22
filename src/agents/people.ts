@@ -1,3 +1,4 @@
+import { TRIBE_COLORS } from '../society/colors';
 import { cohesion } from '../society/cohesion';
 import { Job, JOB_NAMES, abandonTrades, dailyTrades, digWell, freshTrades, jobsLine, performRaise, performWork, type Site } from '../society/trades';
 import { seasonalAmplitude, type Climate } from '../climate/climate';
@@ -272,15 +273,6 @@ export const WATER_MIN = 45;
 export const NEAR = 0.3;
 /** Au-delà, on est compté parmi ceux qui commencent à avoir faim (sous le seuil où l'on partage avec eux). */
 const HUNGRY = 0.45;
-
-const TRIBE_COLORS: [number, number, number][] = [
-  [235, 87, 87],
-  [242, 201, 76],
-  [86, 204, 242],
-  [187, 107, 217],
-  [111, 207, 151],
-  [242, 153, 74],
-];
 
 /**
  * Tous les habitants, stockés « à plat » (une colonne par propriété).

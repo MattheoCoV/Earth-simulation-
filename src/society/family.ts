@@ -1,3 +1,4 @@
+import { pickColor } from './colors';
 import { waterways } from '../world/waterways';
 import { noAwe } from './beliefs';
 import { FireFirst, NEAR, type People, type Tribe, freshTribeState } from '../agents/people';
@@ -20,19 +21,6 @@ const BIRTH_SPACING_DAYS = DAYS_PER_YEAR * 3.5;
 const VILLAGE_SPACING_DAYS = DAYS_PER_YEAR * 2.4;
 /** Ceux qui quittent un village pour en fonder un autre sont au plus ce nombre (le village reste debout). */
 const COLONY_SIZE = 35;
-
-const TRIBE_COLORS: [number, number, number][] = [
-  [235, 87, 87],
-  [242, 201, 76],
-  [86, 204, 242],
-  [187, 107, 217],
-  [111, 207, 151],
-  [242, 153, 74],
-  [240, 120, 180],
-  [160, 200, 90],
-  [120, 140, 240],
-  [220, 180, 140],
-];
 
 /**
  * Vie de famille, une fois par jour : couples, grossesses, naissances, scissions.
@@ -253,11 +241,13 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
 
   const id = people.tribes.length;
   // La nouvelle tribu garde la langue de ses ancêtres (les noms se ressemblent encore).
-  const name = tribe.language.word(rng, 2, 2);
+  let name = tribe.language.word(rng, 2, 2);
+  // Deux tribus du même nom : on ne saurait plus de laquelle on parle.
+  for (let k = 0; k < 20 && people.tribes.some((t) => t.name === name); k++) name = tribe.language.word(rng, 2, 2);
   const newTribe: Tribe = {
     id,
     name,
-    color: TRIBE_COLORS[id % TRIBE_COLORS.length],
+    color: pickColor(people.tribes),
     language: tribe.language,
     campX,
     campY,

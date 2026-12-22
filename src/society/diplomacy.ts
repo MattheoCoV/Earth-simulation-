@@ -606,7 +606,7 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
 /** Ce que l'affichage montre des liens d'une tribu avec les autres. */
 export interface TieView {
   id: number;
-  status: 'suzeraine' | 'vassale' | 'alliée' | 'en guerre' | 'amicale' | 'méfiante' | 'neutre';
+  status: 'suzeraine' | 'vassale' | 'liguée' | 'alliée' | 'en guerre' | 'amicale' | 'méfiante' | 'neutre';
   why: string;
 }
 
@@ -616,12 +616,12 @@ export function ties(p: People, A: Tribe): TieView[] {
     const B = p.tribes[Number(key)];
     if (!B || B.population <= 0) continue;
     const r = A.relations[B.id];
-    const status = A.overlord === B.id ? 'suzeraine' : B.overlord === A.id ? 'vassale' : atWar(A, B) ? 'en guerre' : allied(A, B) ? 'alliée' : r > 0.3 ? 'amicale' : r < -0.3 ? 'méfiante' : 'neutre';
+    const status = A.overlord === B.id ? 'suzeraine' : B.overlord === A.id ? 'vassale' : atWar(A, B) ? 'en guerre' : A.league && A.league === B.league ? 'liguée' : allied(A, B) ? 'alliée' : r > 0.3 ? 'amicale' : r < -0.3 ? 'méfiante' : 'neutre';
     const sign = status === 'en guerre' || status === 'méfiante' ? -1 : status === 'neutre' ? (r < 0 ? -1 : 1) : 1;
     const lower = status === 'suzeraine' ? A : B;
     const bond = status === 'suzeraine' || status === 'vassale' ? `${lower.bond === 'serment' ? 'Par serment' : 'Soumise par la force'}, ${lower === A ? 'verse' : 'elle verse'} ${Math.round(lower.tribute * 100)} % de son grain chaque année` : '';
-    out.push({ id: B.id, status, why: bond || cap(joinReasons(reasons(A, B, sign))) });
+    out.push({ id: B.id, status, why: bond || (status === 'liguée' ? `Ligue de ${A.league}` : '') || cap(joinReasons(reasons(A, B, sign))) });
   }
-  const order = { suzeraine: -2, vassale: -1, 'en guerre': 0, alliée: 1, méfiante: 2, amicale: 3, neutre: 4 };
+  const order = { suzeraine: -2, vassale: -1, 'en guerre': 0, liguée: 0.5, alliée: 1, méfiante: 2, amicale: 3, neutre: 4 };
   return out.sort((a, b) => order[a.status] - order[b.status]);
 }
