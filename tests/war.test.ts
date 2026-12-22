@@ -148,6 +148,43 @@ describe('les armées', () => {
     expect(sim.chronicle.events.length).toBeGreaterThan(3);
   });
 
+  it('en bataille, personne ne dort ni ne saute d’un endroit à l’autre', () => {
+    for (const [men, wall] of [[75, 0], [60, 1]]) {
+      const { p, W, A, days, march } = front(wall ? 170 : 130, men, wall);
+      if (!wall) A.granary = 0.3;
+      if (wall) A.found.push('ram');
+      p.caution[march().captain] = 0;
+      let was = new Map<number, { x: number; y: number; act: Action }>(), fights = 0, fallen = 0, far = 0;
+      const until = () => {
+        const now = new Map<number, { x: number; y: number; act: Action }>();
+        for (const a of p.armies) for (const i of a.men) now.set(i, { x: p.x[i], y: p.y[i], act: p.action[i] });
+        const b = p.battles.find((o) => o.end < 0);
+        for (const [i, n] of now) {
+          const o = was.get(i);
+          if (!o) continue;
+          const d = dist(o.x, o.y, n.x, n.y, W);
+          far = Math.max(far, d);
+          // Qui dort ou est à terre ne glisse pas.
+          if (n.act === Action.Sleep || n.act === Action.Fallen) expect(d).toBeLessThan(0.02);
+        }
+        const acts = b ? [...now.values()].map((n) => n.act) : [];
+        if (acts.includes(Action.Fight)) {
+          fights++;
+          expect(acts).not.toContain(Action.Sleep);
+          fallen += acts.filter((x) => x === Action.Fallen).length;
+        }
+        was = now;
+        return p.battles.some((o) => o.end >= 0) && !p.armies.length;
+      };
+      expect(days(200, until)).toBe(true);
+      expect(fights).toBeGreaterThan(3);
+      expect(fallen).toBeGreaterThan(0);
+      expect(far).toBeLessThan(0.25);
+      // Tout se décide avant la nuit.
+      for (const b of p.battles) expect(b.end - b.start).toBeLessThan(12);
+    }
+  });
+
   it('devant une armée bien plus forte, un village sans rempart ouvre ses portes', () => {
     const { p, A, B, days, told, march, seen } = front(130, 60);
     march();

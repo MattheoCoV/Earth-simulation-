@@ -10,6 +10,8 @@ interface Fight {
 export const BATTLE_TPS = 1;
 /** Sans réponse, le temps reprend son cours au bout de ce délai (ms réelles). */
 const GLANCE_MS = 7000;
+/** On ralentit quelques heures avant le premier choc, pour voir les deux camps se ranger. */
+const LEAD = 3;
 /** Pas plus d'un ralenti toutes les deux minutes. */
 const REST_MS = 120_000;
 /** Une fois la bataille finie, on laisse voir le champ de bataille. */
@@ -33,7 +35,7 @@ export class BattleWatch {
   /** À appeler après chaque heure simulée : vrai si une bataille va s'engager et que le temps ralentit. */
   spot(battles: readonly Fight[], tick: number, now: number, speed: number): boolean {
     if (!battles.length || !this.on || this.id >= 0 || speed <= DAYLIGHT_MAX_TPS || now - this.last < REST_MS) return false;
-    const b = battles.find((x) => x.end < 0 && x.start >= tick && x.start - tick <= 1);
+    const b = battles.find((x) => x.end < 0 && x.start >= tick && x.start - tick <= LEAD);
     if (!b) return false;
     this.id = b.id;
     this.watching = false;
