@@ -435,12 +435,12 @@ export class View3D {
         clearings.push([t.campX + fx + size / 2, t.campY, 0.36]);
       }
     }
-    // Sur une carte à thème, les arbres cacheraient les territoires.
-    flora.group.visible = this.veil === 0;
     flora.setCamps(clearings);
     const cleared = this.roads?.update(tribes, world.width, cam.cx);
     if (cleared) flora.setRoads(cleared);
     flora.update(cam.cx, cam.cy, dist, f.now);
+    // Sur une carte à thème, les arbres cacheraient les territoires.
+    if (this.veil > 0) flora.group.visible = false;
     if (this.iso) {
       // Vue isométrique : seuls les arbres juste devant l'endroit regardé peuvent le cacher (ou juste devant le village entier).
       const [x, y, r] = around ?? [cam.cx, cam.cy, 0.06 + 0.25 * Math.min(dist, 1.2)];
