@@ -3,11 +3,13 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { SKILLS, skill } from '../mind/learning';
+import { hash } from '../core/hash';
+import { Biome } from '../world/biomes';
 import { waterways } from '../world/waterways';
-import type { World } from '../world/world';
+import { type World, tileIndex } from '../world/world';
 import { witness } from './beliefs';
 import { isVillage } from './cohesion';
-import type { Culture } from './culture';
+import type { Culture, Tradition } from './culture';
 import { faithName, mainFaith } from './faith';
 import { title } from './polity';
 import { honor } from './prestige';
@@ -22,10 +24,110 @@ import { Job, countJob } from './trades';
  * Il faut des années de travail, du grain pour nourrir ceux qui portent les pierres, et la patience de ceux qui paient.
  * Quand la cité meurt, le monument reste. Ceux qui passent plus tard se demandent qui l'a bâti.
  */
-export type MonumentKind = 'tombeau' | 'montagne' | 'phare' | 'theatre' | 'bibliotheque';
+export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien';
+
+/**
+ * Ce que l'on bâtit dépend du pays, comme dans l'histoire : la pierre nue et le sable donnent des pyramides et des obélisques,
+ * la terre à briques des ziggourats, l'herbe des kourganes, la forêt froide des temples de bois et des navires de pierres…
+ */
+export type Country = 'desert' | 'maquis' | 'savane' | 'jungle' | 'steppe' | 'foret' | 'froid' | 'roche';
+const COUNTRIES: Partial<Record<Biome, Country>> = {
+  [Biome.Desert]: 'desert',
+  [Biome.Shrubland]: 'maquis',
+  [Biome.Savanna]: 'savane',
+  [Biome.TropicalForest]: 'jungle',
+  [Biome.Rainforest]: 'jungle',
+  [Biome.Grassland]: 'steppe',
+  [Biome.TemperateForest]: 'foret',
+  [Biome.Taiga]: 'froid',
+  [Biome.Tundra]: 'froid',
+  [Biome.Snow]: 'froid',
+  [Biome.Mountain]: 'roche',
+};
+
+/** Son nom, ce que l'on en dit une fois fini, et la tradition dont il prend les couleurs (herbe, terre, feutre…) si ce n'est celle du village. */
+type Look = [name: string, said: string, dress?: Tradition];
+const FORMS = {
+  pyramide: ['la pyramide', 'Sa pointe claire se voit à une journée de marche dans le sable.'],
+  aiguilles: ['les pyramides', 'Étroites et raides, elles se serrent au-dessus de la plaine.', 'terrasse'],
+  degres: ['la pyramide à degrés', 'Sa crête dépasse les plus grands arbres.'],
+  mausolee: ['le mausolée', 'Une statue veille tout en haut, au-dessus des colonnes.', 'terrasse'],
+  falaise: ['le tombeau de pierre vive', 'Sa façade est taillée dans la montagne elle-même.'],
+  tertre: ['le tertre', "Une fois par an, au plus court des jours, le soleil entre jusqu'au fond.", 'tertre'],
+  kourgane: ['le kourgane', "On l'a couvert de terre avec ses chevaux et son or.", 'tertre'],
+  navire: ['le navire de pierres', "C'est à son bord que l'on part pour l'autre monde.", 'tertre'],
+  ziggourat: ['la ziggourat', 'De là-haut, les prêtres parlent au ciel.', 'terrasse'],
+  pylones: ['le grand temple', 'Deux obélisques et une allée de béliers mènent à sa porte.', 'terrasse'],
+  colonnes: ['le temple à colonnes', 'On voit son fronton peint depuis la mer.', 'terrasse'],
+  enceinte: ['la grande enceinte', 'Ses murs tiennent sans une goutte de mortier.', 'ronde'],
+  cinqtours: ['le temple aux cinq tours', "C'est la montagne où vivent les dieux, bâtie au milieu des arbres."],
+  cerfs: ['les pierres aux cerfs', "Des cerfs gravés s'y envolent vers le soleil.", 'feutre'],
+  cromlech: ['le cercle de pierres', "Au plus long des jours, le soleil se lève juste dans l'axe."],
+  boisdebout: ['le temple de bois', "Ses toits montent l'un sur l'autre, plus haut que les sapins.", 'longue'],
+  terrasses: ['les terrasses du soleil', "Ses pierres sont si bien taillées qu'une lame n'y entre pas.", 'tertre'],
+  phare: ['le phare', 'Les marins voient son feu bien avant la côte.'],
+  bucher: ['la tour à feu', 'On y brûle un arbre entier chaque nuit pour les marins.'],
+  gradins: ['le théâtre', 'Toute la cité tient sur ses gradins.'],
+  centcolonnes: ['la salle aux cent colonnes', "À l'ombre de ses colonnes, toute la cité se retrouve.", 'terrasse'],
+  palabres: ['la place aux palabres', "Sous son arbre immense, chacun parle jusqu'à ce que tous soient d'accord.", 'tertre'],
+  balle: ['le jeu de balle', 'Les jours de fête, toute la cité vient voir la balle passer dans les anneaux.'],
+  grandetente: ['la grande tente', 'Tous les clans y ont leur place et leur étendard.', 'feutre'],
+  grandehalle: ['la grande halle', "L'hiver, toute la cité y tient autour des feux.", 'longue'],
+  bibliotheque: ['la bibliothèque', 'On y garde tout ce que les anciens ont écrit.', 'terrasse'],
+  tablettes: ['la maison des tablettes', "L'argile y sèche et y dure plus longtemps que les hommes.", 'terrasse'],
+  pavillon: ['le pavillon des écrits', "Au-dessus de son bassin, ni l'eau ni les fourmis n'atteignent les livres.", 'pilotis'],
+  gravees: ['les pierres gravées', 'Les lois et les noms y sont pour toujours.'],
+  sphinx: ['le sphinx', 'Il regarde se lever le soleil au-dessus du sable.'],
+  stele: ['la grande stèle', "D'une seule pierre, haute comme dix maisons."],
+  tetes: ['les têtes géantes', 'Chacune a le visage de quelqu’un qui a gouverné.'],
+  totems: ['les totems', 'Chaque famille y a son animal.', 'longue'],
+  moais: ['les géants de la côte', 'Le dos à la mer, ils veillent sur les vivants.'],
+  alignement: ['les alignements', 'Personne ne sait plus les compter.'],
+  colosse: ['le colosse', 'Les navires le saluent en entrant au port.'],
+  statues: ['les guerriers de pierre', "Une coupe à la main, ils regardent vers l'aube."],
+} satisfies Record<string, Look>;
+export type MonumentForm = keyof typeof FORMS;
+export const MONUMENT_FORMS = Object.keys(FORMS) as MonumentForm[];
+
+/** Ce que chaque pays bâtit pour chaque besoin ; quand il y a deux façons, chaque peuple a la sienne. */
+const BUILDS: Record<Exclude<MonumentKind, 'phare'>, Record<Country, MonumentForm[]>> = {
+  tombeau: { desert: ['pyramide'], maquis: ['mausolee'], savane: ['aiguilles'], jungle: ['degres'], steppe: ['kourgane'], foret: ['tertre'], froid: ['navire'], roche: ['falaise'] },
+  dieu: { desert: ['pylones'], maquis: ['ziggourat', 'colonnes'], savane: ['enceinte'], jungle: ['cinqtours'], steppe: ['cerfs'], foret: ['cromlech'], froid: ['boisdebout'], roche: ['terrasses'] },
+  theatre: { desert: ['centcolonnes'], maquis: ['gradins'], savane: ['palabres'], jungle: ['balle'], steppe: ['grandetente'], foret: ['grandehalle'], froid: ['grandehalle'], roche: ['gradins'] },
+  bibliotheque: { desert: ['tablettes'], maquis: ['bibliotheque', 'tablettes'], savane: ['tablettes'], jungle: ['pavillon'], steppe: ['gravees'], foret: ['gravees', 'bibliotheque'], froid: ['gravees'], roche: ['bibliotheque'] },
+  gardien: { desert: ['sphinx'], maquis: ['colosse'], savane: ['stele'], jungle: ['tetes', 'moais'], steppe: ['statues'], foret: ['alignement', 'totems'], froid: ['totems'], roche: ['stele', 'statues'] },
+};
+
+/** Le pays qui entoure un lieu : ce que l'on voit le plus à quelques jours de marche. */
+export function countryAt(world: World, x: number, y: number): Country {
+  const seen = new Map<Country, number>();
+  for (let dy = -3; dy <= 3; dy++)
+    for (let dx = -3; dx <= 3; dx++) {
+      const c = COUNTRIES[world.biome[tileIndex(world, x + dx, Math.max(0, Math.min(world.height - 1, y + dy)))] as Biome];
+      if (c) seen.set(c, (seen.get(c) ?? 0) + 1 / (1 + Math.hypot(dx, dy)));
+    }
+  let best: Country = 'steppe', top = 0;
+  for (const [c, n] of seen) if (n > top) (top = n), (best = c);
+  return best;
+}
+
+const seaside = (world: World, x: number, y: number) => {
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (world.elevation[tileIndex(world, x + dx, Math.max(0, Math.min(world.height - 1, y + dy)))] < 0) return true;
+  return false;
+};
+
+/** La forme que ce peuple donne à ce monument dans ce pays. */
+export function formFor(kind: MonumentKind, country: Country, culture: Culture, id: number): MonumentForm {
+  if (kind === 'phare') return country === 'desert' || country === 'maquis' || country === 'savane' || country === 'roche' ? 'phare' : 'bucher';
+  const ways = BUILDS[kind][country];
+  return ways[Math.floor(hash((culture.from >= 0 ? culture.from : id) * 23 + 11, kind.length) * ways.length)];
+}
+const lookOf = (f: MonumentForm): Look => FORMS[f] as Look;
 
 export interface Monument {
+  /** À quoi il sert, et la forme que son pays et son peuple lui ont donnée. */
   kind: MonumentKind;
+  form: MonumentForm;
   tribe: number;
   x: number;
   y: number;
@@ -77,37 +179,35 @@ export function raiseMonument(p: People, t: Tribe, chronicle: Chronicle, tick: n
   if (m.built < 1) return;
   t.work = -1;
   t.workAt = m.done = tick;
-  m.wonder = !p.monuments.some((o) => o !== m && o.kind === m.kind && o.done > 0);
+  m.wonder = !p.monuments.some((o) => o !== m && o.form === m.form && o.done > 0);
   const years = Math.max(1, Math.round((tick - m.began) / YEAR));
   const chief = leaderOf(p, t);
   if (chief >= 0) honor(p, chief, m.wonder ? 1 : 0.5, `a achevé ${m.name}`);
-  if (m.kind === 'montagne' || m.kind === 'tombeau') witness(t, m.kind === 'tombeau' ? 'ancetres' : t.beliefs[0]?.kind ?? 'ancetres', 2);
-  chronicle.add(tick, `Après ${years} an${years > 1 ? 's' : ''} de travail, ${t.city || `la tribu ${t.name}`} achève ${m.name}. ${m.wonder ? `Personne n'avait jamais rien bâti de tel : on fera la route pour voir cette merveille.` : LOOK[m.kind]}`, t.id);
+  if (m.kind === 'dieu' || m.kind === 'tombeau') witness(t, m.kind === 'tombeau' ? 'ancetres' : t.beliefs[0]?.kind ?? 'ancetres', 2);
+  chronicle.add(tick, `Après ${years} an${years > 1 ? 's' : ''} de travail, ${t.city || `la tribu ${t.name}`} achève ${m.name}. ${m.wonder ? `Personne n'avait jamais rien bâti de tel : on fera la route pour voir cette merveille.` : lookOf(m.form)[1]}`, t.id);
 }
 
-const LOOK: Record<MonumentKind, string> = {
-  tombeau: 'On le voit à une journée de marche.',
-  montagne: 'De là-haut, les prêtres parlent au ciel.',
-  phare: 'Les marins voient son feu bien avant la côte.',
-  theatre: 'Toute la cité tient sur ses gradins.',
-  bibliotheque: "On y garde tout ce que les anciens ont écrit.",
-};
 
-/** Ce qui compte pour cette cité, et le nom de ce qu'elle veut bâtir. */
-function wish(p: People, t: Tribe): { kind: MonumentKind; name: string; why: string; who: number }[] {
-  const out: { kind: MonumentKind; name: string; why: string; who: number }[] = [];
+/** Ce qui compte pour cette cité : pour qui l'on bâtit, et pourquoi. */
+interface Wish {
+  kind: MonumentKind;
+  to: string;
+  why: string;
+  who: number;
+}
+function wish(p: People, t: Tribe): Wish[] {
+  const out: Wish[] = [];
   const mine = monumentsOf(p, t), chief = leaderOf(p, t), place = t.city;
   const not = (k: MonumentKind) => !mine.some((m) => m.kind === k);
   if (t.rule === 'chef' && chief >= 0 && t.levy > 0 && (t.kingdom || t.dynasty > 0 || t.empire) && !mine.some((m) => m.kind === 'tombeau' && m.who === chief))
-    out.push({ kind: 'tombeau', who: chief, name: `le tombeau de ${p.names[chief]}`, why: `${title(p, t)} veut une demeure où l'on se souviendra toujours de ${p.sex[chief] ? 'lui' : 'elle'}` });
+    out.push({ kind: 'tombeau', who: chief, to: p.names[chief], why: `${title(p, t)} veut une demeure où l'on se souviendra toujours de ${p.sex[chief] ? 'lui' : 'elle'}` });
   const faith = mainFaith(t);
-  if (faith >= 0 && not('montagne') && countJob(p, t, Job.Priest) >= 2) {
-    const f = p.faiths[faith];
-    out.push({ kind: 'montagne', who: -1, name: f.form === 'dieu' ? `la montagne de ${f.name}` : `le grand sanctuaire de ${f.name}`, why: `Pour ${faithName(f)}, un temple ne suffit plus` });
-  }
-  if (t.port >= 1 && t.ships >= 3 && not('phare')) out.push({ kind: 'phare', who: -1, name: `le phare de ${place}`, why: `Trop de navires se perdent en cherchant la côte` });
-  if (t.rule !== 'chef' && not('theatre')) out.push({ kind: 'theatre', who: -1, name: `le théâtre de ${place}`, why: `Ceux qui décident ensemble veulent un lieu où se voir tous` });
-  if (countJob(p, t, Job.Scribe) >= 4 && t.laws.length > 0 && not('bibliotheque')) out.push({ kind: 'bibliotheque', who: -1, name: `la bibliothèque de ${place}`, why: `Les tablettes s'entassent, et personne ne les a toutes lues` });
+  if (faith >= 0 && not('dieu') && countJob(p, t, Job.Priest) >= 2) out.push({ kind: 'dieu', who: -1, to: p.faiths[faith].name, why: `Pour ${faithName(p.faiths[faith])}, un temple ne suffit plus` });
+  if (t.port >= 1 && t.ships >= 3 && not('phare')) out.push({ kind: 'phare', who: -1, to: place, why: `Trop de navires se perdent en cherchant la côte` });
+  if (t.rule !== 'chef' && not('theatre')) out.push({ kind: 'theatre', who: -1, to: place, why: `Ceux qui décident ensemble veulent un lieu où se voir tous` });
+  if (countJob(p, t, Job.Scribe) >= 4 && t.laws.length > 0 && not('bibliotheque')) out.push({ kind: 'bibliotheque', who: -1, to: place, why: `Les écrits s'entassent, et personne ne les a tous lus` });
+  // Une cité qui a déjà bâti pour elle-même veut que l'on sache de loin à qui est ce pays.
+  if (mine.length > 0 && not('gardien')) out.push({ kind: 'gardien', who: -1, to: place, why: `${place} veut que l'on sache de loin à qui est ce pays` });
   return out;
 }
 
@@ -165,13 +265,16 @@ export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chr
     const w = wishes[rng.int(wishes.length)];
     t.work = p.monuments.length;
     t.workAt = tick;
-    p.monuments.push({ kind: w.kind, tribe: t.id, x: spot[0], y: spot[1], built: 0, began: tick, done: 0, name: w.name, who: w.who, culture: { ...t.culture }, wonder: false, closed: false, ruin: false });
-    chronicle.add(tick, `${w.why}. On apporte les premières pierres ${of(w.name)} : il faudra des années.`, t.id);
+    let form = formFor(w.kind, countryAt(world, t.campX, t.campY), t.culture, t.id);
+    if (form === 'moais' && !seaside(world, spot[0], spot[1])) form = 'tetes';
+    const name = `${lookOf(form)[0]} de ${w.to}`;
+    p.monuments.push({ kind: w.kind, form, tribe: t.id, x: spot[0], y: spot[1], built: 0, began: tick, done: 0, name, who: w.who, culture: { ...t.culture, tradition: lookOf(form)[2] ?? t.culture.tradition }, wonder: false, closed: false, ruin: false });
+    chronicle.add(tick, `${w.why}. On apporte les premières pierres ${of(name)} : il faudra des années.`, t.id);
   }
 }
 
-/** « du tombeau », « de la bibliothèque ». */
-export const of = (name: string) => (name.startsWith('le ') ? `du ${name.slice(3)}` : `de ${name}`);
+/** « du tombeau », « des totems », « de la bibliothèque ». */
+export const of = (name: string) => (name.startsWith('le ') ? `du ${name.slice(3)}` : name.startsWith('les ') ? `des ${name.slice(4)}` : `de ${name}`);
 
 function benefits(p: People, t: Tribe, rng: Rng): void {
   for (const m of monumentsOf(p, t)) {

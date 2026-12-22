@@ -420,7 +420,7 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('box', 16), 'Une cité : des maisons plus hautes, un rempart et sa porte, des scribes. Avec l’écriture, elle entre dans l’Antiquité.')}
       ${row(icon('scale', 16), 'Une pierre dressée devant le temple ou la grande maison : ses lois écrites, une ligne de signes par loi.')}
       ${row(icon('coins', 16), 'Devant la porte d’un village : les étals de son marché, plus nombreux quand on y commerce beaucoup. Sur les chemins, les marchands et leurs ânes chargés.')}
-      ${row(icon('landmark', 16), 'Près d’une grande cité : un monument, bâti en plusieurs années. Tombeau, montagne d’un dieu, phare, théâtre ou bibliothèque, selon ce qui compte pour elle. Il reste en ruine quand elle disparaît.')}
+      ${row(icon('landmark', 16), 'Près d’une grande cité : un monument, bâti en plusieurs années. Tombeau, maison d’un dieu, phare, lieu d’assemblée ou gardien, selon ce qui compte pour elle ; sa forme vient du pays : pyramides et sphinx au désert, kourganes dans la steppe, temples de bois au nord… Il reste en ruine quand elle disparaît.')}
       ${row(icon('users', 16), 'Des gens assis en demi-cercle près du feu, le matin : un conseil, ou l’assemblée des citoyens.')}
       ${row(icon('sailboat', 16), 'Au bord de la mer : le ponton d’un port, ses pirogues, puis ses navires à voile, à la couleur de leur tribu.')}
       ${row(line('rgb(233,226,208)', true), 'Une route de mer entre deux rivages (vue de loin).')}

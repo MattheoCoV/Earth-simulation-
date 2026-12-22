@@ -3,9 +3,11 @@ import { FireFirst, leaderOf, packPeople } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
 import { startWar } from '../src/society/diplomacy';
 import { convert, dailyFaith, isWise, mainFaith, sameFaith, trouble } from '../src/society/faith';
-import { building, dailyMonuments, lighthouse, raiseMonument } from '../src/society/monuments';
+import { MONUMENT_FORMS, building, countryAt, dailyMonuments, formFor, lighthouse, raiseMonument, type Country, type MonumentKind } from '../src/society/monuments';
 import { will } from '../src/society/polity';
+import { building as shape } from '../src/render/buildings';
 import { Job } from '../src/society/trades';
+import { Biome } from '../src/world/biomes';
 import { waterways } from '../src/world/waterways';
 
 /** Des villages voisins qui commercent ; le premier est une cité qui sait écrire. */
@@ -107,7 +109,7 @@ describe('monuments', () => {
     A.ships = 4;
     expect(pass(360 * 20, () => A.work >= 0)).toBe(true);
     const m = p.monuments[0];
-    expect(m.name).toBe('le phare de Brolgat');
+    expect(m.name).toMatch(/^(le phare|la tour à feu) de Brolgat$/);
     expect(waterways(sim.world).isWet(m.x, m.y, 0.1)).toBe(false);
     expect(building(A)).toBe(true);
     const grain = A.grain;
@@ -118,6 +120,31 @@ describe('monuments', () => {
     expect(told('cette merveille')).toBe(true);
     expect(lighthouse(p, A)).toBe(true);
     expect(packPeople(p).monuments).toHaveLength(1);
+  });
+
+  it('chaque pays a ses monuments : pas de pyramide lisse ni de sphinx hors du désert', () => {
+    const kinds: MonumentKind[] = ['tombeau', 'dieu', 'phare', 'theatre', 'bibliotheque', 'gardien'];
+    const lands: Country[] = ['desert', 'maquis', 'savane', 'jungle', 'steppe', 'foret', 'froid', 'roche'];
+    const culture = { tradition: 'ronde' as const, motif: 0, pigment: 0, from: -1 };
+    const of = (c: Country) => new Set(kinds.flatMap((k) => Array.from({ length: 30 }, (_, id) => formFor(k, c, culture, id))));
+    const used = new Set(lands.flatMap((c) => [...of(c)]));
+    expect([...used].sort()).toEqual([...MONUMENT_FORMS].sort());
+    for (const only of ['pyramide', 'pylones', 'sphinx', 'centcolonnes'] as const) expect(lands.filter((c) => of(c).has(only))).toEqual(['desert']);
+    // Une colonie garde la façon de faire du peuple dont elle vient.
+    expect(formFor('dieu', 'maquis', { ...culture, from: 3 }, 8)).toBe(formFor('dieu', 'maquis', culture, 3));
+    const { sim } = land(1);
+    sim.world.biome.fill(Biome.Desert);
+    expect(countryAt(sim.world, 10, 10)).toBe('desert');
+  });
+
+  it('toutes les formes se dessinent, et tiennent dans leur image', () => {
+    for (const f of MONUMENT_FORMS) {
+      const v = shape('ronde', f).flatMap((x) => x.v);
+      expect(v.length, f).toBeGreaterThan(20);
+      expect(v.every((q) => q.every(Number.isFinite)), f).toBe(true);
+      expect(Math.max(...v.map((q) => Math.abs(q[0]))), f).toBeLessThan(1.2);
+      expect(Math.max(...v.map((q) => q[1])), f).toBeLessThan(1.72);
+    }
   });
 
   it('on ne porte pas de pierres pendant la guerre ni la disette', () => {
@@ -133,7 +160,7 @@ describe('monuments', () => {
 
   it('le monument reste debout quand la cité n’est plus là', () => {
     const { p, A, pass, told } = land(1);
-    p.monuments.push({ kind: 'montagne', tribe: 0, x: A.campX - 1, y: A.campY, built: 1, began: 0, done: 10, name: 'la montagne de Oum', who: -1, culture: A.culture, wonder: true, closed: false, ruin: false });
+    p.monuments.push({ kind: 'dieu', form: 'ziggourat', tribe: 0, x: A.campX - 1, y: A.campY, built: 1, began: 0, done: 10, name: 'la montagne de Oum', who: -1, culture: A.culture, wonder: true, closed: false, ruin: false });
     A.population = 0;
     pass(2);
     expect(p.monuments[0].ruin).toBe(true);

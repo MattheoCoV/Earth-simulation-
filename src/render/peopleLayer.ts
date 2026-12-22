@@ -278,7 +278,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
         draw: () => {
           // Une ruine : la pluie a emporté les couleurs, et le haut est tombé.
           if (m.ruin) ctx.filter = 'saturate(0.45) brightness(0.88)';
-          drawBuilding(ctx, m.culture, m.kind, colors, x, y, MONUMENT_SIZE[m.kind] * z, 0, m.ruin ? Math.min(0.8, m.built) : m.built);
+          drawBuilding(ctx, m.culture, m.form, colors, x, y, MONUMENT_SIZE[m.kind] * z, 0.35, m.ruin ? Math.min(0.8, m.built) : m.built);
           ctx.filter = 'none';
         },
       });

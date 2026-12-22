@@ -1,0 +1,439 @@
+import type { MonumentForm } from '../society/monuments';
+import { Mat } from './materials';
+import { B, C, D, O, P, R, S, T, W, type Shape, type V3 } from './shape';
+
+/**
+ * Les monuments, une forme par façon de faire et par pays (voir society/monuments.ts, qui dit qui bâtit quoi).
+ * Mêmes règles que les maisons : x vers la droite, y vers le haut, la façade vers +z ; au plus 2,2 de large et 1,6 de haut.
+ */
+
+/** Des gradins carrés de plus en plus étroits ; renvoie la hauteur du sommet. */
+function steps(s: Shape, w: number, n: number, h: number, shrink: number, lean: number, mat: Mat, band = false): number {
+  let y = 0;
+  for (let k = 0; k < n; k++, w -= shrink) {
+    s.frustum(0, y, 0, w, h, w, w - lean, w - lean, mat === Mat.Stone ? P : W, mat);
+    const z = w / 2 + 0.003 - lean * 0.2;
+    if (band && k < n - 1) s.band([-w / 2 + 0.04, y + h * 0.4, z], [w / 2 - 0.04, y + h * 0.4, z], h * 0.4, [0, y, 0]);
+    y += h;
+  }
+  return y;
+}
+/** Un escalier droit, du sol (z0) au sommet (z1). */
+const stairs = (s: Shape, w: number, y: number, z0: number, z1: number, tint = O) => s.poly([[-w, 0, z0], [w, 0, z0], [w, y, z1], [-w, y, z1]], [0, 0, 0], tint, Mat.Stone);
+const COLUMN: [number, number][] = [[0.05, 0], [0.04, 0.04], [0.035, 0.4], [0.055, 0.46]];
+const column = (s: Shape, x: number, y: number, z: number, h = 0.46, r = 1, tint = O) => s.lathe(x, y, z, COLUMN.map(([a, b]): [number, number] => [a * r, (b / 0.46) * h]), 7, tint, Mat.Plain);
+/** Une pierre dressée, un peu de travers. */
+const standing = (s: Shape, x: number, z: number, h: number, w = 0.12, d = 0.09) => s.frustum(x, 0, z, w, h, d, w * 0.7, d * 0.7, P, Mat.Plain);
+/** Des points sur un cercle. */
+const ring = (n: number, r: number, f: (x: number, z: number, a: number, k: number) => void) => {
+  for (let k = 0; k < n; k++) f(Math.sin((k / n) * Math.PI * 2) * r, Math.cos((k / n) * Math.PI * 2) * r, (k / n) * Math.PI * 2, k);
+};
+/** Un toit de bois à deux pentes tourné vers la façade, avec ses murs. */
+const hall = (s: Shape, y: number, w: number, d: number, wall: number, roof: number, mat = Mat.Planks) =>
+  s.box(0, y, 0, w, wall, d, B, Mat.Logs).gable(0, y + wall, 0, w + 0.18, d + 0.16, roof, R, mat, { end: [B, Mat.Planks], thick: 0.04 });
+const obelisk = (s: Shape, x: number, z: number, h: number) => s.frustum(x, 0, z, 0.11, h, 0.11, 0.07, 0.07, P, Mat.Plain).frustum(x, h, z, 0.07, 0.07, 0.07, 0.006, 0.006, O, Mat.Plain);
+/** Un visage de pierre : arcade, nez, bouche. */
+const face = (s: Shape, x: number, y: number, z: number, k: number) => {
+  for (const e of [-1, 1]) s.box(x + e * 0.1 * k, y + 0.24 * k, z, 0.09 * k, 0.045 * k, 0.02, D, Mat.Plain);
+  return s.box(x, y + 0.33 * k, z, 0.36 * k, 0.05 * k, 0.06 * k, P, Mat.Plain).box(x, y + 0.13 * k, z, 0.09 * k, 0.2 * k, 0.09 * k, P, Mat.Plain).box(x, y + 0.055 * k, z, 0.2 * k, 0.035 * k, 0.02, D, Mat.Plain);
+};
+
+export const MONUMENTS: Record<MonumentForm, () => Shape> = {
+  // --- Tombeaux ---
+  pyramide: () => {
+    // Lisse, la pointe claire, et la chapelle des offrandes devant.
+    const s = S().frustum(0, 0, 0, 1.7, 1.02, 1.7, 0.26, 0.26, P, Mat.Stone).frustum(0, 1.02, 0, 0.26, 0.18, 0.26, 0.012, 0.012, O, Mat.Plain);
+    return s.box(0, 0, 0.92, 0.34, 0.24, 0.24, P, Mat.Stone).door(0, 0, 1.04, 0.13, 0.18, T).box(0, 0, 1.12, 0.12, 0.03, 0.2, P, Mat.Plain);
+  },
+  aiguilles: () => {
+    // Trois pyramides étroites et raides, chacune derrière sa porte à deux tours.
+    const s = S();
+    for (const [x, z, k] of [[-0.62, -0.1, 0.8], [0.05, -0.3, 1], [0.7, 0.05, 0.72]]) {
+      s.frustum(x, 0, z, 0.62 * k, 1.05 * k, 0.62 * k, 0.12 * k, 0.12 * k, P, Mat.Stone).box(x, 0, z + 0.36 * k, 0.24 * k, 0.24 * k, 0.16 * k, W, Mat.Adobe);
+      for (const e of [-1, 1]) s.frustum(x + e * 0.12 * k, 0, z + 0.48 * k, 0.17 * k, 0.36 * k, 0.1 * k, 0.12 * k, 0.07 * k, W, Mat.Adobe);
+      s.box(x, 0, z + 0.5 * k, 0.08 * k, 0.18 * k, 0.06 * k, D, Mat.Plain);
+    }
+    return s;
+  },
+  degres: () => {
+    const s = S(), y = steps(s, 1.6, 5, 0.17, 0.27, 0.05, Mat.Stone);
+    stairs(s, 0.14, y, 1.0, 0.26).box(0, y, 0, 0.32, 0.2, 0.28, P, Mat.Stone).door(0, y, 0.14, 0.12, 0.15, T);
+    // Une haute crête ajourée sur le toit.
+    s.frustum(0, y + 0.2, 0, 0.38, 0.09, 0.32, 0.28, 0.2, T, Mat.Plain).box(0, y + 0.29, -0.03, 0.26, 0.2, 0.05, P, Mat.Stone);
+    for (const x of [-0.06, 0.06]) s.box(x, y + 0.34, 0, 0.05, 0.08, 0.02, D, Mat.Plain);
+    return s;
+  },
+  mausolee: () => {
+    // Un haut socle, une rangée de colonnes, un toit en degrés et une statue tout en haut.
+    const s = S().box(0, 0, 0, 1.5, 0.08, 1.3, P, Mat.Stone).box(0, 0.08, 0, 1.2, 0.5, 1.0, P, Mat.Stone).door(0, 0.08, 0.5, 0.18, 0.32, T);
+    s.band([-0.58, 0.46, 0.506], [0.58, 0.46, 0.506], 0.09, [0, 0, 0]).box(0, 0.58, 0, 0.72, 0.36, 0.54, W, Mat.Daub);
+    for (const x of [-0.5, -0.25, 0, 0.25, 0.5]) for (const z of [-0.4, 0.4]) column(s, x, 0.58, z, 0.36);
+    for (const x of [-0.5, 0.5]) for (const z of [-0.14, 0.14]) column(s, x, 0.58, z, 0.36);
+    s.box(0, 0.94, 0, 1.2, 0.06, 1.0, P, Mat.Plain);
+    for (let k = 0; k < 4; k++) s.box(0, 1 + k * 0.07, 0, 1.05 - k * 0.24, 0.07, 0.86 - k * 0.2, P, Mat.Stone);
+    return s.frustum(0, 1.28, 0, 0.12, 0.2, 0.1, 0.08, 0.07, O, Mat.Plain).dome(0, 1.47, 0, 0.045, 0.09, 7, O, Mat.Plain, 3);
+  },
+  falaise: () => {
+    // Une façade de temple taillée dans la roche vive.
+    const s = S().frustum(0, 0, -0.35, 1.9, 1.35, 0.8, 1.5, 0.45, P, Mat.Stone).frustum(-0.85, 0, -0.3, 0.5, 0.9, 0.9, 0.25, 0.4, P, Mat.Stone).frustum(0.85, 0, -0.35, 0.55, 1.05, 0.9, 0.25, 0.35, P, Mat.Stone);
+    s.box(0, 0, 0.06, 1.0, 1.0, 0.1, O, Mat.Daub);
+    for (const x of [-0.42, -0.2, 0.2, 0.42]) column(s, x, 0.04, 0.14, 0.5);
+    s.box(0, 0, 0.12, 0.2, 0.4, 0.02, D, Mat.Plain).box(0, 0.54, 0.13, 1.02, 0.06, 0.12, T, Mat.Plain);
+    for (const x of [-0.36, 0.36]) s.box(x, 0.6, 0.12, 0.2, 0.3, 0.08, O, Mat.Plain).box(x, 0.65, 0.165, 0.08, 0.17, 0.01, D, Mat.Plain);
+    // Au milieu, une rotonde coiffée d'une urne.
+    return s.drum(0, 0.6, 0.12, 0.13, 0.28, 10, O, Mat.Plain).cone(0, 0.9, 0.12, 0.17, 0.12, 10, T, Mat.Plain, 0.02).dome(0, 1.02, 0.12, 0.05, 0.12, 7, O, Mat.Plain, 3);
+  },
+  tertre: () => {
+    // Un grand tertre d'herbe ceint de pierres, une porte de dalles, des pierres levées.
+    const s = S().lathe(0, 0, 0, [[0.86, 0], [0.86, 0.14]], 22, P, Mat.Stone).lathe(0, 0.12, 0, [[0.88, 0], [0.8, 0.2], [0.58, 0.5], [0.3, 0.7], [0, 0.76]], 22, R, Mat.Turf);
+    s.box(0, 0, 0.84, 0.44, 0.36, 0.26, P, Mat.Stone).box(0, 0.36, 0.86, 0.58, 0.09, 0.34, P, Mat.Plain).box(0, 0, 0.972, 0.2, 0.28, 0.01, D, Mat.Plain);
+    for (const x of [-0.42, 0.42]) standing(s, x, 1.04, 0.42, 0.13, 0.1);
+    return s;
+  },
+  kourgane: () => {
+    // Un haut cône de terre, une statue au sommet, et des chevaux de bois tout autour.
+    const s = S().lathe(0, 0, 0, [[0.82, 0], [0.56, 0.34], [0.3, 0.74], [0.1, 0.9], [0, 0.91]], 20, R, Mat.Turf);
+    s.frustum(0, 0.88, 0, 0.13, 0.32, 0.1, 0.1, 0.08, P, Mat.Stone).dome(0, 1.2, 0, 0.055, 0.1, 7, P, Mat.Plain, 3);
+    ring(9, 0.92, (x, z) => {
+      for (const e of [-0.07, 0.07]) s.pole([x + e, 0, z], [x + e, 0.18, z], 0.016);
+      s.box(x, 0.16, z, 0.24, 0.09, 0.07, B, Mat.Plain).pole([x + 0.1, 0.22, z], [x + 0.17, 0.36, z], 0.03).box(x + 0.2, 0.33, z, 0.1, 0.05, 0.05, B, Mat.Plain);
+    });
+    return s;
+  },
+  navire: () => {
+    // Un navire de pierres dressées, plus hautes à la proue et à la poupe, autour d'un tertre bas.
+    const s = S().dome(0, 0, 0, 0.34, 0.22, 14, R, Mat.Turf, 4);
+    for (let k = 0; k <= 9; k++) {
+      const u = (k / 9) * 2 - 1, w = 0.52 * (1 - u * u);
+      for (const e of w < 0.01 ? [0] : [-1, 1]) standing(s, u * 1.02, e * w, 0.2 + 0.5 * u ** 4, 0.1, 0.08);
+    }
+    return s;
+  },
+
+  // --- Maisons des dieux ---
+  ziggourat: () => {
+    // Une montagne de brique : des terrasses peintes, un escalier droit, la maison du dieu tout en haut.
+    const s = S(), y = steps(s, 1.7, 4, 0.25, 0.36, 0.08, Mat.Adobe, true);
+    stairs(s, 0.17, y, 1.24, 0.32, P).box(0, y, 0, 0.46, 0.3, 0.42, O, Mat.Daub).door(0, y, 0.21, 0.15, 0.22, T).band([-0.22, y + 0.22, 0.214], [0.22, y + 0.22, 0.214], 0.07, [0, y, 0]);
+    s.box(0, y + 0.3, 0, 0.52, 0.05, 0.48, T, Mat.Plain);
+    return s.banner(-0.3, y - 0.25, 0.4, 0.62).banner(0.3, y - 0.25, 0.4, 0.62);
+  },
+  pylones: () => {
+    // Deux tours massives de chaque côté de la porte, deux obélisques, et la longue salle derrière.
+    const s = S().box(0, 0, -0.35, 1.3, 0.46, 1.1, P, Mat.Stone).box(0, 0.46, -0.6, 0.9, 0.12, 0.5, P, Mat.Stone);
+    for (const e of [-1, 1]) {
+      s.frustum(e * 0.5, 0, 0.32, 0.8, 0.95, 0.3, 0.66, 0.2, W, Mat.Adobe).box(e * 0.5, 0.95, 0.32, 0.72, 0.06, 0.26, O, Mat.Plain);
+      s.band([e * 0.5 - 0.32, 0.5, 0.445], [e * 0.5 + 0.32, 0.5, 0.445], 0.16, [e * 0.5, 0.5, 0]).banner(e * 0.32, 0.2, 0.5, 1.15);
+      obelisk(s, e * 0.24, 0.78, 0.85);
+      // L'allée de béliers couchés.
+      for (const z of [0.72, 0.95]) s.box(e * 0.52, 0, z, 0.13, 0.12, 0.2, O, Mat.Plain).box(e * 0.52, 0.12, z + 0.07, 0.08, 0.09, 0.08, O, Mat.Plain);
+    }
+    return s.box(0, 0.5, 0.32, 0.3, 0.14, 0.24, P, Mat.Stone).box(0, 0, 0.42, 0.2, 0.48, 0.05, D, Mat.Plain);
+  },
+  colonnes: () => {
+    // Un temple entouré de colonnes, sur trois marches, le fronton peint vers la porte.
+    const s = S();
+    for (let k = 0; k < 3; k++) s.box(0, k * 0.06, 0, 1.24 - k * 0.1, 0.06, 1.8 - k * 0.1, P, Mat.Stone);
+    s.box(0, 0.18, 0, 0.6, 0.52, 1.14, W, Mat.Daub).door(0, 0.18, 0.57, 0.18, 0.38, T);
+    for (let k = 0; k < 8; k++) for (const e of [-1, 1]) column(s, e * 0.45, 0.18, -0.72 + k * 0.206, 0.52, 1.15);
+    for (const x of [-0.15, 0.15]) for (const z of [-0.72, 0.72]) column(s, x, 0.18, z, 0.52, 1.15);
+    s.box(0, 0.7, 0, 1.06, 0.08, 1.62, P, Mat.Plain).band([-0.5, 0.705, 0.815], [0.5, 0.705, 0.815], 0.07, [0, 0, 0]);
+    return s.gable(0, 0.78, 0, 1.16, 1.68, 0.26, T, Mat.Plain, { end: [W, Mat.Daub], thick: 0.04 });
+  },
+  enceinte: () => {
+    // De hauts murs courbes de pierres sèches, un passage, et une tour pleine en cône.
+    const s = S(), N = 26;
+    for (let k = 0; k < N; k++) {
+      const a = 0.22 + (k / N) * (Math.PI * 2 - 0.44), b = 0.22 + ((k + 1) / N) * (Math.PI * 2 - 0.44), h = 0.42 + 0.06 * Math.sin(a);
+      const at = (t: number, r: number, y: number): V3 => [Math.sin(t) * r * 1.08, y, Math.cos(t) * r];
+      s.poly([at(a, 0.92, 0), at(b, 0.92, 0), at(b, 0.88, h), at(a, 0.88, h)], [0, 0.2, 0], P, Mat.Stone).poly([at(a, 0.78, 0), at(b, 0.78, 0), at(b, 0.78, h), at(a, 0.78, h)], at((a + b) / 2, 0.86, 0.2), P, Mat.Stone);
+      s.poly([at(a, 0.78, h), at(b, 0.78, h), at(b, 0.88, h), at(a, 0.88, h)], [0, 0, 0], O, Mat.Stone);
+    }
+    s.lathe(-0.35, 0, -0.3, [[0.24, 0], [0.17, 0.7], [0.14, 0.86], [0, 0.88]], 12, P, Mat.Stone);
+    // Un second mur, et les cases des gardiens.
+    for (const [x, z, r] of [[0.32, -0.28, 0.17], [0.4, 0.22, 0.15], [-0.32, 0.3, 0.16]]) s.drum(x, 0, z, r, 0.2, 10, W, Mat.Daub).cone(x, 0.2, z, r * 1.3, 0.22, 10, R, Mat.Thatch, 0.03);
+    for (const e of [-1, 1]) s.frustum(e * 0.24, 0, 0.88, 0.12, 0.62, 0.12, 0.07, 0.07, P, Mat.Plain);
+    return s;
+  },
+  cinqtours: () => {
+    // Une île de pierre : deux terrasses et cinq tours en bourgeon de lotus.
+    const s = S().box(0, 0, 0, 1.9, 0.12, 1.6, P, Mat.Stone).box(0, 0.12, 0, 1.45, 0.2, 1.2, P, Mat.Stone).box(0, 0.32, 0, 0.9, 0.18, 0.76, P, Mat.Stone);
+    const tower = (x: number, y: number, z: number, k: number) => s.box(x, y, z, 0.3 * k, 0.2 * k, 0.3 * k, P, Mat.Stone).lathe(x, y + 0.2 * k, z, [[0.17 * k, 0], [0.19 * k, 0.12 * k], [0.17 * k, 0.16 * k], [0.17 * k, 0.28 * k], [0.13 * k, 0.32 * k], [0.12 * k, 0.44 * k], [0.05 * k, 0.56 * k], [0, 0.66 * k]], 10, P, Mat.Stone);
+    for (const x of [-0.58, 0.58]) for (const z of [-0.46, 0.46]) tower(x, 0.32, z, 0.72);
+    tower(0, 0.5, 0, 1.1);
+    return stairs(s, 0.13, 0.5, 1.0, 0.38).door(0, 0.5, 0.17, 0.12, 0.17, T);
+  },
+  cerfs: () => {
+    // Un tas de pierres, son enclos, et de hautes dalles gravées de cerfs qui courent.
+    const s = S().dome(0, 0, -0.2, 0.42, 0.26, 14, P, Mat.Stone, 4);
+    ring(22, 0.78, (x, z) => s.box(x, 0, z - 0.2, 0.1, 0.06, 0.09, P, Mat.Plain));
+    [-0.86, -0.52, -0.18, 0.18, 0.52, 0.86].forEach((x, k) => {
+      const h = 0.78 + 0.16 * ((k * 7) % 3), z = 0.78 + 0.06 * (k % 2);
+      s.frustum(x, 0, z, 0.17, h, 0.1, 0.13, 0.08, P, Mat.Plain);
+      for (const y of [0.28, 0.46, 0.64]) s.pole([x - 0.05, y, z + 0.052], [x + 0.055, y + 0.1, z + 0.046], 0.012, T);
+      s.box(x, h - 0.1, z, 0.145, 0.03, 0.1, T, Mat.Plain);
+    });
+    return s;
+  },
+  cromlech: () => {
+    // Un cercle de pierres levées coiffées de linteaux ; au centre, cinq grandes portes.
+    const s = S();
+    ring(16, 0.88, (x, z, a, k) => {
+      if (k === 5 || k === 11) return void s.box(x, 0, z, 0.3, 0.1, 0.16, P, Mat.Stone); // Deux sont tombées.
+      standing(s, x, z, 0.46, 0.17, 0.15);
+      const b = a + Math.PI / 16;
+      if (k !== 4 && k !== 10) s.pole([x, 0.5, z], [Math.sin(b + Math.PI / 16) * 0.88, 0.5, Math.cos(b + Math.PI / 16) * 0.88], 0.05, P, Mat.Stone);
+    });
+    for (const a of [2.1, 2.62, 3.14, 3.66, 4.18]) {
+      const c = [Math.sin(a) * 0.45, Math.cos(a) * 0.45], t = [Math.cos(a) * 0.1, -Math.sin(a) * 0.1], h = 0.72 - Math.abs(a - 3.14) * 0.1;
+      for (const e of [-1, 1]) standing(s, c[0] + t[0] * e, c[1] + t[1] * e, h, 0.13, 0.13);
+      s.pole([c[0] - t[0] * 1.8, h + 0.05, c[1] - t[1] * 1.8], [c[0] + t[0] * 1.8, h + 0.05, c[1] + t[1] * 1.8], 0.055, P, Mat.Stone);
+    }
+    return s.box(0, 0, 0.05, 0.36, 0.08, 0.15, P, Mat.Plain);
+  },
+  boisdebout: () => {
+    // Un temple de bois : des toits l'un sur l'autre, de plus en plus petits, et des têtes de bêtes aux faîtes.
+    const s = S().box(0, 0, 0, 1.4, 0.08, 1.5, P, Mat.Stone);
+    let y = 0.08;
+    for (const [w, d, h, r] of [[1.12, 1.24, 0.24, 0.34], [0.74, 0.86, 0.56, 0.28], [0.4, 0.48, 0.82, 0.26]]) {
+      hall(s, y, w, d, h, r);
+      for (const e of [-1, 1]) s.pole([0, y + h + r, e * (d / 2 + 0.06)], [0, y + h + r + 0.12, e * (d / 2 + 0.2)], 0.022, T);
+    }
+    s.pole([0, 1.1, 0], [0, 1.42, 0], 0.03, T);
+    return s.door(0, 0.08, 0.63, 0.2, 0.24, T).banner(-0.72, 0, 0.72, 0.8).banner(0.62, 0, 0.72, 0.8);
+  },
+  terrasses: () => {
+    // Des terrasses de pierres ajustées à flanc de montagne, et en haut la tour ronde du soleil.
+    const s = S();
+    let y = 0;
+    for (let k = 0; k < 5; k++, y += 0.17) s.frustum(0, y, -k * 0.15, 1.9 - k * 0.16, 0.17, 1.5 - k * 0.24, 1.86 - k * 0.16, 1.46 - k * 0.24, P, Mat.Stone, [R, Mat.Turf]);
+    stairs(s, 0.1, y, 0.98, -0.32);
+    s.lathe(0.3, y, -0.62, [[0.19, 0], [0.16, 0.34], [0.12, 0.34]], 12, P, Mat.Stone).box(0.3, y + 0.12, -0.45, 0.07, 0.12, 0.05, D, Mat.Plain);
+    s.box(-0.28, y, -0.62, 0.36, 0.2, 0.26, P, Mat.Stone).gable(-0.28, y + 0.2, -0.62, 0.44, 0.34, 0.24, T, Mat.Thatch).box(-0.28, y, -0.485, 0.1, 0.15, 0.01, D, Mat.Plain);
+    return s.lathe(0.02, y, -0.5, [[0.07, 0], [0.06, 0.05], [0.025, 0.06], [0.02, 0.2], [0, 0.2]], 5, O, Mat.Plain);
+  },
+
+  // --- Feux pour les marins (la flamme est à 1,4 de haut dans les deux) ---
+  phare: () => {
+    const s = S().box(0, 0, 0, 1.05, 0.14, 1.05, P, Mat.Stone).frustum(0, 0.14, 0, 0.6, 0.72, 0.6, 0.46, 0.46, P, Mat.Stone).door(0, 0.14, 0.3, 0.14, 0.24, T);
+    s.box(0, 0.86, 0, 0.54, 0.05, 0.54, O, Mat.Plain).lathe(0, 0.91, 0, [[0.19, 0], [0.16, 0.42]], 10, W, Mat.Daub).drum(0, 1.33, 0, 0.21, 0.04, 10, O, Mat.Plain);
+    ring(4, 0.18, (x, z) => s.pole([x, 1.37, z], [x, 1.56, z], 0.018, P));
+    return s.lathe(0, 1.38, 0, [[0.07, 0], [0.09, 0.06], [0, 0.17]], 7, T, Mat.Plain).cone(0, 1.58, 0, 0.2, 0.13, 10, R, Mat.Plain, 0.02);
+  },
+  bucher: () => {
+    // Une tour de troncs croisés sur un socle de pierres, et une corbeille de feu.
+    const s = S().drum(0, 0, 0, 0.5, 0.16, 12, P, Mat.Stone);
+    const at = (e: number, f: number, y: number): V3 => [e * (0.34 - y * 0.15), y, f * (0.34 - y * 0.15)];
+    for (const [e, f] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      s.pole(at(e, f, 0.1), at(e, f, 1.3), 0.035);
+      const [g, h] = [-f, e];
+      for (const y of [0.16, 0.52, 0.88]) s.pole(at(e, f, y), at(g, h, y + 0.34), 0.02).pole(at(e, f, y + 0.34), at(g, h, y + 0.34), 0.022);
+    }
+    s.ladder([0, 0.1, 0.46], [0, 1.28, 0.16]).box(0, 1.26, 0, 0.5, 0.05, 0.5, B, Mat.Planks);
+    return s.lathe(0, 1.31, 0, [[0.1, 0], [0.18, 0.1], [0, 0.08]], 8, D, Mat.Plain).lathe(0, 1.37, 0, [[0.09, 0], [0.1, 0.06], [0, 0.2]], 7, T, Mat.Plain);
+  },
+
+  // --- Lieux où se voir tous ---
+  gradins: () => {
+    // Des gradins en demi-cercle ouverts vers le sud, la scène et son mur bas.
+    const s = S(), N = 14;
+    for (let k = 0; k < 5; k++) {
+      const r0 = 0.36 + k * 0.12, r1 = r0 + 0.12, h = 0.08 + k * 0.1;
+      const q = (t: number, r: number, y: number): V3 => [Math.cos(t) * r, y, -Math.sin(t) * r + 0.2];
+      for (let j = 0; j < N; j++) {
+        const a = Math.PI * (j / N), b = Math.PI * ((j + 1) / N);
+        s.poly([q(a, r0, h), q(b, r0, h), q(b, r1, h), q(a, r1, h)], [0, -1, 0], P, Mat.Stone);
+        s.poly([q(a, r0, h - 0.1), q(b, r0, h - 0.1), q(b, r0, h), q(a, r0, h)], q((a + b) / 2, r1, h), O, Mat.Plain);
+        if (k === 4) s.poly([q(a, r1, 0), q(b, r1, 0), q(b, r1, h), q(a, r1, h)], [0, 0.2, 0.2], P, Mat.Stone);
+      }
+      for (const x of [-1, 1]) s.box(x * (r0 + 0.06), 0, 0.21, 0.12, h, 0.03, P, Mat.Stone);
+    }
+    s.drum(0, 0, 0.2, 0.34, 0.02, 18, O, Mat.Plain).box(0, 0, 0.62, 0.86, 0.1, 0.22, W, Mat.Planks);
+    for (const x of [-0.36, -0.12, 0.12, 0.36]) s.pole([x, 0.1, 0.7], [x, 0.36, 0.7], 0.026, P);
+    return s.box(0, 0.36, 0.7, 0.86, 0.05, 0.1, T, Mat.Plain);
+  },
+  centcolonnes: () => {
+    // Une forêt de colonnes sur une terrasse ; le milieu du toit, plus haut, laisse entrer la lumière.
+    const s = S().box(0, 0, 0, 1.8, 0.12, 1.5, P, Mat.Stone).box(0, 0.12, -0.62, 1.6, 0.56, 0.1, W, Mat.Adobe);
+    for (let i = 0; i < 7; i++) for (let k = 0; k < 5; k++) column(s, -0.75 + i * 0.25, 0.12, -0.45 + k * 0.26, 0.56, 1.1, k === 4 ? T : O);
+    s.box(0, 0.68, -0.05, 1.7, 0.06, 1.3, W, Mat.Adobe).box(0, 0.74, -0.05, 0.62, 0.2, 1.3, P, Mat.Stone).box(0, 0.94, -0.05, 0.7, 0.05, 1.36, O, Mat.Plain);
+    for (const x of [-0.18, 0, 0.18]) s.box(x, 0.78, 0.602, 0.1, 0.12, 0.01, D, Mat.Plain);
+    return s.band([-0.84, 0.685, 0.604], [0.84, 0.685, 0.604], 0.05, [0, 0, 0]).box(0, 0, 0.84, 0.5, 0.06, 0.2, P, Mat.Stone);
+  },
+  palabres: () => {
+    // L'arbre immense sous lequel on parle, sa place de terre battue et ses rangs de sièges de pierre.
+    const s = S().drum(0, 0, 0, 0.98, 0.03, 24, W, Mat.Daub).lathe(0, 0, -0.1, [[0.26, 0], [0.2, 0.2], [0.21, 0.55], [0.12, 0.74], [0, 0.78]], 10, B, Mat.Plain);
+    for (const [x, y, z, r] of [[-0.42, 0.98, -0.12, 0.3], [0.4, 1.02, -0.2, 0.32], [0, 1.18, -0.3, 0.36], [0.12, 0.98, 0.2, 0.28], [-0.24, 1.08, 0.12, 0.24]]) s.pole([0, 0.62, -0.1], [x, y, z], 0.045).dome(x, y - 0.02, z, r, r * 0.6, 9, R, Mat.Turf, 3);
+    for (const r of [0.62, 0.84]) ring(r > 0.7 ? 18 : 13, r, (x, z) => (z < r * 0.8 ? s.box(x, 0.03, z, 0.12, 0.09, 0.1, P, Mat.Stone) : s));
+    return s.box(0, 0.03, 0.34, 0.16, 0.14, 0.12, T, Mat.Plain);
+  },
+  balle: () => {
+    // Un long terrain entre deux murs en pente, un anneau de pierre de chaque côté, un petit temple au bout.
+    const s = S().box(0, 0, 0, 0.62, 0.02, 1.7, O, Mat.Daub);
+    for (const e of [-1, 1]) {
+      s.box(e * 0.72, 0, 0, 0.36, 0.42, 1.4, P, Mat.Stone);
+      s.poly([[e * 0.3, 0.02, -0.7], [e * 0.3, 0.02, 0.7], [e * 0.54, 0.24, 0.7], [e * 0.54, 0.24, -0.7]], [e * 0.7, -1, 0], W, Mat.Daub);
+      s.band([e * 0.536, 0.27, -0.66], [e * 0.536, 0.27, 0.66], 0.1, [e * 0.9, 0.3, 0]);
+      for (let k = 0; k < 8; k++) s.pole([e * 0.5, 0.36 + 0.07 * Math.sin(k * 0.785), 0.07 * Math.cos(k * 0.785)], [e * 0.5, 0.36 + 0.07 * Math.sin((k + 1) * 0.785), 0.07 * Math.cos((k + 1) * 0.785)], 0.018, T);
+      s.box(e * 0.74, 0.42, -0.3, 0.26, 0.16, 0.34, P, Mat.Stone).gable(e * 0.74, 0.58, -0.3, 0.36, 0.42, 0.16, R, Mat.Thatch);
+    }
+    return s.box(0, 0, -0.92, 0.7, 0.2, 0.26, P, Mat.Stone).box(0, 0.2, -0.94, 0.42, 0.2, 0.18, P, Mat.Stone).box(0, 0.2, -0.845, 0.1, 0.14, 0.01, D, Mat.Plain).box(0, 0.4, -0.94, 0.48, 0.06, 0.22, T, Mat.Plain);
+  },
+  grandetente: () => {
+    // La tente où tiennent tous les clans, avec les étendards de chacun.
+    const s = S().drum(0, 0, 0, 0.74, 0.34, 20, W, Mat.Felt).ringBand(0, 0.12, 0, 0.747, 0.13, 20).lathe(0, 0.34, 0, [[0.8, -0.03], [0.6, 0.2], [0.2, 0.42], [0.14, 0.44]], 20, R, Mat.Felt);
+    s.lathe(0, 0.77, 0, [[0.16, 0], [0.16, 0.06], [0, 0.1]], 10, T, Mat.Plain).door(0, 0, 0.73, 0.24, 0.3, T);
+    ring(8, 0.98, (x, z) => (Math.abs(x) > 0.1 || z < 0 ? s.banner(x, 0, z, 0.72, 0.15, 0.34) : s));
+    for (const x of [-0.24, 0.24]) s.pole([x, 0, 1.0], [x, 0.52, 1.0], 0.022).box(x, 0.52, 1.0, 0.04, 0.05, 0.12, O, Mat.Plain);
+    return s;
+  },
+  grandehalle: () => {
+    // Une très longue salle aux murs bombés comme une coque, avec ses étais tout le long.
+    const s = S();
+    const xs = [-0.95, -0.55, 0, 0.55, 0.95], half = (x: number) => 0.36 - 0.12 * x * x, top = (x: number) => 0.74 - 0.12 * x * x;
+    for (let k = 0; k < 4; k++) {
+      const a = xs[k], b = xs[k + 1];
+      for (const e of [-1, 1]) {
+        s.poly([[a, 0, e * half(a)], [b, 0, e * half(b)], [b, 0.3, e * half(b)], [a, 0.3, e * half(a)]], [0, 0.1, 0], B, Mat.Planks);
+        s.poly([[a, 0.27, e * (half(a) + 0.07)], [b, 0.27, e * (half(b) + 0.07)], [b, top(b), 0], [a, top(a), 0]], [0, 0, 0], R, Mat.Planks);
+      }
+    }
+    for (const x of [-0.95, 0.95]) s.poly([[x, 0, -half(x)], [x, 0, half(x)], [x, 0.3, half(x)], [x, top(x), 0], ].slice(0, 4) as V3[], [0, 0.2, 0], B, Mat.Planks).poly([[x, 0, -half(x)], [x, top(x), 0], [x, 0.3, -half(x)]], [0, 0.2, 0], B, Mat.Planks);
+    for (let x = -0.8; x < 0.9; x += 0.32) for (const e of [-1, 1]) s.pole([x, 0, e * (half(x) + 0.2)], [x, 0.3, e * half(x)], 0.024);
+    for (const x of [-0.98, 0.98]) s.pole([x, top(1) - 0.02, 0], [x * 1.09, top(1) + 0.2, 0], 0.03, T);
+    return s.door(0, 0, 0.36, 0.2, 0.26, T).banner(-0.34, 0, 0.56, 0.62).banner(0.26, 0, 0.56, 0.62);
+  },
+
+  // --- Là où l'on garde les mots ---
+  bibliotheque: () => {
+    // Une longue salle à colonnes sur trois marches.
+    const s = S();
+    for (let k = 0; k < 3; k++) s.box(0, k * 0.06, 0, 1.6 - k * 0.1, 0.06, 1.1 - k * 0.1, P, Mat.Stone);
+    s.box(0, 0.18, -0.08, 1.12, 0.46, 0.62, W, Mat.Daub).door(0, 0.18, 0.23, 0.18, 0.34, T);
+    for (let k = 0; k < 7; k++) column(s, -0.63 + k * 0.21, 0.18, 0.36);
+    for (const x of [-0.63, 0.63]) for (const z of [0.12, -0.12, -0.36]) column(s, x, 0.18, z);
+    s.box(0, 0.64, -0.01, 1.44, 0.08, 0.9, P, Mat.Plain).band([-0.7, 0.645, 0.442], [0.7, 0.645, 0.442], 0.07, [0, 0, 0]);
+    // Un toit bas, à quatre pentes.
+    return s.frustum(0, 0.72, -0.01, 1.52, 0.2, 0.98, 0.8, 0.2, T, Mat.Plain);
+  },
+  tablettes: () => {
+    // Une maison de terre épaisse et fraîche, sans fenêtre, hérissée de bois ; les tablettes sèchent dans la cour.
+    const s = S().frustum(0, 0, -0.2, 1.4, 0.62, 0.8, 1.28, 0.7, W, Mat.Adobe).door(0, 0, 0.17, 0.16, 0.3, T);
+    for (const x of [-0.45, 0, 0.45]) s.frustum(x, 0, 0.12 - (x ? 0 : 0.06), 0.24, x ? 0.86 : 1.02, 0.2, 0.12, 0.1, W, Mat.Adobe);
+    s.box(0, 0, 0.225, 0.15, 0.28, 0.02, D, Mat.Plain);
+    for (const y of [0.36, 0.52]) for (let k = 0; k < 9; k++) s.pole([-0.6 + k * 0.15, y, 0.1], [-0.6 + k * 0.15, y, 0.27], 0.012);
+    s.box(0, 0, 0.62, 1.4, 0.16, 0.05, W, Mat.Adobe);
+    for (const x of [-0.7, 0.7]) s.box(x, 0, 0.38, 0.05, 0.16, 0.5, W, Mat.Adobe);
+    for (let k = 0; k < 10; k++) s.box(-0.52 + (k % 5) * 0.11 + (k % 5 > 1 ? 0.45 : 0), 0, 0.36 + 0.12 * (k > 4 ? 1 : 0), 0.08, 0.03, 0.06, T, Mat.Plain);
+    return s;
+  },
+  pavillon: () => {
+    // Haut sur pilotis au-dessus d'un bassin (l'eau écarte les fourmis), trois toits relevés.
+    const s = S().box(0, 0, 0, 1.5, 0.06, 1.3, P, Mat.Stone).box(0, 0.06, 0, 1.36, 0.012, 1.16, D, Mat.Plain);
+    for (const x of [-0.4, 0, 0.4]) for (const z of [-0.3, 0.3]) s.pole([x, 0, z], [x, 0.36, z], 0.035);
+    s.box(0, 0.36, 0, 1.06, 0.06, 0.86, B, Mat.Planks).box(0, 0.42, 0, 0.78, 0.32, 0.58, B, Mat.Planks).door(0, 0.42, 0.29, 0.15, 0.24, T);
+    for (const x of [-0.26, 0.26]) s.box(x, 0.52, 0.292, 0.12, 0.12, 0.01, T, Mat.Plain);
+    s.gable(0, 0.74, 0, 1.12, 0.9, 0.24, R, Mat.Leaf, { lift: 0.1, flare: 0.16 }).gable(0, 0.88, 0, 0.8, 0.7, 0.24, R, Mat.Leaf, { lift: 0.1, flare: 0.14 }).gable(0, 1.02, 0, 0.5, 0.52, 0.28, R, Mat.Leaf, { lift: 0.12, flare: 0.14 });
+    return s.poly([[-0.1, 0.02, 0.98], [0.1, 0.02, 0.98], [0.1, 0.42, 0.44], [-0.1, 0.42, 0.44]], [0, 0, 0], B, Mat.Planks);
+  },
+  gravees: () => {
+    // Un champ de pierres dressées où l'on grave les lois, les noms et les histoires, peintes pour qu'on les lise.
+    const s = S();
+    for (const [x, z, h] of [[-0.8, 0.1, 0.62], [-0.5, -0.4, 0.8], [-0.42, 0.42, 0.55], [-0.05, -0.55, 0.7], [0, 0.05, 1.15], [0.38, 0.5, 0.6], [0.48, -0.32, 0.86], [0.82, 0.12, 0.66]]) {
+      s.frustum(x, 0, z, 0.24, h, 0.09, 0.2, 0.07, P, Mat.Plain).frustum(x, h, z, 0.2, 0.06, 0.07, 0.08, 0.05, P, Mat.Plain);
+      // Des lignes de signes, et un serpent qui les entoure.
+      for (let y = 0.16; y < h - 0.08; y += 0.13) s.pole([x - 0.075, y, z + 0.048], [x + 0.075, y + 0.03, z + 0.044], 0.011, T);
+      for (const e of [-1, 1]) s.pole([x + e * 0.1, 0.1, z + 0.046], [x + e * 0.085, h - 0.04, z + 0.038], 0.01, T);
+    }
+    return s;
+  },
+
+  // --- Géants qui veillent sur le pays ---
+  sphinx: () => {
+    // Un lion couché à tête de roi, taillé dans la roche.
+    const s = S().box(0, 0, -0.1, 0.8, 0.06, 2.0, P, Mat.Stone).frustum(0, 0.06, -0.35, 0.6, 0.34, 1.2, 0.4, 1.05, P, Mat.Stone);
+    for (const e of [-1, 1]) s.box(e * 0.2, 0.06, 0.5, 0.16, 0.15, 0.72, P, Mat.Stone).frustum(e * 0.3, 0.06, -0.7, 0.2, 0.3, 0.5, 0.12, 0.3, P, Mat.Stone);
+    s.frustum(0, 0.06, 0.16, 0.46, 0.5, 0.3, 0.3, 0.26, P, Mat.Stone);
+    // La coiffe rayée, puis le visage.
+    s.frustum(0, 0.5, 0.14, 0.58, 0.4, 0.26, 0.36, 0.26, T, Mat.Plain).box(0, 0.52, 0.27, 0.28, 0.36, 0.1, O, Mat.Plain);
+    face(s, 0, 0.5, 0.325, 0.62);
+    return s.box(0, 0.42, 0.33, 0.07, 0.1, 0.06, T, Mat.Plain);
+  },
+  stele: () => {
+    // Une aiguille de pierre haute comme dix hommes, sculptée comme une maison à étages, et ses petites sœurs.
+    const s = S().box(0, 0, 0, 0.8, 0.07, 0.7, P, Mat.Stone);
+    for (const [x, z, k] of [[0, 0, 1], [-0.62, 0.14, 0.55], [0.6, -0.06, 0.68]]) {
+      s.frustum(x, 0, z, 0.27 * k, 1.42 * k, 0.17 * k, 0.17 * k, 0.11 * k, P, Mat.Plain).lathe(x, 1.4 * k, z, [[0.085 * k, 0], [0.07 * k, 0.07 * k], [0, 0.11 * k]], 8, P, Mat.Plain);
+      s.box(x, 0.02, z + 0.08 * k, 0.09 * k, 0.17 * k, 0.03, D, Mat.Plain);
+      for (let y = 0.3; y < 1.3; y += 0.17) {
+        const w = 0.25 - y * 0.07;
+        s.box(x, y * k, z, w * k + 0.012, 0.025 * k, (0.165 - y * 0.04) * k + 0.012, T, Mat.Plain);
+        for (const e of [-1, 1]) s.box(x + e * w * 0.22 * k, (y + 0.05) * k, z + (0.084 - y * 0.021) * k, 0.045 * k, 0.07 * k, 0.012, D, Mat.Plain);
+      }
+    }
+    return s;
+  },
+  tetes: () => {
+    // Des têtes colossales, casquées, posées à même le sol.
+    const s = S();
+    for (const [x, z, k] of [[-0.55, 0.2, 1.15], [0.45, -0.25, 1.5], [0.62, 0.62, 0.9]]) {
+      s.lathe(x, 0, z, [[0.27 * k, 0], [0.33 * k, 0.12 * k], [0.32 * k, 0.5 * k]], 12, P, Mat.Plain).lathe(x, 0.48 * k, z, [[0.345 * k, 0], [0.33 * k, 0.12 * k], [0.2 * k, 0.25 * k], [0, 0.29 * k]], 12, P, Mat.Plain);
+      s.lathe(x, 0.48 * k, z, [[0.35 * k, 0], [0.345 * k, 0.06 * k]], 12, T, Mat.Plain);
+      face(s, x, 0.06 * k, z + 0.315 * k, 1.2 * k);
+    }
+    return s;
+  },
+  totems: () => {
+    // Des troncs sculptés de bêtes empilées, les ailes ouvertes en haut.
+    const s = S();
+    [[-0.72, 0.1, 0.95], [-0.25, -0.12, 1.3], [0.25, 0.08, 1.12], [0.72, -0.08, 0.85]].forEach(([x, z, h], j) => {
+      const n = Math.round(h / 0.24), e = h / n;
+      for (let k = 0; k < n; k++) {
+        const y = k * e, t = [W, T, O, B][(k + j) % 4];
+        s.lathe(x, y, z, [[0.1, 0], [0.12, e * 0.35], [0.095, e]], 8, t, Mat.Plain);
+        for (const g of [-1, 1]) s.box(x + g * 0.045, y + e * 0.6, z + 0.1, 0.035, 0.04, 0.02, D, Mat.Plain);
+        s.frustum(x, y + e * 0.32, z + 0.13, 0.07, 0.05, 0.1, 0.05, 0.07, k % 2 ? O : T, Mat.Plain);
+      }
+      for (const g of [-1, 1]) s.poly([[x + g * 0.08, h - 0.1, z], [x + g * 0.36, h - 0.02, z - 0.02], [x + g * 0.33, h - 0.2, z - 0.02], [x + g * 0.08, h - 0.24, z]], [x, h, z - 1], j % 2 ? O : T, Mat.Planks);
+    });
+    return s;
+  },
+  moais: () => {
+    // Une rangée de géants sur leur plate-forme, le dos à la mer, un chapeau de pierre rouge sur certains.
+    const s = S().box(0, 0, 0, 2.0, 0.16, 0.5, P, Mat.Stone).poly([[-1.0, 0, 0.62], [1.0, 0, 0.62], [1.0, 0.16, 0.25], [-1.0, 0.16, 0.25]], [0, -1, 0], P, Mat.Stone);
+    [0.86, 1, 0.92, 1.08, 0.82].forEach((k, j) => {
+      const x = -0.78 + j * 0.39;
+      s.frustum(x, 0.16, 0, 0.26 * k, 0.44 * k, 0.17 * k, 0.24 * k, 0.15 * k, P, Mat.Plain).frustum(x, 0.16 + 0.42 * k, 0.03, 0.17 * k, 0.36 * k, 0.17 * k, 0.15 * k, 0.13 * k, P, Mat.Plain);
+      s.box(x, 0.16 + 0.67 * k, 0.12 * k, 0.17 * k, 0.05 * k, 0.05, P, Mat.Plain).box(x, 0.16 + 0.53 * k, 0.13 * k, 0.05 * k, 0.16 * k, 0.06, P, Mat.Plain);
+      for (const e of [-1, 1]) s.box(x + e * 0.045 * k, 0.16 + 0.635 * k, 0.118 * k, 0.045 * k, 0.03 * k, 0.012, D, Mat.Plain);
+      if (j % 2) s.drum(x, 0.16 + 0.78 * k, 0.02, 0.1 * k, 0.1 * k, 10, T, Mat.Stone);
+    });
+    return s;
+  },
+  alignement: () => {
+    // Des rangées de menhirs, des plus petits aux plus grands.
+    const s = S();
+    for (let r = 0; r < 5; r++)
+      for (let k = 0; k < 9; k++) standing(s, -0.95 + k * 0.235 + 0.035 * Math.sin(r * 5 + k * 3), -0.62 + r * 0.31 + 0.03 * Math.cos(k * 7 + r), 0.16 + 0.045 * k + 0.06 * Math.abs(Math.sin(k * 4 + r * 9)), 0.11 + 0.006 * k);
+    return s;
+  },
+  colosse: () => {
+    // Un géant de bronze debout sur son socle, une torche levée.
+    const s = S().box(0, 0, 0, 0.8, 0.16, 0.6, P, Mat.Stone).box(0, 0.16, 0, 0.56, 0.12, 0.4, O, Mat.Plain);
+    for (const e of [-1, 1]) s.frustum(e * 0.09, 0.28, 0, 0.12, 0.44, 0.14, 0.13, 0.14, B, Mat.Plain);
+    s.frustum(0, 0.6, 0, 0.32, 0.16, 0.2, 0.24, 0.16, C, Mat.Felt).frustum(0, 0.76, 0, 0.24, 0.32, 0.16, 0.36, 0.17, B, Mat.Plain).dome(0, 1.1, 0, 0.09, 0.18, 9, B, Mat.Plain, 4);
+    s.pole([-0.17, 1.02, 0], [-0.27, 0.66, 0.05], 0.045, B).pole([0.17, 1.02, 0], [0.33, 1.32, 0.04], 0.045, B).lathe(0.34, 1.32, 0.04, [[0.03, 0], [0.07, 0.08], [0, 0.22]], 7, O, Mat.Plain);
+    ring(7, 0.1, (x, z) => s.pole([x, 1.23, z], [x * 1.9, 1.33, z * 1.9], 0.012, O));
+    return s;
+  },
+  statues: () => {
+    // Des guerriers de pierre alignés vers le levant, une coupe entre les mains.
+    const s = S();
+    for (let k = 0; k < 7; k++) {
+      const x = -0.9 + k * 0.3, z = 0.2 * Math.cos(k * 2), h = 0.5 + 0.1 * ((k * 5) % 3);
+      s.frustum(x, 0, z, 0.2, h, 0.13, 0.17, 0.11, P, Mat.Plain).dome(x, h, z, 0.075, 0.17, 8, P, Mat.Plain, 4);
+      s.box(x, h * 0.55, z + 0.07, 0.13, 0.03, 0.03, P, Mat.Plain).box(x, h * 0.58, z + 0.085, 0.05, 0.06, 0.04, O, Mat.Plain).box(x, h * 0.36, z + 0.012, 0.2, 0.035, 0.125, T, Mat.Plain);
+    }
+    return s;
+  },
+};

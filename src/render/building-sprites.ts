@@ -1,4 +1,5 @@
-import { building, type Kind, type V3 } from './buildings';
+import { building, type Kind } from './buildings';
+import type { V3 } from './shape';
 import { Mat, TEX, TEX_ONE, Tint, textures, type Palette } from './materials';
 import type { Culture } from '../society/culture';
 
