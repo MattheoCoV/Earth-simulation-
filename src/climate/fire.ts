@@ -32,6 +32,8 @@ export class Fire {
   /** Présence de feu par bloc de 4×4 cases (pour que les habitants vérifient vite s'il y a du feu près d'eux). */
   readonly blocks: Uint8Array;
   readonly blocksW: number;
+  /** Les mêmes blocs et leurs voisins : une seule lecture suffit pour dire « pas de feu par ici ». */
+  private readonly around: Uint8Array;
   /** Direction du vent (radians, 0 = vers l'est), par bande de latitude. */
   private readonly windAngle: Float32Array;
   private readonly rowLatitude: Float32Array;
@@ -57,6 +59,7 @@ export class Fire {
     this.isActive = new Uint8Array(n);
     this.blocksW = Math.ceil(world.width / 4);
     this.blocks = new Uint8Array(this.blocksW * Math.ceil(world.height / 4));
+    this.around = new Uint8Array(this.blocks.length);
     this.windAngle = new Float32Array(world.height);
     this.rowLatitude = Float32Array.from({ length: world.height }, (_, y) => latitude(y, world.height));
     const land: number[] = [];
@@ -162,7 +165,16 @@ export class Fire {
       else this.isActive[i] = 0;
     }
     this.blocks.fill(0);
-    for (const i of this.active) this.blocks[((i / W / 4) | 0) * this.blocksW + (((i % W) / 4) | 0)] = 1;
+    this.around.fill(0);
+    for (const i of this.active) this.markBlock(i);
+  }
+
+  private markBlock(i: number): void {
+    const W = this.world.width, BW = this.blocksW;
+    const bx = ((i % W) / 4) | 0, by = (i / W / 4) | 0;
+    if (this.blocks[by * BW + bx]) return;
+    this.blocks[by * BW + bx] = 1;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.around[(by + dy) * BW + ((bx + dx + BW) % BW)] = 1;
   }
 
   /** Allume une case : la végétation brûle, le gibier fuit (et une partie périt dans les flammes). */
@@ -177,8 +189,7 @@ export class Fire {
     const g = climate.game[i];
     this.carcass[i] = Math.min(1, this.carcass[i] + g * 1.5);
     climate.game[i] = g * 0.3;
-    const W = this.world.width;
-    this.blocks[((i / W / 4) | 0) * this.blocksW + (((i % W) / 4) | 0)] = 1;
+    this.markBlock(i);
     if (!this.isActive[i]) {
       this.isActive[i] = 1;
       this.active.push(i);
@@ -210,6 +221,7 @@ export class Fire {
   /** Y a-t-il peut-être du feu à moins de 2 cases de ce point ? (test rapide par blocs) */
   maybeNear(x: number, y: number): boolean {
     const BW = this.blocksW;
+    if (!this.around[((y / 4) | 0) * BW + ((x / 4) | 0)]) return false;
     const bx0 = Math.floor((x - 2.5) / 4), bx1 = Math.floor((x + 2.5) / 4);
     const by0 = Math.max(0, Math.floor((y - 2.5) / 4)), by1 = Math.min(this.blocks.length / BW - 1, Math.floor((y + 2.5) / 4));
     for (let by = by0; by <= by1; by++)

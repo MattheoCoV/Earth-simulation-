@@ -1,3 +1,4 @@
+import { isCaptive } from './bondage';
 import { pickColor } from './colors';
 import { waterways } from '../world/waterways';
 import { noAwe } from './beliefs';
@@ -10,6 +11,7 @@ import type { World } from '../world/world';
 import type { Climate } from '../climate/climate';
 import { FIELD_LAND, tillage } from '../mind/farm';
 import { tributeMouths } from './realm';
+import { colonySite, foundColony } from './seafaring';
 import { BAND_SIZE, BIG_VILLAGE, isVillage, splitReason } from './cohesion';
 import { childCulture } from './culture';
 
@@ -66,6 +68,7 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   const W = world.width, H = world.height;
   const cx = Math.floor(t.campX), cy = Math.floor(t.campY);
   const fish = t.found.includes('fish') ? (t.found.includes('net') ? 0.5 : 0.25) * (t.found.includes('boat') ? 1.4 : 1) : 0;
+  const shoal = t.harbour < 0 ? 0 : t.port >= 0.5 ? 5 : t.found.includes('boat') ? 3 : 1.6;
   let food = 0;
   for (let dy = -5; dy <= 5; dy++) {
     const y = cy + dy;
@@ -73,7 +76,11 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
     for (let dx = -5; dx <= 5; dx++) {
       if (dx * dx + dy * dy > 25) continue;
       const j = y * W + ((cx + dx + W) % W);
-      if (world.elevation[j] < 0) continue;
+      if (world.elevation[j] < 0) {
+        // La mer nourrit qui sait pêcher, d'autant plus loin qu'il a des pirogues et un port pour les abriter.
+        if (dx * dx + dy * dy <= shoal * shoal) food += fish * (t.port >= 0.5 ? 1.3 : 1);
+        continue;
+      }
       food += climate.game[j] + climate.plants[j] * (world.plants[j] / 255) + (climate.water[j] >= 80 ? fish : 0);
     }
   }
@@ -175,6 +182,12 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
   people.generation[k] = people.generation[mother] + 1;
   people.hunger[k] = 0;
   people.thirst[k] = 0;
+  // Qui naît de deux captifs naît captif ; un parent libre suffit pour être libre.
+  if (isCaptive(people, mother) && (father < 0 || isCaptive(people, father))) {
+    people.status[k] = people.status[mother];
+    people.origin[k] = people.origin[mother];
+    people.boundAt[k] = tick;
+  }
   // Caractère : moyenne des deux parents (ou la mère seule si le père n'est plus là), plus une variation.
   const inherit = (arr: Float32Array) => {
     const base = father >= 0 ? (arr[mother] + arr[father]) / 2 : arr[mother];
@@ -199,7 +212,8 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
  * une nouvelle tribu avec sa famille et ceux qui lui ressemblent le plus.
  */
 function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number, why: 'entente' | 'terres') {
-  const members = (people.members[tribe.id] ?? []).filter((i) => people.alive[i]);
+  // Les captifs ne choisissent pas de partir : ils restent, ou s'échappent (voir bondage.ts).
+  const members = (people.members[tribe.id] ?? []).filter((i) => people.alive[i] && people.army[i] < 0 && !isCaptive(people, i));
   let founder = -1;
   for (const i of members) {
     if (!isAdult(people, i) || people.age[i] < 20) continue;
@@ -235,27 +249,47 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     const j = Math.floor(y) * W + ((Math.floor(x) % W) + W) % W;
     const spot = water.campSpot(j);
     if (!spot) continue;
-    const s = world.plants[j] + world.game[j] + (world.freshwater[j] >= 45 ? 120 : 0) + rng.next() * 30;
+    // Qui a des pirogues aime vivre au bord de la mer : elle nourrit même quand la terre dort. Sans elles, une côte a surtout moins de terres.
+    const shore = tribe.found.includes('fish') && people.sea && people.sea.harbour(spot[0], spot[1]) >= 0 ? (tribe.found.includes('boat') ? 45 : 5) : 0;
+    const s = world.plants[j] + world.game[j] + (world.freshwater[j] >= 45 ? 120 : 0) + shore + rng.next() * 30;
     if (s > bestScore) (bestScore = s), ([campX, campY] = spot);
   }
+  // Avec des navires, les plus hardis regardent la mer plutôt que la vallée d'à côté.
+  const overseas = rng.chance(0.4 + 0.5 * (1 - people.caution[founder])) ? colonySite(people, tribe, world, rng) : null;
+  const colony = overseas && overseas.score > bestScore - 60;
+  if (colony) (bestScore = overseas.score), (campX = overseas.x), (campY = overseas.y);
   if (bestScore < 0) return;
 
+  const newTribe = branchOff(people, tribe, tribe.language, campX, campY, day, tick, rng, !!colony);
+  const name = newTribe.name;
+  settle(people, tribe, newTribe, [...followers]);
+  if (colony) return foundColony(people, tribe, newTribe, founder, followers.size - 1, chronicle, tick);
+  const trait = describeTraits(people.traitsOf(founder), people.sex[founder] === 1)[0];
+  chronicle.add(
+    tick,
+    `${people.names[founder]} (${trait}) quitte la tribu ${tribe.name} avec ${followers.size - 1} autres et fonde la tribu ${name} : ${why === 'terres' ? 'la terre ne nourrissait plus tout le monde' : 'ils étaient trop nombreux pour s’entendre'}.`,
+    newTribe.id,
+  );
+}
+
+/** Une tribu née d'une autre : ses savoirs, ses croyances et des liens de parenté. `settled` : elle a ses champs et ses maisons dès la première année. */
+function branchOff(people: People, parent: Tribe, language: Tribe['language'], campX: number, campY: number, day: number, tick: number, rng: Rng, settled: boolean): Tribe {
   const id = people.tribes.length;
   // La nouvelle tribu garde la langue de ses ancêtres (les noms se ressemblent encore).
-  let name = tribe.language.word(rng, 2, 2);
+  let name = language.word(rng, 2, 2);
   // Deux tribus du même nom : on ne saurait plus de laquelle on parle.
-  for (let k = 0; k < 20 && people.tribes.some((t) => t.name === name); k++) name = tribe.language.word(rng, 2, 2);
-  const newTribe: Tribe = {
+  for (let k = 0; k < 20 && people.tribes.some((t) => t.name === name); k++) name = language.word(rng, 2, 2);
+  const tribe: Tribe = {
     id,
     name,
     color: pickColor(people.tribes),
-    language: tribe.language,
-    culture: childCulture(id, tribe, people.tribes.filter((t) => t.population > 0).map((t) => t.culture)),
+    language,
+    culture: childCulture(id, parent, people.tribes.filter((t) => t.population > 0).map((t) => t.culture)),
     campX,
     campY,
     population: 0,
     lastMoveDay: day,
-    fireFirsts: tribe.fireFirsts & (0xf | 256 | 512 | 1024 | 2048 | 8192 | 65536),
+    fireFirsts: (parent.fireFirsts & (0xf | 256 | 512 | 1024 | 2048 | 8192 | 65536)) | (settled ? FireFirst.Village | FireFirst.HadVillage : 0),
     campFire: 0,
     fireDays: 0,
     shelter: 0,
@@ -269,43 +303,79 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     fieldSkill: 0,
     herd: 0,
     tended: 0,
-    words: { ...tribe.words },
+    words: { ...parent.words },
     land: 0,
     trades: {},
     allies: [],
     atWar: [],
     lastRaid: -1e9,
-    beliefs: tribe.beliefs.map((b) => ({ ...b })),
+    beliefs: parent.beliefs.map((b) => ({ ...b })),
     awe: noAwe(),
-    riteTold: tribe.riteTold,
+    riteTold: parent.riteTold,
     // Une tribu née d'une autre garde des liens de parenté avec elle.
-    relations: { [tribe.id]: 0.6 },
+    relations: { [parent.id]: 0.6 },
     fightTold: {},
     ...freshTribeState(),
-    found: [...tribe.found],
-    age: tribe.age,
+    found: [...parent.found],
+    age: parent.age,
   };
-  newTribe.memory[tribe.id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
-  tribe.memory[id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
-  tribe.relations[id] = 0.6;
-  people.tribes.push(newTribe);
+  tribe.memory[parent.id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
+  parent.memory[id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
+  parent.relations[id] = 0.6;
+  people.tribes.push(tribe);
   people.members.push([]);
-  for (const i of followers) {
-    people.tribe[i] = id;
+  return tribe;
+}
+
+/** Ces gens partent vivre dans la nouvelle tribu. */
+function settle(people: People, from: Tribe, to: Tribe, who: number[]): void {
+  for (const i of who) {
+    people.tribe[i] = to.id;
     people.job[i] = 0;
-    tribe.population--;
-    newTribe.population++;
-    people.members[id].push(i);
-    people.targetX[i] = campX;
-    people.targetY[i] = campY;
-    people.waterX[i] = campX;
-    people.waterY[i] = campY;
+    from.population--;
+    to.population++;
+    people.members[to.id].push(i);
+    people.targetX[i] = people.waterX[i] = to.campX;
+    people.targetY[i] = people.waterY[i] = to.campY;
   }
-  people.members[tribe.id] = members.filter((i) => !followers.has(i));
-  const trait = describeTraits(people.traitsOf(founder), people.sex[founder] === 1)[0];
-  chronicle.add(
-    tick,
-    `${people.names[founder]} (${trait}) quitte la tribu ${tribe.name} avec ${followers.size - 1} autres et fonde la tribu ${name} : ${why === 'terres' ? 'la terre ne nourrissait plus tout le monde' : 'ils étaient trop nombreux pour s’entendre'}.`,
-    id,
-  );
+  const gone = new Set(who);
+  people.members[from.id] = (people.members[from.id] ?? []).filter((i) => !gone.has(i));
+}
+
+/**
+ * Des captifs qui n'ont plus de pays en fondent un, loin de leurs anciens maîtres (voir bondage.ts).
+ * Renvoie null s'il n'y a nulle part où s'installer.
+ */
+export function foundFreeTribe(people: People, leader: number, who: number[], masters: Tribe, world: World, rng: Rng, tick: number): Tribe | null {
+  const W = world.width, water = waterways(world);
+  let best: [number, number] | null = null, bestScore = 0;
+  for (let k = 0; k < 80; k++) {
+    const a = rng.next() * Math.PI * 2, r = 5 + rng.next() * 6;
+    const x = masters.campX + Math.cos(a) * r, y = masters.campY + Math.sin(a) * r;
+    if (y < 0 || y >= world.height) continue;
+    const j = Math.floor(y) * W + ((Math.floor(x) % W) + W) % W;
+    const spot = water.campSpot(j);
+    if (!spot) continue;
+    const s = world.plants[j] + world.game[j] + (world.freshwater[j] >= 45 ? 120 : 0) + 10 * r;
+    if (s > bestScore) (bestScore = s), (best = spot);
+  }
+  if (!best) return null;
+  // Ils parlent la langue de celui qui les mène, et ne doivent rien à ceux qu'ils quittent.
+  const roots = people.origin[leader] >= 0 ? people.tribes[people.origin[leader]] : masters;
+  const tribe = branchOff(people, masters, roots.language, best[0], best[1], Math.floor(tick / 24), tick, rng, true);
+  settle(people, masters, tribe, who);
+  for (const i of who) {
+    people.x[i] = tribe.campX;
+    people.y[i] = tribe.campY;
+    people.provisions[i] = 1;
+  }
+  tribe.beliefs = roots.beliefs.map((b) => ({ ...b }));
+  tribe.words = { ...roots.words };
+  // Ils rebâtissent à la façon de leur peuple d'origine, pas à celle de leurs anciens maîtres.
+  if (roots !== masters) tribe.culture = childCulture(tribe.id, roots, people.tribes.filter((t) => t.population > 0).map((t) => t.culture));
+  delete tribe.relations[masters.id];
+  tribe.memory[masters.id] = [{ key: 'chaines', tick, w: -1.2, why: 'ils nous ont tenus captifs' }];
+  masters.memory[tribe.id] = [{ key: 'fuite', tick, w: -0.5, why: 'ce sont nos anciens captifs' }];
+  tribe.relations[masters.id] = masters.relations[tribe.id] = -0.6;
+  return tribe;
 }

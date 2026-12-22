@@ -1,7 +1,7 @@
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
-import { KNOWS, SKILLS, skill, type Skill } from '../mind/learning';
+import { KNOWS, SKILLS, skillTables, type Skill } from '../mind/learning';
 import { INVENTIONS } from '../mind/inventions';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
 import { GUILD } from '../mind/invention-ids';
@@ -70,7 +70,8 @@ export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: numb
         for (const j of mb) {
           // On se voit de loin dans la plaine (une case fait des dizaines de km : c'est « dans les parages »).
           if (Math.abs(p.x[j] - p.x[i]) > SIGHT || Math.abs(p.y[j] - p.y[i]) > SIGHT) continue;
-          if (p.age[i] < 8 || p.age[j] < 8) continue;
+          // Des soldats en campagne ne se promènent pas : leurs rencontres sont dans war.ts.
+          if (p.age[i] < 8 || p.age[j] < 8 || p.army[i] >= 0 || p.army[j] >= 0) continue;
           meet(p, i, j, A, B, rng, chronicle, tick, W);
           meetings++;
           break;
@@ -137,8 +138,8 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   if (next > 0.1) {
     // On apprend d'autant mieux qu'on se comprend.
     const u = 0.25 + 0.75 * understanding(A, B);
-    exchange(p, i, j, A, B, u, chronicle, tick);
-    exchange(p, j, i, B, A, u, chronicle, tick);
+    shareSkills(p, i, j, A, B, u, chronicle, tick);
+    shareSkills(p, j, i, B, A, u, chronicle, tick);
     // Troc : ce qu'on a en trop contre ce qui nous manque.
     const what = barter(p, i, j);
     if (what) {
@@ -152,12 +153,13 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
 }
 
 /** j (de la tribu To) apprend de i (tribu From) ce que i sait mieux que lui. */
-function exchange(p: People, i: number, j: number, From: Tribe, To: Tribe, u: number, chronicle: Chronicle, tick: number) {
-  for (const s of SKILLS) {
+export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tribe, u: number, chronicle: Chronicle, tick: number) {
+  const all = skillTables(p).all;
+  for (let n = 0; n < SKILLS.length; n++) {
+    const s = SKILLS[n], k = all[n];
+    if (k[i] < KNOWS || k[j] >= k[i]) continue;
     // Un savoir de métier ne passe qu'entre villages qui en ont l'usage.
     if (GUILD.has(s) && !(isVillage(From) && isVillage(To) && To.found.includes(s === 'seal' ? 'pottery' : 'seal'))) continue;
-    const k = skill(p, s);
-    if (k[i] < KNOWS || k[j] >= k[i]) continue;
     const before = k[j];
     k[j] += (k[i] - k[j]) * 0.15 * (0.5 + p.sociability[j] + p.curiosity[j] * 0.5) * u;
     const verb = VERB[s];

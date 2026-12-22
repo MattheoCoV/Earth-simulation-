@@ -8,7 +8,7 @@ import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
-import { decide, type DecideContext } from '../mind/decide';
+import { type Choice, type DecideContext, decide } from '../mind/decide';
 import { describeTraits, rollTrait } from '../mind/personality';
 import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
 import { updateFamilies } from '../society/family';
@@ -21,7 +21,13 @@ import { dailyPrestige, honor, mostRespected } from '../society/prestige';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
-import { dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
+import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
+import { dailyBondage, statusLine } from '../society/bondage';
+import { type PolityView, type Rule, type Temper, NO_POLITY, dailyPolity, freshPolity, polityView } from '../society/polity';
+import type { Law, LawKind } from '../society/laws';
+import { type SeaView, dailySea, freshSeafaring, seaView } from '../society/seafaring';
+import { type Army, type ArmyView, type Battle, type BattleView, armyViews, battleViews, dailyWar, freshWar, gearOf, metalOf, soldierHour, soldierReason, updateArmies } from '../society/war';
+import { type Sea, seaOf } from '../world/sea';
 import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
 import { Territory, dailyLand, foreignLand, markLand } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
@@ -66,6 +72,11 @@ export enum Action {
   Harvest,
   Tend,
   Work,
+  March,
+  Besiege,
+  Fight,
+  Defend,
+  Assemble,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -100,6 +111,11 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.Harvest]: 'récolte le champ',
   [Action.Tend]: 'garde les bêtes',
   [Action.Work]: 'travaille à son métier',
+  [Action.March]: 'marche avec une armée',
+  [Action.Besiege]: 'assiège un village',
+  [Action.Fight]: 'se bat',
+  [Action.Defend]: 'monte la garde en armes',
+  [Action.Assemble]: 'prend part aux décisions',
 };
 
 export enum Cause {
@@ -111,6 +127,7 @@ export enum Cause {
   Fire,
   Fight,
   Fever,
+  Sea,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -122,6 +139,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Fire]: 'dans un incendie',
   [Cause.Fight]: 'de ses blessures après un affrontement',
   [Cause.Fever]: "de la fièvre qui frappe la tribu",
+  [Cause.Sea]: 'en mer',
 };
 
 export interface Tribe {
@@ -220,7 +238,7 @@ export interface Tribe {
   told: number;
   /** Liens de pouvoir (voir society/realm.ts, qui explique chaque valeur) ; dernier chef annoncé, héritiers de suite. */
   overlord: number;
-  bond: '' | 'serment' | 'conquête';
+  bond: Bond;
   tribute: number;
   swornTo: number;
   bondSince: number;
@@ -231,6 +249,38 @@ export interface Tribe {
   league: string;
   roads: Record<number, number>;
   kingdom: boolean;
+  governor: number;
+  relays: boolean;
+  relaysLost: number;
+  empire: string;
+  peak: number;
+  /** Ports et navires (voir society/seafaring.ts, qui explique chaque valeur). */
+  port: number;
+  ships: number;
+  harbour: number;
+  seaRoutes: Record<number, number>;
+  metropolis: number;
+  seaPower: boolean;
+  seaTold: number;
+  /** Armes, chevaux et sièges (voir society/war.ts, qui explique chaque valeur). */
+  arms: number;
+  horses: number;
+  tin: boolean;
+  besieged: number;
+  warTold: number;
+  /** Qui gouverne et selon quelles lois (voir society/polity.ts, laws.ts et bondage.ts, qui expliquent chaque valeur). */
+  rule: Rule;
+  council: number[];
+  voice: number;
+  temper: Temper | null;
+  ruleSince: number;
+  electedAt: number;
+  crisis: number;
+  laws: Law[];
+  wrongs: Partial<Record<LawKind, number>>;
+  captives: number;
+  debtors: number;
+  bondTold: number;
   ruler: number;
   dynasty: number;
 }
@@ -285,7 +335,16 @@ export class People {
   readonly capacity: number;
   /** Territoires des tribus (créés au premier pas de la simulation). */
   land: Territory | null = null;
+  /** La mer vue par les marins (idem), et ceux que leur navire n'a pas ramenés aujourd'hui. */
+  sea: Sea | null = null;
+  readonly lostAtSea = new Set<number>();
+  /** Armées en campagne, batailles en cours ou récentes (voir society/war.ts), et le numéro de la prochaine. */
+  armies: Army[] = [];
+  battles: Battle[] = [];
+  nextArmy = 1;
   count = 0;
+  /** L'affichage regarde de près, au ralenti : chacun est suivi heure par heure (voir strideFor). */
+  closeUp = false;
   readonly alive: Uint8Array;
   readonly x: Float32Array;
   readonly y: Float32Array;
@@ -356,6 +415,13 @@ export class People {
   readonly prestige: Float32Array;
   /** Métier (voir society/trades.ts), 0 = aucun : vit de la chasse, de la cueillette et des champs. */
   readonly job: Uint8Array;
+  /** L'armée dont on fait partie (-1 : aucune). */
+  readonly army: Int32Array;
+  /** Libre, captif ou serviteur pour dette (voir society/bondage.ts), depuis quand ; la tribu à laquelle on l'a pris (-1 : il est d'ici) ; grain dû au chef. */
+  readonly status: Uint8Array;
+  readonly boundAt: Int32Array;
+  readonly origin: Int16Array;
+  readonly debt: Float32Array;
   readonly fame: string[] = [];
   readonly kills: Uint16Array;
   /** Les petites découvertes de la préhistoire (voir mind/inventions.ts), une conviction 0..1 chacune. */
@@ -373,6 +439,8 @@ export class People {
   readonly woundedBy: Int16Array;
   /** Branche enflammée portée à la main (0 = rien, 1 = flamme vive). */
   readonly torch: Float32Array;
+  /** Dernière heure vécue (voir strideFor). */
+  readonly livedAt: Int32Array;
   readonly action: Uint8Array;
   /** Pourquoi l'habitant fait ce qu'il fait (affiché dans l'inspecteur). */
   readonly reason: string[] = [];
@@ -442,6 +510,11 @@ export class People {
     this.generation = new Uint16Array(capacity);
     this.kWarm = f();
     this.job = new Uint8Array(capacity);
+    this.army = new Int32Array(capacity).fill(-1);
+    this.status = new Uint8Array(capacity);
+    this.boundAt = new Int32Array(capacity);
+    this.origin = new Int16Array(capacity).fill(-1);
+    this.debt = f();
     this.kFood = f();
     this.kBurn = f();
     this.kCarry = f();
@@ -467,6 +540,7 @@ export class People {
     this.sick = new Float32Array(capacity);
     this.torch = f();
     this.action = new Uint8Array(capacity);
+    this.livedAt = new Int32Array(capacity);
     // La valeur de départ de chaque tableau (pour en ajouter plus tard).
     for (const [key, arr] of Object.entries(this)) if (ArrayBuffer.isView(arr)) this.blank.set(key, (arr as Float32Array)[capacity - 1]);
   }
@@ -637,6 +711,37 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
   }
 }
 
+/** Gestes d'une heure au plus : une fois faits, on pense à autre chose. */
+const BRIEF: ReadonlySet<number> = new Set([Action.Drink, Action.EatProvisions, Action.TakeStore, Action.Store, Action.Share, Action.MakeClothes]);
+const WALKING: ReadonlySet<number> = new Set([Action.GoDrink, Action.GoEat, Action.GoCamp, Action.Wander, Action.Socialize, Action.Explore]);
+const arrivedAt = (p: People, i: number) => Math.abs(p.targetX[i] - p.x[i]) + Math.abs(p.targetY[i] - p.y[i]) < 0.05;
+
+/** Ce que l'on peut encore faire quand l'ennemi campe devant les portes. */
+const INDOORS: ReadonlySet<number> = new Set([
+  Action.Idle, Action.Wander, Action.Drink, Action.EatProvisions, Action.TakeStore, Action.Store, Action.Share, Action.Socialize, Action.Sleep, Action.Shelter, Action.GoCamp,
+  Action.Flee, Action.WarmByFire, Action.FeedFire, Action.MakeFire, Action.MakeClothes, Action.Knap, Action.Build, Action.Work, Action.Tend, Action.Assemble,
+]);
+
+/** Les portes sont fermées : ni cueillette, ni chasse, ni champs. On boit l'eau des jarres et l'on attend. */
+function shutIn(people: People, i: number, choice: Choice): void {
+  const thirsty = people.thirst[i] > 0.5;
+  choice.action = thirsty ? Action.Drink : Action.Idle;
+  choice.reason = thirsty ? 'boit l’eau gardée dans les jarres, les portes sont fermées' : 'attend derrière le rempart, l’ennemi est dehors';
+  choice.target = [people.x[i], people.y[i]];
+}
+
+/**
+ * Combien d'heures chacun vit d'un coup. Une petite population est suivie heure par heure ;
+ * une grande, par tranches de deux puis quatre heures (mêmes besoins, mêmes gestes, moins d'hésitations).
+ * Quand on regarde de près, au ralenti, tout le monde repasse à l'heure par heure.
+ */
+function strideFor(p: People): number {
+  if (p.closeUp) return 1;
+  let n = 0;
+  for (const m of p.members) n += m.length;
+  return n < 300 ? 1 : n < 600 ? 2 : 4;
+}
+
 /** Une heure de vie pour tous les habitants. */
 export function updatePeople(
   people: People,
@@ -652,13 +757,21 @@ export function updatePeople(
   const day = tick / 24;
   people.land ??= new Territory(W * H);
   const land = people.land;
+  people.sea ??= seaOf(world);
   // Le jour et la nuit dépendent de l'endroit : heure solaire locale (longitude), durée du jour (latitude, saison).
   const sun = sunFor(W, H).at(tick);
   people.refreshMembers();
   for (const t of people.tribes) if (t.campFire > 0) updateCampFire(t, climate, tileAt(world, t.campX, t.campY));
 
+  updateArmies(people, world, climate, rng, chronicle, tick);
+
+  const stride = strideFor(people);
   for (let i = people.firstAlive; i < people.count; i++) {
     if (!people.alive[i]) continue;
+    // Quand le monde est très peuplé, chacun vit plusieurs heures d'un coup, chacun son tour (sauf près d'un incendie).
+    if (stride > 1 && (i + tick) % stride !== 0 && !(fire.active.length && fire.maybeNear(people.x[i], people.y[i]))) continue;
+    const hours = Math.max(1, Math.min(stride, tick - people.livedAt[i]));
+    people.livedAt[i] = tick;
     const tribe = people.tribes[people.tribe[i]];
     const tile = tileAt(world, people.x[i], people.y[i]);
     const act = people.action[i] as Action;
@@ -668,20 +781,20 @@ export function updatePeople(
     const daily = sun.dailyChill(tile % W);
 
     // --- Corps ---
-    people.age[i] += 1 / TICKS_PER_YEAR;
-    people.hunger[i] = Math.min(1, people.hunger[i] + HUNGER_PER_HOUR);
+    people.age[i] += hours / TICKS_PER_YEAR;
+    people.hunger[i] = Math.min(1, people.hunger[i] + HUNGER_PER_HOUR * hours);
     // Des pots pleins d'eau au camp : on a moins vite soif.
-    people.thirst[i] = Math.min(1, people.thirst[i] + THIRST_PER_HOUR * (tribeHas(tribe, 'pottery') ? 0.8 : 1));
-    if (act === Action.Sleep) people.fatigue[i] = Math.max(0, people.fatigue[i] - REST_PER_HOUR);
-    else people.fatigue[i] = Math.min(1, people.fatigue[i] + FATIGUE_PER_HOUR * (act === Action.Idle ? 0.4 : 1));
+    people.thirst[i] = Math.min(1, people.thirst[i] + THIRST_PER_HOUR * hours * (tribeHas(tribe, 'pottery') ? 0.8 : 1));
+    if (act === Action.Sleep) people.fatigue[i] = Math.max(0, people.fatigue[i] - REST_PER_HOUR * hours);
+    else people.fatigue[i] = Math.min(1, people.fatigue[i] + FATIGUE_PER_HOUR * hours * (act === Action.Idle ? 0.4 : 1));
 
     // Envie de compagnie : monte quand on est seul, d'autant plus qu'on est sociable.
     const company = countNear(people, i, NEAR, 4);
-    if (company === 0) people.loneliness[i] = Math.min(1, people.loneliness[i] + 0.01 + 0.04 * people.sociability[i]);
-    else people.loneliness[i] = Math.max(0, people.loneliness[i] - 0.08 * company * (tribeHas(tribe, 'music') ? 1.5 : 1)); // les chants rapprochent
+    if (company === 0) people.loneliness[i] = Math.min(1, people.loneliness[i] + (0.01 + 0.04 * people.sociability[i]) * hours);
+    else people.loneliness[i] = Math.max(0, people.loneliness[i] - 0.08 * hours * company * (tribeHas(tribe, 'music') ? 1.5 : 1)); // les chants rapprochent
     // Envie de nouveauté : monte avec la curiosité, retombe en explorant.
-    if (act === Action.Explore) people.boredom[i] = Math.max(0, people.boredom[i] - 0.05);
-    else if (!night) people.boredom[i] = Math.min(1, people.boredom[i] + 0.004 + 0.02 * people.curiosity[i]);
+    if (act === Action.Explore) people.boredom[i] = Math.max(0, people.boredom[i] - 0.05 * hours);
+    else if (!night) people.boredom[i] = Math.min(1, people.boredom[i] + (0.004 + 0.02 * people.curiosity[i]) * hours);
 
     // Température ressentie : la forêt protège du vent, dormir serrés au camp réchauffe.
     let felt = climate.temperature[tile] + daily;
@@ -694,30 +807,30 @@ export function updatePeople(
     const heat = Math.max(wildHeat, campHeat(people, i, tribe, W));
     felt += heat * 18;
     // Avoir chaud près du feu, c'est une expérience qu'on retient.
-    if (heat > 0.2 && (night || people.cold[i] > 0.05)) learn(people, i, 'warm', 0.02);
+    if (heat > 0.2 && (night || people.cold[i] > 0.05)) learn(people, i, 'warm', 0.02 * hours);
     // Une grosse branche enflammée se consume en un jour et demi, la pluie l'éteint ; on peut la raviver avec du bois.
     if (people.torch[i] > 0) {
-      people.torch[i] -= 1 / 36;
-      if (people.kFeed[i] >= KNOWS && world.wood[tile] > 60) people.torch[i] = Math.min(1, people.torch[i] + 0.12);
-      if (rng.chance(climate.rain[tile] * 0.15)) people.torch[i] = 0;
+      people.torch[i] -= hours / 36;
+      if (people.kFeed[i] >= KNOWS && world.wood[tile] > 60) people.torch[i] = Math.min(1, people.torch[i] + 0.12 * hours);
+      if (rng.chance(climate.rain[tile] * 0.15 * hours)) people.torch[i] = 0;
       if (people.torch[i] < 0) people.torch[i] = 0;
     }
     people.cold[i] = clamp01((12 - felt) / 30);
     // Là où l'on chasse et cueille, on se sent chez soi.
-    if (people.age[i] >= 12 && !night) markLand(land, tribe.id, tile);
-    hourlyClothes(people, i, tribe, rng, chronicle, tick);
+    if (people.age[i] >= 12 && !night && people.army[i] < 0) markLand(land, tribe.id, tile, hours);
+    hourlyClothes(people, i, tribe, rng, chronicle, tick, hours);
 
     let h = people.health[i];
-    if (people.hunger[i] >= 1) h -= 0.003; // ~2 semaines sans manger
-    if (people.thirst[i] >= 1) h -= 0.02;
-    if (felt < 0) h -= -felt * 0.0012;
-    if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4 && people.sick[i] <= 0) h += 0.004;
+    if (people.hunger[i] >= 1) h -= 0.003 * hours; // ~2 semaines sans manger
+    if (people.thirst[i] >= 1) h -= 0.02 * hours;
+    if (felt < 0) h -= -felt * 0.0012 * hours;
+    if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4 && people.sick[i] <= 0) h += 0.004 * hours;
     // La fièvre affaiblit, surtout les tout-petits, les vieux et ceux qui ont faim ou froid.
-    if (people.sick[i] > 0) h -= 0.0025 * feverRisk(people, i) * (tribe.healers ? 0.7 : 1);
+    if (people.sick[i] > 0) h -= 0.0025 * hours * feverRisk(people, i) * (tribe.healers ? 0.7 : 1);
     // Pris dans les flammes : on se brûle (on survit si on en sort vite).
     const burning = wildHeat > 0 ? fire.flame[tile] : 0;
     if (burning > 0.15) {
-      h -= burning * 0.015;
+      h -= burning * 0.015 * hours;
       learn(people, i, 'burn', 0.05);
     }
     people.health[i] = Math.min(1, h);
@@ -727,11 +840,12 @@ export function updatePeople(
     // Des guérisseurs dans la tribu : moins de petits emportés par la maladie.
     const yearlyRisk = () => 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.06 : 0) * (tribe.healers ? 0.7 : 1);
     let cause: Cause | -1 = -1;
-    if (people.health[i] <= 0) {
+    if (people.lostAtSea.size && people.lostAtSea.delete(i)) cause = Cause.Sea;
+    else if (people.health[i] <= 0) {
       cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else {
       // Avant 60 ans le risque ne dépasse jamais 4 par an : le plus souvent, inutile de le calculer.
-      const luck = rng.next() * TICKS_PER_YEAR;
+      const luck = (rng.next() * TICKS_PER_YEAR) / hours;
       if ((luck < 4 || people.age[i] >= 60) && luck < yearlyRisk()) cause = people.age[i] < 40 ? Cause.Illness : Cause.Age;
     }
     if (cause !== -1) {
@@ -741,14 +855,16 @@ export function updatePeople(
       if (people.age[i] > 50) witness(tribe, 'ancetres', leaderOf(people, tribe) === i ? 1.5 : 0.5);
       if (cause === Cause.Fight) foughtDeath(people, i, tribe, tick);
       // Ce qu'une catastrophe coûte : les morts de faim, de soif, de froid, de fièvre ou dans les flammes.
-      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight) tribe.deaths++;
+      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea) tribe.deaths++;
       if (tribe.plague > 0) tribe.plagueDeaths++;
       people.alive[i] = 0;
-      mourn(people, i, tribe, rng, chronicle, tick, W);
+      // Ceux que la mer garde n'ont pas de tombe.
+      if (cause !== Cause.Sea) mourn(people, i, tribe, rng, chronicle, tick, W);
       const partner = people.partner[i];
       if (partner >= 0) people.partner[partner] = -1;
       tribe.population--;
-      chronicle.add(
+      // Les morts d'une bataille sont comptés avec elle (voir society/war.ts) ; un chef a droit à sa ligne.
+      if (cause !== Cause.Fight || people.army[i] < 0 || tribe.ruler === i) chronicle.add(
         tick,
         `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} à ${Math.floor(people.age[i])} ans.`,
         tribe.id,
@@ -760,28 +876,37 @@ export function updatePeople(
     // --- Petits enfants : leur mère les nourrit et les fait boire ---
     const mother = people.mother[i];
     if (people.age[i] < 6 && mother >= 0 && people.alive[mother] && Math.abs(people.x[mother] - people.x[i]) < NEAR && Math.abs(people.y[mother] - people.y[i]) < NEAR) {
-      people.hunger[i] = Math.max(0, people.hunger[i] - 0.03);
-      people.thirst[i] = Math.max(0, people.thirst[i] - 0.05);
-      people.hunger[mother] = Math.min(1, people.hunger[mother] + 0.006);
+      people.hunger[i] = Math.max(0, people.hunger[i] - 0.03 * hours);
+      people.thirst[i] = Math.max(0, people.thirst[i] - 0.05 * hours);
+      people.hunger[mother] = Math.min(1, people.hunger[mother] + 0.006 * hours);
+    }
+
+    // --- Soldats en campagne : ils suivent leur armée (voir society/war.ts) ---
+    if (people.army[i] >= 0) {
+      soldierHour(people, i, tribe, hours, climate, tile, rng);
+      for (let q = 0; q < hours; q++) inventHour(people, i, people.action[i] as Action, tribe, world, climate, tile, rng, chronicle, tick);
+      continue;
     }
 
     // --- Perception et mémoire ---
-    if (act !== Action.Sleep && (act === Action.Explore || (i + tick) % 3 === 0)) perceive(people, i, world, climate, tile, day);
+    if (act !== Action.Sleep && (act === Action.Explore || hours > 1 || (i + tick) % 3 === 0)) perceive(people, i, world, climate, tile, day);
 
     const asleep = act === Action.Sleep && night && wildHeat <= 0 && people.thirst[i] <= 0.8 && people.hunger[i] <= 0.85 && people.cold[i] <= 0.5;
 
     // --- Décision : chaque action possible est notée, la meilleure l'emporte ---
     // Pour économiser du calcul, on ne réfléchit qu'une heure sur deux, sauf urgence ou arrivée à destination.
     const urgent =
+      hours > 1 ||
       people.thirst[i] > 0.8 ||
       people.hunger[i] > 0.85 ||
       people.cold[i] > 0.5 ||
       wildHeat > 0 ||
       Math.abs(people.targetX[i] - people.x[i]) + Math.abs(people.targetY[i] - people.y[i]) < 0.05;
     // Un dormeur ne se réveille pour réfléchir que toutes les quatre heures (sauf danger ou besoin pressant).
-    if (asleep ? ((i + tick) & 3) === 0 : urgent || ((i + tick) & 1) === 0) {
+    const think = (tile: number) => {
       const ctx: DecideContext = { people, world, climate, fire, rng, tribe, tile, night, day, company };
       const choice = decide(i, ctx);
+      if (tribe.besieged >= 0 && !INDOORS.has(choice.action) && dist(people.x[i], people.y[i], tribe.campX, tribe.campY, W) < 0.8) shutIn(people, i, choice);
       if (choice.target) {
         people.targetX[i] = choice.target[0];
         people.targetY[i] = choice.target[1];
@@ -789,27 +914,36 @@ export function updatePeople(
       if (choice.action !== people.action[i]) fireFirsts(people, i, choice.action, tribe, chronicle, tick);
       people.action[i] = choice.action;
       people.reason[i] = choice.reason;
-    }
+    };
+    if (asleep ? ((i + tick) & 3) === 0 : urgent || ((i + tick) & 1) === 0) think(tile);
 
     // --- Action ---
-    if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, tile, chronicle, tick, () => walk(people, i, world, W, H)))
-      if (people.action[i] === Action.MakeClothes) performMakeClothes(people, i, rng);
-      else if (people.action[i] === Action.Work) performWork(people, i, tribe, rng);
-      else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) performRaise(people, i, tribe, chronicle, tick);
-      else if (people.action[i] === Action.Build || (people.action[i] === Action.Shelter && people.kBuild[i] < KNOWS && world.wood[tile] > 40))
-        // En se serrant contre le froid, on peut avoir l'idée d'appuyer des branches pour couper le vent.
-        performBuild(people, i, tribe, world, tile, rng, chronicle, tick);
-      else if (people.action[i] === Action.Store) performStore(people, i, tribe, rng, chronicle, tick);
-      else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
-      else if (people.action[i] === Action.Sow) performSow(people, i, tribe, rng);
-      else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe);
-      else if (people.action[i] === Action.Tend) performTend(people, i, tribe, rng);
-      else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, tile, chronicle, tick, () => walk(people, i, world, W, H));
-      else perform(people, i, people.action[i] as Action, world, climate, fire, rng, tile, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
-    inventHour(people, i, people.action[i] as Action, tribe, world, climate, tile, rng, chronicle, tick);
-    // En mangeant au camp ce qu'on a cueilli, on jette des graines par terre.
-    if ((people.action[i] === Action.EatProvisions || people.action[i] === Action.TakeStore) && dist(people.x[i], people.y[i], tribe.campX, tribe.campY, W) < CAMP_RADIUS)
-      dropSeeds(tribe, world, tileAt(world, tribe.campX, tribe.campY));
+    const step = () => walk(people, i, world, W, H);
+    // Un dormeur ne fait rien d'autre que dormir.
+    if (people.action[i] === Action.Sleep) continue;
+    for (let q = 0; q < hours; q++) {
+      // Boire ou manger prend une heure, un trajet s'arrête à l'arrivée : ensuite, on passe à autre chose.
+      const here = q > 0 ? tileAt(world, people.x[i], people.y[i]) : tile;
+      if (q > 0 && (BRIEF.has(people.action[i]) || (WALKING.has(people.action[i]) && arrivedAt(people, i)))) think(here);
+      if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, here, chronicle, tick, step))
+        if (people.action[i] === Action.MakeClothes) performMakeClothes(people, i, rng);
+        else if (people.action[i] === Action.Work) performWork(people, i, tribe, rng);
+        else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) performRaise(people, i, tribe, chronicle, tick);
+        else if (people.action[i] === Action.Build || (people.action[i] === Action.Shelter && people.kBuild[i] < KNOWS && world.wood[here] > 40))
+          // En se serrant contre le froid, on peut avoir l'idée d'appuyer des branches pour couper le vent.
+          performBuild(people, i, tribe, world, here, rng, chronicle, tick);
+        else if (people.action[i] === Action.Store) performStore(people, i, tribe, rng, chronicle, tick);
+        else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
+        else if (people.action[i] === Action.Sow) performSow(people, i, tribe, rng);
+        else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe);
+        else if (people.action[i] === Action.Tend) performTend(people, i, tribe, rng);
+        else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, here, chronicle, tick, step);
+        else perform(people, i, people.action[i] as Action, world, climate, fire, rng, here, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
+      inventHour(people, i, people.action[i] as Action, tribe, world, climate, here, rng, chronicle, tick);
+      // En mangeant au camp ce qu'on a cueilli, on jette des graines par terre.
+      if ((people.action[i] === Action.EatProvisions || people.action[i] === Action.TakeStore) && dist(people.x[i], people.y[i], tribe.campX, tribe.campY, W) < CAMP_RADIUS)
+        dropSeeds(tribe, world, tileAt(world, tribe.campX, tribe.campY));
+    }
   }
 
   // Rencontres entre tribus voisines.
@@ -829,9 +963,13 @@ export function updatePeople(
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyHerd(people, world, climate, rng, chronicle, tick);
     dailyTrades(people, rng, chronicle, tick, Math.floor(day));
+    dailyBondage(people, rng, chronicle, tick, world);
+    dailyPolity(people, rng, chronicle, tick, Math.floor(day));
     dailySpeech(people, rng, chronicle, tick);
     dailyLand(people, land, chronicle, tick);
     dailyDiplomacy(people, rng, chronicle, tick, W);
+    dailyWar(people, world, climate, rng, chronicle, tick, Math.floor(day));
+    dailySea(people, rng, chronicle, tick, Math.floor(day), W, H);
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
@@ -878,8 +1016,10 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       // Un ruisseau à sec ne donne que quelques gorgées.
       people.thirst[i] = Math.max(0, people.thirst[i] - (climate.water[tile] >= WATER_MIN || atWell(people, i, W) ? 0.6 : 0.12));
       // Qui sait pêcher en profite pour attraper du poisson (bien plus avec un filet ou une pirogue).
-      if (people.know.fish[i] >= KNOWS && climate.water[tile] >= 60) {
-        const chance = 0.12 * (people.know.net[i] >= KNOWS ? 2.5 : 1) * (people.know.boat[i] >= KNOWS ? 1.4 : 1) * Math.min(1, climate.water[tile] / 150);
+      // Au bord de la mer il y a toujours quelque chose à prendre : coquillages, crabes, poissons des flaques.
+      const seaside = people.know.fish[i] >= KNOWS && !!people.sea && people.sea.harbour(people.x[i], people.y[i]) >= 0;
+      if (people.know.fish[i] >= KNOWS && (climate.water[tile] >= 60 || seaside)) {
+        const chance = 0.12 * (people.know.net[i] >= KNOWS ? 2.5 : 1) * (people.know.boat[i] >= KNOWS ? 1.4 : 1) * Math.min(1, Math.max(climate.water[tile] / 150, seaside ? 0.8 : 0));
         if (rng.chance(chance)) {
           let food = 0.45;
           const eat = Math.min(food, people.hunger[i]);
@@ -947,6 +1087,10 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       }
       break;
     }
+    case Action.Assemble:
+      // La place est à deux pas : on y est vite.
+      for (let k = 0; k < 6; k++) walk(people, i, world, W, H);
+      break;
     case Action.GoDrink:
     case Action.GoEat:
     case Action.GoCamp:
@@ -1057,7 +1201,8 @@ function shareKnowledge(people: People, rng: Rng, tribeId: number) {
  */
 function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Climate, chronicle: Chronicle, tick: number, day: number) {
   const leader = leaderOf(people, tribe);
-  if (leader < 0) return;
+  // On ne lève pas le camp avec l'ennemi aux portes, ni pendant que les siens sont à la guerre.
+  if (leader < 0 || people.armies.some((a) => a.tribe === tribe.id || a.target === tribe.id)) return;
   let hunger = 0, thirst = 0, n = 0;
   for (const i of people.members[tribe.id] ?? []) if (people.alive[i]) (hunger += people.hunger[i]), (thirst += people.thirst[i]), n++;
   hunger /= Math.max(1, n);
@@ -1082,7 +1227,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     if (hostileNear(people, tribe, (j % world.width) + 0.5, Math.floor(j / world.width) + 0.5, world.width)) return -1;
     // Ni chez une autre tribu qui n'est pas amie.
     if (foreignLand(people.land, tribe, j)) return -1;
-    return food + water + warmth;
+    // Avec des pirogues, on trouve toujours à manger au bord de la mer, même quand la terre dort.
+    const shore = tribeHas(tribe, 'boat') && people.sea && people.sea.harbour((j % world.width) + 0.5, Math.floor(j / world.width) + 0.5) >= 0 ? 0.2 : 0;
+    return food + water + warmth + shore;
   };
   const restless = 0.45 + 0.2 * people.caution[leader] - 0.15 * people.curiosity[leader];
   // Un champ qui pousse ou du grain en réserve retiennent la tribu.
@@ -1162,6 +1309,9 @@ export function freshTribeState() {
     heldBack: {},
     ...freshTrades(),
     ...freshRealm(),
+    ...freshSeafaring(),
+    ...freshWar(),
+    ...freshPolity(),
     ruler: -1,
     dynasty: 0,
   };
@@ -1305,18 +1455,26 @@ export interface PeopleView {
   knows: string[];
   /** Ce pour quoi on connaît chacun (« grand chasseur », « a fait naître le feu »…), ou ''. */
   fame: string[];
-  /** Son métier (« potier »), ou '' s'il n'en a pas. */
+  /** Son métier (« potier »), ou '' s'il n'en a pas ; captif, endetté… ou ''. */
   job: string[];
+  status: string[];
+  /** Libre (0), captif (1) ou serviteur pour une dette (2). */
+  bound: Uint8Array;
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
   clothes: Uint8Array;
   tool: Uint8Array;
+  /** Ce que porte un soldat, en bits (voir Gear dans society/war.ts), 0 pour les autres. */
+  gear: Uint16Array;
   generation: Uint16Array;
   leaders: number[];
   tribes: TribeView[];
+  armies: ArmyView[];
+  battles: BattleView[];
 }
 
-const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, vassals: [], kingdom: false, league: '', roads: [] };
+const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, vassals: [], kingdom: false, league: '', roads: [] };
+const NO_SEA: SeaView = { port: 0, ships: 0, harbour: -1, sail: false, lanes: [], mother: -1, colonies: [], power: false };
 
 /** Ce que l'affichage reçoit d'une tribu. */
 export interface TribeView {
@@ -1352,6 +1510,15 @@ export interface TribeView {
   atWar: number[];
   ties: TieView[];
   realm: RealmView;
+  sea: SeaView;
+  /** Qui décide, les lois écrites, ceux qui ont perdu leur liberté. */
+  polity: PolityView;
+  /** Armes de métal, chevaux, et l'armée qui l'assiège (-1 : aucune). */
+  arms: number;
+  /** Le métal que ses forges travaillent le mieux, en français. */
+  metal: string;
+  horses: number;
+  besieged: number;
   /** Le chef et son caractère. */
   chief: string;
   /** Malades de la fièvre en ce moment (0 = pas d'épidémie). */
@@ -1385,8 +1552,12 @@ export interface TribeView {
   hardship: string[];
 }
 
-export function packPeople(p: People): PeopleView {
+const NO_TRAITS: string[] = [];
+
+/** @param detail la seule personne dont on veut les textes de la fiche (caractère, famille, savoirs…) ; sans elle, tout le monde. */
+export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
   const n = p.population;
+  const gear = gearOf(p);
   const f = () => new Float32Array(n);
   const v: PeopleView = {
     id: new Int32Array(n),
@@ -1411,12 +1582,17 @@ export function packPeople(p: People): PeopleView {
     knows: [],
     fame: [],
     job: [],
+    status: [],
+    bound: new Uint8Array(n),
     torch: new Uint8Array(n),
     clothes: new Uint8Array(n),
     tool: new Uint8Array(n),
+    gear: new Uint16Array(n),
+    armies: armyViews(p, tick),
+    battles: battleViews(p),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, culture, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city }) => ({
+    tribes: p.tribes.map(({ id, name, color, culture, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city, arms, horses, besieged }) => ({
       herd,
       words,
       beliefs: beliefs.map(({ kind, name }) => ({ kind, name })),
@@ -1441,6 +1617,12 @@ export function packPeople(p: People): PeopleView {
       atWar: [],
       ties: [],
       realm: NO_REALM,
+      sea: NO_SEA,
+      polity: NO_POLITY,
+      arms,
+      metal: { '': 'métal', copper: 'cuivre', bronze: 'bronze', iron: 'fer' }[metalOf(p.tribes[id])],
+      horses,
+      besieged,
       chief: '',
       sick: 0,
       found: '',
@@ -1471,6 +1653,8 @@ export function packPeople(p: People): PeopleView {
     v2.atWar = t.atWar.filter((id) => p.tribes[id].population > 0);
     v2.ties = ties(p, t);
     v2.realm = realmView(p, t);
+    v2.sea = seaView(p, t);
+    v2.polity = polityView(p, t);
     const c = v.leaders[t.id];
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
@@ -1509,16 +1693,21 @@ export function packPeople(p: People): PeopleView {
     v.boredom[k] = p.boredom[i];
     v.provisions[k] = p.provisions[i];
     v.names.push(p.names[i]);
-    v.reasons.push(p.reason[i]);
-    v.traits.push(describeTraits(p.traitsOf(i), p.sex[i] === 1));
+    // Ces textes sont longs à écrire et à envoyer : seule la fiche ouverte en a besoin.
+    const full = detail === undefined || detail === i;
+    v.reasons.push(!full ? '' : p.army[i] >= 0 ? soldierReason(p, i) : p.reason[i]);
+    v.traits.push(full ? describeTraits(p.traitsOf(i), p.sex[i] === 1) : NO_TRAITS);
     v.generation[k] = p.generation[i];
-    v.family.push(familyLine(p, i, children));
-    v.knows.push(knowledgeLine(p, i, inventionVerbs(p, i)));
-    v.fame.push(p.fame[i] ?? '');
-    v.job.push(JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
+    v.family.push(full ? familyLine(p, i, children) : '');
+    v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
+    v.fame.push(full ? p.fame[i] ?? '' : '');
+    v.job.push(!full ? '' : JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
+    v.status.push(!full ? '' : statusLine(p, i, tick));
+    v.bound[k] = p.status[i];
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
     v.tool[k] = p.tool[i] > 0 ? 1 : 0;
+    v.gear[k] = gear.get(i) ?? 0;
     k++;
   }
   return v;

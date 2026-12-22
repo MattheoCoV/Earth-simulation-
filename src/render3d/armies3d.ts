@@ -1,0 +1,150 @@
+import * as THREE from 'three';
+import type { TribeView } from '../agents/people';
+import type { CampThing } from '../render/armies';
+import { Gear } from '../society/war';
+import { Batch, merge, tint } from './batch';
+import { Heights, hash } from './heights';
+
+const COATS: [number, number, number][] = [[112, 74, 46], [78, 54, 38], [150, 112, 74], [176, 164, 146]];
+
+/** La guerre en relief : ce que portent les soldats, leurs chevaux, les tentes et les béliers d'un siège. */
+export class Armies3D {
+  readonly group = new THREE.Group();
+  private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private readonly spear: Batch;
+  private readonly shield: Batch;
+  private readonly helmet: Batch;
+  private readonly pole: Batch;
+  private readonly flag: Batch;
+  private readonly horseBody: Batch;
+  private readonly horseLeg: Batch;
+  private readonly tent: Batch;
+  private readonly ram: Batch;
+  private readonly hearth: Batch;
+  private readonly flame: Batch;
+  private readonly batches: Batch[];
+  private readonly m = new THREE.Matrix4();
+  private readonly t = new THREE.Matrix4();
+  private readonly r = new THREE.Matrix4();
+
+  constructor(private readonly heights: Heights, private readonly worldW: number, shadows: boolean) {
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: [number, number, number]) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), ...c);
+    const part = (g: THREE.BufferGeometry, n: number) => new Batch(g, this.mat, n, shadows);
+    // Tout est à l'échelle d'un adulte de hauteur 1, tourné vers +z.
+    this.spear = part(merge([tint(new THREE.CylinderGeometry(0.022, 0.022, 1.3, 5).translate(0, 0.1, 0), 122, 88, 52), tint(new THREE.ConeGeometry(0.05, 0.2, 4).translate(0, 0.84, 0), 206, 198, 184)]), 1500);
+    this.shield = part(merge([tint(new THREE.CylinderGeometry(0.2, 0.2, 0.035, 10).rotateX(Math.PI / 2), 255, 255, 255), tint(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 6).rotateX(Math.PI / 2).translate(0, 0, 0.02), 120, 100, 70)]), 1500);
+    this.helmet = part(merge([tint(new THREE.SphereGeometry(0.125, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55), 196, 160, 96), tint(new THREE.BoxGeometry(0.035, 0.09, 0.24).translate(0, 0.13, -0.02), 150, 48, 38)]).translate(0, 0.48, 0), 1500);
+    this.pole = part(tint(new THREE.CylinderGeometry(0.025, 0.025, 2, 5).translate(0, 0.6, 0), 96, 70, 44), 64);
+    this.flag = part(tint(new THREE.PlaneGeometry(0.7, 0.42, 3, 1).translate(0.36, 1.36, 0), 255, 255, 255), 64);
+    this.horseBody = part(
+      merge([
+        tint(new THREE.CylinderGeometry(0.17, 0.19, 0.95, 7).rotateX(Math.PI / 2).translate(0, 0.62, 0), 255, 255, 255),
+        tint(new THREE.CylinderGeometry(0.08, 0.14, 0.5, 6).rotateX(0.7).translate(0, 0.88, 0.6), 255, 255, 255),
+        tint(new THREE.CylinderGeometry(0.055, 0.085, 0.34, 6).rotateX(1.9).translate(0, 1.02, 0.88), 255, 255, 255),
+        tint(new THREE.BoxGeometry(0.03, 0.42, 0.12).rotateX(0.7).translate(0, 0.98, 0.52), 60, 46, 36),
+        tint(new THREE.CylinderGeometry(0.03, 0.05, 0.45, 5).rotateX(-0.35).translate(0, 0.5, -0.58), 60, 46, 36),
+      ]),
+      400,
+    );
+    this.horseLeg = part(tint(new THREE.CylinderGeometry(0.055, 0.035, 0.56, 5).translate(0, -0.28, 0), 235, 235, 235), 1600);
+    this.tent = part(tentShape(), 200);
+    const ram = [box(0.12, 0.12, 1.3, 0, 0.3, 0.05, [128, 92, 56]), box(0.16, 0.16, 0.12, 0, 0.3, 0.72, [150, 144, 136])];
+    for (const x of [-0.22, 0.22]) for (const z of [-0.4, 0.4]) ram.push(box(0.05, 0.62, 0.05, x, 0.31, z, [92, 66, 40]));
+    ram.push(tint(new THREE.CylinderGeometry(0.02, 0.36, 0.22, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.9).translate(0, 0.72, 0), 142, 112, 78));
+    this.ram = part(merge(ram), 32);
+    this.hearth = part(merge([0, 1, 2, 3, 4, 5].map((k) => tint(new THREE.IcosahedronGeometry(0.05, 0).translate(Math.cos(k * 1.05) * 0.16, 0.02, Math.sin(k * 1.05) * 0.16), 128, 122, 114))), 100);
+    this.flame = new Batch(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 200);
+    this.batches = [this.spear, this.shield, this.helmet, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.hearth, this.flame];
+    for (const b of this.batches) this.group.add(b.mesh);
+  }
+
+  begin(): void {
+    for (const b of this.batches) b.begin();
+  }
+
+  end(): void {
+    for (const b of this.batches) b.end();
+  }
+
+  /**
+   * Lance, bouclier, casque et enseigne d'un soldat.
+   * @param torso repère du buste (origine aux hanches) ; `work` : son geste quand il se bat (-1..1), sinon null.
+   */
+  kit(torso: THREE.Matrix4, gear: number, color: [number, number, number], work: number | null, time: number, id: number): void {
+    const { m, t, r } = this;
+    if (work === null) m.copy(torso).multiply(t.makeTranslation(0.23, 0.1, 0.16));
+    else m.copy(torso).multiply(t.makeTranslation(0.2, 0.26, 0.15 + work * 0.14)).multiply(r.makeRotationX(1.3));
+    this.spear.add(m);
+    m.copy(torso).multiply(t.makeTranslation(-0.13, 0.16, 0.21));
+    this.shield.add(m, ...color);
+    if (gear & Gear.Helmet) this.helmet.add(torso);
+    if (gear & Gear.Captain) {
+      m.copy(torso).multiply(t.makeTranslation(0.05, 0, -0.17));
+      this.pole.add(m);
+      m.multiply(r.makeRotationY(Math.PI * 0.75 + Math.sin(time * 0.004 + id) * 0.25));
+      this.flag.add(m, ...color);
+    }
+  }
+
+  /** Un cheval, au repère de son cavalier posé au sol. */
+  horse(ground: THREE.Matrix4, moving: boolean, time: number, id: number): void {
+    const { m, t, r } = this;
+    const c = COATS[Math.floor(hash(id, 41) * COATS.length)];
+    this.horseBody.add(ground, ...c);
+    for (let k = 0; k < 4; k++) {
+      const step = moving ? Math.sin(time * 0.011 + id + (k === 0 || k === 3 ? 0 : Math.PI)) * 0.5 : 0;
+      m.copy(ground).multiply(t.makeTranslation(k % 2 ? 0.1 : -0.1, 0.56, k < 2 ? 0.36 : -0.38)).multiply(r.makeRotationX(step));
+      this.horseLeg.add(m, ...c);
+    }
+  }
+
+  /** Les tentes, les feux et les béliers des armées qui campent. Les feux éclairent la nuit, comme les torches. */
+  camps(things: CampThing[], tribes: TribeView[], cx: number, cy: number, dist: number, time: number, lights: THREE.Vector3[]): void {
+    const range = Math.max(3, dist * 4);
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (const o of things) {
+      const x = o.x - Math.round((o.x - cx) / this.worldW) * this.worldW;
+      if (Math.abs(x - cx) > range || Math.abs(o.y - cy) > range) continue;
+      const ground = Math.max(0.004, this.heights.at(x, o.y));
+      p.set(x, ground, o.y);
+      q.setFromAxisAngle(up, Math.atan2(Math.cos(o.angle), Math.sin(o.angle)));
+      if (o.kind === 'tente') {
+        s.setScalar(0.075 + 0.02 * hash(o.seed, 3));
+        const c = tribes[o.tribe].color;
+        this.tent.add(this.m.compose(p, q, s), 205 + c[0] * 0.2, 190 + c[1] * 0.2, 155 + c[2] * 0.2);
+      } else if (o.kind === 'bélier') this.ram.add(this.m.compose(p, q, s.setScalar(0.11)));
+      else {
+        this.hearth.add(this.m.compose(p, q, s.setScalar(0.07)));
+        const f = 0.85 + 0.15 * Math.sin(time * 0.02 + o.seed);
+        this.flame.add(this.m.compose(p, q, s.set(0.016, 0.034 * f, 0.016)), 255, 150, 50);
+        lights.push(new THREE.Vector3(x, ground + 0.03, o.y));
+      }
+    }
+  }
+
+  dispose(): void {
+    for (const b of this.batches) b.dispose();
+    this.mat.dispose();
+  }
+}
+
+/** Une toile tendue sur une perche : deux pans, un fond, et l'entrée sombre du côté +z. */
+function tentShape(): THREE.BufferGeometry {
+  const w = 0.42, h = 0.62, d = 0.5;
+  const tri = (pts: number[], c: [number, number, number]) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    g.computeVertexNormals();
+    return tint(g, ...c);
+  };
+  const quad = (a: number[], b: number[], c: number[], e: number[], col: [number, number, number]) => tri([...a, ...b, ...c, ...a, ...c, ...e], col);
+  const A = [-w, 0, d], B = [w, 0, d], T = [0, h, d], a = [-w, 0, -d], b = [w, 0, -d], t = [0, h, -d];
+  return merge([
+    quad(A, a, t, T, [255, 255, 255]),
+    quad(B, T, t, b, [226, 226, 226]),
+    tri([...b, ...t, ...a], [214, 214, 214]),
+    tri([...A, ...T, ...B], [236, 236, 236]),
+    tri([-w * 0.4, 0, d + 0.01, 0, h * 0.72, d + 0.01, w * 0.4, 0, d + 0.01], [58, 46, 38]),
+    tint(new THREE.CylinderGeometry(0.02, 0.02, h * 1.2, 4).translate(0, h * 0.6, d), 104, 76, 48),
+  ]);
+}

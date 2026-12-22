@@ -5,7 +5,7 @@ import { AGES, dailyInventions } from '../src/mind/inventions';
 import { tellStories } from '../src/mind/learning';
 import { wallSpots } from '../src/render/village';
 import { cohesion } from '../src/society/cohesion';
-import { CITY_SIZE, Job, dailyTrades, performRaise, performWork } from '../src/society/trades';
+import { CITY_SIZE, Job, TOLD_GRANARY, TOLD_HALL, dailyTrades, performRaise, performWork } from '../src/society/trades';
 
 /** Un gros village avec grenier, temple et surplus. */
 function town(n: number) {
@@ -20,7 +20,7 @@ function town(n: number) {
   t.capacity = 1000;
   t.grain = 40 * n;
   t.granary = t.hall = 1;
-  t.told = 256 | 512; // déjà bâtis et racontés
+  t.told = TOLD_GRANARY | TOLD_HALL; // déjà bâtis et racontés
   t.hallKind = 'temple';
   t.chief = m.find((i) => p.age[i] === 25)!;
   let d = 0;

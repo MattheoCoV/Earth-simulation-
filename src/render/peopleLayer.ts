@@ -8,6 +8,9 @@ import { GRANARY, HALL, WELL, fieldRect, villagePlan, wallFacing } from './villa
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
+import { Gear } from '../society/war';
+import { STELE, UNDYED, drawStele } from './civic';
+import { drawArms, drawCampThing, drawHelmet, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
 
 /** En dessous de ce zoom (pixels par case), on montre les tribus ; au-dessus, chaque habitant. */
@@ -39,6 +42,8 @@ export interface PeopleScene {
   selectedId: number;
   /** Temps d'animation (ms réelles, arrêté en pause) : flammes, fumée, jambes. */
   time: number;
+  /** Tentes, feux et béliers des armées qui campent. */
+  things?: CampThing[];
 }
 
 const rgb = (c: [number, number, number], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -212,6 +217,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       if (t.well) items.push({ y: sy + WELL[1] * z, draw: () => well(ctx, sx + WELL[0] * z, sy + WELL[1] * z, z) });
       if (t.hall >= 0.7) stand(t.hallKind === 'temple' ? 'temple' : 'palais', HALL[0], HALL[1], 0.15, -0.7);
       else if (t.hall > 0.02) items.push({ y: sy + HALL[1] * z, draw: () => framework(ctx, sx + HALL[0] * z, sy + HALL[1] * z, 0.15 * z) });
+      if (t.polity.laws.length) items.push({ y: sy + STELE[1] * z, draw: () => drawStele(ctx, sx + STELE[0] * z, sy + STELE[1] * z, z, t) });
       if (t.granary >= 0.7) stand('grenier', GRANARY[0], GRANARY[1], 0.092, -0.5);
       else if (t.granary > 0.02) items.push({ y: sy + GRANARY[1] * z, draw: () => framework(ctx, sx + GRANARY[0] * z, sy + GRANARY[1] * z, 0.09 * z) });
       items.push({ y: sy, draw: () => firePit(ctx, sx, sy, z, t.campFire, s.time) });
@@ -225,9 +231,17 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     }
   }
 
+  if (z >= CAMP_ZOOM)
+    for (const q of s.things ?? []) {
+      const sx = screenX(cam, q.x, worldW), sy = screenY(cam, q.y);
+      if (!offscreen(cam, sx, sy, 0.1 * z)) items.push({ y: sy, draw: () => drawCampThing(ctx, sx, sy, z, q, v.tribes, s.time) });
+    }
+
   const figures = z >= FIGURE_ZOOM;
   const r = Math.max(2.5, Math.min(5, z * 0.08));
   for (let k = 0; k < v.id.length; k++) {
+    // En mer, on ne voit que les navires.
+    if (v.gear[k] & Gear.Aboard) continue;
     const sx = screenX(cam, s.x[k], worldW), sy = screenY(cam, s.y[k]);
     if (offscreen(cam, sx, sy, 30)) continue;
     const t = v.tribes[v.tribe[k]];
@@ -432,6 +446,8 @@ type Pose = 'stand' | 'walk' | 'run' | 'sit' | 'bend' | 'kneel' | 'lie';
 function poseOf(action: Action, moving: boolean): Pose {
   if (action === Action.Sleep) return 'lie';
   if (action === Action.Flee) return 'run';
+  // En bataille on se bouscule, mais on ne se promène pas.
+  if (action === Action.Fight) return 'stand';
   if (moving) return 'walk';
   switch (action) {
     case Action.Idle:
@@ -444,6 +460,7 @@ function poseOf(action: Action, moving: boolean): Pose {
     case Action.MakeClothes:
     case Action.Socialize:
     case Action.Shelter:
+    case Action.Assemble:
       return 'sit';
     case Action.Gather:
     case Action.Drink:
@@ -472,13 +489,15 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const H = Math.max(10, PERSON_HEIGHT * z) * scale;
   const speed = Math.hypot(s.vx[k], s.vy[k]);
   const action = v.action[k] as Action;
-  const pose = poseOf(action, speed > 0.002);
-  const facing = s.vx[k] < -0.0005 ? -1 : s.vx[k] > 0.0005 ? 1 : hash(id, 1) < 0.5 ? -1 : 1;
+  // Devant l'assemblée, celui qui parle est debout.
+  const pose = action === Action.Assemble && speed <= 0.002 && v.leaders[v.tribe[k]] === id ? 'stand' : poseOf(action, speed > 0.002);
+  const gear = v.gear[k];
+  const facing = sideOf(gear) || (s.vx[k] < -0.0005 ? -1 : s.vx[k] > 0.0005 ? 1 : hash(id, 1) < 0.5 ? -1 : 1);
   const skin = SKIN[(hash(id, 2) * SKIN.length) | 0];
   const skinCss = rgb(skin);
   const hair = age > 50 ? 'rgb(176,174,168)' : HAIR[(hash(id, 3) * HAIR.length) | 0];
   const female = v.sex[k] === 0;
-  const body = rgb(t.color);
+  const body = rgb(v.bound[k] === 1 ? UNDYED : t.color);
   const selected = id === s.selectedId;
   const lw = Math.max(1.2, H * 0.1);
 
@@ -510,7 +529,8 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
     ctx.beginPath();
     ctx.arc(hx - facing * H * 0.03, y - H * 0.14, H * 0.1, 0, Math.PI * 2);
     ctx.fill();
-    if (z >= NAME_ZOOM * 0.9) {
+    // Un blessé tombé au combat ne dort pas.
+    if (z >= NAME_ZOOM * 0.9 && !gear) {
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
       ctx.font = `600 ${Math.round(H * 0.32)}px system-ui, sans-serif`;
       const p = (s.time / 900 + hash(id, 4)) % 1;
@@ -519,6 +539,11 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
       ctx.globalAlpha = 1;
     }
     return;
+  }
+
+  if (gear & Gear.Mounted) {
+    drawHorse(ctx, x, y, H, facing, pose === 'walk', s.time, id);
+    y -= H * 0.42;
   }
 
   // Repères du corps selon la pose (y vers le haut = négatif).
@@ -646,6 +671,8 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
     ctx.fill();
   }
 
+  if (gear) drawArms(ctx, shoulderX, shoulderY, H, facing, action === Action.Fight, t.color, gear, s.time, id);
+
   // Tête et cheveux (plus longs chez les femmes).
   const hr = H * 0.13;
   if (female) {
@@ -663,6 +690,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   ctx.beginPath();
   ctx.arc(headX - facing * hr * 0.2, headY - hr * 0.25, hr * 0.92, Math.PI * 0.95, Math.PI * 2.05);
   ctx.fill();
+  if (gear & Gear.Helmet) drawHelmet(ctx, headX, headY, hr, facing, (gear & Gear.Captain) > 0);
 }
 
 // --- 3. Lueurs (par-dessus la nuit) ---
@@ -738,7 +766,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (
   const taken: [number, number, number, number][] = [];
   const order: number[] = [];
   for (let k = 0; k < v.id.length; k++) if (v.id[k] === s.selectedId) order.unshift(k);
-  if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId) order.push(k);
+  if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId && v.action[k] !== Action.Fight && !(v.gear[k] & Gear.Aboard)) order.push(k);
   for (const k of order) {
     const sx = screenX(cam, s.x[k], worldW), sy = screenY(cam, s.y[k]);
     if (offscreen(cam, sx, sy, 40)) continue;
@@ -772,6 +800,7 @@ export function peopleLights(s: PeopleScene, out: Light[]): void {
     out.push({ x: t.campX, y: t.campY, r: 0.3 * (0.6 + 0.4 * t.campFire), minPx: 7, strength: 0.65 + 0.35 * t.campFire });
   }
   for (let k = 0; k < v.id.length; k++) if (v.torch[k]) out.push({ x: s.x[k], y: s.y[k], r: 0.07, minPx: 4, strength: 0.75 });
+  for (const q of s.things ?? []) if (q.kind === 'feu') out.push({ x: q.x, y: q.y, r: 0.12, minPx: 5, strength: 0.8 });
 }
 
 /** Ce qui se trouve sous le doigt : un habitant (indice dans la vue), une tribu, ou rien. */

@@ -37,9 +37,9 @@ export function gainHide(p: People, i: number): void {
  * Chaque heure : quelqu'un qui a froid et porte une peau peut avoir l'idée de s'en couvrir.
  * Les vêtements s'usent en un an environ.
  */
-export function hourlyClothes(p: People, i: number, tribe: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
-  if (p.clothes[i] > 0) p.clothes[i] = Math.max(0, p.clothes[i] - 1 / (24 * 365));
-  if (p.kWear[i] < KNOWS && p.hides[i] >= 1 && p.cold[i] > 0.3 && rng.chance(0.004 * (0.3 + p.curiosity[i]) * p.cold[i])) {
+export function hourlyClothes(p: People, i: number, tribe: Tribe, rng: Rng, chronicle: Chronicle, tick: number, hours = 1): void {
+  if (p.clothes[i] > 0) p.clothes[i] = Math.max(0, p.clothes[i] - hours / (24 * 365));
+  if (p.kWear[i] < KNOWS && p.hides[i] >= 1 && p.cold[i] > 0.3 && rng.chance(0.004 * hours * (0.3 + p.curiosity[i]) * p.cold[i])) {
     p.hides[i] -= 1;
     p.clothes[i] = 0.6;
     learn(p, i, 'wear', 0.6);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TribeView } from '../src/agents/people';
 import '../src/agents/people'; // d'abord : inventions.ts et people.ts s'importent l'un l'autre
 import { AGES } from '../src/mind/inventions';
-import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, regions, tiePairs } from '../src/render/mapModes';
+import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, realmTitle, regions, tiePairs } from '../src/render/mapModes';
 import { placeMarks, type TribeMark } from '../src/render/tribeMarks';
 import { TRIBE_COLORS, pickColor, type Rgb } from '../src/society/colors';
 import { highlighted, niceStep, spread } from '../src/ui/history';
@@ -54,6 +54,11 @@ describe('cartes à thème', () => {
     const tribes = [tribe(0, { ties: [{ id: 1, status: 'vassale', why: '' }] }), tribe(1, { ties: [{ id: 0, status: 'suzeraine', why: '' }] })];
     const pairs = tiePairs(tribes, false);
     expect(pairs.length).toBe(1);
+    const realm = (overlord: number, vassals: number[], empire = '') => ({ overlord, vassals, empire }) as unknown as TribeView['realm'];
+    const lands = landColors('diplomatie', [tribe(0, { realm: realm(-1, [1], 'Brolgat') }), tribe(1, { realm: realm(0, []) }), tribe(2)], -1, []);
+    expect(lands.get(1)).toEqual(TRIBE_COLORS[0]);
+    expect(lands.get(2)).not.toEqual(TRIBE_COLORS[2]);
+    expect(realmTitle(tribe(0, { realm: realm(-1, [1], 'Brolgat') }))).toBe('Empire de Brolgat');
     // La flèche va vers la suzeraine, la tribu 0.
     expect(pairs[0].status === 'suzeraine' ? pairs[0].b.id : pairs[0].a.id).toBe(0);
   });

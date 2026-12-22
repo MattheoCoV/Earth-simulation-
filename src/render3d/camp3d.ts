@@ -9,6 +9,7 @@ import { Heights, hash } from './heights';
 import { type Kind, dwelling } from '../render/buildings';
 import { tribePalette } from '../render/materials';
 import { GRANARY, HALL, WELL, fieldRect, villagePlan, wallFacing } from '../render/village';
+import { STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
 import { tileIndex, type World } from '../world/world';
 
@@ -64,6 +65,7 @@ export class Camp3D {
   private readonly pile: Batch;
   private readonly basket: Batch;
   private readonly well: Batch;
+  private readonly stele: Batch;
   private readonly frameWork: Batch;
   private readonly sprout: Batch;
   private readonly beastUp: Batch;
@@ -118,6 +120,9 @@ export class Camp3D {
     // Le puits, et la charpente nue d'un chantier.
     const box = (w: number, h: number, d: number, x: number, y: number, z: number, r: number, g: number, b: number) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), r, g, b);
     this.well = new Batch(merge([tint(new THREE.CylinderGeometry(0.5, 0.54, 0.4, 10).translate(0, 0.2, 0), 128, 122, 114), tint(new THREE.CircleGeometry(0.38, 10).rotateX(-Math.PI / 2).translate(0, 0.41, 0), 34, 58, 74), box(0.08, 1.2, 0.08, -0.5, 0, 0, 92, 66, 40), box(0.7, 0.06, 0.06, -0.2, 1.14, 0, 92, 66, 40)]), solid, 64, shadows);
+    // La pierre des lois : un socle, une dalle sombre au sommet arrondi, des lignes de signes.
+    const signs = [0.8, 0.7, 0.6, 0.5, 0.4, 0.3].map((y) => box(0.3, 0.03, 0.01, 0, y, 0.07, 224, 212, 186));
+    this.stele = new Batch(merge([box(0.62, 0.1, 0.34, 0, 0, 0, 172, 160, 138), box(0.42, 0.7, 0.12, 0, 0.1, 0, 78, 76, 78), tint(new THREE.CylinderGeometry(0.21, 0.21, 0.12, 14).rotateX(Math.PI / 2).translate(0, 0.8, 0), 78, 76, 78), ...signs]), solid, 32, shadows);
     const posts = [-0.45, 0, 0.45].flatMap((x) => [-0.28, 0.28].map((z) => box(0.05, 0.6, 0.05, x, 0, z, 110, 80, 48)));
     this.frameWork = new Batch(merge([...posts, box(1, 0.05, 0.05, 0, 0.55, -0.28, 110, 80, 48), box(1, 0.05, 0.05, 0, 0.55, 0.28, 110, 80, 48)]), solid, 128, shadows);
     this.sprout = new Batch(tint(new THREE.ConeGeometry(0.28, 1, 4).translate(0, 0.5, 0), 255, 255, 255), solid, 6000);
@@ -126,7 +131,7 @@ export class Camp3D {
     this.flame = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0), tongueMat, 3000);
     fireMat.dispose();
     this.smoke = new Batch(new THREE.PlaneGeometry(1, 1), smokeMat, 800);
-    this.batches = [this.pit, this.rack, this.pile, this.basket, this.well, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
+    this.batches = [this.pit, this.rack, this.pile, this.basket, this.well, this.stele, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
     this.buildings = new Buildings3D(shadows);
     this.group.add(this.buildings.group);
@@ -315,6 +320,7 @@ export class Camp3D {
       if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
       if (t.granary >= 0.7) build('grenier', x + GRANARY[0], y + GRANARY[1], 0.1, -0.5);
       else if (t.granary > 0.02) place(this.frameWork, x + GRANARY[0], y + GRANARY[1], 0.1, 0.1, 0.1, -0.5);
+      if (t.polity.laws.length) place(this.stele, x + STELE[0], y + STELE[1], STELE_HEIGHT, STELE_HEIGHT, STELE_HEIGHT, -0.35);
       if (t.hall > 0.02) {
         const temple = t.hallKind === 'temple';
         if (t.hall >= 0.7) build(temple ? 'temple' : 'palais', x + HALL[0], y + HALL[1], temple ? 0.16 : 0.17, -0.7);

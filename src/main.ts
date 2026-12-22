@@ -14,11 +14,14 @@ import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawSta
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
 import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/inspector';
+import { drawSea } from './render/ships';
+import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
 import { MAP_MODES, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
 import { renderMapKey } from './ui/map-key';
 import { AGES } from './mind/inventions';
 import { drawTerritory, territoryOutlines, type Outline } from './render/territoryLayer';
+import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
 import type { ClimateView } from './climate/climate';
@@ -58,6 +61,8 @@ const detail = new DetailLayer();
 const night = new NightLayer();
 const motion = new Motion();
 const weather = new WeatherLayer();
+const war = new ArmyTracker();
+const battleBanner = new BattleBanner(document.querySelector<HTMLElement>('#battle')!);
 let frameDt = 16;
 let camera: Camera | null = null;
 let world: World | null = null;
@@ -301,6 +306,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     inspectorEl.hidden = true;
     loadingEl.hidden = true;
     chronicle.clear();
+    battleBanner.clear();
     history.clear();
     dirty = true;
   } else if (msg.type === 'climate') {
@@ -322,7 +328,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     const prevTick = first ? msg.tick : latest!.tick;
     latest = msg;
     // Les habitants glissent jusqu'à leur nouvelle place pendant le temps qui sépare deux états.
-    const tps = msg.measuredTps > 0 ? Math.max(Math.min(msg.speed, msg.measuredTps), msg.speed * 0.25) : msg.speed;
+    const tps = msg.measuredTps > 0 ? Math.max(Math.min(msg.pace, msg.measuredTps), msg.pace * 0.25) : msg.pace;
     const now = performance.now();
     motion.update(msg.seed, msg.tick, msg.people.id, msg.people.x, msg.people.y, world.width, now, ((msg.tick - prevTick) * 1000) / Math.max(0.01, tps));
     mapView.setFire(msg.fire, now);
@@ -344,6 +350,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     // Nouvelle planète : on commence en regardant la première tribu.
     if (first && msg.people.tribes.length) focusTribe(0, false);
     updateControls();
+    battleBanner.update(msg.people, msg.battle, msg.watching, msg.pace <= DAYLIGHT_MAX_TPS);
     if (selectedPerson >= 0) {
       const k = msg.people.id.indexOf(selectedPerson);
       if (k >= 0) {
@@ -808,6 +815,31 @@ nextBtn.addEventListener('click', () => {
   send({ type: 'setPaused', paused: false });
 });
 
+// Une bataille commence : le temps ralentit, et un bandeau propose d'aller voir.
+const BATTLES_KEY = 'batailles';
+let slowForBattles = localStorage.getItem(BATTLES_KEY) !== 'non';
+function setSlowForBattles(on: boolean) {
+  slowForBattles = on;
+  localStorage.setItem(BATTLES_KEY, on ? 'oui' : 'non');
+  send({ type: 'setBattles', on });
+}
+send({ type: 'setBattles', on: slowForBattles });
+battleBanner.onWatch = (b) => {
+  if (!camera) return;
+  send({ type: 'watchBattle', watch: true });
+  following = -1;
+  if (mapMode !== 'normal') setMapMode('normal');
+  // Assez près pour voir les deux lignes, et le village derrière.
+  const target = Math.min(camera.maxZoom, Math.min(camera.viewW, camera.viewH) / 0.8);
+  camera.zoomAt(target / camera.zoom, camera.viewW / 2, camera.viewH / 2);
+  camera.cx = b.x;
+  camera.cy = b.y;
+  camera.panBy(0, 0);
+  dirty = true;
+};
+battleBanner.onSkip = () => send({ type: 'watchBattle', watch: false });
+battleBanner.onNever = () => setSlowForBattles(false);
+
 // Partager cette planète : un lien qui la rouvre telle qu'elle est née.
 const shareBtn = document.querySelector<HTMLButtonElement>('#share')!;
 shareBtn.innerHTML = `${icon('link', 14)}<span class="t">Partager</span>`;
@@ -904,6 +936,7 @@ aiBtn.addEventListener('click', () => {
   dirty = true;
 });
 inspectorEl.addEventListener('change', (e) => {
+  if ((e.target as HTMLElement).matches('[data-battles]')) return setSlowForBattles((e.target as HTMLInputElement).checked);
   const form = (e.target as HTMLElement).closest<HTMLFormElement>('.ai-form');
   if (!form) return;
   const data = new FormData(form);
@@ -943,7 +976,7 @@ legendBtn.addEventListener('click', () => {
   selected = null;
   selectedPerson = -1;
   selectedTribe = -1;
-  inspectorEl.innerHTML = renderLegend();
+  inspectorEl.innerHTML = renderLegend(slowForBattles);
   inspectorEl.hidden = false;
   dirty = true;
 });
@@ -1021,11 +1054,11 @@ function updateControls() {
   }
   speedsEl.querySelectorAll('button').forEach((b, i) => b.classList.toggle('active', Math.abs(SPEEDS[i].tps - latest!.speed) < 1e-6));
   const rate =
-    latest.speed <= DAYLIGHT_MAX_TPS
+    latest.pace <= DAYLIGHT_MAX_TPS
       ? `${Math.round(latest.measuredTps) || '…'} heure${latest.measuredTps >= 1.5 ? 's' : ''}/s`
       : `${Math.round(latest.measuredTps / 24) || '…'} jours/s`;
   const council = latest.deliberating.length ? latest.people.tribes[latest.deliberating[0]] : undefined;
-  infoEl.textContent = `Monde n°${latest.seed} · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : rate}`;
+  infoEl.textContent = `Monde n°${latest.seed} · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : latest.battle >= 0 ? 'le temps ralentit pour une bataille' : rate}`;
 }
 
 function resize() {
@@ -1086,6 +1119,7 @@ function draw(now: number) {
       selectedPerson,
       climate,
       fire: latest?.fire ?? null,
+      war,
     };
     view3d.render(f);
     ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
@@ -1094,6 +1128,10 @@ function draw(now: number) {
       drawTies(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapMode, mapTribe);
     }
     view3d.drawLabels(ctx, f, tag, mark, themed);
+    if (world && (!themed || mapMode === 'diplomatie')) {
+      const v3 = view3d;
+      drawArmies(ctx, (x, y) => v3.screenOf(x, y), camera, war, tribes, world.width, visualTime);
+    }
     if (northBtn.hidden !== (Math.abs(view3d.yaw % (Math.PI * 2)) < 0.01 && Math.abs(view3d.tilt) < 0.01)) updateViewButtons();
     return;
   }
@@ -1119,12 +1157,13 @@ function draw(now: number) {
     drawTerritory(ctx, camera, outlines, colors, world.width, strong, false, boost);
   }
   if (latest && world && (!themed || mapMode === 'diplomatie')) drawRoads(ctx, camera, latest.people.tribes, world.width);
+  if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : war.ships(tribes, herdTime));
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
   const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
-    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime };
+    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes) };
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
       drawCampGrounds(ctx, scene);
@@ -1149,6 +1188,7 @@ function draw(now: number) {
   }
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
+  if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
 }
 
 let drawFailed = false;
@@ -1164,7 +1204,11 @@ function render(now: number) {
   }
 }
 
+/** La fiche ouverte : la simulation n'envoie les textes que de cette personne-là. */
+let inspected = -1;
+
 function frame(now: number) {
+  if (selectedPerson !== inspected) send({ type: 'inspect', id: (inspected = selectedPerson) });
   const dt = Math.min(100, now - lastFrame);
   frameDt = dt;
   lastFrame = now;
@@ -1183,12 +1227,13 @@ function frame(now: number) {
       dirty = true;
     } else following = -1;
   }
+  if (latest && world) war.update(latest.people, latest.seed, motion.tick, visualTime, paused ? 0 : dt, world.width, Math.min(latest.pace, latest.measuredTps || latest.pace));
   const dTick = motion.tick - lastHerdTick;
   lastHerdTick = motion.tick;
   if (dTick > 0) herdTime += Math.min(dTick, (dt / 1000) * 2);
   // Le jour et la nuit ne se montrent que si une journée dure assez longtemps à l'écran (sinon ça clignote).
   // Les cartes à thème se lisent toujours en plein jour.
-  const daylight = !!latest && mapMode === 'normal' && (latest.paused || latest.speed <= DAYLIGHT_MAX_TPS);
+  const daylight = !!latest && mapMode === 'normal' && (latest.paused || latest.pace <= DAYLIGHT_MAX_TPS);
   daylightNow = daylight;
   const easing = night.ease(daylight ? 1 : 0, dt);
   if (camera && world) {

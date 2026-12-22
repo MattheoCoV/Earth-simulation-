@@ -174,7 +174,7 @@ export class Waterways {
   }
 
   /** Le point est-il dans la mer, là où la côte est dessinée (altitudes lissées entre les cases) ? */
-  private inSea(x: number, y: number): boolean {
+  inSea(x: number, y: number): boolean {
     const { elevation } = this.world;
     const x0 = Math.floor(x - 0.5), y0 = Math.floor(y - 0.5);
     const tx = x - 0.5 - x0, ty = y - 0.5 - y0;

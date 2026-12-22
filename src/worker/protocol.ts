@@ -14,6 +14,12 @@ export type ToWorker =
   | { type: 'setPaused'; paused: boolean }
   /** Vitesse en ticks (heures de jeu) par seconde réelle. */
   | { type: 'setSpeed'; speed: number }
+  /** La personne dont la fiche est ouverte (-1 : aucune). */
+  | { type: 'inspect'; id: number }
+  /** Regarder jusqu'au bout la bataille pour laquelle le temps ralentit, ou la laisser passer. */
+  | { type: 'watchBattle'; watch: boolean }
+  /** Ralentir ou non quand une bataille commence. */
+  | { type: 'setBattles'; on: boolean }
   /** IA locale (Ollama) pour le conseil des chefs : activée ou non ; ses réponses ; une question abandonnée. */
   | { type: 'setAi'; on: boolean }
   | { type: 'councilAnswer'; answer: CouncilAnswer }
@@ -32,6 +38,11 @@ export interface Snapshot {
   paused: boolean;
   /** Vitesse demandée, en ticks par seconde. */
   speed: number;
+  /** Vitesse tenue en ce moment : la même, sauf quand le temps ralentit pour une bataille. */
+  pace: number;
+  /** La bataille pour laquelle le temps ralentit (-1 : aucune), et si on la regarde. */
+  battle: number;
+  watching: boolean;
   /** Ticks réellement simulés par seconde (mesuré). */
   measuredTps: number;
   people: PeopleView;

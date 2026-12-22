@@ -1,4 +1,5 @@
 import type { TribeView } from '../agents/people';
+import { elide } from '../core/french';
 import type { TieView } from '../society/diplomacy';
 
 /**
@@ -32,7 +33,7 @@ export const STATUS_ORDER: Status[] = ['en guerre', 'suzeraine', 'vassale', 'lig
 /** La tribu qui regarde, et celles qu'elle n'a jamais rencontrées. */
 export const SELF_COLOR: Rgb = [241, 232, 216];
 export const UNKNOWN_COLOR: Rgb = [92, 86, 78];
-/** Sans tribu choisie, les terres restent neutres : ce sont les liens qu'on regarde. */
+/** Sans tribu choisie, les terres d'une tribu libre restent neutres : ce sont les liens qu'on regarde. */
 const PLAIN_COLOR: Rgb = [170, 158, 138];
 
 /** Un seul ton, du sombre au clair : plus c'est clair, plus la tribu est avancée. */
@@ -47,6 +48,17 @@ export const AGE_COLORS: Rgb[] = [
   [255, 242, 214],
 ];
 
+/** Sans tribu choisie : un domaine prend la couleur de celle qui le commande, les tribus libres restent neutres. */
+function realmColor(tribes: TribeView[], t: TribeView): Rgb {
+  let top = t;
+  for (let k = 0; k < tribes.length && top.realm?.overlord >= 0; k++) top = tribes[top.realm.overlord];
+  return top !== t || t.realm?.vassals.length ? top.color : PLAIN_COLOR;
+}
+
+/** « Empire de Brolgat », « Royaume de Nou », ou simplement le nom de la tribu. */
+export const realmTitle = (t: TribeView) =>
+  elide(t.realm?.empire ? `Empire de ${t.realm.empire}` : t.realm?.kingdom ? (t.polity.rule === 'chef' ? `Royaume de ${t.name}` : `République de ${t.city || t.name}`) : t.name);
+
 /** La couleur des terres de chaque tribu vivante, selon la carte. */
 export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ages: string[]): Map<number, Rgb> {
   const out = new Map<number, Rgb>();
@@ -57,7 +69,7 @@ export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ag
     if (mode === 'ages') c = AGE_COLORS[Math.min(AGE_COLORS.length - 1, Math.max(0, ages.indexOf(t.age)))];
     else if (mode === 'diplomatie') {
       const s = seen.get(t.id);
-      c = focus < 0 ? PLAIN_COLOR : t.id === focus ? SELF_COLOR : s ? STATUS_COLOR[s] : UNKNOWN_COLOR;
+      c = focus < 0 ? realmColor(tribes, t) : t.id === focus ? SELF_COLOR : s ? STATUS_COLOR[s] : UNKNOWN_COLOR;
     }
     out.set(t.id, c);
   }
@@ -69,7 +81,7 @@ export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t:
   if (mode === 'territoires') return (t) => `${t.name} · ${t.land} case${t.land > 1 ? 's' : ''}`;
   if (mode === 'ages') return (t) => `${t.name} · ${t.age}`;
   if (mode === 'diplomatie') {
-    if (focus < 0) return (t) => t.name;
+    if (focus < 0) return realmTitle;
     const seen = new Map((tribes[focus]?.ties ?? []).map((t) => [t.id, t.status] as const));
     return (t) => (t.id === focus || !seen.has(t.id) ? t.name : `${t.name} · ${seen.get(t.id)}`);
   }
