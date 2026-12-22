@@ -91,7 +91,8 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   // Un champ nourrit bien plus de monde que la cueillette ; moudre le grain, encore plus.
   if (t.field > 0 || t.grain > 0.5) cap *= t.found.includes('grind') ? 1.9 : 1.6;
   // Un village défriche et cultive autour de lui, d'autant plus qu'il a de quoi ouvrir et enrichir la terre.
-  if (isVillage(t)) cap += FIELD_LAND * (world.plants[cy * W + ((cx + W) % W)] / 255) * tillage(t);
+  // Une cité fait venir le grain de plus loin, et l'écriture permet de le compter, de le répartir et de prévoir.
+  if (isVillage(t)) cap += FIELD_LAND * (world.plants[cy * W + ((cx + W) % W)] / 255) * tillage(t) * (t.city ? 1.5 : 1) * (t.found.includes('writing') ? 1.4 : 1);
   t.capacity = t.capacity > 0 ? t.capacity * 0.995 + cap * 0.005 : cap;
 }
 

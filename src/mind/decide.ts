@@ -4,7 +4,7 @@ import type { Fire } from '../climate/fire';
 import { KNOWS, fireValue } from './learning';
 import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
-import { JOB_REASONS, grainFor, type Job } from '../society/trades';
+import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
 import { STORE_PER_PERSON, storePerPerson } from './store';
 import type { Rng } from '../core/rng';
 import { tileIndex, type World } from '../world/world';
@@ -288,7 +288,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const canBuild = world.wood[tile] > 30 || tribe.found.includes('pottery');
     // Une fois les huttes debout, le grenier, puis le temple ou la grande maison.
     if (tribe.site && tribe.shelter >= 0.5 && p.kBuild[i] >= KNOWS && canBuild)
-      add(0.22 + 0.3 * dr - hungry * 0.5, Action.Build, tribe.site === 'grenier' ? 'bâtit le grenier du village' : tribe.site === 'temple' ? 'bâtit le temple' : 'bâtit la grande maison du chef');
+      add(0.22 + 0.3 * dr - hungry * 0.5, Action.Build, SITE_TEXT[tribe.site][0]);
     if (p.kBuild[i] >= KNOWS && tribe.shelter < 0.7 && canBuild)
       add((0.7 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.6) + 0.05 - hungry * 0.3, Action.Build, coldSeason ? 'renforce l’abri avant le froid' : "répare l'abri du camp");
     else if (p.kBuild[i] < KNOWS && p.cold[i] > 0.25 && world.wood[tile] > 60)

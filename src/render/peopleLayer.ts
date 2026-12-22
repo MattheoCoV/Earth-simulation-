@@ -1,4 +1,4 @@
-import { GRANARY, HALL, WELL, outerHuts } from './village';
+import { GRANARY, HALL, WELL, outerHuts, wallSpots } from './village';
 import { Action, CAMP_RADIUS, type PeopleView, type TribeView } from '../agents/people';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
@@ -205,7 +205,8 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
     if (offscreen(cam, sx, sy, 0.6 * z)) continue;
     if (z >= CAMP_ZOOM) {
-      for (const [hx, hy] of hutSpots(t)) items.push({ y: sy + hy * z, draw: () => hut(ctx, sx + hx * z, sy + hy * z, z, t) });
+      for (const [hx, hy] of hutSpots(t)) items.push({ y: sy + hy * z, draw: () => (t.city ? house : hut)(ctx, sx + hx * z, sy + hy * z, z, t) });
+      if (t.wall > 0.02) for (const [wx, wy, a] of wallSpots(t.wall)) items.push({ y: sy + wy * z, draw: () => rampart(ctx, sx + wx * z, sy + wy * z, z, a) });
       if (t.food > 0.05 && t.dries) items.push({ y: sy + RACK[1] * z, draw: () => rack(ctx, sx + RACK[0] * z, sy + RACK[1] * z, z, t) });
       else if (t.food > 0.05) items.push({ y: sy + PILE[1] * z, draw: () => pile(ctx, sx + PILE[0] * z, sy + PILE[1] * z, z, t) });
       if (t.grain > 0.05) items.push({ y: sy + BASKETS[1] * z, draw: () => baskets(ctx, sx + BASKETS[0] * z, sy + BASKETS[1] * z, z, t) });
@@ -313,6 +314,47 @@ function hut(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: 
   ctx.fillStyle = 'rgba(30,20,12,0.9)';
   ctx.beginPath();
   ctx.ellipse(x, y, w * 0.13, h * 0.42, 0, Math.PI, 0);
+  ctx.fill();
+}
+
+/** Dans une cité : une maison de brique crue à toit plat, serrée contre ses voisines. */
+function house(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: TribeView): void {
+  const k = 0.7 + 0.3 * Math.min(1, t.shelter);
+  const w = 0.09 * z * k, wall = 0.05 * z * k, top = 0.03 * z * k;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(x - w * 0.5, y - w * 0.04, w * 1.1, w * 0.12);
+  ctx.fillStyle = 'rgb(186,150,108)';
+  ctx.fillRect(x - w / 2, y - wall, w, wall);
+  ctx.fillStyle = 'rgb(214,182,138)';
+  ctx.fillRect(x - w / 2, y - wall - top, w, top);
+  ctx.strokeStyle = 'rgba(110,80,52,0.8)';
+  ctx.lineWidth = Math.max(1, w * 0.03);
+  ctx.strokeRect(x - w / 2, y - wall - top, w, top);
+  ctx.fillStyle = 'rgb(48,32,22)';
+  ctx.fillRect(x - w * 0.1, y - wall * 0.75, w * 0.2, wall * 0.75);
+  ctx.fillRect(x + w * 0.22, y - wall * 0.75, w * 0.1, wall * 0.25);
+}
+
+/** Un pan du rempart de terre et de pierre, tourné selon l'angle du mur. */
+function rampart(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, angle: number): void {
+  const L = 0.058 * z, h = 0.034 * z;
+  const dx = (Math.cos(angle) * L) / 2, dy = (Math.sin(angle) * L) / 2;
+  const t = 0.008 * z;
+  ctx.fillStyle = 'rgb(140,116,88)';
+  ctx.beginPath();
+  ctx.moveTo(x - dx, y - dy);
+  ctx.lineTo(x + dx, y + dy);
+  ctx.lineTo(x + dx, y + dy - h);
+  ctx.lineTo(x - dx, y - dy - h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgb(176,150,116)';
+  ctx.beginPath();
+  ctx.moveTo(x - dx, y - dy - h);
+  ctx.lineTo(x + dx, y + dy - h);
+  ctx.lineTo(x + dx, y + dy - h - t);
+  ctx.lineTo(x - dx, y - dy - h - t);
+  ctx.closePath();
   ctx.fill();
 }
 
