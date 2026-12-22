@@ -29,6 +29,8 @@ export enum Status {
   Free,
   Captive,
   Debtor,
+  /** Un soldat étranger que l'on paie : il n'est pas d'ici, mais il est libre (voir money.ts). */
+  Hired,
 }
 
 const YEAR = 360 * TICKS_PER_DAY;
@@ -56,6 +58,10 @@ const TOLD_CAPTIVES = 1;
 const TOLD_DEBT = 2;
 
 export const isCaptive = (p: People, i: number) => p.status[i] === Status.Captive;
+export const isHired = (p: People, i: number) => p.status[i] === Status.Hired;
+/** Captif ou serviteur pour dette : il travaille d'abord pour les autres. */
+export const isBound = (p: People, i: number) => isCaptive(p, i) || p.status[i] === Status.Debtor;
+/** Une personne d'ici, libre. */
 export const isFree = (p: People, i: number) => p.status[i] === Status.Free;
 
 /** Un grenier pour les nourrir, assez de monde pour les garder. */
@@ -71,7 +77,7 @@ export function release(p: People, i: number): void {
 }
 
 /** Quelqu'un change de tribu, avec ses petits. Ils ont fait la route quand on les revoit. */
-function go(p: People, i: number, to: Tribe, kids = true): void {
+export function moveTo(p: People, i: number, to: Tribe, kids = true): void {
   const from = p.tribes[p.tribe[i]];
   const group = [i, ...(kids ? living(p, from).filter((k) => k !== i && p.age[k] < 12 && (p.mother[k] === i || p.father[k] === i)) : [])];
   for (const k of group) {
@@ -94,7 +100,7 @@ function go(p: People, i: number, to: Tribe, kids = true): void {
 /** Le vaincu qu'on emmène : il est désormais compté chez son vainqueur, et marche derrière l'armée qui rentre (army). */
 export function enslave(p: People, i: number, A: Tribe, army: number, tick: number): void {
   const B = p.tribes[p.tribe[i]];
-  const origin = p.origin[i] >= 0 && isCaptive(p, i) ? p.origin[i] : B.id;
+  const origin = p.origin[i] >= 0 && (isCaptive(p, i) || isHired(p, i)) ? p.origin[i] : B.id;
   p.members[B.id] = (p.members[B.id] ?? []).filter((x) => x !== i);
   (p.members[A.id] ??= []).push(i);
   B.population--;
@@ -114,7 +120,7 @@ export function enslave(p: People, i: number, A: Tribe, army: number, tick: numb
 /** Un village vient d'être pillé : combien de ses gens les vainqueurs emmènent-ils ? Renvoie ceux qui partent. */
 export function takeCaptives(p: People, A: Tribe, B: Tribe, soldiers: number, army: number, rng: Rng, tick: number): number[] {
   // Ceux des siens que l'ennemi gardait rentrent d'abord.
-  for (const i of captivesOf(p, B)) if (p.origin[i] === A.id) go(p, i, A);
+  for (const i of captivesOf(p, B)) if (p.origin[i] === A.id) moveTo(p, i, A);
   if (!canHold(A)) return [];
   const mercy = will(p, A).generosity;
   const room = HOLD_SHARE * A.population - captivesOf(p, A).length;
@@ -142,7 +148,7 @@ export function keepWounded(p: People, fallen: number[], B: Tribe, tick: number)
 export function exchangeCaptives(p: People, A: Tribe, B: Tribe): number {
   let n = 0;
   for (const [X, Y] of [[A, B], [B, A]])
-    for (const i of captivesOf(p, X)) if (p.origin[i] === Y.id && p.army[i] < 0) go(p, i, Y), n++;
+    for (const i of captivesOf(p, X)) if (p.origin[i] === Y.id && p.army[i] < 0) moveTo(p, i, Y), n++;
   return n;
 }
 
@@ -197,7 +203,7 @@ function leave(p: People, i: number, t: Tribe, W: number): Tribe | null {
       if (d < best) (best = d), (to = o);
     }
   }
-  if (to) go(p, i, to);
+  if (to) moveTo(p, i, to);
   return to;
 }
 
@@ -332,6 +338,7 @@ export function statusLine(p: People, i: number, tick: number): string {
     return `${male ? 'captif' : 'captive'} ${ago}${from ? `, ${p.mother[i] >= 0 && p.age[i] <= since + 1 ? 'né' + (male ? '' : 'e') + ' de parents pris' : male ? 'pris' : 'prise'} à la tribu ${from}` : ''}`;
   }
   if (p.status[i] === Status.Debtor) return `${male ? 'serviteur' : 'servante'} pour une dette de grain, ${ago}`;
+  if (isHired(p, i)) return `${male ? 'soldat payé, venu' : 'soldate payée, venue'} de la tribu ${p.tribes[p.origin[i]].name} ${ago}`;
   if (p.origin[i] >= 0) return `${male ? 'ancien captif, né' : 'ancienne captive, née'} dans la tribu ${p.tribes[p.origin[i]].name}`;
   return p.debt[i] > 1 ? `doit ${Math.round(p.debt[i])} mesures de grain au grenier du chef` : '';
 }

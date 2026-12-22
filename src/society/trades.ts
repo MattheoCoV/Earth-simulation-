@@ -4,7 +4,7 @@ import type { Chronicle } from '../events/chronicle';
 import { KNOWS, learn, teach } from '../mind/learning';
 import { honor } from './prestige';
 import { BAND_SIZE, isVillage } from './cohesion';
-import { isCaptive, isFree } from './bondage';
+import { isCaptive, isFree, isHired } from './bondage';
 import { LEVY_CAP, hasLaw, wrong } from './laws';
 import { head, shake, title, vacancy, will } from './polity';
 import { forgeArms, metalOf } from './war';
@@ -28,9 +28,10 @@ export enum Job {
   Scribe,
   Sailor,
   Soldier,
+  Merchant,
 }
 
-export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier];
+export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant];
 
 /** Nom du métier : au masculin, au féminin, au pluriel. */
 export const JOB_NAMES: Record<Job, [string, string, string]> = {
@@ -43,6 +44,7 @@ export const JOB_NAMES: Record<Job, [string, string, string]> = {
   [Job.Scribe]: ['scribe', 'scribe', 'scribes'],
   [Job.Sailor]: ['marin', 'marin', 'marins'],
   [Job.Soldier]: ['soldat', 'soldate', 'soldats'],
+  [Job.Merchant]: ['marchand', 'marchande', 'marchands'],
 };
 
 /** Pourquoi il ou elle travaille (affiché dans sa fiche). */
@@ -56,6 +58,7 @@ export const JOB_REASONS: Record<Job, string> = {
   [Job.Scribe]: 'compte le grain et les bêtes sur des tablettes d’argile',
   [Job.Sailor]: 'sort les bateaux, nourri par le grenier',
   [Job.Soldier]: 's’exerce au combat, nourri par le grenier',
+  [Job.Merchant]: 'pèse, compte et marchande devant la porte du village',
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
@@ -133,8 +136,8 @@ export function jobSlots(t: Tribe): number {
   if (!isVillage(t) || t.population < BAND_SIZE) return 0;
   const each = t.grain / t.population;
   if (each < 8) return 0;
-  // Les champs que cultivent des captifs libèrent d'autres bras.
-  return Math.floor(t.population * (0.12 * Math.min(1, each / 25) + 0.35 * t.levy) + 0.35 * t.captives);
+  // Les champs que cultivent des captifs libèrent d'autres bras ; un marché fait vivre des gens qui ne cultivent pas.
+  return Math.floor(t.population * (0.12 * Math.min(1, each / 25) + 0.35 * t.levy + 0.05 * t.market) + 0.35 * t.captives);
 }
 
 /** Part du grain perdue chaque jour : à l'abri il se garde, en trop dans des paniers il moisit et les rongeurs s'y mettent. */
@@ -286,6 +289,8 @@ function need(p: People, t: Tribe, job: Job, tick: number): number {
     case Job.Soldier:
       // Une armée de métier coûte cher : il faut un chef qui prélève, du métal à leur donner, et des gens à tenir ou à craindre.
       return t.levy > 0 && metalOf(t) && (t.kingdom || t.empire || t.atWar.length || tick - t.attackedAt < 24 * 360 * 10) ? (t.atWar.length ? 1.15 : 0.7 + t.levy) * share(t.kingdom || t.empire ? 10 : 16) : 0;
+    case Job.Merchant:
+      return t.market > 0.12 ? (0.5 + 0.5 * t.market) * share(40) : 0;
     default:
       return 0;
   }
@@ -311,6 +316,8 @@ function gift(p: People, i: number, job: Job): number {
       return p.know.writing[i] >= KNOWS ? p.know.writing[i] + 0.5 * p.caution[i] : -1;
     case Job.Sailor:
       return p.age[i] <= 50 ? 1 - p.caution[i] + 0.5 * p.curiosity[i] + p.know.boat[i] + p.know.sail[i] : -1;
+    case Job.Merchant:
+      return p.sociability[i] + 0.6 * p.curiosity[i] + 0.4 * p.drive[i] - 0.3 * p.generosity[i];
     default:
       return -1;
   }
@@ -326,6 +333,7 @@ const FIRST: Record<Job, (n: string, t: Tribe, male: boolean) => string> = {
   [Job.Scribe]: (n, t) => `${n} ne fait plus qu'écrire : dans la tribu ${t.name}, chaque mesure de grain qui entre ou sort est notée.`,
   [Job.Sailor]: (n, t, m) => `${n} passe désormais ses journées sur l'eau, et la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est son premier marin.`,
   [Job.Soldier]: (n, t, m) => `${n} n'aura plus d'autre métier que la guerre : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit et ${m ? 'le' : 'la'} fait s'exercer, en temps de paix aussi.`,
+  [Job.Merchant]: (n, t) => `${n} ne cultive ni ne fabrique rien : acheter ici ce qui manque ailleurs suffit à vivre. La tribu ${t.name} découvre le métier de marchand.`,
 };
 
 /** Une fois par jour : places ouvertes ou fermées, prélèvement, colère, bâtiments qui vieillissent. */
@@ -373,8 +381,9 @@ function dailyCity(p: People, t: Tribe, members: number[], rng: Rng, chronicle: 
 
 function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, tick: number): void {
   // On quitte son métier trop vieux ou trop faible pour le faire.
-  for (const i of members) if (p.job[i] && (p.health[i] < 0.3 || p.age[i] > 70 || !isFree(p, i))) p.job[i] = Job.None;
-  const workers = members.filter((i) => p.alive[i] && p.job[i]);
+  for (const i of members) if (p.job[i] && (p.health[i] < 0.3 || p.age[i] > 70 || !(isFree(p, i) || isHired(p, i)))) p.job[i] = Job.None;
+  // (Les soldats payés vivent de leur solde, pas du grenier : ils ne prennent la place de personne.)
+  const workers = members.filter((i) => p.alive[i] && p.job[i] && !isHired(p, i));
   const slots = jobSlots(t);
   // Le grain manque : le métier le moins utile retourne aux champs (un à la fois, avec un peu de marge).
   if (workers.length > slots + 1) {

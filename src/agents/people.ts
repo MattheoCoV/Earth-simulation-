@@ -23,6 +23,7 @@ import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
 import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
 import { dailyBondage, statusLine } from '../society/bondage';
+import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
 import { type PolityView, type Rule, type Temper, NO_POLITY, dailyPolity, freshPolity, polityView } from '../society/polity';
 import type { Law, LawKind } from '../society/laws';
 import { type SeaView, dailySea, freshSeafaring, seaView } from '../society/seafaring';
@@ -285,6 +286,19 @@ export interface Tribe {
   captives: number;
   debtors: number;
   bondTold: number;
+  /** Argent, marché, monnaie et soldats payés (voir society/money.ts, qui explique chaque valeur). */
+  silver: number;
+  market: number;
+  coin: number;
+  mark: string;
+  purity: number;
+  trust: number;
+  mintedAt: number;
+  hired: number;
+  unpaid: number;
+  idle: number;
+  boughtAt: number;
+  moneyTold: number;
   ruler: number;
   dynasty: number;
 }
@@ -978,6 +992,7 @@ export function updatePeople(
     dailyWar(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailySea(people, rng, chronicle, tick, Math.floor(day), W, H);
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
@@ -1523,6 +1538,8 @@ export interface TribeView {
   sea: SeaView;
   /** Qui décide, les lois écrites, ceux qui ont perdu leur liberté. */
   polity: PolityView;
+  /** Son trésor, son marché, la monnaie qu'elle utilise. */
+  money: MoneyView;
   /** Armes de métal, chevaux, et l'armée qui l'assiège (-1 : aucune). */
   arms: number;
   /** Le métal que ses forges travaillent le mieux, en français. */
@@ -1631,6 +1648,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       realm: NO_REALM,
       sea: NO_SEA,
       polity: NO_POLITY,
+      money: NO_MONEY,
       arms,
       metal: { '': 'métal', copper: 'cuivre', bronze: 'bronze', iron: 'fer' }[metalOf(p.tribes[id])],
       horses,
@@ -1667,6 +1685,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.realm = realmView(p, t);
     v2.sea = seaView(p, t);
     v2.polity = polityView(p, t);
+    v2.money = moneyView(p, t);
     const c = v.leaders[t.id];
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;

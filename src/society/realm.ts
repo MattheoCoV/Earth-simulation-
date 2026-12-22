@@ -11,6 +11,7 @@ import { title, will } from './polity';
 import { honor } from './prestige';
 import { understanding } from './speech';
 import { goesBySea, seaLeg, wayTo } from './seafaring';
+import { Job, countJob } from './trades';
 import { learnHorses, rides } from './war';
 
 /** Nature du lien : juré, imposé, ou gouverné de l'intérieur par quelqu'un que le suzerain a envoyé. */
@@ -281,7 +282,11 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
 
   // Une fois par an, le tribut prend la route ; une partie se perd en chemin.
   if (day % 360 === V.id % 360) {
-    const due = V.grain * V.tribute;
+    // L'argent tient dans une bourse : ce que l'on verse ainsi ne se perd pas en route.
+    const whole = V.grain * V.tribute, coins = Math.min(0.5 * whole, 0.3 * V.silver);
+    V.silver -= coins;
+    L.silver += coins;
+    const due = whole - coins;
     const got = due * Math.max(0.3, 1 - 0.05 * far);
     V.grain -= due;
     V.reserved = Math.min(V.reserved, V.grain);
@@ -544,7 +549,7 @@ function visits(p: People, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick:
         chronicle.add(tick, `Des marcheurs de la tribu ${A.name} suivent des fumées et trouvent le village de la tribu ${B.name}.`, A.id);
         continue;
       }
-      if (A.relations[B.id] < -0.3 || !rng.chance(0.25 / (1 + far))) continue;
+      if (A.relations[B.id] < -0.3 || !rng.chance((0.25 * (1 + 0.3 * Math.min(4, countJob(p, A, Job.Merchant) + countJob(p, B, Job.Merchant)))) / (1 + far))) continue;
       const deal = sellHorses(p, A, B) || sellHorses(p, B, A) || swap(A, B) || swap(B, A);
       if (deal) traded(A, B, deal.what, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`]);
     }

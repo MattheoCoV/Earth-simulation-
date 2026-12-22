@@ -50,6 +50,7 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     if (t.wall >= 0.7) bonds.push([10, 'son rempart']);
     if (t.found.includes('seal')) bonds.push([10, 'ses sceaux']);
     if (scribes(p, t)) bonds.push([90, 'ses scribes']);
+    if (t.market > 0.1) bonds.push([20 * t.market, 'son marché']);
     if (t.laws.length) bonds.push([12 * t.laws.length, t.laws.length > 1 ? 'ses lois' : 'sa loi']);
     // Qui décide avec les autres accepte mieux de vivre avec eux.
     if (t.rule === 'conseil') bonds.push([15, 'son conseil']);

@@ -10,6 +10,7 @@ import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
 import { Gear } from '../society/war';
+import { drawStall, stalls } from './market';
 import { STELE, UNDYED, drawStele } from './civic';
 import { drawArms, drawCampThing, drawHelmet, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
@@ -160,7 +161,7 @@ function streetsOf(plan: VillagePlan): [number, Path2D][] {
 /** Les champs autour du village : terre, sillons, puis plantes qui verdissent et dorent en mûrissant. */
 function drawFields(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView, sx: number, sy: number): void {
   const z = s.cam.zoom, plan = fieldPlan(t, s.v.tribes, s.waters);
-  if (!plan.plots.length) return;
+  if (!plan.plots.length && !plan.lanes.length) return;
   let d = drawn.get(plan);
   if (!d) {
     d = {
@@ -269,12 +270,14 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
   for (const t of v.tribes) {
     if (t.population <= 0) continue;
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
-    if (offscreen(cam, sx, sy, (t.reach + 0.4) * z)) continue;
+    if (offscreen(cam, sx, sy, (t.reach + 1.3) * z)) continue;
     if (z >= CAMP_ZOOM) {
       const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), home = dwelling(t);
       const stand = (kind: Kind, bx: number, by: number, size: number, rot: number) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, colors, sx + bx * z, sy + by * z, size * z, rot) });
       const size = HOME_SIZE * (0.6 + 0.4 * Math.min(1, t.shelter));
-      plan.homes.forEach((h, n) => stand(home, h.x, h.y, size * (0.94 + 0.12 * hash(t.id * 13 + n, 1)), h.rot));
+      plan.homes.forEach((h) => stand(home, h.x, h.y, size * h.size, h.rot));
+      // Hors les murs : fermes, chasseurs, forge, tannerie, four.
+      for (const o of fieldPlan(t, v.tribes, s.waters).outskirts) stand(o.kind, o.x, o.y, size * o.size, o.rot);
       if (t.wall > 0.02) for (const w of plan.wall.slice(0, Math.round(t.wall * plan.wall.length))) stand('rempart', w[0], w[1], 0.056, wallFacing(w));
       if (t.food > 0.05 && t.dries) items.push({ y: sy + RACK[1] * z, draw: () => rack(ctx, sx + RACK[0] * z, sy + RACK[1] * z, z, t) });
       else if (t.food > 0.05) items.push({ y: sy + PILE[1] * z, draw: () => pile(ctx, sx + PILE[0] * z, sy + PILE[1] * z, z, t) });
@@ -283,6 +286,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       if (t.hall >= 0.7) stand(t.hallKind === 'temple' ? 'temple' : 'palais', HALL[0], HALL[1], 0.15, -0.7);
       else if (t.hall > 0.02) items.push({ y: sy + HALL[1] * z, draw: () => framework(ctx, sx + HALL[0] * z, sy + HALL[1] * z, 0.15 * z) });
       if (t.polity.laws.length) items.push({ y: sy + STELE[1] * z, draw: () => drawStele(ctx, sx + STELE[0] * z, sy + STELE[1] * z, z, t) });
+      for (const m of stalls(t, s.waters)) items.push({ y: sy + m.y * z, draw: () => drawStall(ctx, sx + m.x * z, sy + m.y * z, z, m) });
       if (t.granary >= 0.7) stand('grenier', GRANARY[0], GRANARY[1], 0.092, -0.5);
       else if (t.granary > 0.02) items.push({ y: sy + GRANARY[1] * z, draw: () => framework(ctx, sx + GRANARY[0] * z, sy + GRANARY[1] * z, 0.09 * z) });
       items.push({ y: sy, draw: () => firePit(ctx, sx, sy, z, t.campFire, s.time) });

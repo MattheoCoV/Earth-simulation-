@@ -16,8 +16,8 @@ const FOOT_Y = SIZE * 0.7;
 /** Inclinaison de la vue, lumière venant du nord-ouest comme pour le reste de la carte. */
 const PITCH = 0.62;
 const LIGHT: V3 = [-0.52, 0.76, 0.39];
-/** Orientations dessinées (les portes regardent dans huit directions). */
-const TURNS = 8;
+/** Orientations dessinées (les portes regardent dans seize directions : chaque maison est tournée un peu à sa façon). */
+const TURNS = 16;
 const MAX = 500;
 
 const cache = new Map<string, HTMLCanvasElement>();

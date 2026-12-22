@@ -1,14 +1,16 @@
 import type { TribeView } from '../agents/people';
 import { elide } from '../core/french';
 import type { TieView } from '../society/diplomacy';
+import { MARKS } from '../society/money';
 
 /**
  * Les cartes à thème : la même planète, mais le paysage s'efface pour ne montrer qu'une chose.
  * - territoires : qui tient quelles terres, chaque tribu à sa couleur ;
  * - diplomatie : qui est allié, en guerre, ami ou méfiant (tout le monde, ou vu par une seule tribu) ;
  * - ages : où en est chaque tribu, de la pierre taillée à l'Antiquité.
+ * - monnaies : avec quoi l'on paie, et jusqu'où circulent les pièces d'une cité.
  */
-export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'ages';
+export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'ages' | 'monnaies';
 export type Status = TieView['status'];
 type Rgb = [number, number, number];
 
@@ -17,6 +19,7 @@ export const MAP_MODES: { id: MapMode; label: string; icon: string }[] = [
   { id: 'territoires', label: 'Territoires', icon: 'flag' },
   { id: 'diplomatie', label: 'Diplomatie', icon: 'handshake' },
   { id: 'ages', label: 'Âges', icon: 'milestone' },
+  { id: 'monnaies', label: 'Monnaies', icon: 'coins' },
 ];
 
 export const STATUS_COLOR: Record<Status, Rgb> = {
@@ -48,6 +51,17 @@ export const AGE_COLORS: Rgb[] = [
   [255, 242, 214],
 ];
 
+/** Avec quoi l'on paie, tant qu'on n'utilise pas de pièces : l'argent pesé, ou le troc. */
+export const SILVER_COLOR: Rgb = [206, 212, 216];
+export const BARTER_COLOR: Rgb = [128, 112, 92];
+
+/** Les monnaies qui circulent, la plus répandue d'abord : la cité qui les frappe, et les villages qui s'en servent. */
+export function coinZones(tribes: TribeView[]): { from: TribeView; users: TribeView[] }[] {
+  const out = new Map<number, TribeView[]>();
+  for (const t of tribes) if (t.population > 0 && t.money.coin >= 0) out.set(t.money.coin, [...(out.get(t.money.coin) ?? []), t]);
+  return [...out].map(([id, users]) => ({ from: tribes[id], users })).sort((a, b) => b.users.length - a.users.length);
+}
+
 /** Sans tribu choisie : un domaine prend la couleur de celle qui le commande, les tribus libres restent neutres. */
 function realmColor(tribes: TribeView[], t: TribeView): Rgb {
   let top = t;
@@ -67,6 +81,7 @@ export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ag
     if (t.population <= 0) continue;
     let c = t.color;
     if (mode === 'ages') c = AGE_COLORS[Math.min(AGE_COLORS.length - 1, Math.max(0, ages.indexOf(t.age)))];
+    else if (mode === 'monnaies') c = t.money.coin >= 0 ? tribes[t.money.coin].color : t.money.weighed ? SILVER_COLOR : BARTER_COLOR;
     else if (mode === 'diplomatie') {
       const s = seen.get(t.id);
       c = focus < 0 ? realmColor(tribes, t) : t.id === focus ? SELF_COLOR : s ? STATUS_COLOR[s] : UNKNOWN_COLOR;
@@ -80,6 +95,7 @@ export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ag
 export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t: TribeView) => string {
   if (mode === 'territoires') return (t) => `${t.name} · ${t.land} case${t.land > 1 ? 's' : ''}`;
   if (mode === 'ages') return (t) => `${t.name} · ${t.age}`;
+  if (mode === 'monnaies') return (t) => `${t.name} · ${t.money.coin >= 0 ? MARKS[t.money.mark].name.replace('la pièce ', '') : t.money.weighed ? 'argent pesé' : 'troc'}`;
   if (mode === 'diplomatie') {
     if (focus < 0) return realmTitle;
     const seen = new Map((tribes[focus]?.ties ?? []).map((t) => [t.id, t.status] as const));
