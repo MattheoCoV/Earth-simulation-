@@ -79,7 +79,7 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>${v.names[k]}</h2>
-    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu ${t.name}${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${male ? 'chef' : 'cheffe'} de la tribu` : ''}</p>
+    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu ${t.name}${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${male ? 'chef' : 'cheffe'} de la tribu` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
     <p class="traits">${cap(v.traits[k].join(', '))}.${v.fame[k] ? ` <span class="fame">Connu${male ? '' : 'e'} : ${v.fame[k]}.</span>` : ''}</p>
     <button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>
@@ -177,6 +177,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.shelter > 0.2) has.push('des abris');
   if (t.store > 0.3) has.push('des réserves');
   if (t.field > 0) has.push('un champ');
+  if (t.granary >= 0.7) has.push('un grenier');
+  if (t.well) has.push('un puits');
+  if (t.hall >= 0.7) has.push(t.hallKind === 'temple' ? 'un temple' : 'la grande maison du chef');
   if (t.herd >= 1) has.push(`${Math.floor(t.herd)} bête${t.herd >= 2 ? 's' : ''}`);
   const trials: string[] = [];
   if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
@@ -200,6 +203,10 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.capacity > 0) rows.push(['Ses terres', `${t.land ? `${t.land} case${t.land > 1 ? 's' : ''} où ses gens chassent et cueillent tous les jours, ` : ''}de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
   if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ${t.bonds.length ? `, grâce à ${listFr(t.bonds)}` : ' : au-delà, elle se séparera'}`]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
+  if (t.jobs) rows.push(['Métiers', `${cap(t.jobs)}, nourris par le grain des autres`]);
+  if (t.site) rows.push(['Chantier', t.site === 'grenier' ? `Un grenier, bâti à ${pct(t.granary)}` : `${t.site === 'temple' ? 'Un temple, bâti' : 'La grande maison du chef, bâtie'} à ${pct(t.hall)}`]);
+  if (t.granary >= 0.5 || t.levy > 0)
+    rows.push(['Le grain', `${t.levy > 0 ? `Le chef garde ${pct(t.levy)} de chaque récolte pour lui et les métiers` : 'Partagé entre tous'}${t.grudge > 0.35 ? ', et la colère monte' : t.grudge > 0.15 ? ', et certains grondent' : ''}`]);
   const w = wordsLine(t.words);
   if (w) rows.push(['Sa langue', w]);
   const b = beliefsLine(t.beliefs);
@@ -323,6 +330,7 @@ export function renderLegend(): string {
       ${row(line('rgb(143,179,106)', false), 'Deux tribus alliées.')}
       ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
       ${row(icon('wheat', 16), 'Un champ semé près du camp ; plus tard, des huttes : un village, qui grandit en cercles autour du feu.')}
+      ${row(icon('wheat', 16), 'Dans un village : le grenier sur pilotis, le puits, puis un temple ou la grande maison du chef.')}
       ${row(icon('paw-print', 16), 'Les bêtes gardées en troupeau, ou le gibier sauvage.')}
       ${row('<span class="burn"></span>', 'Un incendie : flammes, fumée, puis la terre noircie qui repousse lentement.')}
       ${row(veil('214,160,80'), 'Une région frappée par la sécheresse (vue de loin).')}

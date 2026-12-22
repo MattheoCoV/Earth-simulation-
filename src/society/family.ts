@@ -296,6 +296,7 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
   people.members.push([]);
   for (const i of followers) {
     people.tribe[i] = id;
+    people.job[i] = 0;
     tribe.population--;
     newTribe.population++;
     people.members[id].push(i);

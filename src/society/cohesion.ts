@@ -40,10 +40,12 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     bonds.push([20 * Math.min(1, storePerPerson(t) / 6), 'son grenier']);
     const chief = t.chief >= 0 && p.alive[t.chief] ? p.prestige[t.chief] : 0;
     bonds.push([20 * Math.min(1, chief / 2.5), 'le respect de son chef']);
+    if (t.hall >= 0.7) bonds.push([15, t.hallKind === 'temple' ? 'son temple' : 'son palais']);
   }
   bonds.sort((a, b) => b[0] - a[0]);
   return {
-    limit: Math.round(BAND_SIZE + bonds.reduce((s, [n]) => s + n, 0)),
+    // La colère contre un chef qui garde le grain défait ce que le reste avait noué.
+    limit: Math.round(Math.max(BAND_SIZE, BAND_SIZE + bonds.reduce((s, [n]) => s + n, 0) - 60 * t.grudge)),
     bonds: bonds.filter(([n]) => n >= 5).map(([, w]) => w),
   };
 }

@@ -62,7 +62,8 @@ export function performMakeClothes(p: People, i: number, rng: Rng): void {
 
 /** Bâtir ou réparer l'abri du camp avec les branches des environs. */
 export function performBuild(p: People, i: number, tribe: Tribe, world: World, tile: number, rng: Rng, chronicle: Chronicle, tick: number): void {
-  const wood = Math.min(1, world.wood[tile] / 255 + 0.1);
+  // Avec de l'argile, on monte des murs de terre là où le bois manque.
+  const wood = Math.max(tribe.found.includes('pottery') ? 0.4 : 0, Math.min(1, world.wood[tile] / 255 + 0.1));
   const knows = p.kBuild[i] >= KNOWS;
   if (knows) {
     if (rng.chance(wood)) {
