@@ -3,7 +3,8 @@ import { FireFirst } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
 import { Sun } from '../src/climate/sun';
 import { cohesion, splitReason } from '../src/society/cohesion';
-import { outerHuts } from '../src/render/village';
+import { villagePlan } from '../src/render/village';
+import { waterways } from '../src/world/waterways';
 import { fieldMax } from '../src/mind/farm';
 
 /** Une tribu de n personnes, avec ou sans village. */
@@ -63,13 +64,17 @@ describe('vivre ensemble', () => {
   });
 
   it('un village bien équipé sème plus grand, et ses huttes gagnent de nouveaux cercles', () => {
-    const { t } = tribeOf(50, true);
+    const { sim, t } = tribeOf(50, true);
     const before = fieldMax(t);
     t.found.push('polish');
     expect(fieldMax(t)).toBeGreaterThan(before);
-    expect(outerHuts({ population: 40, shelter: 1 })).toHaveLength(0);
-    expect(outerHuts({ population: 60, shelter: 1 })).toHaveLength(4);
-    expect(outerHuts({ population: 140, shelter: 1 }).length).toBeGreaterThan(15);
+    // Une maison pour cinq personnes ; celles qui sont là ne bougent pas quand le village grandit.
+    const plan = (population: number) => villagePlan({ ...t, population, shelter: 1, village: true }, waterways(sim.world));
+    const small = plan(40), big = plan(140);
+    expect(small.homes).toHaveLength(8);
+    expect(big.homes).toHaveLength(28);
+    expect(big.homes.slice(0, 8)).toEqual(small.homes);
+    expect(big.radius).toBeGreaterThan(small.radius);
   });
 });
 

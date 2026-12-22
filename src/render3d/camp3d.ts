@@ -3,32 +3,22 @@ import type { ClimateView } from '../climate/climate';
 import type { FireView } from '../climate/fire';
 import type { TribeView } from '../agents/people';
 import { Biome } from '../world/biomes';
-import type { World } from '../world/world';
 import { Batch, drape, drapeGlow, merge, tint } from './batch';
 import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
-import { GRANARY, HALL, WELL, outerHuts, wallSpots } from '../render/village';
+import { type Kind, dwelling } from '../render/buildings';
+import { tribePalette } from '../render/materials';
+import { GRANARY, HALL, WELL, fieldRect, villagePlan, wallFacing } from '../render/village';
+import { Buildings3D } from './buildings3d';
+import { tileIndex, type World } from '../world/world';
 
-/** Disposition du camp (en cases, par rapport à son centre) : la même que sur la carte 2D. */
-function hutSpots(t: TribeView): [number, number][] {
-  if (t.shelter < 0.12) return [];
-  const n = Math.max(1, Math.min(8, Math.ceil(t.population / 5)));
-  const out: [number, number][] = [...outerHuts(t)];
-  for (let k = 0; k < n; k++) {
-    const a = 0.9 + ((k + 0.5) / n) * (Math.PI * 2 - 1.8) + (hash2(t.id * 31 + k, 3) - 0.5) * 0.3;
-    const r = 0.16 + hash2(t.id * 31 + k, 4) * 0.04;
-    out.push([Math.cos(a) * r, Math.sin(a) * r * 0.8]);
-  }
-  return out;
-}
-const hash2 = hash;
+/** Séchoir, tas de nourriture et paniers, près du feu (en cases, par rapport à son centre) : comme sur la carte 2D. */
 const RACK: [number, number] = [-0.085, 0.065];
 const PILE: [number, number] = [-0.07, 0.06];
 const BASKETS: [number, number] = [0.07, 0.085];
-export function fieldRect(t: TribeView): [number, number, number] {
-  const size = 0.4 * Math.min(1, 0.4 + t.field / Math.max(1, t.population));
-  return [0.4, -size / 2, size];
-}
+
+/** Taille d'une habitation, en cases. */
+const HOME_SIZE: Record<string, number> = { camp: 0.088, village: 0.098, cite: 0.098 };
 
 type Species = { body: [number, number, number]; size: number };
 const SPECIES: Partial<Record<Biome, Species>> = {
@@ -70,16 +60,10 @@ function beastShape(grazing: boolean): THREE.BufferGeometry {
 export class Camp3D {
   readonly group = new THREE.Group();
   private readonly pit: Batch;
-  private readonly hut: Batch;
   private readonly rack: Batch;
   private readonly pile: Batch;
   private readonly basket: Batch;
-  private readonly granary: Batch;
   private readonly well: Batch;
-  private readonly house: Batch;
-  private readonly rampart: Batch;
-  private readonly temple: Batch;
-  private readonly palace: Batch;
   private readonly frameWork: Batch;
   private readonly sprout: Batch;
   private readonly beastUp: Batch;
@@ -87,6 +71,7 @@ export class Camp3D {
   private readonly flame: Batch;
   private readonly smoke: Batch;
   private readonly batches: Batch[];
+  private readonly buildings: Buildings3D;
   private readonly lights: THREE.PointLight[] = [];
   private readonly decals = new Map<string, { mesh: THREE.Mesh; key: string; used: number }>();
   private readonly decalMat: THREE.MeshLambertMaterial;
@@ -121,11 +106,6 @@ export class Camp3D {
     for (const r of [0.5, -0.5]) pit.push(tint(new THREE.CylinderGeometry(0.1, 0.1, 1.5, 5).rotateZ(Math.PI / 2).rotateY(r).translate(0, 0.14, 0), 90, 62, 36));
     this.pit = new Batch(merge(pit), solid, 64, shadows);
 
-    // Hutte : un dôme de branches (diamètre 1), entrée sombre du côté +z.
-    const profile = [0.5, 0.49, 0.44, 0.34, 0.18, 0.02].map((r, k) => new THREE.Vector2(r, (k / 5) * 0.78));
-    const hut = [tint(new THREE.LatheGeometry(profile, 9), 255, 255, 255), tint(new THREE.SphereGeometry(0.15, 6, 4).scale(1, 1.5, 0.5).translate(0, 0.1, 0.44), 26, 18, 12)];
-    this.hut = new Batch(merge(hut), solid, 1500, shadows);
-
     // Séchoir à viande, tas de nourriture, panier de grain.
     const rack = [-0.5, 0.5].map((x) => tint(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 4).translate(x, 0.35, 0), 96, 70, 42));
     rack.push(tint(new THREE.CylinderGeometry(0.025, 0.025, 1.2, 4).rotateZ(Math.PI / 2).translate(0, 0.7, 0), 96, 70, 42));
@@ -135,19 +115,9 @@ export class Camp3D {
     for (let k = 0; k < 6; k++) pile.push(tint(new THREE.IcosahedronGeometry(0.09, 0).translate((hash(k, 7) - 0.5) * 0.6, 0.18 + hash(k, 8) * 0.14, (hash(k, 9) - 0.5) * 0.6), k % 2 ? 150 : 140, k % 2 ? 40 : 80, 50));
     this.pile = new Batch(merge(pile), solid, 64, shadows);
     this.basket = new Batch(merge([tint(new THREE.CylinderGeometry(0.5, 0.38, 0.8, 8).translate(0, 0.4, 0), 188, 160, 104), tint(new THREE.CircleGeometry(0.46, 8).rotateX(-Math.PI / 2).translate(0, 0.78, 0), 224, 196, 108)]), solid, 400, shadows);
-    // Grenier sur pilotis, temple, maison du chef (largeur 1), et la charpente nue d'un chantier.
+    // Le puits, et la charpente nue d'un chantier.
     const box = (w: number, h: number, d: number, x: number, y: number, z: number, r: number, g: number, b: number) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), r, g, b);
-    const gable = (w: number, h: number, d: number, y: number, r: number, g: number, b: number) =>
-      tint(new THREE.CylinderGeometry(0.5, 0.5, 1, 3, 1).rotateX(Math.PI / 2).rotateY(Math.PI / 2).rotateX(Math.PI).scale(w, h, d).translate(0, y + h * 0.25, 0), r, g, b);
-    const legs = [-0.4, 0.4].flatMap((x) => [-0.28, 0.28].map((z) => box(0.07, 0.3, 0.07, x, 0, z, 92, 66, 40)));
-    this.granary = new Batch(merge([...legs, box(1.08, 0.06, 0.8, 0, 0.3, 0, 104, 76, 46), box(0.92, 0.42, 0.64, 0, 0.36, 0, 190, 158, 112), box(0.2, 0.3, 0.02, 0, 0.36, 0.33, 40, 26, 16), gable(1.2, 0.5, 1, 0.78, 168, 138, 78)]), solid, 64, shadows);
-    this.house = new Batch(merge([box(1, 0.56, 0.8, 0, 0, 0, 255, 255, 255), box(1.04, 0.06, 0.84, 0, 0.56, 0, 225, 225, 225), box(0.86, 0.02, 0.66, 0, 0.61, 0, 170, 165, 160), box(0.2, 0.36, 0.02, 0, 0, 0.4, 48, 32, 22), box(0.12, 0.12, 0.02, 0.3, 0.3, 0.4, 48, 32, 22)]), solid, 1500, shadows);
-    // Un pan de rempart (longueur 1), avec ses créneaux.
-    this.rampart = new Batch(merge([box(1.04, 0.62, 0.3, 0, 0, 0, 158, 132, 100), box(0.3, 0.16, 0.3, -0.3, 0.62, 0, 176, 150, 116), box(0.3, 0.16, 0.3, 0.25, 0.62, 0, 176, 150, 116)]), solid, 1500, shadows);
     this.well = new Batch(merge([tint(new THREE.CylinderGeometry(0.5, 0.54, 0.4, 10).translate(0, 0.2, 0), 128, 122, 114), tint(new THREE.CircleGeometry(0.38, 10).rotateX(-Math.PI / 2).translate(0, 0.41, 0), 34, 58, 74), box(0.08, 1.2, 0.08, -0.5, 0, 0, 92, 66, 40), box(0.7, 0.06, 0.06, -0.2, 1.14, 0, 92, 66, 40)]), solid, 64, shadows);
-    const columns = [-0.42, -0.2, 0.2, 0.42].map((x) => box(0.06, 0.46, 0.06, x, 0.1, 0.36, 176, 92, 60));
-    this.temple = new Batch(merge([box(1.16, 0.06, 0.96, 0, 0, 0, 150, 138, 118), box(1.06, 0.05, 0.86, 0, 0.05, 0, 170, 158, 136), box(0.94, 0.46, 0.6, 0, 0.1, -0.03, 214, 200, 172), box(0.18, 0.32, 0.02, 0, 0.1, 0.28, 38, 26, 18), ...columns, box(1.06, 0.08, 0.84, 0, 0.56, 0, 150, 120, 80)]), solid, 64, shadows);
-    this.palace = new Batch(merge([box(1, 0.34, 0.46, 0, 0, 0, 138, 100, 64), box(0.16, 0.26, 0.02, 0, 0, 0.24, 38, 26, 18), gable(1.12, 0.46, 0.76, 0.34, 150, 122, 70)]), solid, 64, shadows);
     const posts = [-0.45, 0, 0.45].flatMap((x) => [-0.28, 0.28].map((z) => box(0.05, 0.6, 0.05, x, 0, z, 110, 80, 48)));
     this.frameWork = new Batch(merge([...posts, box(1, 0.05, 0.05, 0, 0.55, -0.28, 110, 80, 48), box(1, 0.05, 0.05, 0, 0.55, 0.28, 110, 80, 48)]), solid, 128, shadows);
     this.sprout = new Batch(tint(new THREE.ConeGeometry(0.28, 1, 4).translate(0, 0.5, 0), 255, 255, 255), solid, 6000);
@@ -156,8 +126,10 @@ export class Camp3D {
     this.flame = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0), tongueMat, 3000);
     fireMat.dispose();
     this.smoke = new Batch(new THREE.PlaneGeometry(1, 1), smokeMat, 800);
-    this.batches = [this.pit, this.hut, this.rack, this.pile, this.basket, this.granary, this.well, this.house, this.rampart, this.temple, this.palace, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
+    this.batches = [this.pit, this.rack, this.pile, this.basket, this.well, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
+    this.buildings = new Buildings3D(shadows);
+    this.group.add(this.buildings.group);
     this.flame.mesh.renderOrder = 4;
     this.smoke.mesh.renderOrder = 4;
 
@@ -240,6 +212,7 @@ export class Camp3D {
     const { cx, cy, time } = o;
     this.frame++;
     for (const b of this.batches) b.begin();
+    this.buildings.begin();
     const M = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const place = (b: Batch, x: number, y: number, sx: number, sy: number, sz: number, rot: number, r = 255, g = 255, bl = 255, lift = 0) => {
       p.set(x, Math.max(0.003, heights.at(x, y)) + lift, y);
@@ -280,18 +253,19 @@ export class Camp3D {
     };
 
     // --- Les camps ---
-    const near = o.zoom >= 14;
+    const near = o.zoom >= 14, waters = waterways(world);
     for (const t of o.tribes) {
       if (t.population <= 0) continue;
       const x = wrap(t.campX), y = t.campY;
       const d = Math.hypot(x - cx, y - cy);
       if (!near || d > Math.max(4, o.dist * 5)) continue;
       const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
-      this.decal(`c${t.id}`, pos, () => drape(heights, x, y, 0.36, 0.36, true, [124, 106, 76], true));
+      const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
+      this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)}`, () => drape(heights, x, y, ground, ground, true, [124, 106, 76], true));
       if (t.field > 0.01) {
-        const [fx, fy, size] = fieldRect(t);
+        const [fx, fy, size] = fieldRect(t, waters);
         const ripe = Math.min(1, t.crop);
-        this.decal(`f${t.id}`, `${pos},${size.toFixed(2)}`, () => drape(heights, x + fx + size / 2, y + fy + size / 2, size / 2, size / 2, false, [112, 82, 52], false));
+        this.decal(`f${t.id}`, `${pos},${fx.toFixed(2)},${size.toFixed(2)}`, () => drape(heights, x + fx + size / 2, y + fy + size / 2, size / 2, size / 2, false, [112, 82, 52], false));
         if (o.zoom >= 40 && t.crop > 0.02) {
           const rows = Math.max(4, Math.round(size / 0.035)), per = Math.max(5, Math.round(size / 0.025));
           const hgt = 0.006 + 0.014 * ripe;
@@ -310,17 +284,24 @@ export class Camp3D {
         }
       const R = 0.024;
       place(this.pit, x, y, R, R, R, t.id);
-      const k = 0.6 + 0.4 * Math.min(1, t.shelter);
-      for (const [hx, hy] of hutSpots(t)) {
-        const w = (t.village ? 0.085 : 0.075) * k * 1.15;
-        const c: [number, number, number] = t.village ? [176, 150, 92] : [112, 84, 52];
-        const v = 0.9 + 0.2 * hash(t.id * 13 + Math.round(hx * 1000), 1);
-        if (t.city) {
-          place(this.house, x + hx, y + hy, w, w, w, Math.atan2(-hx, -hy), 206 * v, 172 * v, 128 * v);
-          continue;
-        }
-        place(this.hut, x + hx, y + hy, w, w * (t.village ? 1.05 : 0.98), w, Math.atan2(-hx, -hy), c[0] * v, c[1] * v, c[2] * v);
-      }
+      const { tradition, motif } = t.culture;
+      const colors = tribePalette(t, world.biome[tileIndex(world, t.campX, t.campY)] as Biome);
+      const build = (kind: Kind, bx: number, by: number, size: number, rot: number, tall = 1, light = 1) => {
+        // Une maison posée sur une pente s'enfonce un peu, pour qu'aucun coin ne flotte.
+        const half = size * 0.4;
+        const low = Math.min(heights.at(bx, by), heights.at(bx - half, by - half), heights.at(bx + half, by - half), heights.at(bx - half, by + half), heights.at(bx + half, by + half));
+        p.set(bx, Math.max(0.003, low), by);
+        q.setFromAxisAngle(up, rot);
+        s.set(size, size * tall, size);
+        M.compose(p, q, s);
+        this.buildings.add(tradition, kind, M, colors, motif, light);
+      };
+      const home = dwelling(t), size = HOME_SIZE[home] * (0.6 + 0.4 * Math.min(1, t.shelter));
+      plan.homes.forEach((h, n) => {
+        // Pas deux maisons tout à fait pareilles : un peu plus haute, plus large ou plus claire.
+        const v = hash(t.id * 13 + n, 1), v2 = hash(t.id * 13 + n, 2);
+        build(home, x + h.x, y + h.y, size * (0.95 + 0.1 * v), h.rot + (hash(t.id * 13 + n, 3) - 0.5) * 0.12, 0.94 + 0.16 * v2, 0.88 + 0.22 * v);
+      });
       if (t.food > 0.05 && t.dries) place(this.rack, x + RACK[0], y + RACK[1], 0.05, 0.05, 0.05, 0.4);
       else if (t.food > 0.05) {
         const w = Math.min(0.05, 0.02 + 0.03 * (t.food / Math.max(1, t.population)));
@@ -330,12 +311,14 @@ export class Camp3D {
         const n = Math.max(1, Math.min(6, Math.round((t.grain / Math.max(1, t.population)) * 6)));
         for (let b = 0; b < n; b++) place(this.basket, x + BASKETS[0] + (b % 3) * 0.021, y + BASKETS[1] + Math.floor(b / 3) * 0.02, 0.018, 0.018, 0.018, b);
       }
-      if (t.wall > 0.02) for (const [wx, wy, a] of wallSpots(t.wall)) place(this.rampart, x + wx, y + wy, 0.056, 0.056, 0.056, -a);
+      if (t.wall > 0.02) for (const w of plan.wall.slice(0, Math.round(t.wall * plan.wall.length))) build('rempart', x + w[0], y + w[1], 0.056, wallFacing(w));
       if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
-      if (t.granary > 0.02) place(t.granary < 0.7 ? this.frameWork : this.granary, x + GRANARY[0], y + GRANARY[1], 0.1, 0.1, 0.1, -0.5);
+      if (t.granary >= 0.7) build('grenier', x + GRANARY[0], y + GRANARY[1], 0.1, -0.5);
+      else if (t.granary > 0.02) place(this.frameWork, x + GRANARY[0], y + GRANARY[1], 0.1, 0.1, 0.1, -0.5);
       if (t.hall > 0.02) {
-        const w = t.hallKind === 'temple' ? 0.16 : 0.19;
-        place(t.hall < 0.7 ? this.frameWork : t.hallKind === 'temple' ? this.temple : this.palace, x + HALL[0], y + HALL[1], w, w, w, -0.7);
+        const temple = t.hallKind === 'temple';
+        if (t.hall >= 0.7) build(temple ? 'temple' : 'palais', x + HALL[0], y + HALL[1], temple ? 0.16 : 0.17, -0.7);
+        else place(this.frameWork, x + HALL[0], y + HALL[1], 0.16, 0.16, 0.16, -0.7);
       }
       // Les bêtes gardées paissent au sud-ouest du camp.
       for (let b = 0; b < Math.min(12, Math.round(t.herd)); b++) {
@@ -432,10 +415,12 @@ export class Camp3D {
       l.intensity = 0.09 * f.power * flick * (0.35 + 0.65 * o.night);
     });
     for (const b of this.batches) b.end();
+    this.buildings.end();
   }
 
   dispose(): void {
     for (const b of this.batches) b.dispose();
+    this.buildings.dispose();
     for (const [, d] of this.decals) d.mesh.geometry.dispose();
     for (const [, g] of this.glows) {
       g.mesh.geometry.dispose();

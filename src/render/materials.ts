@@ -1,0 +1,254 @@
+import type { Culture } from '../society/culture';
+import { hash } from '../core/hash';
+import { Biome } from '../world/biomes';
+
+/**
+ * De quoi sont faits les bâtiments : les textures (chaume, terre crue, rondins, pierre…), peintes par le calcul,
+ * et les couleurs que chaque pays donne aux matériaux. Partagé par la carte 2D et la vue en relief.
+ */
+export enum Mat {
+  Plain,
+  Thatch,
+  Daub,
+  Adobe,
+  Logs,
+  Planks,
+  Stone,
+  Turf,
+  Leaf,
+  Hide,
+  Felt,
+  Sticks,
+  /** Motifs peints : le canal alpha dit où va le pigment. */
+  Motif0,
+  Motif1,
+  Motif2,
+  Motif3,
+}
+export const MAT_COUNT = 16;
+/** Côté d'une texture, en pixels ; elles se répètent sans raccord visible. */
+export const TEX = 128;
+/** Valeur de texture qui ne change pas la couleur du matériau (au-dessus : plus clair). */
+export const TEX_ONE = 200;
+
+/** Ce que l'on colore dans un bâtiment : chaque face prend une de ces teintes. */
+export enum Tint {
+  Wall,
+  Roof,
+  Wood,
+  Stone,
+  /** Le pigment de la tribu (motifs, portes, poteaux peints). */
+  Trim,
+  /** Tissus et bannières, à la couleur de la tribu sur la carte. */
+  Cloth,
+  /** Ouvertures sombres. */
+  Dark,
+  /** Os, chaux, corde claire. */
+  Pale,
+}
+export const TINT_COUNT = 8;
+export type RGB = [number, number, number];
+export type Palette = RGB[];
+
+/** Pigments naturels : ocre rouge, noir de charbon, chaux, ocre jaune, bleu de guède, vert de cuivre. */
+export const PIGMENT_COLORS: RGB[] = [[172, 58, 36], [52, 42, 38], [238, 230, 212], [218, 158, 48], [54, 82, 128], [58, 116, 94]];
+export const PIGMENT_NAMES = ['à l’ocre rouge', 'au charbon', 'à la chaux', 'à l’ocre jaune', 'au bleu de guède', 'au vert de cuivre'];
+export const MOTIF_NAMES = ['chevrons', 'losanges', 'cercles', 'dents de scie'];
+
+/** Terre des murs, paille ou feuilles des toits, bois et pierre de chaque pays. */
+const LAND: Partial<Record<Biome, { wall: RGB; straw: RGB; wood: RGB; stone: RGB; grass: RGB }>> = {
+  [Biome.Savanna]: { wall: [188, 116, 74], straw: [196, 144, 78], wood: [128, 92, 58], stone: [158, 124, 98], grass: [138, 128, 70] },
+  [Biome.TropicalForest]: { wall: [182, 122, 82], straw: [172, 126, 68], wood: [118, 80, 50], stone: [146, 130, 112], grass: [98, 112, 58] },
+  [Biome.Rainforest]: { wall: [162, 116, 82], straw: [138, 112, 62], wood: [112, 74, 48], stone: [126, 124, 112], grass: [80, 104, 54] },
+  [Biome.TemperateForest]: { wall: [208, 184, 146], straw: [172, 126, 70], wood: [104, 74, 48], stone: [142, 138, 130], grass: [92, 110, 60] },
+  [Biome.Grassland]: { wall: [194, 156, 110], straw: [190, 146, 84], wood: [122, 90, 58], stone: [150, 142, 128], grass: [116, 124, 70] },
+  [Biome.Shrubland]: { wall: [214, 168, 118], straw: [180, 138, 82], wood: [124, 92, 62], stone: [178, 158, 130], grass: [126, 120, 76] },
+  [Biome.Desert]: { wall: [222, 174, 120], straw: [188, 146, 92], wood: [140, 104, 68], stone: [200, 168, 126], grass: [146, 132, 86] },
+  [Biome.Taiga]: { wall: [160, 136, 110], straw: [150, 118, 74], wood: [110, 80, 56], stone: [130, 130, 128], grass: [92, 104, 62] },
+  [Biome.Tundra]: { wall: [156, 140, 120], straw: [152, 128, 88], wood: [118, 92, 68], stone: [138, 138, 136], grass: [122, 120, 80] },
+  [Biome.Mountain]: { wall: [178, 160, 140], straw: [156, 126, 82], wood: [116, 86, 60], stone: [156, 148, 138], grass: [112, 114, 74] },
+  [Biome.Beach]: { wall: [218, 190, 148], straw: [182, 142, 88], wood: [130, 98, 66], stone: [176, 164, 142], grass: [128, 128, 80] },
+};
+
+const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+
+/**
+ * Les couleurs des bâtiments d'une tribu : le pays donne la terre, le bois et la pierre ;
+ * la tribu donne son pigment et la couleur de ses tissus.
+ */
+function palette(culture: Culture, color: RGB, biome: Biome): Palette {
+  const land = LAND[biome] ?? LAND[Biome.Grassland]!;
+  const hide: RGB = [176, 140, 98], felt: RGB = [214, 200, 174];
+  const roof = culture.tradition === 'tertre' ? land.grass : culture.tradition === 'feutre' ? mix(felt, hide, 0.18) : culture.tradition === 'pilotis' ? mix(land.straw, land.grass, 0.35) : land.straw;
+  const wall = culture.tradition === 'feutre' ? mix(felt, land.wall, 0.25) : culture.tradition === 'pilotis' || culture.tradition === 'tertre' ? mix(land.wood, land.wall, 0.45) : land.wall;
+  let trim = PIGMENT_COLORS[culture.pigment];
+  // Un pigment trop proche du mur ne se verrait pas : on l'éclaircit ou on l'assombrit.
+  const far = Math.abs(trim[0] - wall[0]) + Math.abs(trim[1] - wall[1]) + Math.abs(trim[2] - wall[2]);
+  if (far < 110) trim = mix(trim, [40, 30, 26], 0.5);
+  const out: Palette = [];
+  out[Tint.Wall] = wall;
+  out[Tint.Roof] = roof;
+  out[Tint.Wood] = land.wood;
+  out[Tint.Stone] = land.stone;
+  out[Tint.Trim] = trim;
+  out[Tint.Cloth] = mix(color, [120, 100, 80], 0.15);
+  out[Tint.Dark] = [34, 24, 18];
+  out[Tint.Pale] = [228, 218, 196];
+  return out;
+}
+
+const palettes = new Map<string, Palette>();
+/** Les couleurs des bâtiments d'une tribu, gardées d'une image à l'autre. */
+export function tribePalette(t: { culture: Culture; color: RGB }, biome: Biome): Palette {
+  const key = `${t.color.join()}/${t.culture.tradition}/${t.culture.pigment}/${biome}`;
+  let c = palettes.get(key);
+  if (!c) palettes.set(key, (c = palette(t.culture, t.color, biome)));
+  return c;
+}
+
+// --- Textures ---
+
+const fract = (x: number) => x - Math.floor(x);
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const smooth = (a: number, b: number, x: number) => {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+/** Bruit lisse qui se répète tous les `n` pas. */
+function noise(u: number, v: number, n: number, m: number, seed: number): number {
+  const x = u * n, y = v * m, x0 = Math.floor(x), y0 = Math.floor(y);
+  const fx = x - x0, fy = y - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const h = (i: number, j: number) => hash((((i % n) + n) % n) + (((j % m) + m) % m) * 997, seed);
+  const a = h(x0, y0), b = h(x0 + 1, y0), c = h(x0, y0 + 1), d = h(x0 + 1, y0 + 1);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+const cloud = (u: number, v: number, seed: number) => noise(u, v, 4, 4, seed) * 0.55 + noise(u, v, 9, 9, seed + 1) * 0.3 + noise(u, v, 23, 23, seed + 2) * 0.15;
+
+/** Une rangée de paille ou de feuilles qui recouvre celle du dessous : bord bas clair et irrégulier, haut dans l'ombre. */
+function course(u: number, v: number, rows: number, strands: number, seed: number): number {
+  const jag = (noise(u, 0.5, strands >> 1, 1, seed) - 0.5) * 0.35;
+  const y = v * rows + jag;
+  const row = ((Math.floor(y) % rows) + rows) % rows, f = fract(y);
+  const strand = hash(Math.floor(u * strands) + row * 61, seed + 3);
+  return 1.06 - 0.38 * smooth(0.45, 1, f) - 0.16 * smooth(0.12, 0, f) + (strand - 0.5) * 0.3;
+}
+
+/** Clarté (1 : couleur du matériau) et part de pigment d'un point de texture ; v va vers le haut. */
+function texel(m: Mat, u: number, v: number): [number, number, number, number] {
+  let l = 1, r = 0, b = 0, a = 0;
+  const grain = noise(u, v, 64, 64, m * 31 + 5) - 0.5;
+  switch (m) {
+    case Mat.Plain:
+      l = 1 + grain * 0.08;
+      break;
+    case Mat.Thatch:
+      l = course(u, v, 5, 64, 11) + (noise(u, v, 5, 3, 12) - 0.5) * 0.2;
+      break;
+    case Mat.Leaf: {
+      // Palmes : de larges feuilles aux nervures en biais.
+      l = course(u, v, 4, 24, 21);
+      const f = fract(u * 8 + 0.5 * hash(Math.floor(v * 4), 22));
+      l *= 0.86 + 0.2 * Math.abs(f * 2 - 1) + 0.08 * Math.sin((v * 40 + Math.abs(f - 0.5) * 14) * Math.PI);
+      r = (hash(Math.floor(u * 8) + Math.floor(v * 4) * 13, 23) - 0.5) * 0.12;
+      break;
+    }
+    case Mat.Daub:
+    case Mat.Motif0:
+    case Mat.Motif1:
+    case Mat.Motif2:
+    case Mat.Motif3: {
+      // Torchis lissé à la main : taches douces, brins de paille, fines craquelures.
+      l = 0.94 + (cloud(u, v, 31) - 0.5) * 0.26 + grain * 0.1;
+      if (hash(Math.floor(u * 32) + Math.floor(v * 64) * 37, 34) > 0.965) l *= 0.82;
+      break;
+    }
+    case Mat.Adobe: {
+      const rows = 8, y = v * rows, row = Math.floor(y), x = u * 4 + (row % 2) * 0.5;
+      const e = Math.min(fract(x), 1 - fract(x)) * 4, g = Math.min(fract(y), 1 - fract(y)) * 2;
+      const worn = smooth(0.42, 0.62, cloud(u, v, 41));
+      const joint = 1 - Math.min(smooth(0, 0.14, e), smooth(0, 0.22, g));
+      l = 1 + (hash((Math.floor(x) % 4) + row * 7, 42) - 0.5) * 0.14 * worn - 0.24 * joint * worn + (cloud(u, v, 43) - 0.5) * 0.18 + grain * 0.08;
+      break;
+    }
+    case Mat.Logs: {
+      const y = v * 5, f = fract(y), row = Math.floor(y);
+      l = 0.55 + 0.55 * Math.sqrt(Math.max(0, 1 - (f * 2 - 1.1) ** 2)) + (noise(u, v, 6, 60, 51 + row) - 0.5) * 0.26;
+      r = (hash(row, 52) - 0.5) * 0.1;
+      break;
+    }
+    case Mat.Planks: {
+      const x = u * 7, f = fract(x), k = Math.floor(x);
+      l = 0.94 + (hash(k, 61) - 0.5) * 0.24 + (noise(u, v, 60, 5, 62) - 0.5) * 0.24 - 0.42 * smooth(0.1, 0, Math.min(f, 1 - f));
+      break;
+    }
+    case Mat.Sticks: {
+      const x = u * 11 + (noise(u, v, 4, 3, 71) - 0.5) * 0.9, f = fract(x), k = ((Math.floor(x) % 11) + 11) % 11;
+      l = 0.5 + 0.6 * Math.sqrt(Math.max(0, 1 - (f * 2 - 0.9) ** 2)) + (hash(k, 72) - 0.5) * 0.3;
+      if (fract(v * 3) < 0.07) l = 1.15;
+      break;
+    }
+    case Mat.Stone: {
+      // Moellons : des rangs de hauteurs voisines, des pierres de largeurs inégales, des joints sombres.
+      const rows = 6, y = v * rows + (noise(u, v, 6, 6, 81) - 0.5) * 0.25, row = ((Math.floor(y) % rows) + rows) % rows, n = 3 + Math.floor(hash(row, 82) * 3);
+      const x = u * n + hash(row, 83) + (noise(u, v, 7, 7, 84) - 0.5) * 0.22, k = ((Math.floor(x) % n) + n) % n;
+      const e = (Math.min(fract(x), 1 - fract(x)) / n) * rows, g = Math.min(fract(y), 1 - fract(y));
+      l = 0.96 + (hash(k + row * 17, 85) - 0.5) * 0.36 + grain * 0.12 + 0.12 * (fract(y) - 0.5) - 0.42 * smooth(0.13, 0.03, Math.min(e, g));
+      break;
+    }
+    case Mat.Turf: {
+      const blade = noise(u, v, 48, 14, 91);
+      l = 0.7 + 0.5 * blade + (cloud(u, v, 92) - 0.5) * 0.35;
+      const dry = smooth(0.55, 0.75, noise(u, v, 7, 7, 93));
+      r = dry * 0.16;
+      b = -dry * 0.08;
+      break;
+    }
+    case Mat.Hide: {
+      const px = u * 3 + (noise(u, v, 5, 5, 101) - 0.5) * 0.5, py = v * 2 + (noise(u, v, 5, 5, 102) - 0.5) * 0.4;
+      const k = (((Math.floor(px) % 3) + 3) % 3) + (((Math.floor(py) % 2) + 2) % 2) * 5;
+      const e = Math.min(fract(px), 1 - fract(px), Math.min(fract(py), 1 - fract(py)));
+      l = 0.98 + (hash(k, 103) - 0.5) * 0.34 + (cloud(u, v, 104) - 0.5) * 0.22 - 0.3 * smooth(0.05, 0.01, e);
+      break;
+    }
+    case Mat.Felt:
+      l = 1.02 + (cloud(u, v, 111) - 0.5) * 0.14 - 0.12 * smooth(0.06, 0, Math.abs(fract(v * 2 + 0.03 * Math.sin(u * 12.566)) - 0.5)) + grain * 0.05;
+      break;
+  }
+  // Les motifs couvrent toute la hauteur de la bande (v de 0 à 1), entre deux filets.
+  if (m >= Mat.Motif0) {
+    const line = v > 0.04 && v < 0.15 || v > 0.85 && v < 0.96;
+    const y = (v - 0.22) / 0.56, x = fract(u * 2);
+    let on = false;
+    if (y > 0 && y < 1) {
+      const c = Math.abs(x * 2 - 1);
+      if (m === Mat.Motif0) on = fract(y * 1.5 + c * 1.1) < 0.45;
+      else if (m === Mat.Motif1) on = Math.abs(Math.abs(y * 2 - 1) + c - 0.62) < 0.17 || Math.abs(y * 2 - 1) + c < 0.2;
+      else if (m === Mat.Motif2) {
+        const d = Math.hypot((x - 0.5) * 1.8, y - 0.5);
+        on = (d > 0.3 && d < 0.46) || d < 0.14;
+      } else on = y < 1 - Math.abs(fract(u * 4) * 2 - 1);
+    }
+    a = line || on ? 1 : 0;
+    // La peinture s'écaille un peu.
+    if (a && noise(u, v, 20, 20, 121) > 0.86) a = 0.35;
+  }
+  return [l * (1 + r), l, l * (1 + b), a];
+}
+
+/** Toutes les textures à la suite (TEX × TEX × 4 octets chacune, première ligne en bas). */
+let cache: Uint8Array | null = null;
+export function textures(): Uint8Array {
+  if (cache) return cache;
+  const out = new Uint8Array(TEX * TEX * 4 * MAT_COUNT);
+  let k = 0;
+  for (let m = 0; m < MAT_COUNT; m++)
+    for (let y = 0; y < TEX; y++)
+      for (let x = 0; x < TEX; x++, k += 4) {
+        const [r, g, b, a] = texel(m as Mat, (x + 0.5) / TEX, (y + 0.5) / TEX);
+        out[k] = Math.max(0, Math.min(255, r * TEX_ONE));
+        out[k + 1] = Math.max(0, Math.min(255, g * TEX_ONE));
+        out[k + 2] = Math.max(0, Math.min(255, b * TEX_ONE));
+        out[k + 3] = a * 255;
+      }
+  return (cache = out);
+}

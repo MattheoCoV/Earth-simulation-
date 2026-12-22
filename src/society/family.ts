@@ -9,6 +9,7 @@ import type { World } from '../world/world';
 import type { Climate } from '../climate/climate';
 import { FIELD_LAND, tillage } from '../mind/farm';
 import { BAND_SIZE, BIG_VILLAGE, isVillage, splitReason } from './cohesion';
+import { childCulture } from './culture';
 
 /** Durée d'une grossesse, en jours. */
 const PREGNANCY_DAYS = 270;
@@ -256,6 +257,7 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
     name,
     color: TRIBE_COLORS[id % TRIBE_COLORS.length],
     language: tribe.language,
+    culture: childCulture(id, tribe, people.tribes.filter((t) => t.population > 0).map((t) => t.culture)),
     campX,
     campY,
     population: 0,
