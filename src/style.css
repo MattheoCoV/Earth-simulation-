@@ -297,7 +297,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bar.good i { background: #8fb36a; }
 
 #inspector .fame { color: var(--accent); }
-.person-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: rgba(241, 230, 210, 0.35); text-underline-offset: 3px; cursor: pointer; }
+.person-link { text-align: left; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: rgba(241, 230, 210, 0.35); text-underline-offset: 3px; cursor: pointer; }
 .person-link:hover { color: var(--accent); }
 #inspector .follow {
   display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 10px;
@@ -338,6 +338,32 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .status.ally { color: #8fb36a; }
 .status.warm { color: var(--ink); }
 
+/* Les gestes pratiques de la fiche de tribu, puis ses gens, son âge, ses savoirs. */
+#inspector .acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+#inspector .act {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px;
+  border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer;
+}
+#inspector .act:hover { background: rgba(241, 230, 210, 0.06); }
+#inspector .act[aria-pressed='true'] { background: var(--panel-2); color: var(--accent); border-color: transparent; }
+#inspector .trend { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; color: #8fb36a; }
+#inspector .trend.down { color: var(--warn); }
+#inspector .age { margin: 14px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); font-size: 14px; }
+#inspector .age p { margin: 0; }
+#inspector .age b { font-weight: 600; color: var(--accent); }
+#inspector .age .bar { margin: 8px 0 6px; }
+#inspector .age .sub { margin: 0; font-size: 13px; }
+#inspector .people-mix { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; font-size: 14px; }
+#inspector .people-mix .ic { margin-top: 2px; color: var(--muted); }
+#inspector .meters li, #inspector .skills li { grid-template-columns: 1fr 42px 110px; }
+#inspector .meters .val, #inspector .skills .val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+#inspector .meters { margin-top: 0; }
+#inspector .skills { list-style: none; margin: 0; padding: 0; font-size: 14px; display: grid; gap: 7px; }
+#inspector .skills li { display: grid; grid-template-columns: 1fr 90px 42px; align-items: center; gap: 10px; }
+#inspector .doing-now { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: 13.5px; }
+#inspector .doing-now li { display: inline-flex; gap: 6px; padding: 4px 9px; border-radius: 6px; background: var(--panel-2); }
+#inspector .doing-now b { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+
 #inspector .story { list-style: none; margin: 0; padding: 0; font-size: 14px; }
 #inspector .story li { padding: 8px 0; border-top: 1px solid var(--line); }
 #inspector .story li:first-child { border-top: 0; padding-top: 0; }
@@ -367,6 +393,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #tribes { flex-basis: 100%; justify-content: flex-start; margin: 4px -8px 0; }
   #tribes > :first-child { margin-left: 0; }
   #tribes button { font-size: 13px; min-height: 34px; }
+  #inspector .act { padding: 0 9px; font-size: 13.5px; gap: 5px; }
   #ticker { top: calc(var(--safe-top) + 92px); left: 12px; font-size: 13px; }
   .controls {
     left: 8px;
@@ -435,3 +462,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #inspector code { font-size: 12.5px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere; }
 #inspector .saga { font-size: 15px; line-height: 1.55; }
 #inspector .saga p { margin: 0 0 8px; }
+
+/* Légende : les âges et la terre brûlée. */
+#inspector .legend .burn { width: 22px; height: 16px; border-radius: 3px; background: radial-gradient(circle at 40% 45%, #e2763b 0 25%, #3a2a20 45%, #241c16 100%); }
+#inspector .ages { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 14px; counter-reset: age; }
+#inspector .ages li { display: grid; grid-template-columns: 22px 1fr; gap: 0 8px; }
+#inspector .ages li::before { counter-increment: age; content: counter(age); grid-row: span 2; color: var(--accent); font-variant-numeric: tabular-nums; }
+#inspector .ages b { font-weight: 600; }
+#inspector .ages span { color: var(--muted); }

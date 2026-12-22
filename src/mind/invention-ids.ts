@@ -19,5 +19,7 @@ export const INVENTION_IDS = [
   'grind',
   'count',
   'boat',
+  'copper',
+  'bronze',
 ] as const;
 export type Invention = (typeof INVENTION_IDS)[number];

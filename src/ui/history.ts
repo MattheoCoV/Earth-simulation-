@@ -18,7 +18,7 @@ const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /à la guerre contre/, icon: 'swords', label: 'Guerre' },
   { re: /deviennent alliées/, icon: 'handshake', label: 'Alliance' },
   { re: /incendie atteint le camp/, icon: 'flame', label: 'Incendie' },
-  { re: /entre dans (un nouvel âge|le Néolithique)/, icon: 'milestone', label: 'Nouvel âge' },
+  { re: /entre dans (un nouvel âge|le (Paléolithique|Mésolithique|Néolithique|Chalcolithique)|l'âge du bronze)/, icon: 'milestone', label: 'Nouvel âge' },
 ];
 
 const SAMPLE_DAYS = 30;
@@ -72,6 +72,21 @@ export class HistoryView {
     this.lastSample = bucket;
     this.samples.push({ tick, pops: tribes.map((t) => t.population) });
     if (!this.panel.hidden) this.render();
+  }
+
+  /** Comment a changé la population d'une tribu depuis environ un an (null si on ne le sait pas encore). */
+  trend(tribe: number, tick: number): { delta: number; years: number } | null {
+    if (this.samples.length < 2) return null;
+    const goal = tick - TICKS_PER_YEAR;
+    let past = this.samples[0];
+    for (const s of this.samples) {
+      if (s.tick > goal) break;
+      past = s;
+    }
+    const now = this.samples[this.samples.length - 1];
+    const years = (now.tick - past.tick) / TICKS_PER_YEAR;
+    if (years < 0.25) return null;
+    return { delta: (now.pops[tribe] ?? 0) - (past.pops[tribe] ?? 0), years };
   }
 
   addEvents(events: ChronicleEvent[]): void {
