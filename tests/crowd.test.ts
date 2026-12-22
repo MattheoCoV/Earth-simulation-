@@ -46,7 +46,8 @@ describe('un monde très peuplé', () => {
     expect(Math.abs(fast.starved - slow.starved)).toBeLessThan(4);
     expect(Math.abs(fast.hunger - slow.hunger)).toBeLessThan(0.1);
     expect(Math.abs(fast.thirst - slow.thirst)).toBeLessThan(0.1);
-  });
+    // Deux mondes entiers à simuler : une machine lente y met plus que les 5 s habituelles.
+  }, 30_000);
 });
 
 describe('le feu arrive jusqu’au camp', () => {
