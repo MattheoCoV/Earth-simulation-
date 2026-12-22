@@ -26,12 +26,12 @@ export type Project = (x: number, y: number) => [number, number] | null;
 /** La projection de la carte 2D, sans repli est-ouest (voir drawTies). */
 export const flat = (cam: Camera): Project => (x, y) => [cam.viewW / 2 + (x - cam.cx) * cam.zoom, cam.viewH / 2 + (y - cam.cy) * cam.zoom];
 
-const BADGE: Partial<Record<Status, string>> = { 'en guerre': 'swords', alliée: 'handshake' };
+const BADGE: Partial<Record<Status, string>> = { 'en guerre': 'swords', alliée: 'handshake', liguée: 'handshake' };
 const badgePaths = new Map<string, Path2D>();
 
 /**
  * Les liens entre tribus, de camp à camp : un trait plein vert pour une alliance,
- * des tirets rouge brique pour une guerre. Sur la carte diplomatique, on ajoute les liens plus
+ * des tirets rouge brique pour une guerre, une flèche dorée d'une vassale vers sa suzeraine. Sur la carte diplomatique, on ajoute les liens plus
  * faibles, une icône au milieu du trait, et seuls restent ceux de la tribu choisie (focus).
  */
 export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, tribes: TribeView[], W: number, mode: MapMode = 'normal', focus = -1): void {
@@ -58,7 +58,7 @@ export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: C
     const strong = strengthOf(status) > 0;
     const w = strong ? (diplomacy ? 3 : 2) : 1.5;
     const al = strong ? alpha : alpha * (focus >= 0 ? 0.9 : 0.55);
-    const color = STATUS_COLOR[status].join(',');
+    const color = STATUS_COLOR[status === 'vassale' ? 'suzeraine' : status].join(',');
     ctx.setLineDash(status === 'en guerre' ? [7, 6] : status === 'méfiante' ? [2, 6] : []);
     ctx.lineWidth = w + 2;
     ctx.strokeStyle = `rgba(20,17,13,${al * 0.5})`;
@@ -69,6 +69,17 @@ export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: C
     ctx.lineWidth = w;
     ctx.strokeStyle = `rgba(${color},${al})`;
     ctx.stroke();
+    if (status === 'vassale' || status === 'suzeraine') {
+      // Une flèche vers celle qui reçoit le tribut.
+      const [ex, ey, vx, vy] = status === 'suzeraine' ? [pb[0] - ux * gap, pb[1] - uy * gap, ux, uy] : [pa[0] + ux * gap, pa[1] + uy * gap, -ux, -uy];
+      const r = w * 2.6;
+      ctx.fillStyle = `rgba(${color},${al})`;
+      ctx.beginPath();
+      ctx.moveTo(ex + vx * r, ey + vy * r);
+      ctx.lineTo(ex - vx * r - vy * r, ey - vy * r + vx * r);
+      ctx.lineTo(ex - vx * r + vy * r, ey - vy * r - vx * r);
+      ctx.fill();
+    }
     if (diplomacy && BADGE[status] && len > 70) badges.push([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, status]);
   }
   ctx.setLineDash([]);
@@ -92,7 +103,50 @@ export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: C
   ctx.restore();
 }
 
-const strengthOf = (s: Status) => (s === 'en guerre' ? 2 : s === 'alliée' ? 1 : 0);
+/** Les chemins entre villages : une ligne de terre battue qui ondule un peu, plus large quand c'est une route. */
+export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: TribeView[], W: number): void {
+  const z = cam.zoom;
+  if (z < 6) return;
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const A of tribes) {
+    if (!A.population) continue;
+    for (const [id, state] of A.realm.roads) {
+      const B = tribes[id];
+      if (!B?.population) continue;
+      const path = roadPath(A, B, W);
+      const ox = screenX(cam, A.campX, W) - A.campX * z, oy = cam.viewH / 2 - cam.cy * z;
+      ctx.beginPath();
+      path.forEach(([x, y], k) => (k ? ctx.lineTo(x * z + ox, y * z + oy) : ctx.moveTo(x * z + ox, y * z + oy)));
+      ctx.strokeStyle = `rgba(176,146,106,${0.25 + 0.6 * state})`;
+      ctx.lineWidth = Math.max(1, z * roadWidth(state));
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/** Largeur d'un chemin, en cases. */
+export const roadWidth = (state: number) => 0.012 + 0.03 * state;
+
+/** Le tracé d'un chemin, d'une porte à l'autre, en cases. Le même en 2D et en relief. */
+export function roadPath(A: TribeView, B: TribeView, W: number): [number, number][] {
+  let dx = B.campX - A.campX;
+  dx -= Math.round(dx / W) * W;
+  const dy = B.campY - A.campY;
+  const len = Math.hypot(dx, dy);
+  const n = Math.max(2, Math.ceil(len * 12));
+  // On s'arrête devant le rempart, pas au milieu du village.
+  const edge = Math.min(0.3, 0.45 / Math.max(0.01, len));
+  const out: [number, number][] = [];
+  for (let k = 0; k <= n; k++) {
+    const f = edge + (1 - 2 * edge) * (k / n);
+    const sway = Math.sin(Math.PI * (k / n)) * (0.12 * Math.sin(f * len * 2.1 + A.id) + 0.06 * Math.sin(f * len * 5.3 + B.id));
+    out.push([A.campX + dx * f - (dy / len) * sway, A.campY + dy * f + (dx / len) * sway]);
+  }
+  return out;
+}
+const strengthOf = (s: Status) => (s === 'en guerre' ? 3 : s === 'vassale' || s === 'suzeraine' ? 2 : s === 'alliée' || s === 'liguée' ? 1 : 0);
 
 /**
  * Les régions frappées par une sécheresse (ocre) ou un grand froid (bleu pâle) : un voile doux

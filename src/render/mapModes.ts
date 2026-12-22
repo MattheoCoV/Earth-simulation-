@@ -20,12 +20,15 @@ export const MAP_MODES: { id: MapMode; label: string; icon: string }[] = [
 
 export const STATUS_COLOR: Record<Status, Rgb> = {
   'en guerre': [226, 92, 66],
+  suzeraine: [222, 178, 92],
+  vassale: [198, 140, 60],
+  liguée: [104, 172, 214],
   alliée: [120, 196, 104],
   amicale: [176, 208, 190],
   méfiante: [230, 170, 70],
   neutre: [150, 142, 128],
 };
-export const STATUS_ORDER: Status[] = ['en guerre', 'alliée', 'amicale', 'méfiante', 'neutre'];
+export const STATUS_ORDER: Status[] = ['en guerre', 'suzeraine', 'vassale', 'liguée', 'alliée', 'amicale', 'méfiante', 'neutre'];
 /** La tribu qui regarde, et celles qu'elle n'a jamais rencontrées. */
 export const SELF_COLOR: Rgb = [241, 232, 216];
 export const UNKNOWN_COLOR: Rgb = [92, 86, 78];
@@ -79,8 +82,8 @@ export interface TiePair {
   status: Status;
 }
 
-/** Du plus froid au plus chaud : quand deux tribus ne se voient pas du même œil, on garde l'avis le plus froid. */
-const COLDEST: Status[] = ['en guerre', 'méfiante', 'neutre', 'amicale', 'alliée'];
+/** Les liens de pouvoir d'abord, puis du plus froid au plus chaud : quand deux tribus ne se voient pas du même œil, on garde l'avis le plus froid. */
+const COLDEST: Status[] = ['en guerre', 'suzeraine', 'vassale', 'liguée', 'méfiante', 'neutre', 'amicale', 'alliée'];
 
 /**
  * Les liens à dessiner, une fois par paire de tribus vivantes : guerres et alliances, et si on le
@@ -98,7 +101,7 @@ export function tiePairs(tribes: TribeView[], weak: boolean, focus = -1): TiePai
       if (!had || COLDEST.indexOf(status) < COLDEST.indexOf(had.status)) out.set(key, { a, b, status });
     }
   }
-  return [...out.values()].filter((p) => p.status !== 'neutre' && (weak || p.status === 'en guerre' || p.status === 'alliée'));
+  return [...out.values()].filter((p) => p.status !== 'neutre' && (weak || (p.status !== 'amicale' && p.status !== 'méfiante')));
 }
 
 /** Les tribus qui vivent dans la même région, de proche en proche (la planète fait le tour), les plus grands groupes d'abord. */

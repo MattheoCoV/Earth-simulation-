@@ -50,6 +50,14 @@ describe('cartes à thème', () => {
     expect(seen.get(3)).toEqual(UNKNOWN_COLOR);
   });
 
+  it('diplomatie : un vassal et sa suzeraine ne font qu’un lien, même quand ils se méfient', () => {
+    const tribes = [tribe(0, { ties: [{ id: 1, status: 'vassale', why: '' }] }), tribe(1, { ties: [{ id: 0, status: 'suzeraine', why: '' }] })];
+    const pairs = tiePairs(tribes, false);
+    expect(pairs.length).toBe(1);
+    // La flèche va vers la suzeraine, la tribu 0.
+    expect(pairs[0].status === 'suzeraine' ? pairs[0].b.id : pairs[0].a.id).toBe(0);
+  });
+
   it('âges : une couleur par âge, jusqu’à l’Antiquité', () => {
     expect(AGE_COLORS.length).toBe(AGES.length);
     expect(landColors('ages', [tribe(0, { age: 'Antiquité' })], -1, AGES).get(0)).toEqual(AGE_COLORS[AGES.indexOf('Antiquité')]);

@@ -133,7 +133,7 @@ function beliefsLine(beliefs: { kind: string; name: string }[]): string {
   return beliefs.map((b) => `<i>${b.name}</i>, ${SPIRIT[b.kind] ?? b.kind}`).join(' ; ');
 }
 
-const STATUS_TONE: Record<string, string> = { 'en guerre': 'war', alliée: 'ally', méfiante: 'cold', amicale: 'warm', neutre: '' };
+const STATUS_TONE: Record<string, string> = { 'en guerre': 'war', alliée: 'ally', liguée: 'ally', suzeraine: 'lord', vassale: 'lord', méfiante: 'cold', amicale: 'warm', neutre: '' };
 
 /** Fiche d'une tribu : qui la guide, ce qu'elle traverse, ce qu'elle sait, et ce qu'elle pense de ses voisines. */
 /** Le récit du conteur (IA locale) : pas d'IA, un bouton, en cours, ou le texte. */
@@ -209,6 +209,13 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.site) rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct(t.site === 'grenier' ? t.granary : t.site === 'rempart' ? t.wall : t.hall)}`]);
   if (t.granary >= 0.5 || t.levy > 0)
     rows.push(['Le grain', `${t.levy > 0 ? `Le chef garde ${pct(t.levy)} de chaque récolte pour lui et les métiers` : 'Partagé entre tous'}${t.grudge > 0.35 ? ', et la colère monte' : t.grudge > 0.15 ? ', et certains grondent' : ''}`]);
+  const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
+  if (r.overlord >= 0) {
+    const mood = r.strain > 0.6 ? 'Elle est prête à rompre' : r.strain > 0.35 ? 'Elle s’en plaint' : 'Elle lui est fidèle';
+    rows.push(['Sa suzeraine', `${nameOf(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
+  }
+  if (r.vassals.length) rows.push([r.kingdom ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(nameOf))}, qui ${r.vassals.length > 1 ? 'lui versent' : 'lui verse'} un tribut`]);
+  if (r.league) rows.push(['Sa ligue', `Ligue de ${r.league}, avec ${listFr(v.tribes.filter((o) => o.id !== id && o.population && o.realm.league === r.league).map((o) => o.name))}`]);
   const w = wordsLine(t.words);
   if (w) rows.push(['Sa langue', w]);
   const b = beliefsLine(t.beliefs);
@@ -226,7 +233,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
       const o = v.tribes[tie.id];
       return `<li>
         <button class="tribe-link" data-tribe="${o.id}"><span class="mark" style="background:rgb(${o.color.join(',')})"></span>${o.name}</button>
-        <span class="status ${STATUS_TONE[tie.status]}">${tie.status === 'en guerre' ? icon('swords', 15) : tie.status === 'alliée' ? icon('handshake', 15) : ''}${tie.status}</span>
+        <span class="status ${STATUS_TONE[tie.status]}">${tie.status === 'en guerre' ? icon('swords', 15) : tie.status === 'alliée' || tie.status === 'liguée' ? icon('handshake', 15) : ''}${tie.status}</span>
         ${tie.why ? `<p>${tie.why}.</p>` : ''}
       </li>`;
     })
@@ -249,7 +256,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>Tribu ${t.name}</h2>
-    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.city ? ` · cité de ${t.city}` : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
+    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.realm.kingdom ? ' · un royaume' : ''}${t.city ? ` · cité de ${t.city}` : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
     ${
       t.population
         ? `<div class="acts">
@@ -331,6 +338,8 @@ export function renderLegend(): string {
       ${row(line('rgba(86,204,242,0.8)', true), 'Le pays qu’elle parcourt de temps en temps.')}
       ${row(line('rgb(143,179,106)', false), 'Deux tribus alliées.')}
       ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
+      ${row(line('rgb(222,178,92)', false), 'Une vassale et sa suzeraine (la flèche va vers celle qui reçoit le tribut).')}
+      ${row(line('rgb(176,146,106)', false), 'Un chemin, ou une route s’il est large.')}
       ${row(icon('wheat', 16), 'Un champ semé près du camp ; plus tard, des huttes : un village, qui grandit en cercles autour du feu.')}
       ${row(icon('wheat', 16), 'Dans un village : le grenier sur pilotis, le puits, puis un temple ou la grande maison du chef.')}
       ${row(icon('box', 16), 'Une cité : des maisons de brique, un rempart et sa porte, des scribes. Avec l’écriture, elle entre dans l’Antiquité.')}

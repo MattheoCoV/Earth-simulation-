@@ -188,8 +188,15 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **Cité** : plus de 130 habitants, un grenier, un temple ou un palais, des métiers. Elle reçoit un nom et des maisons de brique ; elle cesse d'être une cité si elle se vide.
     - **Grandir encore** : des scribes et des règles écrites repoussent la limite de ceux qui peuvent vivre ensemble au-delà de 200.
     - **L'Antiquité** : une cité et l'écriture, avec ou sans métal.
-    - Les routes viendront avec l'étape 33, où la distance compte.
-33. **Soumettre ou s'allier** : conquête, tribut, serments, vassaux, ligues, successions.
+33. **Soumettre ou s'allier** (`society/realm.ts`) :
+    - **Exiger** : un chef ambitieux dont le village déborde ou dont le palais a besoin de grain demande une part des récoltes à un voisin plus faible. Il cède, ou refuse et risque la guerre. Une victoire peut soumettre au lieu de piller.
+    - **Jurer** : un village menacé ou affamé offre sa fidélité contre une protection. Une alliance très inégale peut finir de la même façon.
+    - **Tenir** : le tribut part chaque année et se perd en partie en chemin. La faim, la distance et les rancunes usent la fidélité ; un suzerain généreux et des croyances communes l'entretiennent. Un suzerain doit défendre ses vassaux.
+    - **Rompre** : le serment est juré à une personne. À la mort du chef, chaque vassal jure de nouveau ou s'en va, et d'autres peuvent suivre.
+    - **Ligues** : trois villages alliés et de force comparable se promettent une défense commune, sans maître.
+    - **Successions** : quand le chef a un palais et du grain à lui, son enfant hérite. Un frère ou un rival peut contester et diviser la tribu.
+    - **Routes** : à force d'allées et venues, un chemin devient une route, qui rapproche les villages. Des villages voisins se rendent visite et échangent leurs surplus.
+    - Un vassal peut avoir ses propres vassaux. Le jeu reconnaît un royaume (une cité ou un palais, et au moins deux vassaux), il ne le décide jamais.
 34. **Empires** : provinces, gouverneurs, relais, révoltes, effondrement.
 35. **Le reste de l'époque** : fer, chevaux, navires, monnaie, lois, conseils et citoyens.
 

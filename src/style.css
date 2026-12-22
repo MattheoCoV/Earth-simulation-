@@ -410,6 +410,7 @@ body:has(#history:not([hidden])) #map-tools { display: none; }
 .status { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
 .status.war { color: var(--warn); }
 .status.ally { color: #8fb36a; }
+.status.lord { color: #deb25c; }
 .status.warm { color: var(--ink); }
 
 /* Les gestes pratiques de la fiche de tribu, puis ses gens, son âge, ses savoirs. */

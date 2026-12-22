@@ -5,6 +5,9 @@ import { icon } from './icons';
 
 const STATUS_NAMES: Record<Status, [string, string]> = {
   'en guerre': ['guerre', 'guerres'],
+  suzeraine: ['vassale', 'vassales'],
+  vassale: ['vassale', 'vassales'],
+  liguée: ['lien de ligue', 'liens de ligue'],
   alliée: ['alliance', 'alliances'],
   amicale: ['amitié', 'amitiés'],
   méfiante: ['méfiance', 'méfiances'],
@@ -15,7 +18,7 @@ const DASH: Partial<Record<Status, string>> = { 'en guerre': '6 5', méfiante: '
 const sw = (c: number[]) => `<span class="sw" style="background:rgb(${c.join(',')})"></span>`;
 const sws = (g: TribeView[]) => g.slice(0, 3).map((t) => sw(t.color)).join('');
 const line = (s: Status) =>
-  `<svg width="26" height="8" aria-hidden="true"><line x1="2" y1="4" x2="24" y2="4" stroke="rgb(${STATUS_COLOR[s].join(',')})" stroke-width="${s === 'en guerre' || s === 'alliée' ? 3 : 2}" stroke-linecap="round" ${DASH[s] ? `stroke-dasharray="${DASH[s]}"` : ''}/></svg>`;
+  `<svg width="26" height="8" aria-hidden="true"><line x1="2" y1="4" x2="24" y2="4" stroke="rgb(${STATUS_COLOR[s].join(',')})" stroke-width="${s !== 'amicale' && s !== 'méfiante' ? 3 : 2}" stroke-linecap="round" ${DASH[s] ? `stroke-dasharray="${DASH[s]}"` : ''}/></svg>`;
 
 /** La clé de la carte à thème affichée : ce que veulent dire les couleurs et les traits. */
 export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, ages: string[], worldW: number): string {
@@ -47,9 +50,10 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
     return `<h2>${sw(SELF_COLOR)}Vu par ${escapeHtml(f.name)}</h2><ul>${rows.join('')}</ul>${acts}`;
   }
   const pairs = tiePairs(tribes, true);
-  const rows = STATUS_ORDER.filter((s) => s !== 'neutre').map((s) => {
-    const n = pairs.filter((p) => p.status === s).length;
-    return `<li class="${n ? '' : 'none'}">${line(s)}${STATUS_NAMES[s][n > 1 ? 1 : 0].replace(/^./, (c) => c.toUpperCase())}<b>${n}</b></li>`;
+  const rows = STATUS_ORDER.filter((s) => s !== 'neutre' && s !== 'suzeraine').map((s) => {
+    // Une vassale et sa suzeraine : un seul lien, quel que soit le côté d'où on le regarde.
+    const n = pairs.filter((p) => p.status === s || (s === 'vassale' && p.status === 'suzeraine')).length;
+    return `<li class="${n ? '' : 'none'}">${line(s === 'vassale' ? 'suzeraine' : s)}${STATUS_NAMES[s][n > 1 ? 1 : 0].replace(/^./, (c) => c.toUpperCase())}<b>${n}</b></li>`;
   });
   return `<h2>Diplomatie</h2><ul>${rows.join('')}</ul><p>Touchez une tribu pour voir le monde à travers elle.</p>${acts}`;
 }
