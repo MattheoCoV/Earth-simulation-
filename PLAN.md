@@ -242,7 +242,7 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
 - **Six façons de bâtir** (`society/culture.ts`) : maisons rondes, longues maisons, terrasses de terre, pilotis, tentes de feutre, toits d'herbe. Chacune a son abri de camp, sa maison de village, sa maison de cité, son grenier, son temple, sa maison de chef et son rempart. Un peuple reçoit au départ celle qu'inspire son pays, plutôt une que les autres n'ont pas.
 - **Une culture se transmet** : une tribu qui se sépare garde la façon de bâtir de ses parents, mais change souvent de motif ou de couleur. Si elle s'installe dans un pays où ses maisons ne tiennent pas, elle apprend à bâtir autrement, comme ses amis du même pays s'il y en a.
 - **Le pays donne les matériaux** : terre rouge de la savane, bois sombre de la taïga, brique pâle du désert…
-- **Le plan du village** suit la culture : cercles, rues ou blocs serrés. Personne ne bâtit dans une rivière, et le rempart s'interrompt là où elle passe (`render/village.ts`).
+- **Le plan du village** suit la culture. Personne ne bâtit dans une rivière, et le rempart s'interrompt là où elle passe (`render/village.ts`).
 - Les bâtiments sont décrits une seule fois (`render/buildings.ts`), pour la carte 2D et la vue en relief. Rien de tout cela n'utilise le hasard de la partie : une même graine donne la même histoire qu'avant.
 
 ### Des villages qui grandissent avec leurs habitants (Mat, 22/12)
@@ -251,6 +251,17 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
 - **Champs** (`render/fields.ts`) : la terre défrichée (`Tribe.tilled`) suit ce que la tribu sème, donc sa population et ses outils. Le pays autour du camp est découpé en parcelles irrégulières : en bandes au bord des rivières, en travers des pentes, plus longues ou plus rondes selon la culture. On défriche d'abord la terre proche, plate, fertile et près de l'eau. Une parcelle déjà ouverte ne bouge plus. Quand la tribu diminue, les plus lointaines retournent en friche.
 - **Chemins** : la largeur dépend du passage. Les ruelles se rejoignent en une grande rue jusqu'à la porte sud ; les sentiers des champs s'élargissent en approchant du village ; les routes sont plus larges près des grands villages et contournent le rempart.
 - **Territoire** (`growLand`) : environ une case pour trois habitants, gagnée de proche en proche, vite en plaine fertile, mal en montagne, jamais sur la mer. Entre voisins, la frontière se fixe là où chacun est aussi présent. Avant, un village de 100 personnes qui ne bougeait plus finissait avec 3 cases.
+
+### Des villages que personne n'a dessinés (Mat, 22/12)
+
+- **Dans les murs** (`render/village.ts`) : chaque tribu a son propre plan, et chaque maison sa taille et son orientation. Cours de famille pour les maisons rondes, pâtés mitoyens posés de travers pour les terrasses, ruelles courbes pour les pilotis, tentes éparpillées dos au vent, longues maisons presque parallèles qui dévient peu à peu vers la gauche (mesuré au Néolithique, [Müller-Scheeßel et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC6953813/)). Le rempart n'est plus un ovale parfait.
+- **Hors les murs** (`outskirts` dans `render/fields.ts`), à partir d'une cinquantaine d'habitants, jusqu'à 3 maisons sur 10 :
+  - les fermes, au milieu des champs (Thucydide, II, 14 et 16 : la plupart des Athéniens vivaient à la campagne) ;
+  - la forge, si la tribu connaît un métal, au bord du chemin près de la porte : feu, fumée et clients de passage ([forge du XIIe siècle](https://the-past.com/feature/iron-in-the-time-of-anarchy-investigating-a-smithy-site-forged-in-12th-century-civil-war/)) ;
+  - la tannerie, si elle sait coudre le cuir, près de l'eau et loin des maisons, à cause de l'odeur : on y fait vêtements et chaussures ;
+  - le four du potier, à l'écart et près de l'eau, comme au Céramique d'Athènes ;
+  - les chasseurs, plus loin que les fermes (choix du jeu, pas une source précise).
+- C'est du décor : les habitants ne vont pas encore travailler dans ces maisons.
 
 ---
 

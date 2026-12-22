@@ -6,8 +6,10 @@ import type { Waterways } from '../world/waterways';
 /**
  * Le plan d'un camp ou d'un village, en cases par rapport à son centre. Partagé par la carte 2D et la vue en relief.
  *
- * Un camp dispose ses huttes autour du feu. Un village suit la manière de son peuple : en cercles, en rues,
- * en blocs serrés… Chaque nouvelle maison prend la place suivante du plan : les autres ne bougent pas.
+ * Un camp dispose ses huttes autour du feu. Un village suit la manière de son peuple : cours de famille, ruelles
+ * courbes, blocs mitoyens… mais personne ne l'a dessiné d'avance : chacun bâtit où il peut, à sa taille, tourné
+ * à peu près comme ses voisins. Chaque nouvelle maison prend la place suivante : les autres ne bougent pas.
+ * Une partie des gens vit hors les murs, près de son travail : voir outskirts dans fields.ts.
  */
 
 /** Le grenier, le puits, et le temple ou la maison du chef : une cour à l'est du feu. */
@@ -20,8 +22,11 @@ export interface Home {
   y: number;
   /** Côté de la porte, en radians (0 : vers le sud, π/2 : vers l'est). */
   rot: number;
+  /** Une famille nombreuse ou aisée bâtit plus grand (1 : maison ordinaire). */
+  size: number;
 }
 export interface VillagePlan {
+  /** Les maisons du bourg lui-même, à l'intérieur du rempart. */
   homes: Home[];
   /** Rayon du village (d'est en ouest) : le rempart passe là, le champ commence juste après. */
   radius: number;
@@ -48,54 +53,135 @@ const RADIUS = 0.4;
 /** Vers le centre du village. */
 const inward = (x: number, y: number) => Math.atan2(-x, -y);
 
-/** Places du plan, de la plus proche du centre à la plus lointaine. */
-function seats(tradition: Tradition): Home[] {
-  const out: (Home & { d: number })[] = [];
-  const put = (x: number, y: number, rot: number, d = Math.hypot(x, y / FLAT)) => {
+/** Demi-largeur et demi-longueur au sol d'une maison de taille 1, toit compris, en cases. */
+const FOOTPRINT: Record<Tradition, [number, number]> = {
+  ronde: [0.049, 0.049],
+  longue: [0.047, 0.062],
+  terrasse: [0.046, 0.043],
+  pilotis: [0.047, 0.052],
+  feutre: [0.046, 0.046],
+  tertre: [0.051, 0.055],
+};
+
+/** Vrai si deux maisons, chacune tournée à sa façon, se touchent ou laissent moins de `gap` entre elles. */
+export function clash(a: Home, b: Home, tradition: Tradition, gap = 0): boolean {
+  const [hw, hd] = FOOTPRINT[tradition], dx = b.x - a.x, dy = b.y - a.y;
+  if (Math.hypot(dx, dy) > Math.hypot(hw, hd) * (a.size + b.size) + gap) return false;
+  // Deux rectangles sont séparés s'ils le sont le long d'un de leurs côtés.
+  for (const rot of [a.rot, a.rot + Math.PI / 2, b.rot, b.rot + Math.PI / 2]) {
+    const ux = Math.sin(rot), uy = Math.cos(rot);
+    const half = (h: Home) => h.size * (hd * Math.abs(Math.cos(h.rot - rot)) + hw * Math.abs(Math.sin(h.rot - rot)));
+    if (Math.abs(dx * ux + dy * uy) >= half(a) + half(b) + gap) return false;
+  }
+  return true;
+}
+
+/** Places tenues prêtes : de quoi loger le plus grand village, même si une rivière en prend une partie. */
+const SEATS = MAX_HOMES + 60;
+/** L'angle d'or : des points qui s'écartent du centre en remplissant l'espace sans jamais s'aligner. */
+const GOLDEN = 2.39996;
+
+/**
+ * Places d'un village, dans l'ordre où l'on y bâtit, du centre vers le dehors. `seed` est propre à chaque tribu :
+ * deux villages du même peuple se ressemblent sans être pareils.
+ */
+function seats(tradition: Tradition, seed: number): Home[] {
+  const out: Home[] = [], [hw, hd] = FOOTPRINT[tradition];
+  let calls = 0;
+  const rnd = () => hash(seed * 7919 + ++calls, 17);
+  /** Entre -a et a. */
+  const give = (a: number) => (rnd() * 2 - 1) * a;
+  const free = (x: number, y: number) => {
     // Le feu, la cour du grenier et du temple, l'enclos des bêtes restent libres.
-    if (Math.hypot(x, y) < 0.13) return;
-    if (x > 0.06 && x < 0.4 && y > -0.21 && y < 0.18) return;
-    if (x > -0.27 && x < 0.03 && y > 0.15 && y < 0.35) return;
+    if (Math.hypot(x, y) < 0.14) return false;
+    if (x > 0.06 && x < 0.4 && y > -0.21 && y < 0.18) return false;
+    if (x > -0.27 && x < 0.03 && y > 0.15 && y < 0.35) return false;
     // La grande rue, du feu à la porte du sud.
-    if (Math.abs(x) < 0.07 && y > 0) return;
-    out.push({ x, y, rot, d });
+    return !(Math.abs(x) < 0.085 && y > 0);
   };
-  if (tradition === 'pilotis' || tradition === 'longue') {
-    // Des rues d'est en ouest ; les longues maisons les bordent de leur grand côté, celles sur pilotis de leur façade.
-    const side = tradition === 'longue', step = side ? 0.142 : 0.108;
-    const rows = side ? [0.145, 0.25, 0.4, 0.505, 0.655, 0.76, 0.91, 1.015] : [0.165, 0.31, 0.44, 0.585, 0.715, 0.86, 0.99];
-    for (let r = 0; r < rows.length; r++)
-      for (const s of [-1, 1])
-        for (let k = -10; k <= 10; k++) {
-          const x = (k + (r % 2) * 0.5) * step, y = s * rows[r];
-          // Chacun ouvre sur la rue qui passe devant chez lui.
-          const front = (r % 2 ? 1 : -1) * s > 0 ? 0 : Math.PI;
-          put(x, y, front);
-        }
-  } else if (tradition === 'terrasse') {
-    // Des maisons mitoyennes, par blocs séparés de ruelles.
-    for (let j = -12; j <= 12; j++)
-      for (let k = -12; k <= 12; k++) {
-        const x = k * 0.092 + Math.floor((k + 6) / 3) * 0.022 - 0.044, y = j * 0.092 + Math.floor((j + 6) / 2) * 0.026 - 0.078;
-        put(x, y, (j + 12) % 2 ? 0 : Math.PI);
+  const put = (x: number, y: number, rot: number, gap: number, size = 0.84 + 0.3 * rnd() ** 1.5) => {
+    const h = { x, y, rot, size };
+    if (free(x, y) && !out.some((o) => clash(o, h, tradition, gap))) out.push(h);
+  };
+  /** Le k-ième endroit en s'éloignant du feu, un peu au hasard. */
+  const spin = rnd() * 6.28;
+  const spot = (k: number, apart: number): [number, number] => {
+    const r = 0.15 + apart * 0.36 * (Math.sqrt(k + 1) - 1), a = spin + k * GOLDEN;
+    return [Math.cos(a) * r + give(apart * 0.3), (Math.sin(a) * r + give(apart * 0.3)) * 0.92];
+  };
+
+  if (tradition === 'pilotis') {
+    // Des ruelles qui serpentent, bordées de façades ; par endroits, un jardin au lieu d'une maison.
+    const lean = give(0.6), bend = give(0.35), wave = 0.03 + 0.03 * rnd(), phase = rnd() * 6.28;
+    const rows = [-0.99, -0.86, -0.715, -0.585, -0.44, -0.31, -0.165, 0, 0.15, 0.31, 0.44, 0.585, 0.715, 0.86, 0.99];
+    const all: Home[] = [];
+    rows.forEach((row, r) => {
+      for (let u = -1.1 + rnd() * 0.1; u < 1.1; u += 0.112 + 0.03 * rnd()) {
+        if (rnd() < 0.1) continue;
+        const v = row + bend * u * u * 0.5 + wave * Math.sin(u * 5 + phase + row * 2) + give(0.012), slope = bend * u + wave * 5 * Math.cos(u * 5 + phase + row * 2);
+        const x = u * Math.cos(lean) - v * Math.sin(lean), y = u * Math.sin(lean) + v * Math.cos(lean);
+        all.push({ x, y, rot: (r % 2 ? 0 : Math.PI) - lean - Math.atan(slope) + give(0.14), size: 0.84 + 0.28 * rnd() ** 1.5 });
       }
-  } else {
-    // Des cercles autour du feu, plus ou moins serrés, toutes les portes vers le centre.
-    const gap = tradition === 'feutre' ? 0.122 : tradition === 'tertre' ? 0.13 : 0.112;
-    const loose = tradition === 'tertre' ? 0.03 : 0.008;
-    for (let ring = 0; ring < 9; ring++) {
-      const r = 0.185 + ring * (gap + 0.002), n = Math.floor((Math.PI * 2 * r * 0.93) / gap);
-      for (let k = 0; k < n; k++) {
-        // En partant du nord, une fois à gauche, une fois à droite : le village grandit des deux côtés.
-        const a = -Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * ((Math.PI * 2) / n) + (ring % 2) * (Math.PI / n);
-        const x = Math.cos(a) * r + (hash(ring * 50 + k, 11) - 0.5) * loose, y = (Math.sin(a) * r + (hash(ring * 50 + k, 12) - 0.5) * loose) * 0.92;
-        put(x, y, inward(x, y), ring + k * 0.001);
+    });
+    all.sort((a, b) => Math.hypot(a.x, a.y / FLAT) - Math.hypot(b.x, b.y / FLAT));
+    for (const h of all) put(h.x, h.y, h.rot, 0.006, h.size);
+  } else if (tradition === 'longue') {
+    // Chaque longue maison a sa cour. Elles ont presque la même orientation, mais chaque génération la reproduit à l'œil
+    // et dévie un peu vers la gauche, comme on l'a mesuré dans les villages néolithiques d'Europe centrale.
+    const lean = rnd() * Math.PI;
+    for (let k = 0; k < 2600 && out.length < SEATS; k++) put(...spot(k, 0.135), lean + Math.min(0.5, out.length * 0.005) + give(0.13) + (rnd() < 0.5 ? Math.PI : 0), 0.018);
+  } else if (tradition === 'feutre') {
+    // Les tentes s'éparpillent ; toutes tournent le dos au vent du nord, chacune à peu près.
+    for (let k = 0; k < 2600 && out.length < SEATS; k++) put(...spot(k, 0.12), 0.35 + give(0.45), 0.014);
+  } else if (tradition === 'terrasse') {
+    // Des pâtés de maisons mitoyennes, chacun posé de travers par rapport au suivant, avec des ruelles tordues.
+    const lean = give(0.5);
+    for (let k = 0; k < 500 && out.length < SEATS; k++) {
+      const [cx, cy] = spot(k, 0.235), a = lean + give(0.38), wide = rnd() < 0.55 ? 3 : 2;
+      for (let j = 0; j < 2; j++) {
+        let u = -wide * 0.046 + give(0.03);
+        for (let i = 0; i < wide; i++) {
+          const size = 0.82 + 0.28 * rnd(), v = (j ? 1 : -1) * (hd * size + 0.001);
+          u += hw * size;
+          if (rnd() > 0.08) put(cx + u * Math.cos(a) + v * Math.sin(a), cy - u * Math.sin(a) + v * Math.cos(a), a + (j ? 0 : Math.PI), 0, size);
+          u += hw * size + 0.001;
+        }
       }
     }
+  } else if (tradition === 'ronde') {
+    // Des enclos de famille : quelques cases rondes autour d'une cour, les portes vers la cour.
+    for (let k = 0; k < 900 && out.length < SEATS; k++) {
+      const [cx, cy] = spot(k, 0.23), n = 3 + Math.floor(rnd() * 3.5), r = 0.07 + n * 0.009, start = rnd() * 6.28;
+      for (let i = 0; i < n; i++) {
+        const a = start + (i / n) * 6.28 + give(0.2), d = r + give(0.012);
+        put(cx + Math.cos(a) * d, cy + Math.sin(a) * d, Math.atan2(-Math.cos(a), -Math.sin(a)) + give(0.35), 0.006);
+      }
+    }
+  } else {
+    // Des hameaux serrés : on se colle au voisin pour avoir chaud, la porte à l'abri du vent.
+    const lee = rnd() * 6.28;
+    for (let k = 0; k < 900 && out.length < SEATS; k++) {
+      const [cx, cy] = spot(k, 0.21), n = 2 + Math.floor(rnd() * 3), a = lee + give(0.6), turn = rnd() * 6.28;
+      for (let i = 0; i < n; i++) put(cx + Math.cos(turn + i * 2.2) * 0.07 * Math.min(1, i + 0.4), cy + Math.sin(turn + i * 2.2) * 0.07 * Math.min(1, i + 0.4), a + give(0.3) + (rnd() < 0.25 ? Math.PI / 2 : 0), 0.008);
+    }
   }
-  return out.sort((a, b) => a.d - b.d).map(({ x, y, rot }) => ({ x, y, rot }));
+  // Les derniers venus se glissent où il reste de la place entre les cours.
+  if (tradition === 'ronde' || tradition === 'tertre') {
+    const edge = out.reduce((m, h) => Math.max(m, Math.hypot(h.x, h.y)), 0);
+    for (let k = 0; k < 1500; k++) {
+      const [x, y] = spot(k, 0.11);
+      if (Math.hypot(x, y) < edge) put(x, y, inward(x, y) + give(0.9), 0.012, 0.8 + 0.15 * rnd());
+    }
+  }
+  const far = (h: Home) => Math.hypot(h.x, h.y / FLAT);
+  return out.sort((a, b) => far(a) - far(b));
 }
-const places = new Map<Tradition, Home[]>();
+const places = new Map<string, Home[]>();
+
+/** Combien de maisons compte la tribu en tout. */
+const homesOf = (t: Pick<Plannable, 'population' | 'shelter'>) => (t.shelter < 0.12 ? 0 : Math.max(1, Math.ceil(t.population / PER_HOME)));
+/** Celles qui sont hors les murs, près des champs et des bois : personne dans un hameau, plus d'une sur quatre dans un bourg. */
+export const outerHomes = (t: Plannable) => (t.village ? Math.min(40, Math.max(0, Math.floor((homesOf(t) - 8) * 0.3))) : 0);
 
 type Plannable = Pick<TribeView, 'id' | 'population' | 'shelter' | 'village' | 'culture' | 'campX' | 'campY'>;
 /** Vrai si un point, donné par rapport au centre du camp, est au sec. */
@@ -103,24 +189,28 @@ type Dry = (x: number, y: number, margin: number) => boolean;
 
 const plans = new WeakMap<Waterways, Map<string, VillagePlan>>();
 export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
-  const n = t.shelter < 0.12 ? 0 : Math.max(1, Math.ceil(t.population / PER_HOME));
-  const key = `${t.village ? t.culture.tradition : t.id}/${n}/${t.campX},${t.campY}`;
+  const n = homesOf(t) - outerHomes(t);
+  const key = `${t.village ? t.culture.tradition : ''}/${t.id}/${n}/${t.campX},${t.campY}`;
   let known = plans.get(waters);
   if (!known || known.size > 400) plans.set(waters, (known = new Map()));
   let plan = known.get(key);
   if (!plan) {
     const dry: Dry = (x, y, margin) => !waters.isWet(t.campX + x, t.campY + y, margin);
-    const homes = !n ? [] : t.village ? village(t.culture.tradition, n, dry) : camp(t.id, n, dry);
+    const homes = !n ? [] : t.village ? village(t.culture.tradition, t.id, n, dry) : camp(t.id, n, dry);
     const reach = t.village ? homes.reduce((m, h) => Math.max(m, Math.hypot(h.x, h.y / FLAT)), 0) : 0;
     const radius = Math.max(RADIUS, reach + 0.075);
-    known.set(key, (plan = { homes, radius, wall: wallSpots(1, radius).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius) : [] }));
+    known.set(key, (plan = { homes, radius, wall: wallSpots(1, radius, t.id + 1).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius, FOOTPRINT[t.culture.tradition][1]) : [] }));
   }
   return plan;
 }
 
-function village(tradition: Tradition, n: number, dry: Dry): Home[] {
-  let all = places.get(tradition);
-  if (!all) places.set(tradition, (all = seats(tradition)));
+function village(tradition: Tradition, id: number, n: number, dry: Dry): Home[] {
+  const key = `${tradition}/${id}`;
+  let all = places.get(key);
+  if (!all) {
+    if (places.size > 300) places.clear();
+    places.set(key, (all = seats(tradition, id + 1)));
+  }
   // Personne ne bâtit dans la rivière : la maison prend la place suivante.
   return all.filter((h) => dry(h.x, h.y, 0.045)).slice(0, Math.min(n, MAX_HOMES));
 }
@@ -128,7 +218,7 @@ function village(tradition: Tradition, n: number, dry: Dry): Home[] {
 /** Un camp de passage : les huttes en arc autour du feu, pas du côté du champ (à l'est). */
 function camp(id: number, n: number, dry: Dry): Home[] {
   const homes: Home[] = [];
-  const add = (x: number, y: number) => homes.push({ x, y, rot: inward(x, y) });
+  const add = (x: number, y: number) => homes.push({ x, y, rot: inward(x, y) + (hash(id * 31 + homes.length, 5) - 0.5) * 0.7, size: 0.88 + 0.22 * hash(id * 31 + homes.length, 6) });
   const first = Math.min(8, n);
   for (let k = 0; k < first; k++) {
     const a = 0.9 + ((k + 0.5) / first) * (Math.PI * 2 - 1.8) + (hash(id * 31 + k, 3) - 0.5) * 0.3;
@@ -147,14 +237,14 @@ function camp(id: number, n: number, dry: Dry): Home[] {
  * Les rues : une grande rue va du feu à la porte, et chacun rejoint, depuis son seuil, le chemin le plus commode
  * parmi ceux que les autres ont déjà tracés. Plus il passe de monde quelque part, plus le chemin y est large.
  */
-function streets(homes: Home[], radius: number): Lane[] {
+function streets(homes: Home[], radius: number, deep: number): Lane[] {
   interface Node { x: number; y: number; up: number; far: number; use: number }
   const nodes: Node[] = [{ x: 0, y: 0.05, up: -1, far: 0, use: 0 }];
   const gate = radius * FLAT + 0.03, steps = Math.ceil((gate - 0.05) / 0.08);
-  for (let k = 1; k <= steps; k++) nodes.push({ x: 0.012 * Math.sin(k * 1.3) * (k < steps ? 1 : 0), y: 0.05 + ((gate - 0.05) * k) / steps, up: k - 1, far: (k * 0.08) / 2, use: 0 });
+  for (let k = 1; k <= steps; k++) nodes.push({ x: 0.02 * Math.sin(k * 1.3) * (k < steps ? 1 : 0), y: 0.05 + ((gate - 0.05) * k) / steps, up: k - 1, far: (k * 0.08) / 2, use: 0 });
   const main = nodes.length;
   for (const h of [...homes].sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))) {
-    const x = h.x + Math.sin(h.rot) * 0.062, y = h.y + Math.cos(h.rot) * 0.062;
+    const door = deep * h.size + 0.008, x = h.x + Math.sin(h.rot) * door, y = h.y + Math.cos(h.rot) * door;
     let up = 0, best = Infinity;
     nodes.forEach((n, k) => {
       let c = Math.hypot(n.x - x, n.y - y) + 0.5 * n.far;
@@ -169,7 +259,9 @@ function streets(homes: Home[], radius: number): Lane[] {
   const out: Lane[] = [];
   for (let k = main; k < nodes.length; k++) {
     const a = nodes[k], b = nodes[a.up];
-    out.push({ pts: [[a.x, a.y], [b.x, b.y]], w: [width(a.use), width(Math.min(b.use, a.use * 1.5))] });
+    // Un sentier usé par les pas n'est jamais tout à fait droit.
+    const bow = (hash(k, 23) - 0.5) * 0.24, wa = width(a.use), wb = width(Math.min(b.use, a.use * 1.5));
+    out.push({ pts: [[a.x, a.y], [(a.x + b.x) / 2 - (b.y - a.y) * bow, (a.y + b.y) / 2 + (b.x - a.x) * bow], [b.x, b.y]], w: [wa, (wa + wb) / 2, wb] });
   }
   // Tout le village emprunte la grande rue pour sortir : elle s'élargit vers la porte.
   const street = nodes.slice(0, main), wide = Math.min(0.075, 0.018 + 0.0065 * Math.sqrt(homes.length));
@@ -187,15 +279,23 @@ function toSegment(px: number, py: number, ax: number, ay: number, bx: number, b
 /**
  * Le rempart, en segments autour du village (position, angle le long du mur), avec une porte au sud.
  * On n'en renvoie que ce qui est déjà élevé : il se ferme peu à peu, en partant de la porte.
+ * Avec un `seed`, il suit les maisons et le terrain : son tracé se gonfle par endroits, vers le dehors.
  */
-export function wallSpots(built: number, radius = RADIUS): [number, number, number][] {
+export function wallSpots(built: number, radius = RADIUS, seed = 0): [number, number, number][] {
   const N = 2 * Math.round((24 * radius) / RADIUS);
   const out: [number, number, number][] = [];
+  const p1 = hash(seed, 31) * 6.28, p2 = hash(seed, 32) * 6.28;
+  const at = (a: number): [number, number] => {
+    // Rien ne bouge près de la porte.
+    const r = radius + (seed ? 0.011 * (1 - Math.sin(a)) * (1 + 0.6 * Math.sin(2 * a + p1) + 0.4 * Math.sin(3 * a + p2)) : 0);
+    return [Math.cos(a) * r, Math.sin(a) * r * FLAT];
+  };
   for (let k = 1; k <= N / 2 - 1; k++)
     for (const side of [1, -1]) {
       if (out.length >= Math.round(built * (N - 2))) return out;
       const a = Math.PI / 2 + side * (k + 0.5) * ((Math.PI * 2) / N);
-      out.push([Math.cos(a) * radius, Math.sin(a) * radius * FLAT, Math.atan2(Math.cos(a) * FLAT, -Math.sin(a))]);
+      const [x, y] = at(a), [x0, y0] = at(a - 0.02), [x1, y1] = at(a + 0.02);
+      out.push([x, y, Math.atan2(y1 - y0, x1 - x0)]);
     }
   return out;
 }

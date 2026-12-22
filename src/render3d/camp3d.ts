@@ -6,7 +6,7 @@ import { Biome } from '../world/biomes';
 import { Batch, drape, drapeGlow, drapeLanes, drapePlots, merge, tint } from './batch';
 import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
-import { type Kind, dwelling } from '../render/buildings';
+import { HEARTHS, type Kind, dwelling } from '../render/buildings';
 import { tribePalette } from '../render/materials';
 import { fieldPlan, isSown, plotColor } from '../render/fields';
 import { GRANARY, HALL, WELL, villagePlan, wallFacing } from '../render/village';
@@ -273,10 +273,10 @@ export class Camp3D {
       this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)}`, () => drape(heights, x, y, ground, ground, true, [124, 106, 76], true));
       if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)}`, () => drapeLanes(heights, x, y, plan.lanes, STREET));
       const fields = fieldPlan(t, o.tribes, waters);
+      if (fields.lanes.length) this.decal(`s${t.id}`, `${pos},${fields.key}`, () => drapeLanes(heights, x, y, fields.lanes, STREET));
       if (fields.plots.length) {
         const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length;
         this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)}`, () => drapePlots(heights, x, y, fields.plots, (f) => plotColor(f, isSown(t, f), ripe * 0.74)));
-        if (fields.lanes.length) this.decal(`s${t.id}`, `${pos},${fields.key}`, () => drapeLanes(heights, x, y, fields.lanes, STREET));
         if (o.zoom >= 40 && t.crop > 0.02) {
           const hgt = 0.006 + 0.014 * ripe;
           for (const f of fields.plots) {
@@ -309,9 +309,23 @@ export class Camp3D {
       };
       const home = dwelling(t), size = HOME_SIZE[home] * (0.6 + 0.4 * Math.min(1, t.shelter));
       plan.homes.forEach((h, n) => {
-        // Pas deux maisons tout à fait pareilles : un peu plus haute, plus large ou plus claire.
+        // Pas deux maisons tout à fait pareilles : un peu plus haute ou plus claire.
         const v = hash(t.id * 13 + n, 1), v2 = hash(t.id * 13 + n, 2);
-        build(home, x + h.x, y + h.y, size * (0.95 + 0.1 * v), h.rot + (hash(t.id * 13 + n, 3) - 0.5) * 0.12, 0.94 + 0.16 * v2, 0.88 + 0.22 * v);
+        build(home, x + h.x, y + h.y, size * h.size, h.rot, 0.94 + 0.16 * v2, 0.88 + 0.22 * v);
+      });
+      // Hors les murs : fermes, chasseurs, forge, tannerie, four.
+      fields.outskirts.forEach((h, n) => {
+        const v = hash(t.id * 13 + n, 4), big = size * h.size, fire = HEARTHS[h.kind];
+        build(h.kind, x + h.x, y + h.y, big, h.rot, 0.96 + 0.1 * v, 0.88 + 0.2 * v);
+        if (!fire || o.zoom < 30) return;
+        // Le feu de l'atelier, et sa fumée : la raison pour laquelle il est à l'écart.
+        const [fx, fy, fz, fs] = fire, c = Math.cos(h.rot), sn = Math.sin(h.rot);
+        const hx = x + h.x + (fx * c + fz * sn) * big, hy = y + h.y + (fz * c - fx * sn) * big;
+        flameAt(hx, hy, fs * big, t.id * 5.3 + n, fy * big, 2);
+        for (let j = 0; j < 5; j++) {
+          const age = (time / 5200 + j / 5 + v) % 1;
+          puff(hx + age * 0.05, heights.at(hx, hy) + big * (1 + age * 1.6), hy, 0.02 + 0.05 * age, 0.34 * (1 - age) * Math.min(1, age * 6), 0.75);
+        }
       });
       if (t.food > 0.05 && t.dries) place(this.rack, x + RACK[0], y + RACK[1], 0.05, 0.05, 0.05, 0.4);
       else if (t.food > 0.05) {

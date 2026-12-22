@@ -3,7 +3,7 @@ import { FireFirst } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
 import { Sun } from '../src/climate/sun';
 import { cohesion, splitReason } from '../src/society/cohesion';
-import { villagePlan } from '../src/render/village';
+import { outerHomes, villagePlan } from '../src/render/village';
 import { waterways } from '../src/world/waterways';
 import { fieldMax } from '../src/mind/farm';
 
@@ -72,7 +72,9 @@ describe('vivre ensemble', () => {
     const plan = (population: number) => villagePlan({ ...t, population, shelter: 1, village: true }, waterways(sim.world));
     const small = plan(40), big = plan(140);
     expect(small.homes).toHaveLength(8);
-    expect(big.homes).toHaveLength(28);
+    // Dans un bourg, une partie des gens vit hors les murs, près des champs.
+    expect(big.homes).toHaveLength(22);
+    expect(outerHomes({ ...t, population: 140, shelter: 1, village: true })).toBe(6);
     expect(big.homes.slice(0, 8)).toEqual(small.homes);
     expect(big.radius).toBeGreaterThan(small.radius);
   });

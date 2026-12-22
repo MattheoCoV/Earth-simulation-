@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { displayView } from './fields-view';
 import { fieldPlan, isSown } from '../src/render/fields';
 import { roadPath, roadWidths } from '../src/render/politics';
-import { FLAT, villagePlan } from '../src/render/village';
+import { FLAT, clash, villagePlan } from '../src/render/village';
 import { TRADITIONS } from '../src/society/culture';
 
 /** Surface d'un contour (formule du lacet). */
@@ -50,7 +50,7 @@ describe('les champs et les chemins', () => {
     const small = fields(100, { reach }).plan, big = fields(200, { reach }).plan;
     const spots = new Set(big.plots.flatMap((p) => Array.from({ length: p.plants.length / 2 }, (_, k) => `${p.plants[k * 2].toFixed(3)},${p.plants[k * 2 + 1].toFixed(3)}`)));
     const mine = small.plots.flatMap((p) => Array.from({ length: p.plants.length / 2 }, (_, k) => `${p.plants[k * 2].toFixed(3)},${p.plants[k * 2 + 1].toFixed(3)}`));
-    expect(mine.filter((s) => spots.has(s)).length / mine.length).toBeGreaterThan(0.85);
+    expect(mine.filter((s) => spots.has(s)).length / mine.length).toBeGreaterThan(0.78); // Le reste : là où de nouvelles fermes se sont installées.
     const t = tribe(0, 200, { field: 60, tilled: 200 }), sown = big.plots.map((p) => isSown(t, p));
     expect(sown[0]).toBe(true);
     expect(sown[sown.length - 1]).toBe(false);
@@ -69,5 +69,44 @@ describe('les champs et les chemins', () => {
     const street = (n: number) => villagePlan(tribe(0, n), waters).lanes.at(-1)!;
     expect(Math.max(...street(500).w)).toBeGreaterThan(Math.max(...street(40).w) * 1.5);
     expect(villagePlan(tribe(0, 200), waters).lanes.length).toBeGreaterThan(20);
+  });
+
+  it('hors les murs : des fermes au milieu des champs, la forge près de la porte, la tannerie et le four au bord de l’eau', () => {
+    const skills = [{ thing: 'des poteries', share: 0.2 }, { thing: 'des aiguilles en os', share: 0.5 }];
+    for (const tradition of TRADITIONS) {
+      const culture = { ...tribe(0, 1).culture, tradition };
+      const { t, plan } = fields(300, { culture, metal: 'bronze', skills });
+      const of = (kind: string) => plan.outskirts.filter((o) => o.kind === kind);
+      expect(of('ferme').length).toBeGreaterThan(4);
+      expect(of('chasse').length).toBeGreaterThan(0);
+      for (const kind of ['forge', 'tannerie', 'potier']) expect(of(kind)).toHaveLength(1);
+      for (const o of plan.outskirts) {
+        expect(Math.hypot(o.x, o.y / FLAT)).toBeGreaterThan(t.reach + 0.1);
+        expect(waters.isWet(t.campX + o.x, t.campY + o.y, 0.05)).toBe(false);
+        // Rien n'est semé sous une maison.
+        for (const p of plan.plots) for (let k = 0; k < p.plants.length; k += 2) expect(Math.hypot(p.plants[k] - o.x, p.plants[k + 1] - o.y)).toBeGreaterThan(0.04);
+      }
+      const river = (o: { x: number; y: number }) => waters.riverDistance(t.campX + o.x, t.campY + o.y);
+      const farms = of('ferme').map(river).sort((a, b) => a - b);
+      if (farms[0] < 1) expect(river(of('tannerie')[0])).toBeLessThan(farms[Math.floor(farms.length / 2)]);
+      // Sans métal, pas de forge ; et l'arrivée d'un forgeron ne fait déménager personne.
+      const before = fields(300, { culture, skills }).plan.outskirts;
+      expect(before.some((o) => o.kind === 'forge')).toBe(false);
+      expect(plan.outskirts.filter((o) => o.kind !== 'forge')).toEqual(before);
+    }
+    expect(fields(30).plan.outskirts).toHaveLength(0);
+  });
+
+  it('les maisons ne sont ni alignées ni pareilles, et ne se chevauchent pas', () => {
+    for (const tradition of TRADITIONS) {
+      const culture = { ...tribe(0, 1).culture, tradition };
+      const { homes } = villagePlan(tribe(0, 400, { culture }), waters), other = villagePlan({ ...tribe(1, 400, { culture }), campX: tribe(0, 1).campX, campY: tribe(0, 1).campY }, waters).homes;
+      homes.forEach((a, i) => homes.slice(i + 1).forEach((b) => expect(clash(a, b, tradition)).toBe(false)));
+      // Beaucoup d'orientations, à un demi-tour près, et de tailles.
+      expect(new Set(homes.map((h) => Math.round((((h.rot % Math.PI) + Math.PI) % Math.PI) * 20))).size).toBeGreaterThan(9);
+      expect(new Set(homes.map((h) => h.size.toFixed(2))).size).toBeGreaterThan(12);
+      // Deux villages du même peuple n'ont pas le même plan.
+      expect(other.slice(0, 10)).not.toEqual(homes.slice(0, 10));
+    }
   });
 });
