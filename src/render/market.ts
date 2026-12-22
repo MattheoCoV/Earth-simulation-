@@ -1,0 +1,179 @@
+import type { TribeView } from '../agents/people';
+import { hash } from '../core/hash';
+import type { Waterways } from '../world/waterways';
+import type { Camera } from './camera';
+import { roadPath } from './politics';
+import { villagePlan } from './village';
+
+/**
+ * Ce qu'on voit du commerce : les étals devant la porte du village, et les marchands avec leurs bêtes de somme sur les chemins.
+ * La scène est la même en 2D et en relief ; seul le dessin change (voir render3d/market3d.ts).
+ */
+type Rgb = [number, number, number];
+
+/** Largeur d'un étal, longueur d'une bête chargée, en cases. */
+export const STALL = 0.062;
+export const PACK = 0.05;
+/** Vitesse d'une caravane, en cases par heure de jeu (ralentie en accéléré, comme les navires). */
+const SPEED = 0.03;
+/** Un chemin moins fréquenté que cela ne voit pas passer de marchands (voir society/money.ts). */
+const LINK = 0.25;
+
+export interface Stall {
+  x: number;
+  y: number;
+  /** Toile de l'étal, et ce qu'on y vend. */
+  cloth: Rgb;
+  goods: Rgb;
+}
+
+const CLOTHS: Rgb[] = [[226, 212, 182], [188, 96, 62], [206, 162, 84], [112, 128, 112]];
+const GOODS: Rgb[] = [[178, 104, 62], [214, 180, 96], [128, 92, 60], [150, 156, 158]];
+/** Les places du marché, à partir de la porte sud, de part et d'autre du passage. */
+const SPOTS: [number, number][] = [[-0.055, 0.07], [0.055, 0.07], [-0.055, 0.15], [0.055, 0.15], [-0.128, 0.095], [0.128, 0.095], [-0.128, 0.175], [0.128, 0.175]];
+
+/** Les étals d'un village, par rapport à son centre : d'autant plus nombreux que le marché est animé. */
+export function stalls(t: TribeView, waters: Waterways): Stall[] {
+  if (!t.village || t.money.market < 0.08) return [];
+  const gate = villagePlan(t, waters).radius * 0.86;
+  const n = Math.min(SPOTS.length, 1 + Math.floor(t.money.market * SPOTS.length));
+  return SPOTS.filter(([x, y]) => !waters.isWet(t.campX + x, t.campY + gate + y, 0.03))
+    .slice(0, n)
+    .map(([x, y], k) => ({ x, y: gate + y, cloth: k % 3 === 0 ? t.color : CLOTHS[Math.floor(hash(t.id * 7 + k, 21) * CLOTHS.length)], goods: GOODS[Math.floor(hash(t.id * 7 + k, 22) * GOODS.length)] }));
+}
+
+export interface Pack {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  color: Rgb;
+  /** Le marchand marche devant, les bêtes chargées le suivent. */
+  lead: boolean;
+}
+
+/** Les caravanes sur les chemins entre deux villages qui commercent. `time` : heures écoulées, comme pour les navires. */
+export function caravans(tribes: TribeView[], W: number, time: number): Pack[] {
+  const out: Pack[] = [];
+  for (const A of tribes) {
+    if (!A.population) continue;
+    for (const [id, use] of A.realm.roads) {
+      const B = tribes[id];
+      if (!B?.population || use < LINK || Math.max(A.money.market, B.money.market) < 0.08 || A.atWar.includes(id)) continue;
+      const path = roadPath(A, B, W), along = [0];
+      for (let k = 1; k < path.length; k++) along.push(along[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
+      const total = along[along.length - 1];
+      const n = Math.min(3, 1 + Math.floor(use * 1.5 + total / 6));
+      for (let c = 0; c < n; c++) {
+        const loop = 2 * total + 1.2, home = hash(A.id * 31 + id, c + 5) < 0.5 ? A : B;
+        const at = (time * SPEED + (hash(A.id * 31 + id, c) + c / n) * loop) % loop;
+        for (let k = 0; k < 3; k++) {
+          // Aller, halte, retour, halte ; chacun suit le précédent.
+          const s = (at - k * PACK * 1.15 + loop) % loop, back = s > total + 0.6;
+          const d = back ? 2 * total + 0.6 - s : s;
+          if (d < 0 || d > total) continue;
+          let j = 1;
+          while (j < along.length - 1 && along[j] < d) j++;
+          const [ax, ay] = path[j - 1], [bx, by] = path[j], len = along[j] - along[j - 1] || 1, f = (d - along[j - 1]) / len, sign = back ? -1 : 1;
+          out.push({ x: ax + (bx - ax) * f, y: ay + (by - ay) * f, dx: ((bx - ax) / len) * sign, dy: ((by - ay) / len) * sign, color: home.color, lead: k === 0 });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// --- Le dessin en 2D ---
+
+/** À partir de ce zoom, on distingue une caravane sur son chemin. */
+const PACK_ZOOM = 40;
+
+export function drawCaravans(ctx: CanvasRenderingContext2D, cam: Camera, tribes: TribeView[], W: number, time: number): void {
+  const z = cam.zoom;
+  if (z < PACK_ZOOM) return;
+  for (const p of caravans(tribes, W, time).sort((a, b) => a.y - b.y)) {
+    const x = cam.viewW / 2 + (p.x - cam.cx - Math.round((p.x - cam.cx) / W) * W) * z, y = cam.viewH / 2 + (p.y - cam.cy) * z;
+    if (x > -20 && y > -20 && x < cam.viewW + 20 && y < cam.viewH + 20) drawPack(ctx, x, y, Math.max(5, PACK * z), p);
+  }
+}
+
+function drawPack(ctx: CanvasRenderingContext2D, x: number, y: number, L: number, p: Pack): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, L * (p.lead ? 0.2 : 0.42), L * 0.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const color = `rgb(${p.color.join(',')})`;
+  if (p.lead) {
+    // Le marchand, son bâton à la main.
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(-L * 0.17, 0);
+    ctx.lineTo(-L * 0.09, -L * 0.6);
+    ctx.lineTo(L * 0.09, -L * 0.6);
+    ctx.lineTo(L * 0.17, 0);
+    ctx.fill();
+    ctx.fillStyle = 'rgb(122,86,62)';
+    ctx.beginPath();
+    ctx.arc(0, -L * 0.72, L * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgb(82,58,34)';
+    ctx.lineWidth = Math.max(0.6, L * 0.05);
+    ctx.beginPath();
+    ctx.moveTo((p.dx < 0 ? -1 : 1) * L * 0.26, 0);
+    ctx.lineTo((p.dx < 0 ? -1 : 1) * L * 0.2, -L * 0.75);
+    ctx.stroke();
+  } else {
+    if (p.dx < 0) ctx.scale(-1, 1);
+    ctx.fillStyle = 'rgb(126,112,96)';
+    for (const f of [-0.27, -0.17, 0.17, 0.27]) ctx.fillRect(L * f - L * 0.035, -L * 0.3, L * 0.07, L * 0.3);
+    ctx.beginPath();
+    ctx.ellipse(0, -L * 0.4, L * 0.36, L * 0.17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Le cou, la tête et les longues oreilles d'un âne.
+    ctx.beginPath();
+    ctx.moveTo(L * 0.22, -L * 0.46);
+    ctx.lineTo(L * 0.42, -L * 0.76);
+    ctx.lineTo(L * 0.6, -L * 0.62);
+    ctx.lineTo(L * 0.34, -L * 0.36);
+    ctx.fill();
+    ctx.fillRect(L * 0.36, -L * 0.94, L * 0.06, L * 0.2);
+    // Deux ballots, à la couleur de la maison.
+    ctx.fillStyle = 'rgb(198,166,112)';
+    ctx.fillRect(-L * 0.24, -L * 0.62, L * 0.4, L * 0.3);
+    ctx.fillStyle = color;
+    ctx.fillRect(-L * 0.24, -L * 0.52, L * 0.4, L * 0.08);
+  }
+  ctx.restore();
+}
+
+export function drawStall(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, s: Stall): void {
+  const w = STALL * z, h = w * 0.95;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, w * 0.6, w * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgb(92,66,40)';
+  for (const k of [-0.46, 0.42]) ctx.fillRect(x + w * k, y - h * 0.8, w * 0.05, h * 0.8);
+  // La table et ce qui est dessus.
+  ctx.fillStyle = 'rgb(134,102,64)';
+  ctx.fillRect(x - w * 0.42, y - h * 0.34, w * 0.84, h * 0.2);
+  ctx.fillStyle = `rgb(${s.goods.join(',')})`;
+  for (const k of [-0.27, 0, 0.27]) {
+    ctx.beginPath();
+    ctx.arc(x + w * k, y - h * 0.38, w * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // La toile tendue, rayée.
+  for (let k = 0; k < 5; k++) {
+    ctx.fillStyle = k % 2 ? 'rgb(232,222,198)' : `rgb(${s.cloth.join(',')})`;
+    const a = -0.45 + k * 0.18, b = -0.58 + k * 0.232;
+    ctx.beginPath();
+    ctx.moveTo(x + w * a, y - h);
+    ctx.lineTo(x + w * (a + 0.18), y - h);
+    ctx.lineTo(x + w * (b + 0.232), y - h * 0.66);
+    ctx.lineTo(x + w * b, y - h * 0.66);
+    ctx.fill();
+  }
+}

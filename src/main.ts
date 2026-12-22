@@ -17,6 +17,7 @@ import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/i
 import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
+import { drawCaravans } from './render/market';
 import { MAP_MODES, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
 import { renderMapKey } from './ui/map-key';
 import { AGES } from './mind/inventions';
@@ -1156,7 +1157,8 @@ function draw(now: number) {
     drawTerritory(ctx, camera, rangeOutlines, colors, world.width, strong, true, boost);
     drawTerritory(ctx, camera, outlines, colors, world.width, strong, false, boost);
   }
-  if (latest && world && (!themed || mapMode === 'diplomatie')) drawRoads(ctx, camera, latest.people.tribes, world.width);
+  if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies')) drawRoads(ctx, camera, latest.people.tribes, world.width);
+  if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime);
   if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : war.ships(tribes, herdTime));
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
