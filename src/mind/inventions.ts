@@ -258,6 +258,32 @@ export const INVENTIONS: Def[] = [
     first: (w, t) => `${w} creuse un tronc avec sa hache polie et le pousse sur l'eau : il flotte et la porte. La tribu ${t} a ses premières pirogues.`,
     lost: 'creuser des pirogues',
   },
+  {
+    id: 'copper',
+    verb: 'travailler le cuivre',
+    thing: 'des outils en cuivre',
+    needs: ['polish', 'pottery', 'feed'],
+    during: ['Knap'],
+    // Des pierres vertes dans les collines : le cuivre affleure là où la roche est à nu.
+    where: (c) => stone(c) * (c.world.elevation[c.tile] > 800 ? 1 : 0.15),
+    rate: 4e-06,
+    deed: 'a fondu le premier cuivre',
+    first: (w, t) => `${w} jette dans le feu de la poterie des pierres vertes ramassées dans les collines : il en coule un métal rouge qu'on peut marteler. La tribu ${t} découvre le cuivre.`,
+    lost: 'travailler le cuivre',
+  },
+  {
+    id: 'bronze',
+    verb: 'couler le bronze',
+    thing: 'des lames de bronze',
+    needs: ['copper'],
+    during: ['Knap', 'FeedFire'],
+    // Il faut une autre pierre, plus rare, mêlée au cuivre : l'étain des montagnes.
+    where: (c) => (stone(c) > 0.5 && c.world.elevation[c.tile] > 800 ? 1 : 0.08),
+    rate: 2e-06,
+    deed: 'a coulé le premier bronze',
+    first: (w, t) => `${w} fond le cuivre avec une pierre grise des montagnes : le métal qui en sort est bien plus dur. La tribu ${t} entre dans le temps du bronze.`,
+    lost: 'couler le bronze',
+  },
 ];
 
 const BY_ID = new Map(INVENTIONS.map((d) => [d.id, d]));
@@ -332,21 +358,95 @@ export function mourn(p: People, dead: number, tribe: Tribe, rng: Rng, chronicle
   }
 }
 
-/** Les âges de la préhistoire, et l'aube de l'Antiquité (qui demandera bien plus : métal, écriture…). */
-export const AGES = ['Paléolithique', 'Mésolithique', 'Néolithique'] as const;
+/**
+ * Les âges de la préhistoire, jusqu'à l'aube de l'Antiquité (qui demandera bien plus : écriture, villes…).
+ * Chaque âge a ses conditions ; une tribu peut en sauter un (on cultive sans avoir connu l'arc),
+ * et redescendre si elle perd ses savoirs.
+ */
+interface AgeStep {
+  name: string;
+  /** Ce qu'il faut avoir, chaque condition avec son nom pour la fiche de tribu. */
+  needs: [string, (t: Tribe) => boolean][];
+  text: (t: string) => string;
+}
+
+const has = (s: Invention) => (t: Tribe) => t.found.includes(s);
+// Par son nom : FireFirst n'existe pas encore quand ce module se charge (imports croisés).
+const first = (f: keyof typeof FireFirst) => (t: Tribe) => (t.fireFirsts & FireFirst[f]) !== 0;
+const countOf = (ids: Invention[]) => (t: Tribe) => ids.filter((s) => t.found.includes(s)).length;
+
+export const AGE_STEPS: AgeStep[] = [
+  { name: 'Paléolithique inférieur', needs: [], text: () => '' },
+  {
+    name: 'Paléolithique moyen',
+    needs: [
+      ['le feu gardé au camp', (t) => first('Kept')(t) || first('Made')(t)],
+      ['des outils de pierre taillée', first('Tool')],
+    ],
+    text: (t) => `Le feu gardé au camp et les outils de pierre taillée : la tribu ${t} entre dans le Paléolithique moyen.`,
+  },
+  {
+    name: 'Paléolithique supérieur',
+    needs: [
+      ['des épieux durcis au feu', has('spear')],
+      ['des vêtements', (t) => first('Clothes')(t) || has('needle')(t)],
+      ['l’art ou les rites (2 parmi parures, peintures, musique, sépultures)', (t) => countOf(['jewel', 'ochre', 'music', 'burial'])(t) >= 2],
+    ],
+    text: (t) => `Parures, chants, peintures ou tombes : la tribu ${t} entre dans le Paléolithique supérieur. Elle ne fait plus seulement survivre, elle se raconte.`,
+  },
+  {
+    name: 'Mésolithique',
+    needs: [
+      ['l’arc, les filets ou les pirogues', (t) => countOf(['bow', 'net', 'boat'])(t) >= 1],
+      ['7 savoirs au moins', (t) => t.found.length >= 7],
+    ],
+    text: (t) => `Avec l'arc, les filets ou les pirogues, la tribu ${t} entre dans le Mésolithique, où l'on vit mieux de la chasse et de la pêche.`,
+  },
+  {
+    name: 'Néolithique',
+    needs: [
+      ['des champs semés', first('Sown')],
+      ['des poteries', has('pottery')],
+      ['la pierre polie', has('polish')],
+      ['des meules', has('grind')],
+    ],
+    text: (t) => `Champs, poteries et haches polies : la tribu ${t} entre dans le Néolithique. Elle ne vit plus seulement de ce qu'elle trouve, elle produit.`,
+  },
+  {
+    name: 'Chalcolithique',
+    needs: [
+      ['un village', first('Village')],
+      ['le cuivre', has('copper')],
+    ],
+    text: (t) => `Le premier métal : la tribu ${t} entre dans le Chalcolithique, l'âge du cuivre.`,
+  },
+  {
+    name: 'Âge du bronze',
+    needs: [
+      ['le bronze', has('bronze')],
+      ['un calendrier', has('count')],
+      ['un troupeau', first('Herd')],
+    ],
+    text: (t) => `Lames dures, troupeaux et saisons comptées : la tribu ${t} entre dans l'âge du bronze. L'Antiquité n'est plus très loin.`,
+  },
+];
+
+export const AGES = AGE_STEPS.map((a) => a.name);
+
+const reached = (t: Tribe, a: AgeStep) => a.needs.every(([, ok]) => ok(t));
 
 function ageOf(t: Tribe): number {
-  const has = (s: Invention) => t.found.includes(s);
-  if (t.fireFirsts & FireFirst.Sown && has('pottery') && has('polish') && has('grind')) return 2;
-  if ((has('bow') || has('net') || has('boat')) && t.found.length >= 7) return 1;
+  for (let k = AGE_STEPS.length - 1; k > 0; k--) if (reached(t, AGE_STEPS[k])) return k;
   return 0;
 }
 
-const AGE_TEXT: ((t: string) => string)[] = [
-  () => '',
-  (t: string) => `Avec l'arc, les filets ou les pirogues, la tribu ${t} entre dans un nouvel âge : le Mésolithique, où l'on vit mieux de la chasse et de la pêche.`,
-  (t: string) => `Champs, poteries et haches polies : la tribu ${t} entre dans le Néolithique. Elle ne vit plus seulement de ce qu'elle trouve, elle produit.`,
-];
+/** Pour la fiche de tribu : le prochain âge et ce qui lui manque encore. */
+export function nextAge(t: Tribe): { name: string; missing: string[]; done: number; total: number } | null {
+  const a = AGE_STEPS[t.age + 1];
+  if (!a) return null;
+  const missing = a.needs.filter(([, ok]) => !ok(t)).map(([n]) => n);
+  return { name: a.name, missing, done: a.needs.length - missing.length, total: a.needs.length };
+}
 
 /** Une fois par jour : quels savoirs la tribu a encore, dans quel âge elle est. */
 export function dailyInventions(p: People, chronicle: Chronicle, tick: number): void {
@@ -368,7 +468,7 @@ export function dailyInventions(p: People, chronicle: Chronicle, tick: number): 
     const age = ageOf(t);
     if (age > t.age) {
       t.age = age;
-      chronicle.add(tick, AGE_TEXT[age](t.name), t.id);
+      chronicle.add(tick, AGE_STEPS[age].text(t.name), t.id);
     } else if (age < t.age) t.age = age;
   }
 }
@@ -378,6 +478,16 @@ export function foundLine(t: { found: string[] }): string {
   return INVENTIONS.filter((d) => t.found.includes(d.id))
     .map((d) => d.thing)
     .join(', ');
+}
+
+/** Pour la fiche de tribu : chaque savoir et la part des siens qui le portent. */
+export function tribeSkills(p: People, t: Tribe): { thing: string; share: number }[] {
+  const members = (p.members[t.id] ?? []).filter((i) => p.alive[i]);
+  if (!members.length) return [];
+  return INVENTIONS.filter((d) => t.found.includes(d.id)).map((d) => {
+    const k = skill(p, d.id as Skill);
+    return { thing: d.thing, share: members.filter((i) => k[i] >= KNOWS).length / members.length };
+  });
 }
 
 /** Pour la fiche d'un habitant. */

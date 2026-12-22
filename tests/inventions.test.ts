@@ -51,7 +51,7 @@ describe('les petites découvertes de la préhistoire', () => {
     for (const id of ['cord', 'fish', 'net', 'basket', 'pottery', 'polish', 'grind'] as const) p.know[id][i] = 1;
     t.fireFirsts |= FireFirst.Sown;
     dailyInventions(p, sim.chronicle, 2);
-    expect(t.age).toBe(2);
+    expect(t.age).toBe(4);
     expect(sim.chronicle.events.some((e) => e.text.includes('entre dans le Néolithique'))).toBe(true);
   });
 });
@@ -69,5 +69,42 @@ describe('place pour tout le monde', () => {
     expect(p.mother[19]).toBe(-1);
     expect(p.lastBirth[19]).toBe(-1e9);
     expect(p.know.bow.length).toBe(p.capacity);
+  });
+});
+
+import { AGES, nextAge } from '../src/mind/inventions';
+
+describe('les âges avant l’Antiquité', () => {
+  it('sept âges, du Paléolithique inférieur à l’âge du bronze', () => {
+    expect(AGES[0]).toBe('Paléolithique inférieur');
+    expect(AGES[AGES.length - 1]).toBe('Âge du bronze');
+    expect(AGES.length).toBe(7);
+  });
+
+  it('le feu gardé et la pierre taillée font entrer dans le Paléolithique moyen, et la fiche dit ce qui manque ensuite', () => {
+    const sim = new Simulation(12, 256, 128);
+    const p = sim.people;
+    p.refreshMembers();
+    const t = p.tribes[0];
+    dailyInventions(p, sim.chronicle, 1);
+    expect(t.age).toBe(0);
+    expect(nextAge(t)!.missing.length).toBe(2);
+    t.fireFirsts |= FireFirst.Kept | FireFirst.Tool;
+    dailyInventions(p, sim.chronicle, 2);
+    expect(t.age).toBe(1);
+    expect(sim.chronicle.events.some((e) => e.text.includes('Paléolithique moyen'))).toBe(true);
+    expect(nextAge(t)!.name).toBe('Paléolithique supérieur');
+  });
+
+  it('pas de bronze sans cuivre', () => {
+    const sim = new Simulation(13, 256, 128);
+    const p = sim.people;
+    p.refreshMembers();
+    const t = p.tribes[0];
+    const i = (p.members[t.id] ?? []).find((k) => p.alive[k] && p.age[k] >= 14)!;
+    const tile = Math.floor(p.y[i]) * sim.world.width + Math.floor(p.x[i]);
+    const rng = new Rng(3);
+    for (let k = 0; k < 200000; k++) inventHour(p, i, Action.Knap, t, sim.world, sim.climate, tile, rng, sim.chronicle, k);
+    expect(p.know.bronze[i]).toBe(0);
   });
 });

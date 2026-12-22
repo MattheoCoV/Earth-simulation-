@@ -129,9 +129,31 @@ const TERRAIN_COLOR = /* glsl */ `
   col = mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))), col, 0.82);
   // Fonds marins, de plus en plus sombres.
   if (h < 0.0) col = mix(srgb(86.0, 150.0, 150.0), srgb(8.0, 26.0, 60.0), pow(clamp(-h / 1.4, 0.0, 1.0), 0.55));
-  // Territoires des tribus (vus de loin).
-  vec4 land = texture2D(tLand, tuv);
-  col = mix(col, land.rgb, land.a * uLand);
+  // Territoires des tribus : un voile à leur couleur et une frontière nette au bord des cases
+  // (pleine pour les terres de tous les jours, en tirets pour le pays parcouru de temps en temps).
+  {
+    vec2 cell = vWPos.xz;
+    vec2 base = floor(cell);
+    vec2 f = cell - base;
+    vec4 land = texture2D(tLand, (base + 0.5) / uSize);
+    if (land.a > 0.05) {
+      bool core = land.a > 0.7;
+      vec4 lw = texture2D(tLand, (base + vec2(-0.5, 0.5)) / uSize);
+      vec4 le = texture2D(tLand, (base + vec2(1.5, 0.5)) / uSize);
+      vec4 ln = texture2D(tLand, (base + vec2(0.5, -0.5)) / uSize);
+      vec4 ls = texture2D(tLand, (base + vec2(0.5, 1.5)) / uSize);
+      float d = 9.0;
+      float along = 0.0;
+      if (distance(lw, land) > 0.02 && f.x < d) { d = f.x; along = cell.y; }
+      if (distance(le, land) > 0.02 && 1.0 - f.x < d) { d = 1.0 - f.x; along = cell.y; }
+      if (distance(ln, land) > 0.02 && f.y < d) { d = f.y; along = cell.x; }
+      if (distance(ls, land) > 0.02 && 1.0 - f.y < d) { d = 1.0 - f.y; along = cell.x; }
+      float edge = 1.0 - smoothstep(uEdgeW * 0.6, uEdgeW, d);
+      if (!core) edge *= step(0.45, fract(along * 2.5));
+      col = mix(col, land.rgb, (core ? 0.32 : 0.12) * uLand);
+      col = mix(col, land.rgb, edge * uEdge * (core ? 0.95 : 0.6));
+    }
+  }
   diffuseColor.rgb = col;
 }
 `;
@@ -153,6 +175,8 @@ export class Terrain3D {
   private readonly fireTex: THREE.DataTexture;
   private fireSet: number[] = [];
   private readonly uLand = { value: 0 };
+  private readonly uEdge = { value: 0 };
+  private readonly uEdgeW = { value: 0.1 };
   private readonly copies: THREE.Group[] = [];
   private readonly disposables: { dispose(): void }[] = [];
   readonly water: THREE.Mesh;
@@ -175,15 +199,16 @@ export class Terrain3D {
     for (const t of [this.albedo, this.data, this.landTex, cover, this.fireTex]) {
       t.wrapS = THREE.RepeatWrapping;
       t.wrapT = THREE.ClampToEdgeWrapping;
-      t.magFilter = t.minFilter = THREE.LinearFilter;
+      // Les territoires se lisent case par case (les frontières sont calculées dans le shader).
+      t.magFilter = t.minFilter = t === this.landTex ? THREE.NearestFilter : THREE.LinearFilter;
       t.needsUpdate = true;
       this.disposables.push(t);
     }
 
     const ground = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 });
-    patch(ground, { tAlbedo: { value: this.albedo }, tData: { value: this.data }, tLand: { value: this.landTex }, tCover: { value: cover }, tFire: { value: this.fireTex }, uLand: this.uLand }, (src) =>
+    patch(ground, { tAlbedo: { value: this.albedo }, tData: { value: this.data }, tLand: { value: this.landTex }, tCover: { value: cover }, tFire: { value: this.fireTex }, uLand: this.uLand, uEdge: this.uEdge, uEdgeW: this.uEdgeW }, (src) =>
       src
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tAlbedo, tData, tLand, tCover, tFire;\nuniform float uLand;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tAlbedo, tData, tLand, tCover, tFire;\nuniform float uLand, uEdge, uEdgeW;')
         .replace('#include <map_fragment>', TERRAIN_COLOR)
         .replace(
           '#include <opaque_fragment>',
@@ -289,9 +314,11 @@ export class Terrain3D {
     this.water.position.x = cx;
   }
 
-  /** Force des territoires à l'écran, 0..1. */
-  set landStrength(v: number) {
-    this.uLand.value = v;
+  /** Force des territoires à l'écran : le voile, la frontière et sa largeur (en cases). */
+  setLandLook(fill: number, edge: number, width: number): void {
+    this.uLand.value = fill;
+    this.uEdge.value = edge;
+    this.uEdgeW.value = width;
   }
 
   /** Saisons : neige, herbe jaunie, brûlis, banquise. */
@@ -325,22 +352,21 @@ export class Terrain3D {
     this.fireTex.needsUpdate = true;
   }
 
-  setTerritory(owner: Int16Array, tribes: { id: number; color: [number, number, number] }[]): void {
-    const { width: W, height: H } = this.world;
+  /** Terres de chaque tribu (owner) et pays qu'elle parcourt (range), une tribu par case ou -1. */
+  setTerritory(owner: Int16Array, tribes: { id: number; color: [number, number, number] }[], range?: Int16Array | null): void {
     const d = this.landTex.image.data as Uint8Array;
     d.fill(0);
     const colors = new Map(tribes.map((t) => [t.id, t.color]));
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        const i = y * W + x, o = owner[i];
-        const c = o >= 0 ? colors.get(o) : undefined;
-        if (!c) continue;
-        const edge = owner[y * W + ((x + 1) % W)] !== o || owner[y * W + ((x + W - 1) % W)] !== o || (y > 0 && owner[i - W] !== o) || (y < H - 1 && owner[i + W] !== o);
-        d[i * 4] = c[0];
-        d[i * 4 + 1] = c[1];
-        d[i * 4 + 2] = c[2];
-        d[i * 4 + 3] = edge ? 190 : 80;
-      }
+    for (let i = 0; i < owner.length; i++) {
+      const core = owner[i] >= 0;
+      const o = core ? owner[i] : range ? range[i] : -1;
+      const c = o >= 0 ? colors.get(o) : undefined;
+      if (!c) continue;
+      d[i * 4] = c[0];
+      d[i * 4 + 1] = c[1];
+      d[i * 4 + 2] = c[2];
+      d[i * 4 + 3] = core ? 255 : 110;
+    }
     this.landTex.needsUpdate = true;
   }
 

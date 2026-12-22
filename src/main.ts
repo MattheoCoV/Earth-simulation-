@@ -122,6 +122,7 @@ const MAX_ZOOM_3D = 2400;
 let seed3d = -1;
 /** Derniers territoires reçus (pour la 3D quand on change de vue). */
 let lastLand: Int16Array | null = null;
+let lastRange: Int16Array | null = null;
 let daylightNow = true;
 
 /** Construit (ou reconstruit) la planète en 3D si ce n'est pas déjà fait. */
@@ -131,7 +132,7 @@ function sync3d() {
   view3d.forget();
   view3d.setWorld(world);
   if (climate) view3d.setClimate(climate, burnt);
-  if (lastLand && latest) view3d.setTerritory(lastLand, latest.people.tribes);
+  if (lastLand && latest) view3d.setTerritory(lastLand, latest.people.tribes, lastRange);
 }
 
 async function setMode(want3d: boolean) {
@@ -254,6 +255,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     anomalies = msg.anomalies;
     mapView.setClimate(world, climate, burnt);
     lastLand = msg.land;
+    lastRange = msg.range;
     if (seed3d === currentSeed) view3d?.setClimate(climate, burnt);
     if (selected) renderInspector(inspectorEl, world, climate, selected[0], selected[1], burnt, latest?.fire);
     dirty = true;
@@ -285,8 +287,9 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     updateControls();
     if (selectedPerson >= 0) {
       const k = msg.people.id.indexOf(selectedPerson);
-      if (k >= 0) renderPerson(inspectorEl, msg.people, k, following);
-      else {
+      if (k >= 0) {
+        if (!pressing) renderPerson(inspectorEl, msg.people, k, following);
+      } else {
         inspectorEl.innerHTML = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><p>Cette personne est morte.</p>`;
         selectedPerson = -1;
         following = -1;
@@ -297,13 +300,35 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   }
 };
 
+/**
+ * Tant qu'un doigt ou la souris appuie sur la barre des tribus ou sur une fiche, on ne la redessine pas :
+ * sinon le bouton serait remplacé entre l'appui et le relâchement, et le clic perdu (en ×20, la barre
+ * changeait plusieurs fois par seconde).
+ */
+let pressing = false;
+for (const el of [tribesEl, inspectorEl]) el.addEventListener('pointerdown', () => (pressing = true));
+const release = () => setTimeout(() => (pressing = false), 0);
+window.addEventListener('pointerup', release);
+window.addEventListener('pointercancel', release);
+
 let tribeHtml = '';
 /** Ouvre (ou rafraîchit) la fiche d'une tribu, sans tout redessiner si rien n'a changé. */
-function showTribe(id: number) {
-  if (!latest) return;
+let tribeShownAt = 0;
+function showTribe(id: number, force = false) {
+  if (!latest || (pressing && !force)) return;
+  // Ses gens bougent sans cesse : une mise à jour par seconde suffit (et laisse le temps de lire).
+  const now = performance.now();
+  if (!force && !inspectorEl.hidden && now - tribeShownAt < 1000) return;
+  tribeShownAt = now;
   const tmp = document.createElement('div');
   const t = latest.people.tribes[id];
-  renderTribe(tmp, latest.people, id, t ? chronicle.historyOf(id, t.name) : [], { ai: ai.on && !!ai.model, ...sagas.get(id) });
+  const chief = latest.people.leaders[id];
+  renderTribe(tmp, latest.people, id, {
+    history: t ? chronicle.historyOf(id, t.name) : [],
+    saga: { ai: ai.on && !!ai.model, ...sagas.get(id) },
+    trend: history.trend(id, latest.tick),
+    followingChief: following >= 0 && chief >= 0 && following === chief,
+  });
   if (tmp.innerHTML === tribeHtml && !inspectorEl.hidden) return;
   tribeHtml = tmp.innerHTML;
   inspectorEl.innerHTML = tribeHtml;
@@ -316,7 +341,7 @@ function openTribe(id: number) {
   selectedPerson = -1;
   selected = null;
   tribeHtml = '';
-  showTribe(id);
+  showTribe(id, true);
   dirty = true;
 }
 
@@ -403,6 +428,34 @@ function focusTribe(id: number, zoomIn: boolean) {
   dirty = true;
 }
 
+/** Cadre la carte sur toutes les terres d'une tribu (ou sur son camp si elle n'en a pas encore). */
+function showLand(id: number) {
+  if (!camera || !latest || !world) return;
+  const t = latest.people.tribes[id];
+  const W = world.width;
+  let minX = 0, maxX = 0, minY = 0, maxY = 0, n = 0;
+  const grid = lastLand;
+  if (grid)
+    for (let i = 0; i < grid.length; i++) {
+      if (grid[i] !== id) continue;
+      // Relatif au camp, en passant par le bord est-ouest si c'est plus court.
+      let dx = (i % W) + 0.5 - t.campX;
+      if (dx > W / 2) dx -= W;
+      if (dx < -W / 2) dx += W;
+      const dy = Math.floor(i / W) + 0.5 - t.campY;
+      if (!n++) [minX, maxX, minY, maxY] = [dx, dx, dy, dy];
+      else [minX, maxX, minY, maxY] = [Math.min(minX, dx), Math.max(maxX, dx), Math.min(minY, dy), Math.max(maxY, dy)];
+    }
+  if (!n) [minX, maxX, minY, maxY] = [-4, 4, -4, 4];
+  // En relief, la caméra inclinée voit moins loin qu'à plat : on recule davantage.
+  const target = Math.min(camera.maxZoom, Math.min(camera.viewW / (maxX - minX + 5), camera.viewH / (maxY - minY + 5)) * (mode3d ? 0.7 : 1));
+  camera.zoomAt(target / camera.zoom, camera.viewW / 2, camera.viewH / 2);
+  camera.cx = t.campX + (minX + maxX) / 2;
+  camera.cy = t.campY + (minY + maxY) / 2;
+  camera.panBy(0, 0);
+  dirty = true;
+}
+
 /** Ce que la tribu possède, en petites icônes au trait (avec leur nom pour qui survole). */
 function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; hardship: string[] }): string {
   if (!t.population) return '';
@@ -425,17 +478,29 @@ function tribeHas(t: { population: number; campFire: number; store: number; fiel
 
 // Les tribus : nom, population ; toucher pour aller voir.
 let tribesKey = '';
+const chipHtml = new WeakMap<Element, string>();
 function renderTribes() {
-  if (!latest) return;
+  if (!latest || pressing) return;
   const key = latest.people.tribes.map((t) => `${t.name}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.hardship.join()}`).join('|');
   if (key === tribesKey) return;
   tribesKey = key;
-  tribesEl.innerHTML = latest.people.tribes
-    .map(
-      (t) =>
-        `<button data-tribe="${t.id}" class="${t.population ? '' : 'gone'}" title="${t.population ? `Aller voir la tribu ${t.name}` : `La tribu ${t.name} a disparu`}"><span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.name}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span></button>`,
-    )
-    .join('');
+  // Bouton par bouton, sans les remplacer : un bouton qui reste en place garde son clic.
+  latest.people.tribes.forEach((t, k) => {
+    let b = tribesEl.children[k] as HTMLButtonElement | undefined;
+    if (!b || b.dataset.tribe !== String(t.id)) {
+      b = document.createElement('button');
+      b.dataset.tribe = String(t.id);
+      tribesEl.insertBefore(b, tribesEl.children[k] ?? null);
+    }
+    const html = `<span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.name}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span>`;
+    if (chipHtml.get(b) !== html) {
+      b.innerHTML = html;
+      chipHtml.set(b, html);
+    }
+    b.className = t.population ? '' : 'gone';
+    b.title = t.population ? `Aller voir la tribu ${t.name}` : `La tribu ${t.name} a disparu`;
+  });
+  while (tribesEl.children.length > latest.people.tribes.length) tribesEl.lastElementChild!.remove();
 }
 tribesEl.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tribe]');
@@ -490,6 +555,25 @@ inspectorEl.addEventListener('click', (e) => {
     if (following >= 0 && camera && camera.zoom < PEOPLE_ZOOM * 2) camera.zoomAt((PEOPLE_ZOOM * 3) / camera.zoom, camera.viewW / 2, camera.viewH / 2);
     const k = latest.people.id.indexOf(id);
     if (k >= 0) renderPerson(inspectorEl, latest.people, k, following);
+    dirty = true;
+    return;
+  }
+  // Les boutons de la fiche de tribu : le camp, ses terres, suivre son chef.
+  const act = (e.target as HTMLElement).closest<HTMLElement>('.act');
+  if (act && latest && selectedTribe >= 0) {
+    const id = selectedTribe;
+    if (act.dataset.act === 'camp') {
+      following = -1;
+      focusTribe(id, true);
+    } else if (act.dataset.act === 'land') {
+      following = -1;
+      showLand(id);
+    } else if (act.dataset.act === 'chief') {
+      const chief = latest.people.leaders[id];
+      following = following === chief ? -1 : chief;
+      if (following >= 0 && camera && camera.zoom < PEOPLE_ZOOM * 2) camera.zoomAt((PEOPLE_ZOOM * 3) / camera.zoom, camera.viewW / 2, camera.viewH / 2);
+    }
+    showTribe(id, true);
     dirty = true;
     return;
   }
@@ -629,7 +713,7 @@ async function startSaga(id: number) {
   if (!t) return;
   sagas.set(id, { ai: true, loading: true });
   tribeHtml = '';
-  showTribe(id);
+  showTribe(id, true);
   const events = chronicle.historyOf(id, t.name, 30).reverse().map((e) => e.text);
   try {
     const text = await tellSaga(ai, t.name, events);
@@ -757,7 +841,7 @@ function draw(now: number) {
   if (!camera) return;
   if (mode3d && view3d && seed3d === currentSeed) {
     if (land && latest) {
-      view3d.setTerritory(land, latest.people.tribes);
+      view3d.setTerritory(land, latest.people.tribes, lastRange);
       land = null;
     }
     const ready = !!latest && motion.x.length === latest.people.id.length;

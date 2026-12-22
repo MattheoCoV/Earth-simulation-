@@ -11,7 +11,7 @@ import { updateFamilies } from '../society/family';
 import { dailyDisease, feverRisk } from '../society/disease';
 import { chewHerbs, dailyMedicine } from '../mind/medicine';
 import { INVENTION_IDS, type Invention } from '../mind/invention-ids';
-import { AGES, dailyInventions, foundLine, inventHour, inventionVerbs, mourn, tribeHas } from '../mind/inventions';
+import { AGES, dailyInventions, foundLine, inventHour, inventionVerbs, mourn, nextAge, tribeHas, tribeSkills } from '../mind/inventions';
 import { dailyPrestige, honor, mostRespected } from '../society/prestige';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
@@ -846,11 +846,12 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       // Une pointe de pierre aide à tuer, une lame à découper : plus de viande par bête.
       const tool = toolBonus(people, i);
       // Un épieu durci au feu, puis l'arc, qui tue de loin.
-      const weapon = (people.know.spear[i] >= KNOWS ? 1.25 : 1) * (people.know.bow[i] >= KNOWS ? 1.4 : 1);
+      const weapon = (people.know.spear[i] >= KNOWS ? 1.25 : 1) * (people.know.bow[i] >= KNOWS ? 1.4 : 1) * (people.know.bronze[i] >= KNOWS ? 1.25 : people.know.copper[i] >= KNOWS ? 1.1 : 1);
       const chance = climate.game[tile] * 0.25 * (1 + 0.5 * (hunters - 1)) * (0.7 + 0.6 * (1 - people.caution[i])) * (1 + 0.5 * tool) * weapon;
       if (rng.chance(chance)) {
         let food = 1.2 * (1 + 0.3 * tool);
-        wearTool(people, i, people.know.polish[i] >= KNOWS ? 0.03 : 0.08); // la pierre polie s'émousse moins
+        // La pierre polie s'émousse moins, le métal encore moins.
+        wearTool(people, i, people.know.bronze[i] >= KNOWS ? 0.015 : people.know.copper[i] >= KNOWS ? 0.02 : people.know.polish[i] >= KNOWS ? 0.03 : 0.08);
         gainHide(people, i);
         if (++people.kills[i] % 15 === 0) honor(people, i, 0.15, people.sex[i] ? 'grand chasseur' : 'grande chasseuse');
         catchYoung(people, i, people.tribes[people.tribe[i]], hunters, rng, W);
@@ -1246,6 +1247,10 @@ export interface TribeView {
   /** Ce qu'elle sait faire (petites découvertes) et son âge (Paléolithique…). */
   found: string;
   age: string;
+  /** Chaque savoir de la tribu, et la part de ses gens qui le portent (0..1). */
+  skills: { thing: string; share: number }[];
+  /** Le prochain âge et ce qui lui manque (null : rien de plus avant l'Antiquité). */
+  next: { name: string; missing: string[]; done: number; total: number } | null;
   /** Combien de monde la terre autour du camp peut nourrir ; combien de cases elle tient. */
   capacity: number;
   land: number;
@@ -1310,6 +1315,8 @@ export function packPeople(p: People): PeopleView {
       sick: 0,
       found: '',
       age: '',
+      skills: [],
+      next: null,
       capacity: 0,
       land: 0,
       hardship: [],
@@ -1327,6 +1334,8 @@ export function packPeople(p: People): PeopleView {
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.found = foundLine(t);
     v2.age = AGES[t.age];
+    v2.skills = tribeSkills(p, t);
+    v2.next = nextAge(t);
     v2.capacity = Math.round(t.capacity);
     v2.land = t.land;
   }
