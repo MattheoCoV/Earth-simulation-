@@ -203,6 +203,9 @@ export interface Tribe {
   hallKind: '' | 'temple' | 'palais';
   site: Site;
   well: boolean;
+  wall: number;
+  city: string;
+  attackedAt: number;
   jars: number;
   tools: number;
   levy: number;
@@ -1354,6 +1357,9 @@ export interface TribeView {
   grudge: number;
   site: Site;
   well: boolean;
+  /** Rempart (0..1) ; nom de la cité, ou ''. */
+  wall: number;
+  city: string;
   /** Catastrophes en cours sur le camp ('secheresse', 'froid'). */
   hardship: string[];
 }
@@ -1389,7 +1395,7 @@ export function packPeople(p: People): PeopleView {
     tool: new Uint8Array(n),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well }) => ({
+    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city }) => ({
       herd,
       words,
       beliefs: beliefs.map(({ kind, name }) => ({ kind, name })),
@@ -1430,6 +1436,8 @@ export function packPeople(p: People): PeopleView {
       grudge,
       site,
       well,
+      wall,
+      city,
       hardship: [],
     })),
   };

@@ -4,7 +4,7 @@ import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { honor } from '../society/prestige';
-import { INVENTION_IDS, type Invention } from './invention-ids';
+import { GUILD, INVENTION_IDS, type Invention } from './invention-ids';
 import { KNOWS, learn, skill, teach, type Skill } from './learning';
 import { describeTraits } from './personality';
 
@@ -284,6 +284,32 @@ export const INVENTIONS: Def[] = [
     first: (w, t) => `${w} fond le cuivre avec une pierre grise des montagnes : le métal qui en sort est bien plus dur. La tribu ${t} entre dans le temps du bronze.`,
     lost: 'couler le bronze',
   },
+  {
+    id: 'seal',
+    verb: 'marquer les jarres d’un sceau',
+    thing: 'des sceaux',
+    needs: ['pottery', 'count'],
+    during: ['Work'],
+    // Il faut des réserves gardées, et assez de monde pour ne plus savoir qui a pris quoi.
+    where: (c) => (c.tribe.granary > 0.5 && c.tribe.population >= 70 ? Math.min(1, c.tribe.grain / 2000) : 0),
+    rate: 4e-06,
+    deed: 'a gravé le premier sceau',
+    first: (w, t) => `Du grain disparaît, et personne ne sait qui l'a pris. ${w} ferme les jarres d'un peu d'argile et y presse une pierre gravée : la tribu ${t} a ses premiers sceaux.`,
+    lost: 'se servir des sceaux',
+  },
+  {
+    id: 'writing',
+    verb: 'écrire',
+    thing: 'l’écriture',
+    needs: ['seal'],
+    during: ['Work'],
+    // L'écriture naît du stock : trop de grain, de bêtes et de gens pour s'en souvenir de tête.
+    where: (c) => (c.tribe.population >= 100 ? Math.min(1, c.tribe.grain / 3000) * Math.min(1, c.tribe.population / 150) : 0),
+    rate: 5e-06,
+    deed: 'a tracé les premiers signes',
+    first: (w, t) => `Il y a trop de grain et trop de bêtes pour s'en souvenir de tête. ${w} trace dans l'argile un signe pour chaque chose et une encoche pour chaque mesure : la tribu ${t} invente l'écriture.`,
+    lost: 'écrire',
+  },
 ];
 
 const BY_ID = new Map(INVENTIONS.map((d) => [d.id, d]));
@@ -308,7 +334,7 @@ function who(p: People, i: number): string {
 /** Une découverte : qui la fait la sait d'un coup ; la première dans la tribu entre dans la chronique. */
 function discover(p: People, i: number, tribe: Tribe, d: Def, chronicle: Chronicle, tick: number, rng: Rng): void {
   learn(p, i, d.id as Skill, 0.7);
-  teach(p, i, d.id as Skill, rng);
+  if (!GUILD.has(d.id)) teach(p, i, d.id as Skill, rng);
   if (tribe.found.includes(d.id)) return;
   tribe.found.push(d.id);
   honor(p, i, 0.4, d.deed);
@@ -328,7 +354,7 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
     if (k[i] >= KNOWS) {
       // On pratique : on garde la main, et ceux qui regardent apprennent.
       k[i] = Math.min(1, k[i] + 0.002);
-      if (rng.chance(0.03)) teach(p, i, d.id as Skill, rng);
+      if (!GUILD.has(d.id) && rng.chance(0.03)) teach(p, i, d.id as Skill, rng);
       continue;
     }
     if (!d.rate || !d.needs.every((s) => knowsIt(p, i, s))) continue;
@@ -359,7 +385,7 @@ export function mourn(p: People, dead: number, tribe: Tribe, rng: Rng, chronicle
 }
 
 /**
- * Les âges de la préhistoire, jusqu'à l'aube de l'Antiquité (qui demandera bien plus : écriture, villes…).
+ * Les âges de la préhistoire, puis l'Antiquité (une ville et l'écriture, avec ou sans métal).
  * Chaque âge a ses conditions ; une tribu peut en sauter un (on cultive sans avoir connu l'arc),
  * et redescendre si elle perd ses savoirs.
  */
@@ -428,6 +454,14 @@ export const AGE_STEPS: AgeStep[] = [
       ['un troupeau', first('Herd')],
     ],
     text: (t) => `Lames dures, troupeaux et saisons comptées : la tribu ${t} entre dans l'âge du bronze. L'Antiquité n'est plus très loin.`,
+  },
+  {
+    name: 'Antiquité',
+    needs: [
+      ['une cité', (t) => t.city !== ''],
+      ['l’écriture', has('writing')],
+    ],
+    text: (t) => `Une cité et des signes sur l'argile : la tribu ${t} entre dans l'Antiquité. Ce qu'elle compte, promet et décide peut maintenant durer plus longtemps que ceux qui l'ont vécu.`,
   },
 ];
 
