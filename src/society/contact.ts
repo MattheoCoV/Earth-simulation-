@@ -70,7 +70,8 @@ export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: numb
         for (const j of mb) {
           // On se voit de loin dans la plaine (une case fait des dizaines de km : c'est « dans les parages »).
           if (Math.abs(p.x[j] - p.x[i]) > SIGHT || Math.abs(p.y[j] - p.y[i]) > SIGHT) continue;
-          if (p.age[i] < 8 || p.age[j] < 8) continue;
+          // Des soldats en campagne ne se promènent pas : leurs rencontres sont dans war.ts.
+          if (p.age[i] < 8 || p.age[j] < 8 || p.army[i] >= 0 || p.army[j] >= 0) continue;
           meet(p, i, j, A, B, rng, chronicle, tick, W);
           meetings++;
           break;

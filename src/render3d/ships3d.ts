@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
-import { CANOE, QUAY, SHIP, quays, ships } from '../render/ships';
+import { CANOE, QUAY, SHIP, quays, ships, type Ship } from '../render/ships';
 import type { World } from '../world/world';
 import { Batch, merge, tint } from './batch';
 
@@ -39,10 +39,10 @@ export class Ships3D {
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
-  update(tribes: TribeView[], cx: number, cy: number, dist: number, time: number): void {
+  update(tribes: TribeView[], cx: number, cy: number, dist: number, time: number, fleet: Ship[] = []): void {
     const { world } = this, W = world.width;
     for (const b of this.batches) b.begin();
-    if (tribes.some((t) => t.population && (t.sea.port > 0 || t.sea.lanes.length))) {
+    if (fleet.length || tribes.some((t) => t.population && (t.sea.port > 0 || t.sea.lanes.length))) {
       const near = (x: number) => x - Math.round((x - cx) / W) * W;
       const reach = Math.max(6, dist * 2.5);
       const seen = (x: number, y: number) => Math.abs(near(x) - cx) < reach && Math.abs(y - cy) < reach;
@@ -56,7 +56,7 @@ export class Ships3D {
       }
       // De loin, un navire à sa vraie taille ne serait qu'un point.
       const grow = Math.max(1, Math.min(4, dist / 6));
-      for (const s of ships(world, tribes, time)) {
+      for (const s of [...ships(world, tribes, time), ...fleet]) {
         if (!seen(s.x, s.y)) continue;
         const yaw = Math.atan2(-s.dy, s.dx);
         const L = (s.sail ? SHIP : CANOE) * grow;

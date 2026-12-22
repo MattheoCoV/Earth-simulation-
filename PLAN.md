@@ -216,7 +216,15 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **Routes de mer** : les marins trouvent des peuples qu'aucun marcheur n'aurait atteints. Ils échangent du grain, des outils, des mots, des savoirs (l'étain du bronze, l'écriture) et des fièvres.
     - **Colonies** : quand il y a trop de monde, des familles embarquent avec des braises du foyer commun et fondent un village libre sur un autre rivage, attaché à sa cité mère.
     - **Par-dessus la mer** : tribut, serments et guerres passent par bateau quand c'est plus court. Le jeu reconnaît une puissance de la mer quand ses navires relient au moins 4 autres rivages.
-37. **Fer, chevaux et armées** : minerai et forges, soldats, sièges, batailles visibles.
+37. **Fer, chevaux et armées** (`society/war.ts`, `world/paths.ts`, dessin dans `render/armies.ts` et `render3d/armies3d.ts`) :
+    - **Lois** : le bronze demande de l'étain, le minerai de fer se trouve presque partout. Le fer ne rend pas plus fort, il arme plus de monde. Les chevaux vivent dans les prairies.
+    - **Pourquoi** : une offense, la faim, un chef ambitieux, et surtout la terre. Deux villages voisins qui grandissent finissent par vouloir les mêmes champs, comme Lagash et Umma pendant près de cent cinquante ans.
+    - **Armées** : ce sont de vrais habitants qui quittent leurs champs. Ils marchent sur la carte, dorment la nuit, prennent la mer avec leurs navires, mangent ce qu'ils portent. On part à la belle saison, une fois la moisson rentrée. Les alliés, les vassaux et les ligues envoient les leurs, ou viennent au secours d'un village attaqué.
+    - **Batailles** : on tient tant qu'on ose ; la peur vient avec les pertes. La plupart des vaincus s'enfuient, peu meurent. Un village trop faible ouvre ses portes sans combattre.
+    - **Sièges** : devant un rempart, l'armée plante ses tentes. Dedans on a faim et soif ; dehors aussi, et la fièvre aime les camps. À force d'attendre, quelqu'un invente le bélier.
+    - **Après** : le vaincu devient vassal ou il est pillé. Le grain, les bêtes et les chevaux font vraiment le chemin du retour.
+    - **Soldats de métier** : un chef qui prélève du grain et tient du métal peut nourrir des soldats toute l'année.
+    - **Voir une bataille** : en accéléré elle passe en un clin d'œil. Le temps ralentit quelques secondes quand il s'en prépare une, et un bouton propose d'aller regarder (réglage dans la légende).
 38. **Monnaie, lois et citoyens** : pièces, lois écrites, conseils, esclaves et alliés.
 39. **Religions, monuments et merveilles**.
 

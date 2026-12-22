@@ -2,6 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { isVillage } from './cohesion';
 import { understanding } from './speech';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
@@ -9,7 +10,7 @@ import { callRealm, conquers, demandSubmission, hegemony, realmDistance, sameRea
 import { goesBySea, wayTo } from './seafaring';
 import { aiCouncil, askCouncil, type CouncilKind } from './council-ai';
 import { describeTraits } from '../mind/personality';
-import { KNOWS } from '../mind/learning';
+import { away, campaigns, equipment, fighter } from './war';
 
 /**
  * Échanges et conflits entre tribus, décidés pour de vraies raisons.
@@ -127,17 +128,15 @@ export function traded(A: Tribe, B: Tribe, what: string, chronicle: Chronicle, t
   if (A.trades[B.id] === 1) chronicle.add(tick, `Premier troc entre les tribus ${A.name} et ${B.name} : ${names[0]} et ${names[1]} échangent ${what}.`, A.id);
 }
 
-/** Force de combat : adultes en bonne santé, mieux armés, plus hardis. */
+/** Force de combat : les adultes en bonne santé et présents, mieux armés, à cheval, plus hardis (voir war.ts). */
 export function strength(p: People, t: Tribe): number {
-  let s = 0;
+  let s = 0, n = 0;
   for (const i of p.members[t.id] ?? []) {
-    if (p.age[i] < 15 || p.age[i] > 50 || p.health[i] < 0.4) continue;
-    // Des armes de métal pèsent lourd dans un combat.
-    const metal = p.know.bronze[i] >= KNOWS ? 1.4 : p.know.copper[i] >= KNOWS ? 1.15 : 1;
-    // Un garde s'entraîne et veille : il en vaut deux.
-    s += (p.job[i] === Job.Guard ? 2 : 1) * (p.sex[i] ? 1 : 0.6) * (1 + 0.5 * Math.min(1, p.tool[i] * 2)) * (0.6 + 0.6 * (1 - p.caution[i])) * metal;
+    if (p.age[i] < 15 || p.age[i] > 50 || p.health[i] < 0.4 || away(p, i)) continue;
+    s += fighter(p, i);
+    n++;
   }
-  return s;
+  return s * equipment(t, n);
 }
 
 /** Force avec les alliés (qui viendraient en partie aider). */
@@ -156,7 +155,7 @@ export function avgHunger(p: People, t: Tribe): number {
 }
 
 /** Ce que les autres ont à prendre, par personne de la tribu qui convoite. */
-function covet(B: Tribe, A: Tribe): number {
+export function covet(B: Tribe, A: Tribe): number {
   return Math.min(1, (B.store + B.grain + B.herd * 2) / 0.3 / Math.max(1, A.population) / 10);
 }
 
@@ -316,6 +315,8 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       continue;
     }
 
+    borders(A, B, d, rng, chronicle, tick);
+
     // --- Exiger sa soumission ? Un chef ambitieux, un voisin plus faible. ---
     if (demandSubmission(p, A, B, W, alive, rng, chronicle, tick)) continue;
 
@@ -377,6 +378,24 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
   }
 }
 
+
+/** Un village vit de la terre à cinq cases autour de lui : plus près que cela, deux villages se la partagent. */
+const SHARED_LAND = 10;
+
+/**
+ * Deux villages voisins qui grandissent finissent par vouloir les mêmes champs. C'est la plus vieille querelle connue entre cités :
+ * Lagash et Umma se sont disputé une plaine pendant près de cent cinquante ans. A retient ce que font les gens de B, qui manquent de terre.
+ */
+function borders(A: Tribe, B: Tribe, d: number, rng: Rng, chronicle: Chronicle, tick: number): void {
+  if (!isVillage(A) || !isVillage(B) || d > SHARED_LAND) return;
+  const shared = Math.min(1, (SHARED_LAND - d) / 5);
+  const need = Math.max(0, Math.min(1, B.population / Math.max(1, B.capacity) / 0.6 - 0.8));
+  if (!rng.chance(0.07 * shared * need)) return;
+  const old = (A.memory[B.id] ?? []).some((m) => m.key === 'champs' && m.w < -0.1);
+  const flock = B.herd > 0.3 * B.population;
+  remember(A, B, 'champs', -0.25, flock ? 'leurs troupeaux mangent nos champs' : 'ils labourent nos terres', tick, 1.5);
+  if (!old) chronicle.add(tick, `La terre manque entre deux villages voisins : ${flock ? `les troupeaux de la tribu ${B.name} entrent dans les champs de la tribu ${A.name}` : `des gens de la tribu ${B.name} labourent au-delà de la borne plantée par la tribu ${A.name}`}.`, A.id);
+}
 
 /** A déclare la guerre à B (les raisons sont celles que la tribu donnerait, ou le discours du chef). */
 export function declareWar(p: People, A: Tribe, B: Tribe, chief: number, why: string[], alive: Tribe[], chronicle: Chronicle, tick: number, speech = '') {
@@ -536,8 +555,9 @@ function maybeRaid(p: People, A: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
   const bold = 1 - p.caution[chief];
   for (const id of A.atWar) {
     const B = p.tribes[id];
-    if (B.population <= 0) continue;
-    // Une armée part du village soumis le plus proche.
+    // Entre villages, on lève une armée (voir war.ts) ; un raid est l'affaire d'une petite troupe.
+    if (B.population <= 0 || campaigns(A, B)) continue;
+    // La troupe part du village soumis le plus proche.
     if (realmDistance(p, A, B, W) > 10) continue;
     const sa = strength(p, A) + vassalHelp(p, A), sb = (strength(p, B) + vassalHelp(p, B)) * (1 + 0.8 * B.wall); // un rempart décourage et protège
     const want = (0.3 + hunger + covet(B, A)) * (0.3 + bold) * Math.min(1.5, sa / Math.max(1, sb));
@@ -557,7 +577,7 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
   const enemy = (t: Tribe) => (t === A ? B : A);
   // Des blessés des deux côtés, plus chez les perdants.
   const wounds = (t: Tribe, n: number) => {
-    const fighters = (p.members[t.id] ?? []).filter((i) => p.age[i] >= 15 && p.age[i] <= 50);
+    const fighters = (p.members[t.id] ?? []).filter((i) => p.age[i] >= 15 && p.age[i] <= 50 && !away(p, i));
     const hurt: string[] = [];
     for (let k = 0; k < n && fighters.length; k++) {
       const i = fighters.splice(rng.int(fighters.length), 1)[0];

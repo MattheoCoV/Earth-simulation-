@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Action, type PeopleView } from '../agents/people';
 import { Batch } from './batch';
 import { Heights, hash } from './heights';
+import { Gear, facingOf } from '../society/war';
+import type { Armies3D } from './armies3d';
 
 /** Taille d'un adulte, en cases (comme sur la carte 2D). */
 export const PERSON_HEIGHT = 0.05;
@@ -14,6 +16,8 @@ type Pose = 'stand' | 'walk' | 'run' | 'sit' | 'bend' | 'kneel' | 'lie';
 function poseOf(action: Action, moving: boolean): Pose {
   if (action === Action.Sleep) return 'lie';
   if (action === Action.Flee) return 'run';
+  // En bataille on se bouscule, mais on ne se promène pas.
+  if (action === Action.Fight) return 'stand';
   if (moving) return 'walk';
   switch (action) {
     case Action.Idle:
@@ -84,6 +88,8 @@ export class People3D {
   private readonly heading = new Map<number, number>();
   /** Lumières des torches (position et force), pour la nuit. */
   readonly torches: THREE.Vector3[] = [];
+  /** Ce que portent les soldats (lances, boucliers, chevaux). */
+  arms: Armies3D | null = null;
 
   constructor(
     private readonly heights: Heights,
@@ -145,6 +151,9 @@ export class People3D {
       if (dx > W / 2) dx -= W;
       if (dx < -W / 2) dx += W;
       const x = cx + dx, y = f.y[k];
+      const gear = v.gear[k];
+      // En mer, on ne voit que les navires.
+      if (gear & Gear.Aboard) continue;
       if (Math.abs(dx) > range || Math.abs(y - f.cy) > range) continue;
       const id = v.id[k];
       const ground = Math.max(0.004, this.heights.at(x, y));
@@ -170,7 +179,9 @@ export class People3D {
       const pose = poseOf(v.action[k] as Action, moving);
       // Regard : dans le sens de la marche ; sinon vers le feu du camp s'il est tout près ; sinon une direction à soi.
       let want = this.heading.get(id) ?? hash(id, 5) * Math.PI * 2;
-      if (moving) want = Math.atan2(f.vx[k], f.vy[k]);
+      const front = facingOf(gear);
+      if (front !== null) want = Math.atan2(Math.cos(front), Math.sin(front));
+      else if (moving) want = Math.atan2(f.vx[k], f.vy[k]);
       else if (pose === 'sit' || pose === 'kneel') {
         let cdx = tribe.campX - f.x[k];
         if (cdx > W / 2) cdx -= W;
@@ -224,6 +235,18 @@ export class People3D {
         a1 = 0.1;
         a2 = -0.1;
       }
+      const fighting = v.action[k] === Action.Fight;
+      const rides = (gear & Gear.Mounted) > 0 && pose !== 'lie';
+      if (gear && pose !== 'lie') {
+        // Le bouclier devant soi, la lance droite, ou pointée quand on se bat.
+        a1 = -1.1;
+        a2 = fighting ? -1.25 + work * 0.3 : -0.75;
+        if (fighting) lean = 0.22;
+      }
+      if (rides) {
+        l1 = l2 = -0.5;
+        lean = 0.08;
+      }
 
       if (this.shade) {
         p.set(x + size * 0.12, ground + 0.0015, y);
@@ -234,6 +257,10 @@ export class People3D {
       q.setFromAxisAngle(up, cur);
       s.setScalar(size);
       B.compose(p, q, s);
+      if (rides) {
+        this.arms?.horse(B, moving, f.time, id);
+        B.multiply(T.makeTranslation(0, 0.42, 0));
+      }
       Hf.copy(B).multiply(T.makeTranslation(0, hip, 0));
       if (roll) Hf.multiply(R.makeRotationX(roll));
 
@@ -248,6 +275,7 @@ export class People3D {
       X.copy(Hf).multiply(R.makeRotationX(lean));
       if (v.clothes[k]) this.torso.add(X, 150 + 30 * hash(id, 7), 112 + 20 * hash(id, 8), 76);
       else this.torso.add(X, skin[0], skin[1], skin[2]);
+      if (gear && pose !== 'lie') this.arms?.kit(X, gear, tc, fighting ? work : null, f.time, id);
       this.head.add(X, skin[0], skin[1], skin[2]);
       this.hair.add(X, hair[0], hair[1], hair[2]);
       for (const side of [-1, 1]) {

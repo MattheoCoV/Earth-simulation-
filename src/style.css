@@ -136,6 +136,38 @@ body.mode-3d #view { pointer-events: none; }
 #ticker[hidden], #chronicle:not([hidden]) ~ #ticker, #history:not([hidden]) ~ #ticker { display: none; }
 #ticker time { color: var(--muted); margin-right: 6px; }
 
+/* --- Une bataille commence : qui se bat, et aller voir --- */
+#battle {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + var(--controls-h) + 14px);
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 2px 12px;
+  width: max-content;
+  max-width: min(560px, calc(100% - 24px));
+  padding: 10px 8px 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--warn);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-size: 14px;
+}
+#battle[hidden], #battle [hidden] { display: none; }
+#battle > .ic { color: var(--warn); }
+#battle p { margin: 0; }
+#battle .what { display: block; color: var(--muted); font-size: 13px; }
+#battle .score { display: block; font-variant-numeric: tabular-nums; }
+#battle b { font-weight: 600; white-space: nowrap; }
+#battle .mark { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; }
+#battle .go { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--accent); color: #1d1408; font-weight: 600; }
+#battle .shut { display: grid; place-items: center; width: 34px; height: 38px; padding: 0; border: 0; background: none; color: var(--muted); }
+#battle .shut:hover { color: var(--ink); }
+#battle .never { grid-column: 2 / -1; justify-self: start; padding: 2px 0; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+
 /* --- En bas : les commandes du temps --- */
 .controls {
   position: fixed;
@@ -470,6 +502,8 @@ body:has(#history:not([hidden])) #map-tools { display: none; }
   #tribes button { font-size: 13px; min-height: 34px; }
   #inspector .act { padding: 0 9px; font-size: 13.5px; gap: 5px; }
   #ticker { top: calc(var(--safe-top) + 92px); left: 12px; font-size: 13px; }
+  #battle { top: calc(var(--safe-top) + 92px); bottom: auto; width: calc(100% - 16px); max-width: none; gap: 2px 10px; }
+  #battle:not([hidden]) ~ #ticker { display: none; }
   .controls {
     left: 8px;
     right: 8px;
@@ -558,3 +592,7 @@ body:has(#history:not([hidden])) #map-tools { display: none; }
 #inspector .ages li::before { counter-increment: age; content: counter(age); grid-row: span 2; color: var(--accent); font-variant-numeric: tabular-nums; }
 #inspector .ages b { font-weight: 600; }
 #inspector .ages span { color: var(--muted); }
+
+/* Réglage dans la légende */
+#inspector .choice { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 14px; cursor: pointer; }
+#inspector .choice input { width: 18px; height: 18px; accent-color: var(--accent); }

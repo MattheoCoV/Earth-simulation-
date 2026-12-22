@@ -13,6 +13,7 @@ import { honor } from './prestige';
 import { swap, vassalsOf } from './realm';
 import { borrowWord, understanding } from './speech';
 import { Job, countJob } from './trades';
+import { rides } from './war';
 
 /**
  * La mer : un mur pour qui marche, un chemin pour qui a des bateaux.
@@ -69,11 +70,14 @@ export function seaLeg(p: People, A: Tribe, B: Tribe): number {
   return p.sea.distance(from.harbour, to.harbour, withSail) * SEA_EASE;
 }
 
-/** Distance ressentie, à pied ou en bateau : on prend le plus court. */
-export const wayTo = (p: People, A: Tribe, B: Tribe, W: number) => Math.min(dist(A.campX, A.campY, B.campX, B.campY, W), seaLeg(p, A, B));
+/** Distance ressentie par la terre : à cheval, tout est plus près. */
+const landLeg = (A: Tribe, B: Tribe, W: number) => dist(A.campX, A.campY, B.campX, B.campY, W) * (rides(A) || rides(B) ? 0.75 : 1);
+
+/** Distance ressentie, à pied, à cheval ou en bateau : on prend le plus court. */
+export const wayTo = (p: People, A: Tribe, B: Tribe, W: number) => Math.min(landLeg(A, B, W), seaLeg(p, A, B));
 
 /** Est-ce par la mer qu'on y va ? */
-export const goesBySea = (p: People, A: Tribe, B: Tribe, W: number) => seaLeg(p, A, B) < dist(A.campX, A.campY, B.campX, B.campY, W);
+export const goesBySea = (p: People, A: Tribe, B: Tribe, W: number) => seaLeg(p, A, B) < landLeg(A, B, W);
 
 export const laneBetween = (A: Tribe, B: Tribe) => (A.id < B.id ? A.seaRoutes[B.id] : B.seaRoutes[A.id]) ?? 0;
 
@@ -170,7 +174,7 @@ function land(p: People, A: Tribe, B: Tribe, rng: Rng, chronicle: Chronicle, tic
   }
 
   const u = 0.25 + 0.75 * understanding(A, B);
-  const crew = (p.members[A.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 14 && (p.job[i] === Job.Sailor || p.know.boat[i] >= KNOWS));
+  const crew = (p.members[A.id] ?? []).filter((i) => p.alive[i] && p.army[i] < 0 && p.age[i] >= 14 && (p.job[i] === Job.Sailor || p.know.boat[i] >= KNOWS));
   const hosts = (p.members[B.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 14);
   if (crew.length && hosts.length) {
     const i = crew[rng.int(crew.length)], j = hosts[rng.int(hosts.length)];
@@ -185,7 +189,7 @@ function land(p: People, A: Tribe, B: Tribe, rng: Rng, chronicle: Chronicle, tic
 
 function wreck(p: People, A: Tribe, B: Tribe, storm: boolean, rng: Rng, chronicle: Chronicle, tick: number): void {
   A.ships = Math.max(0, A.ships - 1);
-  const crew = (p.members[A.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 14 && p.age[i] <= 55 && (p.job[i] === Job.Sailor || p.know.boat[i] >= KNOWS));
+  const crew = (p.members[A.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 14 && p.age[i] <= 55 && p.army[i] < 0 && (p.job[i] === Job.Sailor || p.know.boat[i] >= KNOWS));
   const lost: number[] = [];
   for (let k = 1 + rng.int(3); k > 0 && crew.length; k--) lost.push(...crew.splice(rng.int(crew.length), 1));
   for (const i of lost) p.lostAtSea.add(i);

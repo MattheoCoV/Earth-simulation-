@@ -152,9 +152,12 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
 const SHIP_ZOOM = 7;
 const QUAY_ZOOM = 40;
 
-/** @param plain carte à thème : seulement les routes, sans navires ni pontons. */
-export function drawSea(ctx: CanvasRenderingContext2D, cam: Camera, world: World, tribes: TribeView[], time: number, plain = false): void {
-  if (!tribes.some((t) => t.population && (t.sea.port > 0 || t.sea.lanes.length))) return;
+/**
+ * @param plain carte à thème : seulement les routes, sans navires ni pontons.
+ * @param fleet les navires d'une armée en mer.
+ */
+export function drawSea(ctx: CanvasRenderingContext2D, cam: Camera, world: World, tribes: TribeView[], time: number, plain = false, fleet: Ship[] = []): void {
+  if (!fleet.length && !tribes.some((t) => t.population && (t.sea.port > 0 || t.sea.lanes.length))) return;
   const z = cam.zoom, W = world.width;
   const sx = (x: number) => cam.viewW / 2 + (x - cam.cx - Math.round((x - cam.cx) / W) * W) * z;
   const sy = (y: number) => cam.viewH / 2 + (y - cam.cy) * z;
@@ -174,7 +177,7 @@ export function drawSea(ctx: CanvasRenderingContext2D, cam: Camera, world: World
   }
   if (!plain && z >= QUAY_ZOOM) for (const q of quays(world, tribes)) drawQuay(ctx, sx(q.x), sy(q.y), z, q);
   if (!plain && z >= SHIP_ZOOM)
-    for (const s of ships(world, tribes, time).sort((a, b) => a.y - b.y)) {
+    for (const s of [...ships(world, tribes, time), ...fleet].sort((a, b) => a.y - b.y)) {
       const x = sx(s.x), y = sy(s.y);
       if (x > -50 && y > -50 && x < cam.viewW + 50 && y < cam.viewH + 50) drawShip(ctx, x, y, z, s);
     }

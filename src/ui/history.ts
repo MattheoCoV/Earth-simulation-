@@ -29,6 +29,8 @@ const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /c'est un royaume/, icon: 'handshake', label: 'Royaume' },
   { re: /c'est la ligue de/, icon: 'handshake', label: 'Ligue' },
   { re: /à la guerre contre/, icon: 'swords', label: 'Guerre' },
+  { re: /^Bataille |^L'assaut est donné|monte à l'assaut/, icon: 'swords', label: 'Bataille' },
+  { re: /le siège .* commence/, icon: 'tent', label: 'Siège' },
   { re: /deviennent alliées/, icon: 'handshake', label: 'Alliance' },
   { re: /incendie atteint le camp/, icon: 'flame', label: 'Incendie' },
   { re: /est devenu une cité/, icon: 'milestone', label: 'Une cité naît' },

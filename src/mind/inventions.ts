@@ -6,6 +6,7 @@ import type { World } from '../world/world';
 import { honor } from '../society/prestige';
 import { GUILD, INVENTION_IDS, type Invention } from './invention-ids';
 import { trafficOf } from '../society/seafaring';
+import { meadow } from '../society/war';
 import { KNOWS, learn, skill, teach, type Skill } from './learning';
 import { describeTraits } from './personality';
 
@@ -66,8 +67,8 @@ const coast = (c: Ctx) => {
   return 0;
 };
 
-/** Job.Sailor (voir trades.ts). */
-const SAILOR = 7;
+/** Job.Smith et Job.Sailor (voir trades.ts). */
+const SMITH = 3, SAILOR = 7;
 /** Un métier du feu (potier ou artisan), ou quelqu'un qui n'a pas de métier et fait un peu de tout. Voir Job dans trades.ts. */
 const atKiln = (c: Ctx) => c.p.job[c.i] === 0 || c.p.job[c.i] === 2 || c.p.job[c.i] === 3;
 
@@ -303,6 +304,45 @@ export const INVENTIONS: Def[] = [
     deed: 'a coulé le premier bronze',
     first: (w, t) => `${w} fond le cuivre avec une pierre grise des montagnes : le métal qui en sort est bien plus dur. La tribu ${t} entre dans le temps du bronze.`,
     lost: 'couler le bronze',
+  },
+  {
+    id: 'iron',
+    verb: 'forger le fer',
+    thing: 'des outils et des armes de fer',
+    needs: ['copper'],
+    // Il faut un feu bien plus chaud que pour le cuivre, et du charbon de bois par brassées : c'est l'affaire d'un forgeron nourri par le grenier.
+    during: ['Work'],
+    // Le minerai est presque partout ; ce qui manque longtemps, c'est l'idée d'un métal qui ne coule pas et qu'il faut battre.
+    where: (c) => (c.p.job[c.i] === SMITH ? 1 : 0) * (0.4 + 0.6 * stone(c)) * (c.world.wood[c.tile] > 60 ? 1 : 0.5) * (c.tribe.found.includes('bronze') ? 1 : 0.3),
+    rate: 5e-06,
+    deed: 'a forgé le premier fer',
+    first: (w, t) => `${w} bat et rebat au feu une pierre rouge des marais, qui refuse de couler : il en reste un métal gris et dur. La tribu ${t} sait travailler le fer, et ce minerai-là se trouve partout.`,
+    lost: 'forger le fer',
+  },
+  {
+    id: 'horse',
+    verb: 'monter à cheval',
+    thing: 'des chevaux dressés',
+    needs: ['herd'],
+    during: ['Tend'],
+    // Les chevaux sauvages vivent dans les prairies ; qui garde déjà des bêtes à côté finit par en attraper.
+    where: (c) => meadow(c.world, c.tribe.campX, c.tribe.campY),
+    rate: 1.5e-05,
+    deed: 'a monté le premier cheval',
+    first: (w, t) => `${w} s'accroche au dos d'un cheval de la prairie jusqu'à ce qu'il se laisse faire. La tribu ${t} dresse ses premiers chevaux : le monde devient plus petit.`,
+    lost: 'monter à cheval',
+  },
+  {
+    id: 'ram',
+    verb: 'construire des béliers et des échelles',
+    thing: 'des béliers et des échelles de siège',
+    needs: ['build', 'cord'],
+    during: ['Besiege'],
+    where: () => 1,
+    rate: 1.2e-05,
+    deed: 'a construit le premier bélier',
+    first: (w, t) => `Las d'attendre devant un rempart, ${w} fait pendre un tronc à des cordes et frappe la porte avec : l'armée de la tribu ${t} a son premier bélier.`,
+    lost: 'construire des béliers',
   },
   {
     id: 'seal',

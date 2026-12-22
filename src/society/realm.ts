@@ -8,6 +8,7 @@ import { allied, atWar, avgHunger, balance, declareWar, endWar, remember, startW
 import { honor } from './prestige';
 import { understanding } from './speech';
 import { goesBySea, seaLeg, wayTo } from './seafaring';
+import { learnHorses, rides } from './war';
 
 /** Nature du lien : juré, imposé, ou gouverné de l'intérieur par quelqu'un que le suzerain a envoyé. */
 export type Bond = '' | 'serment' | 'conquête' | 'province';
@@ -104,9 +105,9 @@ export const canRule = (t: Tribe) => isVillage(t) && t.granary >= 0.5 && t.popul
 
 export const roadBetween = (A: Tribe, B: Tribe) => (A.id < B.id ? A.roads[B.id] : B.roads[A.id]) ?? 0;
 
-/** Distance ressentie : une bonne route la réduit presque de moitié, des relais encore plus, et des navires passent par la mer. */
+/** Distance ressentie : une bonne route la réduit presque de moitié, des relais et des chevaux encore plus, et des navires passent par la mer. */
 const travel = (p: People, A: Tribe, B: Tribe, W: number) =>
-  Math.min(dist(A.campX, A.campY, B.campX, B.campY, W) * (1 - 0.45 * roadBetween(A, B)) * (A.relays || B.relays ? 0.6 : 1), seaLeg(p, A, B));
+  Math.min(dist(A.campX, A.campY, B.campX, B.campY, W) * (1 - 0.45 * roadBetween(A, B)) * (A.relays || B.relays ? 0.6 : 1) * (rides(A) || rides(B) ? 0.75 : 1), seaLeg(p, A, B));
 
 /** Distance de B au village le plus proche du domaine de A : on avance de proche en proche. */
 export const realmDistance = (p: People, A: Tribe, B: Tribe, W: number) => Math.min(...realmOf(p, A).map((t) => wayTo(p, t, B, W)));
@@ -323,7 +324,7 @@ function appoint(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, 
   if (!L.city || !scribes(p, L) || L.overlord >= 0 || tick - V.bondSince < 5 * YEAR || !rng.chance(0.04)) return;
   let best = -1, bestScore = 0;
   for (const i of p.members[L.id] ?? []) {
-    if (!p.alive[i] || i === L.chief || p.job[i] || p.age[i] < 22 || p.age[i] > 50 || p.health[i] < 0.6) continue;
+    if (!p.alive[i] || i === L.chief || p.job[i] || p.army[i] >= 0 || p.age[i] < 22 || p.age[i] > 50 || p.health[i] < 0.6) continue;
     // Un chef envoie quelqu'un qu'on écoute, de préférence de sa famille, et se méfie des ambitieux.
     const kin = p.father[i] === L.chief || p.mother[i] === L.chief || p.partner[i] === L.chief ? 0.6 : 0;
     const s = 1 + Math.min(2, p.prestige[i]) + 0.5 * p.sociability[i] + kin - ambition(p, i);
@@ -530,10 +531,22 @@ function visits(p: People, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick:
         continue;
       }
       if (A.relations[B.id] < -0.3 || !rng.chance(0.25 / (1 + far))) continue;
-      const deal = swap(A, B) || swap(B, A);
+      const deal = sellHorses(p, A, B) || sellHorses(p, B, A) || swap(A, B) || swap(B, A);
       if (deal) traded(A, B, deal.what, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`]);
     }
   }
+}
+
+/** Qui vit loin des prairies achète ses chevaux à ceux qui en ont trop, et apprend à les tenir. */
+function sellHorses(p: People, A: Tribe, B: Tribe): { what: string; grain: number } | null {
+  if (A.horses < 10 || B.horses > A.horses / 4 || B.grain < 12 * B.population || B.herd < 1) return null;
+  const n = 3, grain = Math.min(0.1 * B.grain, 40 * n);
+  A.horses -= n;
+  B.horses += n;
+  B.grain -= grain;
+  A.grain += grain;
+  learnHorses(p, B);
+  return { what: 'des chevaux contre du grain', grain };
 }
 
 /** A donne des jarres ou des outils qu'elle a en trop, contre du grain de B (`load` : combien on peut en porter). Renvoie ce qui a été échangé. */

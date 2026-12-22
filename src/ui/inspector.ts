@@ -8,6 +8,7 @@ import { dateLabel, escapeHtml } from './chronicle';
 import { SITE_TEXT } from '../society/trades';
 import { AGE_STEPS } from '../mind/inventions';
 import { SEA_LANE } from '../society/seafaring';
+import type { ArmyView } from '../society/war';
 
 /** Panneau d'informations sur la case touchée. */
 export function renderInspector(
@@ -186,11 +187,17 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.sea.port >= 0.7) has.push('un port');
   if (t.sea.ships) has.push(`${t.sea.ships} ${t.sea.sail ? `navire${t.sea.ships > 1 ? 's' : ''} à voile` : `grande${t.sea.ships > 1 ? 's' : ''} pirogue${t.sea.ships > 1 ? 's' : ''}`}`);
   if (t.herd >= 1) has.push(`${Math.floor(t.herd)} bête${t.herd >= 2 ? 's' : ''}`);
+  if (t.horses >= 1) has.push(`${Math.floor(t.horses)} ${t.horses >= 2 ? 'chevaux dressés' : 'cheval dressé'}`);
+  if (t.arms >= 1) has.push(`${Math.floor(t.arms)} arme${t.arms >= 2 ? 's' : ''} de ${t.metal}`);
   const trials: string[] = [];
   if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
   if (t.hardship.includes('froid')) trials.push(`<li>${icon('thermometer-snowflake', 18)}<span>Un hiver terrible s'est abattu sur elle.</span></li>`);
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
   if (t.atWar.length) trials.push(`<li>${icon('swords', 18)}<span>En guerre contre ${t.atWar.map((o) => v.tribes[o]?.name).filter(Boolean).join(', ')}.</span></li>`);
+
+  const siege = v.armies.find((a) => a.id === t.besieged);
+  if (siege) trials.push(`<li>${icon('tent', 18)}<span>${t.city || 'Son village'} est assiégé${t.city ? 'e' : ''} par ${siege.men} guerriers de la tribu ${v.tribes[siege.tribe].name}, depuis ${days(siege.days)}.</span></li>`);
+  for (const a of v.armies) if (a.tribe === id && a.state !== 'garnison') trials.push(`<li>${icon(a.state === 'siège' ? 'tent' : 'swords', 18)}<span>${armyText(a, v)}</span></li>`);
 
   // Ses gens : qui ils sont, comment ils vont, ce qu'ils font.
   const members: number[] = [];
@@ -308,13 +315,30 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.hidden = false;
 }
 
+const days = (n: number) => `${Math.max(1, n)} jour${n > 1 ? 's' : ''}`;
+
+/** Ce que fait une armée, pour la fiche de sa tribu. */
+function armyText(a: ArmyView, v: PeopleView): string {
+  const target = v.tribes[a.target], where = target.city || `le village de la tribu ${target.name}`;
+  const who = `${a.men} des siens${a.mounted ? `, dont ${a.mounted} à cheval` : ''}, menés par ${a.captain}`;
+  const doing = {
+    marche: a.aid ? `vont au secours de la tribu ${target.name}${a.fleet.length ? ' par la mer' : ''}` : `marchent sur ${where}${a.fleet.length ? ' par la mer' : ''}`,
+    attente: `campent devant ${where}`,
+    siège: `assiègent ${where} depuis ${days(a.days)}`,
+    bataille: `se battent devant ${where}`,
+    garnison: `défendent ${where}`,
+    retour: `rentrent de la guerre contre la tribu ${v.tribes[a.enemy].name}`,
+  }[a.state];
+  return `${cap(who)}, ${doing}. Il leur reste ${days(a.food)} de vivres.`;
+}
+
 /** « a, b et c ». */
 function listFr(items: string[]): string {
   return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`;
 }
 
 /** Ce que veulent dire les signes de la carte et de la barre du haut. */
-export function renderLegend(): string {
+export function renderLegend(slowForBattles = true): string {
   const row = (sign: string, text: string) => `<li><span class="sign">${sign}</span><span>${text}</span></li>`;
   const line = (color: string, dash: boolean) =>
     `<svg width="28" height="10" aria-hidden="true"><line x1="2" y1="5" x2="26" y2="5" stroke="${color}" stroke-width="2" stroke-linecap="round" ${dash ? 'stroke-dasharray="5 4"' : ''}/></svg>`;
@@ -352,6 +376,8 @@ export function renderLegend(): string {
       ${row(icon('box', 16), 'Une cité : des maisons de brique, un rempart et sa porte, des scribes. Avec l’écriture, elle entre dans l’Antiquité.')}
       ${row(icon('sailboat', 16), 'Au bord de la mer : le ponton d’un port, ses pirogues, puis ses navires à voile, à la couleur de leur tribu.')}
       ${row(line('rgb(233,226,208)', true), 'Une route de mer entre deux rivages (vue de loin).')}
+      ${row(icon('swords', 16), 'Une armée en marche (le nombre dit combien ils sont) et son chemin en pointillés ; au milieu d’un cercle, le lieu d’une bataille.')}
+      ${row(icon('tent', 16), 'Une armée qui campe devant un village pour l’assiéger.')}
       ${row(icon('paw-print', 16), 'Les bêtes gardées en troupeau, ou le gibier sauvage.')}
       ${row('<span class="burn"></span>', 'Un incendie : flammes, fumée, puis la terre noircie qui repousse lentement.')}
       ${row(veil('214,160,80'), 'Une région frappée par la sécheresse (vue de loin).')}
@@ -369,6 +395,9 @@ export function renderLegend(): string {
       ${AGE_STEPS.map((a, k) => `<li><b>${a.name}</b><span>${k ? `Il faut ${listFr(a.needs.map(([n]) => n))}.` : 'Le point de départ : on taille la pierre, on cueille, on chasse.'}</span></li>`).join('')}
     </ol>
     <p class="sub">Une tribu peut sauter un âge (cultiver sans avoir connu l'arc) et redescendre si elle perd ses savoirs.</p>
+    <h3>Les batailles</h3>
+    <p class="sub">En accéléré, une bataille dure moins d’un clin d’œil. Le temps peut ralentir quelques secondes quand il s’en prépare une.</p>
+    <label class="choice"><input type="checkbox" data-battles ${slowForBattles ? 'checked' : ''}>Ralentir quand une bataille commence</label>
     <h3>Les boutons</h3>
     <ul class="legend">
       ${row(icon('play', 16), 'Lecture, pause et vitesses : de 1 heure par seconde jusqu’à ×20.')}
