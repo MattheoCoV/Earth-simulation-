@@ -4,6 +4,8 @@ import type { Fire } from '../climate/fire';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { witness } from './beliefs';
+import { isVillage } from './cohesion';
+import { tillage } from '../mind/farm';
 
 /**
  * Ce que les catastrophes font aux tribus, et ce qu'en dit la chronique :
@@ -53,10 +55,15 @@ export function burnCamps(p: People, fire: Fire, chronicle: Chronicle, tick: num
         if (f > flame) flame = f;
       }
     }
+    // Autour d'un village, la terre défrichée et piétinée arrête une partie des flammes, et tout le monde vient les éteindre.
+    const village = isVillage(t);
+    if (village) flame *= 0.85 - 0.3 * tillage(t) - Math.min(0.2, t.population / 500);
     if (flame < 0.4) continue;
     t.lastBurn = tick;
     const lost: string[] = [];
     if (t.shelter > 0.1) lost.push('les abris');
+    if (t.granary > 0.5) lost.push('le grenier');
+    if (t.hall > 0.5) lost.push(t.hallKind === 'temple' ? 'le temple' : 'la maison du chef');
     if (t.store + t.grain > 0.3) lost.push('les réserves');
     if (t.field > 0) lost.push('le champ');
     const beasts = Math.ceil(t.herd * 0.4);
@@ -64,6 +71,9 @@ export function burnCamps(p: People, fire: Fire, chronicle: Chronicle, tick: num
     t.shelter = 0;
     t.store *= 0.3;
     t.grain *= 0.3;
+    t.reserved *= 0.3;
+    t.granary *= 0.2;
+    t.hall *= 0.2;
     t.field = 0;
     t.crop = 0;
     t.herd -= beasts;

@@ -3,6 +3,7 @@ import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS, learn, teach } from './learning';
 import { describeTraits } from './personality';
+import { grainFor, isFed } from '../society/trades';
 
 /**
  * Réserves de nourriture.
@@ -52,10 +53,13 @@ export function performStore(p: People, i: number, tribe: Tribe, rng: Rng, chron
 export function performTakeStore(p: People, i: number, tribe: Tribe, byCampFire: boolean): void {
   // La viande d'abord (elle se garde moins bien), le grain ensuite.
   const meat = tribe.store > 0.02;
-  const eat = Math.min(meat ? tribe.store : tribe.grain, 0.3, p.hunger[i] / 1.5 + 0.05);
+  const eat = Math.min(meat ? tribe.store : grainFor(p, tribe, i), 0.3, p.hunger[i] / 1.5 + 0.05);
   if (eat <= 0) return;
   if (meat) tribe.store -= eat;
-  else tribe.grain -= eat;
+  else {
+    tribe.grain -= eat;
+    if (isFed(p, tribe, i)) tribe.reserved = Math.max(0, tribe.reserved - eat);
+  }
   tribe.storeEaten += eat;
   p.hunger[i] = Math.max(0, p.hunger[i] - eat * (byCampFire ? 2 : 1.5));
 }

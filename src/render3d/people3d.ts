@@ -22,6 +22,7 @@ function poseOf(action: Action, moving: boolean): Pose {
     case Action.Share:
     case Action.WarmByFire:
     case Action.Knap:
+    case Action.Work:
     case Action.MakeClothes:
     case Action.Socialize:
     case Action.Shelter:

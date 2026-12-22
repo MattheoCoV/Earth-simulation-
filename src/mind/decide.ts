@@ -4,6 +4,7 @@ import type { Fire } from '../climate/fire';
 import { KNOWS, fireValue } from './learning';
 import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
+import { JOB_REASONS, grainFor, type Job } from '../society/trades';
 import { STORE_PER_PERSON, storePerPerson } from './store';
 import type { Rng } from '../core/rng';
 import { tileIndex, type World } from '../world/world';
@@ -92,6 +93,8 @@ export function decide(i: number, ctx: DecideContext): Choice {
   if (thirsty > 0) {
     const water = climate.water;
     if (water[tile] >= WATER_MIN) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif');
+    else if (tribe.well && atCamp) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif, puise au puits du village');
+    else if (tribe.well && dist(x, y, tribe.campX, tribe.campY, W) < 1.5) add(0.3 + thirsty * 1.2, Action.GoDrink, 'a soif, rentre boire au puits', [tribe.campX, tribe.campY]);
     else {
       // Un point d'eau dont on se souvient (s'il n'a pas tari), s'il est assez proche ; sinon on cherche autour,
       // plus loin quand la soif devient grave.
@@ -122,7 +125,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
   // Une tribu qui sèche sa viande la garde pour les temps maigres : tant qu'il y a à manger dehors, on n'y touche pas.
   const rationed = (tribe.fireFirsts & FireFirst.Dried) !== 0;
   const lean = plantsHere + gameHere < 0.2 || climate.temperature[tile] < 4 || hungry > 0.6;
-  if (tribe.store + tribe.grain > 0.05 && hungry > 0 && (!rationed || lean)) {
+  // Ceux qui ont un métier vivent du grenier : c'est leur part.
+  const job = p.job[i] as Job;
+  if (tribe.store + grainFor(p, tribe, i) > 0.05 && hungry > 0 && (!rationed || lean || job)) {
     if (atCamp) add(0.4 + hungry * 1.1, Action.TakeStore, 'a faim, mange dans les réserves du camp');
     else {
       const d = dist(x, y, tribe.campX, tribe.campY, W);
@@ -260,6 +265,12 @@ export function decide(i: number, ctx: DecideContext): Choice {
     }
   }
 
+  // --- Métier ---
+  if (!night && job) {
+    if (atCamp) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, JOB_REASONS[job]);
+    else add(0.4 + 0.2 * dr - hungry * 0.3 - thirsty * 0.4, Action.GoCamp, 'rentre travailler au village', () => jitter(rng, tribe.campX, tribe.campY, 0.15));
+  }
+
   // --- Troupeau ---
   if (!night && p.age[i] >= 8 && tribe.herd >= 1 && p.kHerd[i] >= KNOWS) {
     // Il faut quelqu'un pour mener les bêtes à l'herbe : plus le troupeau est grand, plus on y passe de temps.
@@ -273,7 +284,12 @@ export function decide(i: number, ctx: DecideContext): Choice {
   }
   if (!night && atCamp && p.age[i] >= 12) {
     const coldSeason = climate.temperature[tile] < 14 || climate.rain[tile] > 0.5;
-    if (p.kBuild[i] >= KNOWS && tribe.shelter < 0.7 && world.wood[tile] > 30)
+    // Sans bois, qui sait cuire l'argile bâtit en terre.
+    const canBuild = world.wood[tile] > 30 || tribe.found.includes('pottery');
+    // Une fois les huttes debout, le grenier, puis le temple ou la grande maison.
+    if (tribe.site && tribe.shelter >= 0.5 && p.kBuild[i] >= KNOWS && canBuild)
+      add(0.22 + 0.3 * dr - hungry * 0.5, Action.Build, tribe.site === 'grenier' ? 'bâtit le grenier du village' : tribe.site === 'temple' ? 'bâtit le temple' : 'bâtit la grande maison du chef');
+    if (p.kBuild[i] >= KNOWS && tribe.shelter < 0.7 && canBuild)
       add((0.7 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.6) + 0.05 - hungry * 0.3, Action.Build, coldSeason ? 'renforce l’abri avant le froid' : "répare l'abri du camp");
     else if (p.kBuild[i] < KNOWS && p.cold[i] > 0.25 && world.wood[tile] > 60)
       add(p.cold[i] * cu * 0.5, Action.Build, 'a froid, appuie des branches contre le vent');

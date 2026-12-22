@@ -6,6 +6,7 @@ import type { World } from '../world/world';
 import { KNOWS, learn, teach } from './learning';
 import { describeTraits } from './personality';
 import type { Invention } from './invention-ids';
+import { grainLoss, takeLevy } from '../society/trades';
 
 /**
  * Les premières cultures.
@@ -72,6 +73,7 @@ export function performHarvest(p: People, i: number, tribe: Tribe): void {
   if (tribe.found.includes('count')) food *= 1.15;
   learn(p, i, 'sow', 0.005);
   tribe.grain += food * 0.8;
+  takeLevy(tribe, food * 0.8);
   food *= 0.2;
   p.provisions[i] = Math.min(1, p.provisions[i] + food);
   tribe.harvested += take;
@@ -101,7 +103,7 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
       if (tribe.crop >= 1) tribe.field *= 0.985;
       if (tribe.field < 0.01) (tribe.field = 0), (tribe.crop = 0);
     }
-    tribe.grain *= 0.998;
+    tribe.grain *= 1 - grainLoss(p, tribe);
     const members = p.members[tribe.id] ?? [];
     let sowers = 0, best = 0;
     for (const i of members) if (p.kSow[i] >= KNOWS) (sowers++, (best = Math.max(best, p.kSow[i])));

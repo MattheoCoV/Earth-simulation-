@@ -1,7 +1,9 @@
 import { TRIBE_COLORS } from '../society/colors';
 import { cohesion } from '../society/cohesion';
+import { Job, JOB_NAMES, abandonTrades, dailyTrades, digWell, freshTrades, jobsLine, performRaise, performWork, type Site } from '../society/trades';
 import { seasonalAmplitude, type Climate } from '../climate/climate';
 import { Sun, localHour } from '../climate/sun';
+import { waterways } from '../world/waterways';
 import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_YEAR } from '../core/time';
@@ -61,6 +63,7 @@ export enum Action {
   Sow,
   Harvest,
   Tend,
+  Work,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -94,6 +97,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.Sow]: 'sème des graines près du camp',
   [Action.Harvest]: 'récolte le champ',
   [Action.Tend]: 'garde les bêtes',
+  [Action.Work]: 'travaille à son métier',
 };
 
 export enum Cause {
@@ -194,6 +198,19 @@ export interface Tribe {
   askedAt: number;
   /** Ce que l'IA locale a refusé, par tribu voisine et par sujet : jusqu'à quel tick le chef s'y tient. */
   heldBack: Record<number, Partial<Record<'guerre' | 'paix' | 'alliance', number>>>;
+  /** Greniers et métiers (voir society/trades.ts, qui explique chaque valeur). */
+  granary: number;
+  hall: number;
+  hallKind: '' | 'temple' | 'palais';
+  site: Site;
+  well: boolean;
+  jars: number;
+  tools: number;
+  levy: number;
+  reserved: number;
+  grudge: number;
+  levyBan: number;
+  told: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -315,6 +332,8 @@ export class People {
   readonly kHeal: Float32Array;
   /** Prestige (ce qui fait qu'on écoute quelqu'un), ce pour quoi on le connaît, bêtes tuées. */
   readonly prestige: Float32Array;
+  /** Métier (voir society/trades.ts), 0 = aucun : vit de la chasse, de la cueillette et des champs. */
+  readonly job: Uint8Array;
   readonly fame: string[] = [];
   readonly kills: Uint16Array;
   /** Les petites découvertes de la préhistoire (voir mind/inventions.ts), une conviction 0..1 chacune. */
@@ -400,6 +419,7 @@ export class People {
     this.lastBirth = new Float32Array(capacity).fill(-1e9);
     this.generation = new Uint16Array(capacity);
     this.kWarm = f();
+    this.job = new Uint8Array(capacity);
     this.kFood = f();
     this.kBurn = f();
     this.kCarry = f();
@@ -497,6 +517,7 @@ export class People {
  */
 export function spawnTribes(people: People, world: World, rng: Rng, chronicle: Chronicle, count = 4): void {
   const W = world.width;
+  const water = waterways(world);
   const candidates: number[] = [];
   for (let i = 0; i < world.elevation.length; i++) {
     const t = world.temperature[i];
@@ -508,6 +529,7 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
     if (t - seasonalAmplitude(world, i, lat) < 6) continue;
     if (world.freshwater[i] < 100 || world.plants[i] < 90) continue;
     if (b === Biome.Beach || b === Biome.Mountain) continue;
+    if (!water.campSpot(i)) continue;
     candidates.push(i);
   }
   if (!candidates.length) return;
@@ -530,14 +552,15 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
 
   for (const tile of chosen) {
     const id = people.tribes.length;
+    const [campX, campY] = water.campSpot(tile)!;
     const language = new Language(rng);
     const tribe: Tribe = {
       id,
       name: language.word(rng, 2, 2),
       color: TRIBE_COLORS[id % TRIBE_COLORS.length],
       language,
-      campX: (tile % W) + 0.5,
-      campY: Math.floor(tile / W) + 0.5,
+      campX,
+      campY,
       population: 0,
       lastMoveDay: 0,
       fireFirsts: 0,
@@ -748,6 +771,8 @@ export function updatePeople(
     // --- Action ---
     if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, tile, chronicle, tick, () => walk(people, i, world, W, H)))
       if (people.action[i] === Action.MakeClothes) performMakeClothes(people, i, rng);
+      else if (people.action[i] === Action.Work) performWork(people, i, tribe, rng);
+      else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) performRaise(people, i, tribe, chronicle, tick);
       else if (people.action[i] === Action.Build || (people.action[i] === Action.Shelter && people.kBuild[i] < KNOWS && world.wood[tile] > 40))
         // En se serrant contre le froid, on peut avoir l'idée d'appuyer des branches pour couper le vent.
         performBuild(people, i, tribe, world, tile, rng, chronicle, tick);
@@ -780,6 +805,7 @@ export function updatePeople(
     dailyStore(people, chronicle, tick, Math.floor(day));
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyHerd(people, world, climate, rng, chronicle, tick);
+    dailyTrades(people, rng, chronicle, tick, Math.floor(day));
     dailySpeech(people, rng, chronicle, tick);
     dailyLand(people, land, chronicle, tick);
     dailyDiplomacy(people, rng, chronicle, tick, W);
@@ -825,7 +851,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
     case Action.WarmByFire:
     case Action.Drink:
       // Un ruisseau à sec ne donne que quelques gorgées.
-      people.thirst[i] = Math.max(0, people.thirst[i] - (climate.water[tile] >= WATER_MIN ? 0.6 : 0.12));
+      people.thirst[i] = Math.max(0, people.thirst[i] - (climate.water[tile] >= WATER_MIN || atWell(people, i, W) ? 0.6 : 0.12));
       // Qui sait pêcher en profite pour attraper du poisson (bien plus avec un filet ou une pirogue).
       if (people.know.fish[i] >= KNOWS && climate.water[tile] >= 60) {
         const chance = 0.12 * (people.know.net[i] >= KNOWS ? 2.5 : 1) * (people.know.boat[i] >= KNOWS ? 1.4 : 1) * Math.min(1, climate.water[tile] / 150);
@@ -926,6 +952,12 @@ function fireFirsts(people: People, i: number, act: Action, tribe: Tribe, chroni
   else if (act === Action.Scavenge) first(FireFirst.AteCooked, `${who} mange des bêtes tuées par le feu : la viande est cuite.`);
 }
 
+/** Est-il au village, près d'un puits ? */
+export function atWell(people: People, i: number, W: number): boolean {
+  const t = people.tribes[people.tribe[i]];
+  return t.well && dist(people.x[i], people.y[i], t.campX, t.campY, W) < CAMP_RADIUS;
+}
+
 /** Ce que l'habitant voit autour de lui entre dans sa mémoire. */
 function perceive(people: People, i: number, world: World, climate: Climate, tile: number, day: number) {
   const W = world.width;
@@ -1006,13 +1038,17 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   hunger /= Math.max(1, n);
   thirst /= Math.max(1, n);
   // Plus d'eau au camp et la soif monte : on part sans attendre, vers l'eau.
-  const parched = thirst > 0.45 && climate.water[tileAt(world, tribe.campX, tribe.campY)] < WATER_MIN;
+  const dry = thirst > 0.45 && climate.water[tileAt(world, tribe.campX, tribe.campY)] < WATER_MIN;
+  const parched = dry && !digWell(people, tribe, world.moisture[tileAt(world, tribe.campX, tribe.campY)], chronicle, tick);
   const patience = 7 + 14 * people.caution[leader];
   if (!parched && day - tribe.lastMoveDay < patience) return;
   const here = tileAt(world, tribe.campX, tribe.campY);
   const clothed = clothedShare(people, tribe);
+  const spots = waterways(world);
   const score = (j: number) => {
     if (world.elevation[j] < 0) return -1;
+    // Un lac ou une rivière prend toute la place : on ne campe pas dans l'eau.
+    if (!spots.campSpot(j)) return -1;
     const food = climate.plants[j] * (world.plants[j] / 255) + climate.game[j];
     const water = climate.water[j] >= WATER_MIN ? (parched ? 2 : 0.4) : 0;
     // Une tribu qui sait se vêtir craint moins le froid.
@@ -1028,7 +1064,8 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   // On ne quitte pas facilement l'endroit où reposent les ancêtres.
   const stay = attachment(tribe) + (believes(tribe, 'ancetres') ? 0.25 : 0) + (tribeHas(tribe, 'burial') ? 0.1 : 0);
   // Un camp que l'incendie vient de ravager, on le quitte pour un endroit qui n'a pas brûlé.
-  const scorched = tick - tribe.lastBurn < 60 * TICKS_PER_DAY;
+  // Un village, lui, rebâtit : ses champs et son grenier valent mieux qu'une terre inconnue.
+  const scorched = tick - tribe.lastBurn < 60 * TICKS_PER_DAY && !(tribe.fireFirsts & FireFirst.Village);
   if (!scorched && !parched && hunger < restless + stay && score(here) > 0.6 - stay) return;
 
   const radius = parched ? 3 : 1 + Math.round(2 * people.curiosity[leader]);
@@ -1043,11 +1080,12 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     if (s > bestScore) (bestScore = s), (best = [people.foodX[i], people.foodY[i]]);
   }
   if (!best || tileAt(world, best[0], best[1]) === here || bestScore < score(here) + 0.1 + stay - (scorched ? 1 : 0)) return;
+  const spot = spots.campSpot(tileAt(world, best[0], best[1]));
+  if (!spot) return;
   const from = world.biome[here];
   // Le feu ne suit la tribu que si quelqu'un sait le transporter.
   if (tribe.campFire > 0 && !(people.members[tribe.id] ?? []).some((j) => people.kCarry[j] >= KNOWS)) tribe.campFire = 0;
-  tribe.campX = Math.floor(best[0]) + 0.5;
-  tribe.campY = Math.floor(best[1]) + 0.5;
+  [tribe.campX, tribe.campY] = spot;
   tribe.shelter = 0;
   // Les réserves sèches se portent ; un tas de nourriture fraîche reste sur place.
   if (!(people.members[tribe.id] ?? []).some((j) => people.kDry[j] >= KNOWS)) tribe.store = 0;
@@ -1055,6 +1093,7 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   if (tribe.fireFirsts & FireFirst.Village) {
     // On n'est plus un village quand on reprend la route.
     tribe.fireFirsts &= ~(FireFirst.Village | FireFirst.BigVillage);
+    abandonTrades(people, tribe);
     chronicle.add(tick, `La tribu ${tribe.name} abandonne son village et reprend la route.`, tribe.id);
   }
   // Le champ reste sur place ; on emporte un peu de grain.
@@ -1096,6 +1135,7 @@ export function freshTribeState() {
     capacity: 0,
     askedAt: -1e9,
     heldBack: {},
+    ...freshTrades(),
   };
 }
 
@@ -1237,6 +1277,8 @@ export interface PeopleView {
   knows: string[];
   /** Ce pour quoi on connaît chacun (« grand chasseur », « a fait naître le feu »…), ou ''. */
   fame: string[];
+  /** Son métier (« potier »), ou '' s'il n'en a pas. */
+  job: string[];
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
   clothes: Uint8Array;
@@ -1295,6 +1337,15 @@ export interface TribeView {
   /** Combien de gens peuvent vivre ensemble, et ce qui les lie (voir society/cohesion.ts). */
   limit: number;
   bonds: string[];
+  /** Grenier et temple ou palais (0..1), métiers en mots, part prélevée sur les récoltes, colère, chantier. */
+  granary: number;
+  hall: number;
+  hallKind: '' | 'temple' | 'palais';
+  jobs: string;
+  levy: number;
+  grudge: number;
+  site: Site;
+  well: boolean;
   /** Catastrophes en cours sur le camp ('secheresse', 'froid'). */
   hardship: string[];
 }
@@ -1324,12 +1375,13 @@ export function packPeople(p: People): PeopleView {
     family: [],
     knows: [],
     fame: [],
+    job: [],
     torch: new Uint8Array(n),
     clothes: new Uint8Array(n),
     tool: new Uint8Array(n),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words, beliefs }) => ({
+    tribes: p.tribes.map(({ id, name, color, campX, campY, population, campFire, store, grain, field, crop, volunteer, shelter, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well }) => ({
       herd,
       words,
       beliefs: beliefs.map(({ kind, name }) => ({ kind, name })),
@@ -1362,6 +1414,14 @@ export function packPeople(p: People): PeopleView {
       land: 0,
       limit: 0,
       bonds: [],
+      granary,
+      hall,
+      hallKind,
+      jobs: '',
+      levy,
+      grudge,
+      site,
+      well,
       hardship: [],
     })),
   };
@@ -1381,6 +1441,7 @@ export function packPeople(p: People): PeopleView {
     v2.next = nextAge(t);
     v2.capacity = Math.round(t.capacity);
     v2.land = t.land;
+    v2.jobs = jobsLine(p, t);
     ({ limit: v2.limit, bonds: v2.bonds } = cohesion(p, t));
   }
   // Nombre d'enfants vivants de chaque personne.
@@ -1414,6 +1475,7 @@ export function packPeople(p: People): PeopleView {
     v.family.push(familyLine(p, i, children));
     v.knows.push(knowledgeLine(p, i, inventionVerbs(p, i)));
     v.fame.push(p.fame[i] ?? '');
+    v.job.push(JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
     v.tool[k] = p.tool[i] > 0 ? 1 : 0;

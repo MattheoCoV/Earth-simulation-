@@ -4,6 +4,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { understanding } from './speech';
 import { honor } from './prestige';
+import { Job, countJob } from './trades';
 import { aiCouncil, askCouncil, type CouncilKind } from './council-ai';
 import { describeTraits } from '../mind/personality';
 import { KNOWS } from '../mind/learning';
@@ -129,7 +130,8 @@ export function strength(p: People, t: Tribe): number {
     if (p.age[i] < 15 || p.age[i] > 50 || p.health[i] < 0.4) continue;
     // Des armes de métal pèsent lourd dans un combat.
     const metal = p.know.bronze[i] >= KNOWS ? 1.4 : p.know.copper[i] >= KNOWS ? 1.15 : 1;
-    s += (p.sex[i] ? 1 : 0.6) * (1 + 0.5 * Math.min(1, p.tool[i] * 2)) * (0.6 + 0.6 * (1 - p.caution[i])) * metal;
+    // Un garde s'entraîne et veille : il en vaut deux.
+    s += (p.job[i] === Job.Guard ? 2 : 1) * (p.sex[i] ? 1 : 0.6) * (1 + 0.5 * Math.min(1, p.tool[i] * 2)) * (0.6 + 0.6 * (1 - p.caution[i])) * metal;
   }
   return s;
 }
@@ -544,10 +546,13 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
   const hurt = wounds(loser, 1 + rng.int(3));
   let spoils = '';
   if (win) {
-    const food = (B.store + B.grain) * 0.6;
+    // Des gardes sauvent une partie du grenier.
+    const taken = Math.max(0.25, 0.6 - 0.07 * countJob(p, B, Job.Guard));
+    const food = (B.store + B.grain) * taken;
     const beasts = Math.floor(B.herd * 0.5);
-    B.store *= 0.4;
-    B.grain *= 0.4;
+    B.store *= 1 - taken;
+    B.grain *= 1 - taken;
+    B.reserved = Math.min(B.reserved, B.grain);
     B.herd -= beasts;
     A.store += food;
     A.herd += beasts;
