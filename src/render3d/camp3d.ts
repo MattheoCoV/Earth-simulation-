@@ -6,7 +6,7 @@ import { Biome } from '../world/biomes';
 import type { World } from '../world/world';
 import { Batch, drape, drapeGlow, merge, tint } from './batch';
 import { Heights, hash } from './heights';
-import { outerHuts } from '../render/village';
+import { GRANARY, HALL, WELL, outerHuts } from '../render/village';
 
 /** Disposition du camp (en cases, par rapport à son centre) : la même que sur la carte 2D. */
 function hutSpots(t: TribeView): [number, number][] {
@@ -73,6 +73,11 @@ export class Camp3D {
   private readonly rack: Batch;
   private readonly pile: Batch;
   private readonly basket: Batch;
+  private readonly granary: Batch;
+  private readonly well: Batch;
+  private readonly temple: Batch;
+  private readonly palace: Batch;
+  private readonly frameWork: Batch;
   private readonly sprout: Batch;
   private readonly beastUp: Batch;
   private readonly beastDown: Batch;
@@ -127,13 +132,25 @@ export class Camp3D {
     for (let k = 0; k < 6; k++) pile.push(tint(new THREE.IcosahedronGeometry(0.09, 0).translate((hash(k, 7) - 0.5) * 0.6, 0.18 + hash(k, 8) * 0.14, (hash(k, 9) - 0.5) * 0.6), k % 2 ? 150 : 140, k % 2 ? 40 : 80, 50));
     this.pile = new Batch(merge(pile), solid, 64, shadows);
     this.basket = new Batch(merge([tint(new THREE.CylinderGeometry(0.5, 0.38, 0.8, 8).translate(0, 0.4, 0), 188, 160, 104), tint(new THREE.CircleGeometry(0.46, 8).rotateX(-Math.PI / 2).translate(0, 0.78, 0), 224, 196, 108)]), solid, 400, shadows);
+    // Grenier sur pilotis, temple, maison du chef (largeur 1), et la charpente nue d'un chantier.
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, r: number, g: number, b: number) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), r, g, b);
+    const gable = (w: number, h: number, d: number, y: number, r: number, g: number, b: number) =>
+      tint(new THREE.CylinderGeometry(0.5, 0.5, 1, 3, 1).rotateX(Math.PI / 2).rotateY(Math.PI / 2).rotateX(Math.PI).scale(w, h, d).translate(0, y + h * 0.25, 0), r, g, b);
+    const legs = [-0.4, 0.4].flatMap((x) => [-0.28, 0.28].map((z) => box(0.07, 0.3, 0.07, x, 0, z, 92, 66, 40)));
+    this.granary = new Batch(merge([...legs, box(1.08, 0.06, 0.8, 0, 0.3, 0, 104, 76, 46), box(0.92, 0.42, 0.64, 0, 0.36, 0, 190, 158, 112), box(0.2, 0.3, 0.02, 0, 0.36, 0.33, 40, 26, 16), gable(1.2, 0.5, 1, 0.78, 168, 138, 78)]), solid, 64, shadows);
+    this.well = new Batch(merge([tint(new THREE.CylinderGeometry(0.5, 0.54, 0.4, 10).translate(0, 0.2, 0), 128, 122, 114), tint(new THREE.CircleGeometry(0.38, 10).rotateX(-Math.PI / 2).translate(0, 0.41, 0), 34, 58, 74), box(0.08, 1.2, 0.08, -0.5, 0, 0, 92, 66, 40), box(0.7, 0.06, 0.06, -0.2, 1.14, 0, 92, 66, 40)]), solid, 64, shadows);
+    const columns = [-0.42, -0.2, 0.2, 0.42].map((x) => box(0.06, 0.46, 0.06, x, 0.1, 0.36, 176, 92, 60));
+    this.temple = new Batch(merge([box(1.16, 0.06, 0.96, 0, 0, 0, 150, 138, 118), box(1.06, 0.05, 0.86, 0, 0.05, 0, 170, 158, 136), box(0.94, 0.46, 0.6, 0, 0.1, -0.03, 214, 200, 172), box(0.18, 0.32, 0.02, 0, 0.1, 0.28, 38, 26, 18), ...columns, box(1.06, 0.08, 0.84, 0, 0.56, 0, 150, 120, 80)]), solid, 64, shadows);
+    this.palace = new Batch(merge([box(1, 0.34, 0.46, 0, 0, 0, 138, 100, 64), box(0.16, 0.26, 0.02, 0, 0, 0.24, 38, 26, 18), gable(1.12, 0.46, 0.76, 0.34, 150, 122, 70)]), solid, 64, shadows);
+    const posts = [-0.45, 0, 0.45].flatMap((x) => [-0.28, 0.28].map((z) => box(0.05, 0.6, 0.05, x, 0, z, 110, 80, 48)));
+    this.frameWork = new Batch(merge([...posts, box(1, 0.05, 0.05, 0, 0.55, -0.28, 110, 80, 48), box(1, 0.05, 0.05, 0, 0.55, 0.28, 110, 80, 48)]), solid, 128, shadows);
     this.sprout = new Batch(tint(new THREE.ConeGeometry(0.28, 1, 4).translate(0, 0.5, 0), 255, 255, 255), solid, 6000);
     this.beastUp = new Batch(tint(beastShape(false), 255, 255, 255), solid, 1500, shadows);
     this.beastDown = new Batch(tint(beastShape(true), 255, 255, 255), solid, 1500, shadows);
     this.flame = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0), tongueMat, 3000);
     fireMat.dispose();
     this.smoke = new Batch(new THREE.PlaneGeometry(1, 1), smokeMat, 800);
-    this.batches = [this.pit, this.hut, this.rack, this.pile, this.basket, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
+    this.batches = [this.pit, this.hut, this.rack, this.pile, this.basket, this.granary, this.well, this.temple, this.palace, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
     this.flame.mesh.renderOrder = 4;
     this.smoke.mesh.renderOrder = 4;
@@ -302,6 +319,12 @@ export class Camp3D {
       if (t.grain > 0.05) {
         const n = Math.max(1, Math.min(6, Math.round((t.grain / Math.max(1, t.population)) * 6)));
         for (let b = 0; b < n; b++) place(this.basket, x + BASKETS[0] + (b % 3) * 0.021, y + BASKETS[1] + Math.floor(b / 3) * 0.02, 0.018, 0.018, 0.018, b);
+      }
+      if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
+      if (t.granary > 0.02) place(t.granary < 0.7 ? this.frameWork : this.granary, x + GRANARY[0], y + GRANARY[1], 0.1, 0.1, 0.1, -0.5);
+      if (t.hall > 0.02) {
+        const w = t.hallKind === 'temple' ? 0.16 : 0.19;
+        place(t.hall < 0.7 ? this.frameWork : t.hallKind === 'temple' ? this.temple : this.palace, x + HALL[0], y + HALL[1], w, w, w, -0.7);
       }
       // Les bêtes gardées paissent au sud-ouest du camp.
       for (let b = 0; b < Math.min(12, Math.round(t.herd)); b++) {

@@ -170,7 +170,12 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **Rester** : un village tient davantage à ses champs ; s'il reprend la route, il cesse d'être un village, et peut en refonder un plus tard.
     - **Voir** : les huttes forment un deuxième puis un troisième cercle, en 2D et en relief. La fiche de tribu dit combien de gens peuvent vivre ensemble et grâce à quoi.
     - **Calcul plus rapide** : environ deux fois, pour que la longue préhistoire passe mieux.
-31. **Greniers et métiers** : surplus, impôt, artisans, prêtres, gardes, temple ou palais.
+31. **Greniers et métiers** (`society/trades.ts`) :
+    - **Métiers** : quand le grain le permet, un village nourrit un gardien du grenier, des potiers, des artisans, des prêtres et des gardes, selon ses besoins et le don de chacun. Si le grain manque, ils retournent aux champs.
+    - **Ce que ça change** : grenier et jarres gardent mieux le grain, les artisans équipent tout le monde, les prêtres font durer les croyances, les gardes défendent le village et sauvent une partie du grain.
+    - **Partager ou prélever** : un chef avare garde une part des récoltes et nourrit plus de métiers. Si les autres ont faim devant un grenier plein, la colère monte : il cède ou il est renversé.
+    - **Bâtir** : le grenier d'abord, puis un temple (croyances fortes) ou la grande maison du chef (impôt), qui aident le village à rester uni. Sans bois, on bâtit en terre.
+    - **Durer** : un village à sec creuse un puits si la terre est assez humide, et rebâtit après un incendie au lieu de partir. Ses terres défrichées arrêtent une partie des flammes.
 32. **Cités et écriture** : murs, routes, sceaux, tablettes. La première tribu entre dans l'Antiquité.
 33. **Soumettre ou s'allier** : conquête, tribut, serments, vassaux, ligues, successions.
 34. **Empires** : provinces, gouverneurs, relais, révoltes, effondrement.
