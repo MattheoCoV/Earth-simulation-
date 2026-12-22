@@ -10,6 +10,7 @@ import { landPath } from '../world/paths';
 import type { World } from '../world/world';
 import { isVillage } from './cohesion';
 import { allied, atWar, avgHunger, balance, covet, remember, strength } from './diplomacy';
+import { bringsTin } from './needs';
 import { firstCaptives, isCaptive, keepWounded, release, takeCaptives } from './bondage';
 import { shake, will } from './polity';
 import { honor } from './prestige';
@@ -200,7 +201,7 @@ export function dailyWar(p: People, world: World, climate: Climate, rng: Rng, ch
   const alive = p.tribes.filter((t) => t.population > 0);
   for (const t of alive) {
     t.arms *= 0.9995;
-    if ((day + t.id) % 10 === 0) t.tin = tinAt(world, t) || trafficOf(p, t) > 0.3;
+    if ((day + t.id) % 10 === 0) t.tin = tinAt(world, t) || trafficOf(p, t) > 0.3 || bringsTin(t);
     dailyHorses(t, world, rng, chronicle, tick);
     if (metalOf(t) === 'iron' && !(t.warTold & TOLD_IRON) && t.arms >= 10) {
       t.warTold |= TOLD_IRON;
@@ -888,6 +889,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   if (captives.length) remember(B, A, 'chaines', -0.6, 'ils ont emmené des nôtres', tick, 1.5);
   const parts = [taken > 5 ? 'le grain' : '', herd ? `${herd} bête${herd > 1 ? 's' : ''}` : '', horses ? `${horses} ${horses > 1 ? 'chevaux' : 'cheval'}` : ''].filter(Boolean);
   chronicle.add(tick, `${fell}La tribu ${A.name} pille ${homeOf(B)}${parts.length ? ` et emporte ${list(parts)}` : ''}. ${B.wall > 0.2 ? 'Elle abat un pan du rempart et brûle le grenier' : 'Elle brûle le grenier'}.${led(A, captives.length)}`, A.id);
+  A.wonOver = B.id;
   recall(p, a.id, tick);
 }
 

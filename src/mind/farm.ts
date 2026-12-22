@@ -141,8 +141,8 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
       tribe.fireFirsts |= FireFirst.Harvest;
       chronicle.add(tick, `Première récolte pour la tribu ${tribe.name} : ce qu'elle avait semé a donné bien plus de grain.`, tribe.id);
     }
-    // Un village : une tribu qui cultive et ne quitte plus son camp depuis trois ans.
-    if (tribe.harvested > 0 && day - tribe.lastMoveDay > 3 * 360 && !(tribe.fireFirsts & FireFirst.Village)) {
+    // Un village : une tribu qui cultive, qui a des maisons et ne quitte plus son camp depuis trois ans.
+    if (tribe.harvested > 0 && tribe.shelter >= 0.2 && day - tribe.lastMoveDay > 3 * 360 && !(tribe.fireFirsts & FireFirst.Village)) {
       const again = tribe.fireFirsts & FireFirst.HadVillage;
       tribe.fireFirsts |= FireFirst.Village | FireFirst.HadVillage;
       chronicle.add(tick, `Cela fait trois ans que la tribu ${tribe.name} ne quitte plus ses champs : ${again ? 'elle a de nouveau un village' : "c'est son premier village"}.`, tribe.id);

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../src/core/simulation';
 import { Rng } from '../src/core/rng';
-import { clothesWarmth, gainHide, performBuild, performMakeClothes, shelterWarmth } from '../src/mind/craft';
+import { FireFirst } from '../src/agents/people';
+import { clothesWarmth, dailyCraft, gainHide, performBuild, performMakeClothes, shelterWarmth } from '../src/mind/craft';
 
 describe('peaux, vêtements et abris', () => {
   const sim = new Simulation(7, 256, 128);
@@ -32,5 +33,18 @@ describe('peaux, vêtements et abris', () => {
     for (let k = 0; k < 200; k++) performBuild(p, i, tribe, sim.world, tile, rng, sim.chronicle, 0);
     expect(tribe.shelter).toBeGreaterThan(0.5);
     expect(shelterWarmth(p, i, tribe, sim.world.width)).toBeGreaterThan(3);
+  });
+});
+
+describe('des maisons pour tout le monde', () => {
+  it('un peuple des pays chauds, qui n’a jamais froid, finit quand même par bâtir', () => {
+    const sim = new Simulation(7, 256, 128);
+    const p = sim.people;
+    p.refreshMembers();
+    for (const t of p.tribes) for (const i of p.members[t.id]) (p.kBuild[i] = 0), (p.cold[i] = 0);
+    const T = p.tribes[0];
+    for (let day = 0; day < 360 * 60 && !(T.fireFirsts & FireFirst.Shelter); day++) dailyCraft(p, sim.world, sim.climate, sim.rng, sim.chronicle, day * 24);
+    expect(T.fireFirsts & FireFirst.Shelter).toBeTruthy();
+    expect(p.members[T.id].some((i) => p.kBuild[i] >= 0.3)).toBe(true);
   });
 });

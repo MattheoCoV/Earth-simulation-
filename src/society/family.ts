@@ -13,6 +13,7 @@ import { FIELD_LAND, tillage } from '../mind/farm';
 import { isKin } from './lords';
 import { tributeMouths } from './realm';
 import { colonySite, foundColony } from './seafaring';
+import { hamletMouths } from './needs';
 import { BAND_SIZE, BIG_VILLAGE, isVillage, splitReason } from './cohesion';
 import { childCulture } from './culture';
 
@@ -91,6 +92,7 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   // Un village défriche et cultive autour de lui, d'autant plus qu'il a de quoi ouvrir et enrichir la terre.
   // Une cité fait venir le grain de plus loin, et l'écriture permet de le compter, de le répartir et de prévoir.
   if (isVillage(t)) cap += FIELD_LAND * (world.plants[cy * W + ((cx + W) % W)] / 255) * tillage(t) * (t.city ? 1.5 : 1) * (t.found.includes('writing') ? 1.4 : 1);
+  cap += hamletMouths(t);
   // Le tribut nourrit des bouches au loin, et en retire à ceux qui le versent.
   cap = Math.max(5, cap + tributeMouths(t));
   t.capacity = t.capacity > 0 ? t.capacity * 0.995 + cap * 0.005 : cap;
@@ -322,6 +324,8 @@ function branchOff(people: People, parent: Tribe, language: Tribe['language'], c
     relations: { [parent.id]: 0.6 },
     fightTold: {},
     ...freshTribeState(),
+    // Ce que les parents ont appris de leurs manques sert aussi aux enfants.
+    lessons: { ...parent.lessons },
     found: [...parent.found],
     age: parent.age,
     stem: parent.id,

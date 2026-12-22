@@ -3,7 +3,7 @@ import type { ChronicleEvent } from '../events/chronicle';
 import { icon } from './icons';
 
 /** Les petits faits de tous les jours (naissances, morts ordinaires, couples, bagarres, allées et venues des armées) : à part des grands moments. */
-const EVERYDAY = /^Naissance de|est morte? de (maladie|vieillesse) |forme un couple|pour vivre avec|^Affrontement entre|fait demi-tour|^L'armée de la tribu \S+ rentre avec|et appelle à l'aide|s'échappe de nuit|rend sa liberté à|, perd sa liberté pour|a fini de rendre le grain|^La récolte manque : .+ achète|^Les citoyens de .+ élisent|^Le conseil de .+ choisit/;
+const EVERYDAY = /^Naissance de|est morte? de (maladie|vieillesse) |forme un couple|pour vivre avec|^Affrontement entre|fait demi-tour|^L'armée de la tribu \S+ rentre avec|et appelle à l'aide|s'échappe de nuit|rend sa liberté à|, perd sa liberté pour|a fini de rendre le grain|^La récolte manque : .+ achète|: ses éclaireurs cherchent |^Les citoyens de .+ élisent|^Le conseil de .+ choisit/;
 
 export const isMajor = (text: string) => !EVERYDAY.test(text);
 

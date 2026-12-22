@@ -5,6 +5,7 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { isVillage } from './cohesion';
+import { warOfNeed } from './needs';
 import { understanding } from './speech';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
@@ -324,13 +325,16 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     if (demandSubmission(p, A, B, W, alive, rng, chronicle, tick)) continue;
 
     // --- Déclarer la guerre ? Rancune × audace, faim × envie, moins la peur et les bons souvenirs. ---
+    // Ce qui manque à la tribu et que l'autre possède (voir needs.ts).
+    const lack = warOfNeed(A, B, bold);
     const envy = hunger * covet(B, A);
     const enemyOfFriend = alive.some((C) => C !== A && C !== B && allied(A, C) && atWar(C, B)) ? 0.4 : 0;
     const fear = careful * Math.max(0, sb / Math.max(0.5, sa) - 0.7);
-    const war = grief * (0.4 + bold) + envy * bold * 1.5 + Math.max(0, -r) * 0.4 + enemyOfFriend - good * 0.8 - fear - gen * 0.25;
+    const war = grief * (0.4 + bold) + envy * bold * 1.5 + Math.max(0, -r) * 0.4 + enemyOfFriend + lack.weight - good * 0.8 - fear - gen * 0.25;
     const warWhy = () => {
       const why = reasons(A, B, -1);
-      if (envy * bold > 0.25) why.push('nous avons faim et leurs réserves sont pleines');
+      why.unshift(...lack.why);
+      if (!lack.why.length && envy * bold > 0.25) why.push('nous avons faim et leurs réserves sont pleines');
       if (enemyOfFriend) why.push('ils combattent nos alliés');
       return why;
     };
@@ -612,6 +616,7 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
     B.herd -= beasts;
     A.store += food;
     A.herd += beasts;
+    A.wonOver = B.id;
     const parts = [food > 0.3 ? 'des réserves' : '', beasts > 0 ? `${beasts} bête${beasts > 1 ? 's' : ''}` : ''].filter(Boolean);
     spoils = parts.length ? ` et emporte ${parts.join(' et ')}` : '';
     remember(B, A, 'pille', -0.7, 'ils ont pillé notre camp', tick, 2);

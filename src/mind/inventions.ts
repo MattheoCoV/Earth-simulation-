@@ -502,6 +502,7 @@ export const AGE_STEPS: AgeStep[] = [
     name: 'Néolithique',
     needs: [
       ['des champs semés', first('Sown')],
+      ['des maisons', first('Shelter')],
       ['des poteries', has('pottery')],
       ['la pierre polie', has('polish')],
       ['des meules', has('grind')],
@@ -512,6 +513,7 @@ export const AGE_STEPS: AgeStep[] = [
     name: 'Chalcolithique',
     needs: [
       ['un village', first('Village')],
+      ['des maisons', first('Shelter')],
       ['le cuivre', has('copper')],
     ],
     text: (t) => `Le premier métal : la tribu ${t} entre dans le Chalcolithique, l'âge du cuivre.`,
@@ -520,6 +522,7 @@ export const AGE_STEPS: AgeStep[] = [
     name: 'Âge du bronze',
     needs: [
       ['le bronze', has('bronze')],
+      ['des maisons ou des tentes', first('Shelter')],
       ['un calendrier', has('count')],
       ['un troupeau', first('Herd')],
     ],
