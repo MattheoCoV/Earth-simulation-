@@ -1,4 +1,4 @@
-import type { World } from '../world/world';
+import type { World } from './world';
 
 /**
  * Rivières et lacs, calculés une fois par planète à partir du relief et de l'humidité :
@@ -6,7 +6,8 @@ import type { World } from '../world/world';
  * Là où il en passe beaucoup, on dessine une rivière ; dans une cuvette sans issue, un lac.
  * Dans les régions sèches, une partie de l'eau s'évapore : les rivières y maigrissent et peuvent se perdre.
  *
- * C'est un décor : la simulation garde son eau douce par case (les habitants boivent là où il y en a).
+ * La simulation garde son eau douce par case (les habitants boivent là où il y en a) ;
+ * elle regarde seulement où passent ces eaux pour ne pas y poser un camp (voir waterways.ts).
  */
 export interface Rivers {
   /** Case vers laquelle l'eau s'écoule (-1 : cuvette sans issue, ou mer). */

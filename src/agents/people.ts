@@ -1,5 +1,6 @@
 import { seasonalAmplitude, type Climate } from '../climate/climate';
 import { Sun, localHour } from '../climate/sun';
+import { waterways } from '../world/waterways';
 import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_YEAR } from '../core/time';
@@ -484,6 +485,7 @@ export class People {
  */
 export function spawnTribes(people: People, world: World, rng: Rng, chronicle: Chronicle, count = 4): void {
   const W = world.width;
+  const water = waterways(world);
   const candidates: number[] = [];
   for (let i = 0; i < world.elevation.length; i++) {
     const t = world.temperature[i];
@@ -495,6 +497,7 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
     if (t - seasonalAmplitude(world, i, lat) < 6) continue;
     if (world.freshwater[i] < 100 || world.plants[i] < 90) continue;
     if (b === Biome.Beach || b === Biome.Mountain) continue;
+    if (!water.campSpot(i)) continue;
     candidates.push(i);
   }
   if (!candidates.length) return;
@@ -517,14 +520,15 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
 
   for (const tile of chosen) {
     const id = people.tribes.length;
+    const [campX, campY] = water.campSpot(tile)!;
     const language = new Language(rng);
     const tribe: Tribe = {
       id,
       name: language.word(rng, 2, 2),
       color: TRIBE_COLORS[id % TRIBE_COLORS.length],
       language,
-      campX: (tile % W) + 0.5,
-      campY: Math.floor(tile / W) + 0.5,
+      campX,
+      campY,
       population: 0,
       lastMoveDay: 0,
       fireFirsts: 0,
@@ -982,8 +986,11 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   if (!parched && day - tribe.lastMoveDay < patience) return;
   const here = tileAt(world, tribe.campX, tribe.campY);
   const clothed = clothedShare(people, tribe);
+  const spots = waterways(world);
   const score = (j: number) => {
     if (world.elevation[j] < 0) return -1;
+    // Un lac ou une rivière prend toute la place : on ne campe pas dans l'eau.
+    if (!spots.campSpot(j)) return -1;
     const food = climate.plants[j] * (world.plants[j] / 255) + climate.game[j];
     const water = climate.water[j] >= WATER_MIN ? (parched ? 2 : 0.4) : 0;
     // Une tribu qui sait se vêtir craint moins le froid.
@@ -1014,11 +1021,12 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     if (s > bestScore) (bestScore = s), (best = [people.foodX[i], people.foodY[i]]);
   }
   if (!best || tileAt(world, best[0], best[1]) === here || bestScore < score(here) + 0.1 + stay - (scorched ? 1 : 0)) return;
+  const spot = spots.campSpot(tileAt(world, best[0], best[1]));
+  if (!spot) return;
   const from = world.biome[here];
   // Le feu ne suit la tribu que si quelqu'un sait le transporter.
   if (tribe.campFire > 0 && !(people.members[tribe.id] ?? []).some((j) => people.kCarry[j] >= KNOWS)) tribe.campFire = 0;
-  tribe.campX = Math.floor(best[0]) + 0.5;
-  tribe.campY = Math.floor(best[1]) + 0.5;
+  [tribe.campX, tribe.campY] = spot;
   tribe.shelter = 0;
   // Les réserves sèches se portent ; un tas de nourriture fraîche reste sur place.
   if (!(people.members[tribe.id] ?? []).some((j) => people.kDry[j] >= KNOWS)) tribe.store = 0;
