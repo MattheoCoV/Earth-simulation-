@@ -53,6 +53,8 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
   const rows = STATUS_ORDER.filter((s) => s !== 'neutre' && s !== 'suzeraine').map((s) => {
     // Une vassale et sa suzeraine : un seul lien, quel que soit le côté d'où on le regarde.
     const n = pairs.filter((p) => p.status === s || (s === 'vassale' && p.status === 'suzeraine')).length;
+    // Avant les premières cités, il n'y a ni vassales ni ligues : on n'en parle pas encore.
+    if (!n && (s === 'vassale' || s === 'liguée')) return '';
     return `<li class="${n ? '' : 'none'}">${line(s === 'vassale' ? 'suzeraine' : s)}${STATUS_NAMES[s][n > 1 ? 1 : 0].replace(/^./, (c) => c.toUpperCase())}<b>${n}</b></li>`;
   });
   return `<h2>Diplomatie</h2><ul>${rows.join('')}</ul><p>Touchez une tribu pour voir le monde à travers elle.</p>${acts}`;

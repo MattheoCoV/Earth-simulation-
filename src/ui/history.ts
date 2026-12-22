@@ -24,6 +24,8 @@ const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /grande sécheresse frappe/, icon: 'thermometer-sun', label: 'Sécheresse' },
   { re: /hiver terrible s'abat/, icon: 'thermometer-snowflake', label: 'Hiver terrible' },
   { re: /fièvre se déclare|fièvre gagne/, icon: 'biohazard', label: 'Fièvre' },
+  { re: /c'est l'empire de/, icon: 'handshake', label: 'Empire' },
+  { re: /s'est effondré/, icon: 'swords', label: 'Effondrement' },
   { re: /c'est un royaume/, icon: 'handshake', label: 'Royaume' },
   { re: /c'est la ligue de/, icon: 'handshake', label: 'Ligue' },
   { re: /à la guerre contre/, icon: 'swords', label: 'Guerre' },

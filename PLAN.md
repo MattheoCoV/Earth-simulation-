@@ -197,7 +197,13 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **Successions** : quand le chef a un palais et du grain à lui, son enfant hérite. Un frère ou un rival peut contester et diviser la tribu.
     - **Routes** : à force d'allées et venues, un chemin devient une route, qui rapproche les villages. Des villages voisins se rendent visite et échangent leurs surplus.
     - Un vassal peut avoir ses propres vassaux. Le jeu reconnaît un royaume (une cité ou un palais, et au moins deux vassaux), il ne le décide jamais.
-34. **Empires** : provinces, gouverneurs, relais, révoltes, effondrement.
+34. **Empires** (`society/realm.ts`) :
+    - **Provinces** : une cité qui sait écrire peut remplacer le chef d'un village soumis par un gouverneur choisi parmi les siens. Le tribut augmente, mais les gens du pays peuvent le renvoyer.
+    - **Ambition** : un gouverneur hardi peut garder le tribut et se proclamer maître chez lui quand la capitale faiblit.
+    - **Relais** : bâtis sur les routes et nourris par le grain de la capitale, ils rapprochent les provinces. Sans grain, ils sont abandonnés.
+    - **Loin de proche en proche** : avec des scribes, on soumet des villages plus lointains en passant par ses vassaux, et les armées partent du village soumis le plus proche.
+    - **Trop grand** : plus il y a de sujets, plus il est dur de tous les tenir. Une mort, une disette ou une défaite peut tout emporter.
+    - Le jeu reconnaît un empire : une cité avec des scribes qui commande au moins 4 villages de plusieurs peuples. Il raconte aussi son effondrement. Sur la carte diplomatique, un domaine prend la couleur de celle qui le commande.
 35. **Le reste de l'époque** : fer, chevaux, navires, monnaie, lois, conseils et citoyens.
 
 Étape 14 (simuler les foules en groupe) : toujours reportée. Les plus grandes cités des essais ont environ 170 habitants, il n'y en a pas encore besoin ; à refaire avec les empires (étape 34) si la population l'exige.

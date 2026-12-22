@@ -20,7 +20,7 @@ import { dailyPrestige, honor, mostRespected } from '../society/prestige';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
-import { dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
+import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
 import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
 import { Territory, dailyLand, foreignLand, markLand } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
@@ -217,7 +217,7 @@ export interface Tribe {
   told: number;
   /** Liens de pouvoir (voir society/realm.ts, qui explique chaque valeur) ; dernier chef annoncé, héritiers de suite. */
   overlord: number;
-  bond: '' | 'serment' | 'conquête';
+  bond: Bond;
   tribute: number;
   swornTo: number;
   bondSince: number;
@@ -228,6 +228,11 @@ export interface Tribe {
   league: string;
   roads: Record<number, number>;
   kingdom: boolean;
+  governor: number;
+  relays: boolean;
+  relaysLost: number;
+  empire: string;
+  peak: number;
   ruler: number;
   dynasty: number;
 }
@@ -1311,7 +1316,7 @@ export interface PeopleView {
   tribes: TribeView[];
 }
 
-const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, vassals: [], kingdom: false, league: '', roads: [] };
+const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, vassals: [], kingdom: false, league: '', roads: [] };
 
 /** Ce que l'affichage reçoit d'une tribu. */
 export interface TribeView {

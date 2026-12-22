@@ -212,9 +212,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
   if (r.overlord >= 0) {
     const mood = r.strain > 0.6 ? 'Elle est prête à rompre' : r.strain > 0.35 ? 'Elle s’en plaint' : 'Elle lui est fidèle';
-    rows.push(['Sa suzeraine', `${nameOf(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
+    rows.push(['Sa suzeraine', `${nameOf(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : r.bond === 'province' ? `qui la fait gouverner par ${r.governor}` : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
   }
-  if (r.vassals.length) rows.push([r.kingdom ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(nameOf))}, qui ${r.vassals.length > 1 ? 'lui versent' : 'lui verse'} un tribut`]);
+  if (r.vassals.length) rows.push([r.empire ? `Empire de ${r.empire}` : r.kingdom ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(nameOf))}, qui ${r.vassals.length > 1 ? 'lui versent' : 'lui verse'} un tribut${r.relays ? '. Des relais portent ses ordres' : ''}`]);
   if (r.league) rows.push(['Sa ligue', `Ligue de ${r.league}, avec ${listFr(v.tribes.filter((o) => o.id !== id && o.population && o.realm.league === r.league).map((o) => o.name))}`]);
   const w = wordsLine(t.words);
   if (w) rows.push(['Sa langue', w]);
@@ -256,7 +256,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>Tribu ${t.name}</h2>
-    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.realm.kingdom ? ' · un royaume' : ''}${t.city ? ` · cité de ${t.city}` : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
+    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.realm.empire ? ' · un empire' : t.realm.kingdom ? ' · un royaume' : t.realm.bond === 'province' ? ' · une province' : ''}${t.city ? ` · cité de ${t.city}` : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
     ${
       t.population
         ? `<div class="acts">

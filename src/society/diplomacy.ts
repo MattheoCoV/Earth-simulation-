@@ -5,7 +5,7 @@ import type { Chronicle } from '../events/chronicle';
 import { understanding } from './speech';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
-import { callRealm, conquers, demandSubmission, hegemony, sameRealm, submit, vassalHelp } from './realm';
+import { callRealm, conquers, demandSubmission, hegemony, realmDistance, sameRealm, submit, vassalHelp } from './realm';
 import { aiCouncil, askCouncil, type CouncilKind } from './council-ai';
 import { describeTraits } from '../mind/personality';
 import { KNOWS } from '../mind/learning';
@@ -257,7 +257,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     // Entre suzerain et vassaux, c'est la fidélité qui décide (voir realm.ts).
     if (sameRealm(p, A, B)) continue;
     const d = dist(A.campX, A.campY, B.campX, B.campY, W);
-    if (d > 25) continue; // trop loin pour compter
+    if (d > (A.empire || A.kingdom ? 32 : 25)) continue; // trop loin pour compter
     const { grief, good } = ledger(A, B);
     const sb = power(p, B);
     const r = A.relations[B.id];
@@ -316,7 +316,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     }
 
     // --- Exiger sa soumission ? Un chef ambitieux, un voisin plus faible. ---
-    if (demandSubmission(p, A, B, d, alive, rng, chronicle, tick)) continue;
+    if (demandSubmission(p, A, B, W, alive, rng, chronicle, tick)) continue;
 
     // --- Déclarer la guerre ? Rancune × audace, faim × envie, moins la peur et les bons souvenirs. ---
     const envy = hunger * covet(B, A);
@@ -536,7 +536,8 @@ function maybeRaid(p: People, A: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
   for (const id of A.atWar) {
     const B = p.tribes[id];
     if (B.population <= 0) continue;
-    if (dist(A.campX, A.campY, B.campX, B.campY, W) > 10) continue;
+    // Une armée part du village soumis le plus proche.
+    if (realmDistance(p, A, B, W) > 10) continue;
     const sa = strength(p, A) + vassalHelp(p, A), sb = (strength(p, B) + vassalHelp(p, B)) * (1 + 0.8 * B.wall); // un rempart décourage et protège
     const want = (0.3 + hunger + covet(B, A)) * (0.3 + bold) * Math.min(1.5, sa / Math.max(1, sb));
     if (!rng.chance(0.03 * want)) continue;
@@ -619,7 +620,7 @@ export function ties(p: People, A: Tribe): TieView[] {
     const status = A.overlord === B.id ? 'suzeraine' : B.overlord === A.id ? 'vassale' : atWar(A, B) ? 'en guerre' : A.league && A.league === B.league ? 'liguée' : allied(A, B) ? 'alliée' : r > 0.3 ? 'amicale' : r < -0.3 ? 'méfiante' : 'neutre';
     const sign = status === 'en guerre' || status === 'méfiante' ? -1 : status === 'neutre' ? (r < 0 ? -1 : 1) : 1;
     const lower = status === 'suzeraine' ? A : B;
-    const bond = status === 'suzeraine' || status === 'vassale' ? `${lower.bond === 'serment' ? 'Par serment' : 'Soumise par la force'}, ${lower === A ? 'verse' : 'elle verse'} ${Math.round(lower.tribute * 100)} % de son grain chaque année` : '';
+    const bond = status === 'suzeraine' || status === 'vassale' ? `${lower.bond === 'serment' ? 'Par serment' : lower.bond === 'province' ? 'Province' : 'Soumise par la force'}, ${lower === A ? 'verse' : 'elle verse'} ${Math.round(lower.tribute * 100)} % de son grain chaque année` : '';
     out.push({ id: B.id, status, why: bond || (status === 'liguée' ? `Ligue de ${A.league}` : '') || cap(joinReasons(reasons(A, B, sign))) });
   }
   const order = { suzeraine: -2, vassale: -1, 'en guerre': 0, liguée: 0.5, alliée: 1, méfiante: 2, amicale: 3, neutre: 4 };

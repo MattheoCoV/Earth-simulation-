@@ -3,9 +3,13 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
-import { isVillage } from './cohesion';
+import { isVillage, scribes } from './cohesion';
 import { allied, atWar, avgHunger, balance, declareWar, endWar, remember, startWar, strength, traded } from './diplomacy';
 import { honor } from './prestige';
+import { understanding } from './speech';
+
+/** Nature du lien : juré, imposé, ou gouverné de l'intérieur par quelqu'un que le suzerain a envoyé. */
+export type Bond = '' | 'serment' | 'conquête' | 'province';
 
 /**
  * Soumettre ou s'allier.
@@ -19,13 +23,19 @@ import { honor } from './prestige';
  * - Un vassal peut avoir ses propres vassaux : la pyramide se construit (et s'écroule) toute seule.
  * - Des villages alliés qui se valent peuvent se jurer une défense commune : une ligue, sans maître.
  *
+ * Tenir loin et longtemps (les empires) :
+ * - un suzerain qui a des scribes peut remplacer le chef d'un village soumis par un gouverneur choisi parmi les siens ;
+ *   la province donne plus, mais un gouverneur ambitieux et loin de la capitale peut se proclamer maître chez lui ;
+ * - des relais sur les routes rapprochent les provinces, tant que le grain de la capitale les nourrit ;
+ * - plus il y a de sujets, plus il est dur de tous les tenir : une mort, une disette ou une défaite peut tout emporter.
+ *
  * Le jeu ne décide jamais « ici, un royaume » : il reconnaît la forme quand elle apparaît, et lui donne son nom.
  */
 export function freshRealm() {
   return {
     /** Suzerain (-1 : libre), nature du lien, part du grain versée chaque année. */
     overlord: -1,
-    bond: '' as '' | 'serment' | 'conquête',
+    bond: '' as Bond,
     tribute: 0,
     /** Le chef à qui l'on a juré, et depuis quand. */
     swornTo: -1,
@@ -43,14 +53,26 @@ export function freshRealm() {
     /** Chemins vers les autres villages, de 0 (une piste) à 1 (une route), rangés chez la tribu au plus petit numéro. */
     roads: {} as Record<number, number>,
     kingdom: false,
+    /** La personne envoyée pour gouverner cette province (-1 : aucune). */
+    governor: -1,
+    /** Relais entretenus sur les routes, et quand on les a perdus (on ne les rebâtit pas tout de suite) ; nom de l'empire ('' : ce n'en est pas un) et sa plus grande étendue. */
+    relays: false,
+    relaysLost: -1e9,
+    empire: '',
+    peak: 0,
   };
 }
 
 const YEAR = 360 * TICKS_PER_DAY;
 const OATH_SHARE = 0.06;
 const CONQUEST_SHARE = 0.14;
+const PROVINCE_SHARE = 0.2;
 /** Au-delà, on ne sait plus se faire obéir (en cases ; une route rapproche). */
 const REACH = 14;
+/** Avec l'écriture et des villages soumis en chemin, on commande bien plus loin. */
+const FAR_REACH = 32;
+/** Un empire : au moins tant de villages soumis, de plusieurs peuples. */
+const EMPIRE_SIZE = 4;
 const ROAD_REACH = 9;
 /** À partir de là, un chemin est une route. */
 export const ROAD = 0.6;
@@ -81,13 +103,21 @@ export const canRule = (t: Tribe) => isVillage(t) && t.granary >= 0.5 && t.popul
 
 export const roadBetween = (A: Tribe, B: Tribe) => (A.id < B.id ? A.roads[B.id] : B.roads[A.id]) ?? 0;
 
-/** Distance ressentie : une bonne route la réduit presque de moitié. */
-const travel = (A: Tribe, B: Tribe, W: number) => dist(A.campX, A.campY, B.campX, B.campY, W) * (1 - 0.45 * roadBetween(A, B));
+/** Distance ressentie : une bonne route la réduit presque de moitié, des relais encore plus. */
+const travel = (A: Tribe, B: Tribe, W: number) => dist(A.campX, A.campY, B.campX, B.campY, W) * (1 - 0.45 * roadBetween(A, B)) * (A.relays || B.relays ? 0.6 : 1);
+
+/** Distance de B au village le plus proche du domaine de A : on avance de proche en proche. */
+export const realmDistance = (p: People, A: Tribe, B: Tribe, W: number) => Math.min(...realmOf(p, A).map((t) => dist(t.campX, t.campY, B.campX, B.campY, W)));
+
+const inReach = (p: People, A: Tribe, B: Tribe, W: number) => {
+  const d = dist(A.campX, A.campY, B.campX, B.campY, W);
+  return d <= REACH || (d <= FAR_REACH && scribes(p, A) && realmDistance(p, A, B, W) <= REACH);
+};
 
 /** Ce que les vassaux fidèles ajoutent à une armée : ils n'envoient qu'une partie des leurs. */
 export function vassalHelp(p: People, t: Tribe): number {
   let s = 0;
-  for (const v of vassalsOf(p, t)) if (v.strain < 0.5) s += 0.4 * strength(p, v);
+  for (const v of vassalsOf(p, t)) if (v.strain < 0.5) s += (v.bond === 'province' ? 0.6 : 0.4) * strength(p, v);
   return s;
 }
 
@@ -132,14 +162,15 @@ export function free(V: Tribe): void {
   V.bond = '';
   V.tribute = V.strain = 0;
   V.paid = false;
+  V.governor = -1;
 }
 
 /**
  * Un chef ambitieux regarde un voisin plus faible. Il exige d'abord ; l'autre cède ou refuse, et la guerre peut suivre.
  * Renvoie vrai si quelque chose s'est passé.
  */
-export function demandSubmission(p: People, A: Tribe, B: Tribe, d: number, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number): boolean {
-  if (d > REACH || !canRule(A) || !isVillage(B) || B.population < 15 || allied(A, B) || atWar(A, B) || sameRealm(p, A, B)) return false;
+export function demandSubmission(p: People, A: Tribe, B: Tribe, W: number, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number): boolean {
+  if (!canRule(A) || !isVillage(B) || B.population < 15 || !inReach(p, A, B, W) || allied(A, B) || atWar(A, B) || sameRealm(p, A, B)) return false;
   if (A.atWar.length || tick < (A.truce[B.id] ?? -1e9) || tick - (A.demanded[B.id] ?? -1e9) < 8 * YEAR) return false;
   const ca = leaderOf(p, A), cb = leaderOf(p, B);
   if (ca < 0 || cb < 0) return false;
@@ -206,7 +237,7 @@ export function dailyRealm(p: People, world: World, rng: Rng, chronicle: Chronic
   const alive = p.tribes.filter((t) => t.population > 0);
   for (const t of alive) {
     t.flow *= 0.9985;
-    if (t.kingdom && !vassalsOf(p, t).length) {
+    if (t.kingdom && !vassalsOf(p, t).length && !t.empire) {
       t.kingdom = false;
       chronicle.add(tick, `Plus aucun village n'obéit à la tribu ${t.name} : son royaume n'est plus qu'un souvenir.`, t.id);
     }
@@ -215,6 +246,7 @@ export function dailyRealm(p: People, world: World, rng: Rng, chronicle: Chronic
       const chief = leaderOf(p, t);
       chronicle.add(tick, `${chief >= 0 ? cap(chiefName(p, chief)) : 'Son chef'} commande désormais plusieurs villages depuis ${t.city || `la grande maison de la tribu ${t.name}`} : c'est un royaume.`, t.id);
     }
+    if ((day + t.id) % 30 === 0) empire(p, t, chronicle, tick);
     if (t.overlord >= 0) dailyBond(p, t, rng, chronicle, tick, day, W);
     else if ((day + t.id * 7) % 30 === 0) seekProtection(p, t, alive, rng, chronicle, tick, W);
   }
@@ -255,9 +287,14 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
   // La fidélité s'use ou se renforce, sur un an ou deux.
   const { grief, good } = balance(V, L);
   const faith = V.beliefs.some((b) => L.beliefs.some((c) => c.kind === b.kind && c.name === b.name));
-  const heavy = 0.08 + 2.2 * V.tribute + 0.9 * avgHunger(p, V) + 0.3 * grief + 0.018 * far + (V.bond === 'conquête' ? 0.15 : 0);
+  const heavy = 0.08 + 2.2 * V.tribute + 0.9 * avgHunger(p, V) + 0.3 * grief + 0.018 * far + (V.bond === 'conquête' ? 0.15 : 0) + sprawl(p, L);
   const kept = 0.35 * p.generosity[cl] + (faith ? 0.1 : 0) + 0.2 * Math.min(1, good) + (V.atWar.length ? 0.15 : 0);
   V.strain += (Math.max(0, Math.min(1, heavy - kept)) - V.strain) * 0.003;
+
+  // La capitale soutient son gouverneur : son autorité s'use moins vite.
+  if (V.governor === cv) p.prestige[cv] += 0.0015;
+  if (V.bond === 'province' && V.governor !== cv) lostGovernor(p, V, L, chronicle, tick);
+  else if ((day + V.id) % 30 === 0 && V.bond !== 'province') appoint(p, V, L, rng, chronicle, tick);
 
   // Le serment est juré à une personne : à sa mort, on choisit de nouveau.
   if (V.swornTo !== cl) {
@@ -271,6 +308,108 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
   if ((day + V.id * 3) % 10 === 0 && wantsOut(p, V, L, cv, tick) > 0.5 && rng.chance(0.15)) rupture(p, V, L, '', rng, chronicle, tick);
 }
 
+const ambition = (p: People, i: number) => (p.drive[i] + 1 - p.caution[i] + 1 - p.generosity[i]) / 3;
+
+/** Plus on a de sujets, moins on peut écouter chacun ; des scribes et des relais y aident. */
+function sprawl(p: People, L: Tribe): number {
+  const n = vassalsOf(p, L).length - 2;
+  return n <= 0 ? 0 : 0.03 * n * (L.relays ? 0.5 : 1) * (scribes(p, L) ? 0.7 : 1);
+}
+
+/** Un village soumis depuis longtemps reçoit un gouverneur, si la capitale sait écrire (il faut des ordres et des comptes). */
+function appoint(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
+  if (!L.city || !scribes(p, L) || L.overlord >= 0 || tick - V.bondSince < 5 * YEAR || !rng.chance(0.04)) return;
+  let best = -1, bestScore = 0;
+  for (const i of p.members[L.id] ?? []) {
+    if (!p.alive[i] || i === L.chief || p.job[i] || p.age[i] < 22 || p.age[i] > 50 || p.health[i] < 0.6) continue;
+    // Un chef envoie quelqu'un qu'on écoute, de préférence de sa famille, et se méfie des ambitieux.
+    const kin = p.father[i] === L.chief || p.mother[i] === L.chief || p.partner[i] === L.chief ? 0.6 : 0;
+    const s = 1 + Math.min(2, p.prestige[i]) + 0.5 * p.sociability[i] + kin - ambition(p, i);
+    if (s > bestScore) (bestScore = s), (best = i);
+  }
+  if (best < 0) return;
+  move(p, best, L, V);
+  // Il arrive avec l'autorité de la capitale : on l'écoute, au moins au début.
+  const old = leaderOf(p, V);
+  p.prestige[best] = Math.max(p.prestige[best], (old >= 0 ? p.prestige[old] : 0) + 2.5);
+  if (old >= 0) p.prestige[old] *= 0.6;
+  V.chief = V.ruler = V.governor = best;
+  V.bond = 'province';
+  V.tribute = PROVINCE_SHARE;
+  V.strain = Math.min(1, V.strain + 0.1);
+  chronicle.add(tick, `La tribu ${L.name} envoie ${p.names[best]} gouverner la tribu ${V.name} à la place de ${old >= 0 ? p.names[old] : 'son chef'}, avec des scribes pour compter les récoltes : c'est désormais une province.`, L.id);
+}
+
+/** Le gouverneur est mort, ou les gens du pays en écoutent un autre : la province redevient une vassale, moins docile. */
+function lostGovernor(p: People, V: Tribe, L: Tribe, chronicle: Chronicle, tick: number): void {
+  const g = V.governor;
+  const dead = g < 0 || !p.alive[g];
+  V.governor = -1;
+  V.bond = 'conquête';
+  V.bondSince = tick;
+  V.tribute = CONQUEST_SHARE;
+  V.strain = Math.min(1, V.strain + (dead ? 0.05 : 0.2));
+  if (g < 0) return;
+  if (dead) return void chronicle.add(tick, `${p.names[g]}, qui gouvernait la tribu ${V.name} pour la tribu ${L.name}, est ${p.sex[g] ? 'mort' : 'morte'}. Les gens du pays reprennent leurs affaires en main, mais versent encore le tribut.`, V.id);
+  if (p.tribe[g] === V.id) move(p, g, V, L);
+  chronicle.add(tick, `La tribu ${V.name} n'écoute plus ${p.names[g]}, ${p.sex[g] ? 'le gouverneur' : 'la gouverneure'} venu${p.sex[g] ? '' : 'e'} de la tribu ${L.name}, et ${p.sex[g] ? 'le' : 'la'} renvoie chez ${p.sex[g] ? 'lui' : 'elle'}.`, V.id);
+}
+
+/** Quelqu'un part vivre dans une autre tribu, avec les porteurs qui font la route. */
+function move(p: People, i: number, from: Tribe, to: Tribe): void {
+  p.tribe[i] = to.id;
+  p.job[i] = 0;
+  from.population--;
+  to.population++;
+  p.members[from.id] = (p.members[from.id] ?? []).filter((k) => k !== i);
+  (p.members[to.id] ??= []).push(i);
+  if (from.chief === i) from.chief = -1;
+  p.x[i] = p.targetX[i] = p.waterX[i] = to.campX;
+  p.y[i] = p.targetY[i] = p.waterY[i] = to.campY;
+  p.provisions[i] = 1;
+}
+
+/** Une fois par mois : relais, nouvelles qui remontent à la capitale, naissance et fin des empires. */
+function empire(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
+  const subjects = vassalsOf(p, t);
+  // Ce que savent les vassaux, le suzerain l'apprend : il connaît les voisins de ses voisins.
+  for (const v of subjects)
+    for (const key in v.relations) {
+      const o = p.tribes[Number(key)];
+      if (o === t || o.population <= 0 || t.relations[o.id] !== undefined) continue;
+      t.relations[o.id] = o.relations[t.id] = 0.05;
+    }
+
+  const roads = subjects.filter((v) => roadBetween(t, v) >= ROAD).length;
+  if (!t.relays && roads >= 2 && t.grain > 15 * t.population && scribes(p, t) && tick - t.relaysLost > 10 * YEAR) {
+    t.relays = true;
+    chronicle.add(tick, `La tribu ${t.name} bâtit des relais le long de ses routes : un ordre de la capitale arrive maintenant en quelques jours.`, t.id);
+  } else if (t.relays) {
+    t.grain -= Math.min(t.grain, 0.05 * t.population);
+    if (!subjects.length || t.grain < 3 * t.population) {
+      t.relays = false;
+      t.relaysLost = tick;
+      chronicle.add(tick, `Plus de grain pour les nourrir : les relais de la tribu ${t.name} sont abandonnés, et les ordres se perdent en route.`, t.id);
+    }
+  }
+
+  const realm = realmOf(p, t).length - 1;
+  if (!t.empire) {
+    if (t.overlord >= 0 || realm < EMPIRE_SIZE || !t.city || !scribes(p, t)) return;
+    // D'autres peuples : ceux dont la langue s'est assez éloignée pour qu'on ne se comprenne plus qu'à moitié.
+    if (!realmOf(p, t).some((v) => understanding(t, v) < 0.5)) return;
+    t.empire = t.city;
+    t.peak = realm;
+    chronicle.add(tick, `${t.city} commande à ${realm} villages, qui ne parlent pas tous la même langue : c'est l'empire de ${t.empire}.`, t.id);
+    return;
+  }
+  t.peak = Math.max(t.peak, realm);
+  if (t.overlord < 0 && realm >= EMPIRE_SIZE / 2) return;
+  chronicle.add(tick, `L'empire de ${t.empire} s'est effondré : de ses ${t.peak} villages, ${realm ? `il lui en reste ${realm}` : 'aucun ne lui obéit plus'}.`, t.id);
+  t.empire = '';
+  t.peak = 0;
+}
+
 /** Assez en colère, et plus assez peur ? */
 function wantsOut(p: People, V: Tribe, L: Tribe, chief: number, tick: number): number {
   // Un suzerain déjà en guerre, ou que d'autres vassaux lâchent, fait moins peur.
@@ -278,18 +417,25 @@ function wantsOut(p: People, V: Tribe, L: Tribe, chief: number, tick: number): n
   const ratio = (busy * (strength(p, L) + vassalHelp(p, L) - (V.strain < 0.5 ? 0.4 * strength(p, V) : 0))) / Math.max(1, strength(p, V));
   // On se souvient quelques années d'une défaite, et de ce qu'elle a coûté.
   const fresh = V.bond === 'conquête' ? 0.3 * Math.max(0, 1 - (tick - V.bondSince) / (8 * YEAR)) : 0;
-  return V.strain * (0.8 + 0.5 * (1 - p.caution[chief])) - fresh - 0.25 * p.caution[chief] * Math.max(0, ratio - 1);
+  // Un gouverneur vient de la capitale : il pèse surtout sa propre ambition, plus grande quand la capitale est loin des yeux.
+  const mood = V.bond === 'province' ? 0.45 * V.strain + 0.45 * ambition(p, chief) * (L.relays ? 0.6 : 1) : V.strain * (0.8 + 0.5 * (1 - p.caution[chief]));
+  return mood - fresh - 0.25 * p.caution[chief] * Math.max(0, ratio - 1);
 }
 
 /** Un vassal refuse le tribut ; d'autres mécontents peuvent en profiter, et le suzerain peut revenir en force. */
 function rupture(p: People, V: Tribe, L: Tribe, because: string, rng: Rng, chronicle: Chronicle, tick: number): void {
   const others = vassalsOf(p, L).filter((o) => o !== V && o.strain > 0.5 && rng.chance(0.5));
+  const ruler = leaderOf(p, V);
+  const secedes = V.bond === 'province' && ruler >= 0 && ruler === V.governor;
   const why = because || (avgHunger(p, V) > 0.35 ? `les siens ont faim pendant que le grain part chez les autres` : V.bond === 'conquête' ? 'elle n’a jamais accepté sa défaite' : 'ce serment lui coûte plus qu’il ne lui rapporte');
   for (const o of [V, ...others]) {
     free(o);
     remember(L, o, 'trahison', -0.6, 'ils ont rompu leur serment', tick, 1);
+    // Un chef qui ne part pas en guerre tout de suite attend quelques années avant d'exiger de nouveau.
+    L.demanded[o.id] = tick - 4 * YEAR;
   }
-  chronicle.add(tick, `La tribu ${V.name} refuse le tribut et rompt avec la tribu ${L.name} : ${why}.${others.length ? ` ${others.length > 1 ? 'Les tribus' : 'La tribu'} ${others.map((o) => o.name).join(' et ')} ${others.length > 1 ? 'font' : 'fait'} de même.` : ''}`, V.id);
+  if (secedes) chronicle.add(tick, `${p.names[ruler]}, ${p.sex[ruler] ? 'envoyé' : 'envoyée'} par la tribu ${L.name} pour gouverner la tribu ${V.name}, garde le tribut et se proclame ${p.sex[ruler] ? 'maître' : 'maîtresse'} de sa province.${others.length ? ` ${others.map((o) => `La tribu ${o.name}`).join(' et ')} en profite${others.length > 1 ? 'nt' : ''} pour se libérer.` : ''}`, V.id);
+  else chronicle.add(tick, `La tribu ${V.name} refuse le tribut et rompt avec la tribu ${L.name} : ${why}.${others.length ? ` ${others.length > 1 ? 'Les tribus' : 'La tribu'} ${others.map((o) => o.name).join(' et ')} ${others.length > 1 ? 'font' : 'fait'} de même.` : ''}`, V.id);
   const chief = leaderOf(p, L);
   if (chief >= 0 && 1 - p.caution[chief] > 0.45 && strength(p, L) > 0.9 * strength(p, V)) {
     declareWar(p, L, V, chief, ['elle a rompu son serment'], p.tribes.filter((t) => t.population > 0), chronicle, tick);
@@ -466,9 +612,13 @@ export const tributeMouths = (t: Tribe) => t.flow / FOOD_PER_YEAR;
 export interface RealmView {
   /** Suzerain (-1 : aucun), nature du lien, part du grain versée, envie de rompre. */
   overlord: number;
-  bond: '' | 'serment' | 'conquête';
+  bond: Bond;
   tribute: number;
   strain: number;
+  /** Nom de la personne qui gouverne cette province, nom de l'empire, relais entretenus. */
+  governor: string;
+  empire: string;
+  relays: boolean;
   vassals: number[];
   kingdom: boolean;
   league: string;
@@ -482,6 +632,9 @@ export function realmView(p: People, t: Tribe): RealmView {
     bond: t.bond,
     tribute: t.tribute,
     strain: t.strain,
+    governor: t.governor >= 0 ? p.names[t.governor] : '',
+    empire: t.empire,
+    relays: t.relays,
     vassals: vassalsOf(p, t).map((v) => v.id),
     kingdom: t.kingdom,
     league: t.league,
