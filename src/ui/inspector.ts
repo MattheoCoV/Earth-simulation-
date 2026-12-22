@@ -7,6 +7,8 @@ import { icon } from './icons';
 import { dateLabel, escapeHtml } from './chronicle';
 import { SITE_TEXT } from '../society/trades';
 import { AGE_STEPS } from '../mind/inventions';
+import { dwelling, homeWords } from '../render/buildings';
+import { MOTIF_NAMES, PIGMENT_NAMES } from '../render/materials';
 
 /** Panneau d'informations sur la case touchée. */
 export function renderInspector(
@@ -204,6 +206,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.chief) rows.push(['Guidée par', v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
   if (t.capacity > 0) rows.push(['Ses terres', `${t.land ? `${t.land} case${t.land > 1 ? 's' : ''} où ses gens chassent et cueillent tous les jours, ` : ''}de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
   if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ${t.bonds.length ? `, grâce à ${listFr(t.bonds)}` : ' : au-delà, elle se séparera'}`]);
+  if (t.population && t.shelter >= 0.12) {
+    const c = t.culture, from = v.tribes[c.from];
+    const decor = t.village || t.city ? `, décorées de ${MOTIF_NAMES[c.motif]} ${PIGMENT_NAMES[c.pigment]}` : '';
+    rows.push(['Ses maisons', `${cap(homeWords(c.tradition, dwelling(t)))}${decor}${from && from.id !== id ? `. Une façon de bâtir qui lui vient de la tribu ${from.name}` : ''}`]);
+  }
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
   if (t.jobs) rows.push(['Métiers', `${cap(t.jobs)}, nourris par le grain des autres`]);
   if (t.site) rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct(t.site === 'grenier' ? t.granary : t.site === 'rempart' ? t.wall : t.hall)}`]);
@@ -331,9 +338,10 @@ export function renderLegend(): string {
       ${row(line('rgba(86,204,242,0.8)', true), 'Le pays qu’elle parcourt de temps en temps.')}
       ${row(line('rgb(143,179,106)', false), 'Deux tribus alliées.')}
       ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
-      ${row(icon('wheat', 16), 'Un champ semé près du camp ; plus tard, des huttes : un village, qui grandit en cercles autour du feu.')}
+      ${row(icon('wheat', 16), 'Un champ semé près du camp ; plus tard, des maisons : un village.')}
+      ${row(icon('house', 16), 'Chaque peuple bâtit à sa façon : maisons rondes, longues maisons, terrasses, pilotis, tentes de feutre ou toits d’herbe. Le pays donne les matériaux, la tribu ses motifs et sa couleur, et une tribu qui se sépare garde la manière de ses parents.')}
       ${row(icon('wheat', 16), 'Dans un village : le grenier sur pilotis, le puits, puis un temple ou la grande maison du chef.')}
-      ${row(icon('box', 16), 'Une cité : des maisons de brique, un rempart et sa porte, des scribes. Avec l’écriture, elle entre dans l’Antiquité.')}
+      ${row(icon('box', 16), 'Une cité : des maisons plus hautes, un rempart et sa porte, des scribes. Avec l’écriture, elle entre dans l’Antiquité.')}
       ${row(icon('paw-print', 16), 'Les bêtes gardées en troupeau, ou le gibier sauvage.')}
       ${row('<span class="burn"></span>', 'Un incendie : flammes, fumée, puis la terre noircie qui repousse lentement.')}
       ${row(veil('214,160,80'), 'Une région frappée par la sécheresse (vue de loin).')}
@@ -353,7 +361,7 @@ export function renderLegend(): string {
       ${row(icon('milestone', 16), 'Sur la courbe, une tribu qui entre dans un nouvel âge.')}
       ${row(icon('globe', 16), 'Une nouvelle planète.')}
       ${row(icon('box', 16), 'Passer de la carte 2D à la vue en relief, et revenir.')}
-      ${row(icon('grid', 16), 'En relief : style pixel ou réaliste, qualité, retour au nord.')}
+      ${row(icon('grid', 16), 'En relief : le style (16, 32 ou 64 bits, ou réaliste), la qualité, le retour au nord.')}
       ${row(icon('link', 16), 'Copier un lien vers cette planète.')}
       ${row(icon('cpu', 16), 'L’IA locale (Ollama), pour des chefs qui réfléchissent eux-mêmes.')}
     </ul>

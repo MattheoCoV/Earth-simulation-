@@ -189,6 +189,15 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
 
 Étape 14 (simuler les foules en groupe) : toujours reportée. Les plus grandes cités des essais ont environ 170 habitants, il n'y en a pas encore besoin ; à refaire avec les empires (étape 34) si la population l'exige.
 
+### L'aspect : 32 ou 64 bits, et une architecture par culture (Mat, 22/12)
+
+- **Quatre styles** en vue en relief, au choix dans un menu : 16 bits (l'ancien), **32 bits** (par défaut : pixels plus fins, 32 768 couleurs, contours teintés, arêtes éclairées), 64 bits (image nette, textures fines) et réaliste. Adresse : `?style=16|32|64|reel`.
+- **Six façons de bâtir** (`society/culture.ts`) : maisons rondes, longues maisons, terrasses de terre, pilotis, tentes de feutre, toits d'herbe. Chacune a son abri de camp, sa maison de village, sa maison de cité, son grenier, son temple, sa maison de chef et son rempart. Un peuple reçoit au départ celle qu'inspire son pays, plutôt une que les autres n'ont pas.
+- **Une culture se transmet** : une tribu qui se sépare garde la façon de bâtir de ses parents, mais change souvent de motif ou de couleur. Si elle s'installe dans un pays où ses maisons ne tiennent pas, elle apprend à bâtir autrement, comme ses amis du même pays s'il y en a.
+- **Le pays donne les matériaux** : terre rouge de la savane, bois sombre de la taïga, brique pâle du désert…
+- **Le plan du village** suit la culture : cercles, rues ou blocs serrés. Personne ne bâtit dans une rivière, et le rempart s'interrompt là où elle passe (`render/village.ts`).
+- Les bâtiments sont décrits une seule fois (`render/buildings.ts`), pour la carte 2D et la vue en relief. Rien de tout cela n'utilise le hasard de la partie : une même graine donne la même histoire qu'avant.
+
 ---
 
 ## 6. Décisions prises (20/12/2026)
@@ -198,7 +207,8 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
 | Planète | Inspirée de la vraie Terre | Carte générée, mais avec des règles terrestres : continents, latitude, climats, biomes réalistes. Pas une copie exacte de la Terre |
 | Départ | Plusieurs tribus éloignées | Étape 4 : 3 à 5 tribus placées loin les unes des autres, dans des biomes différents. On pourra comparer qui découvre le feu, et qui non |
 | Vitesse | 1 vie ≈ 10 minutes réelles, paramétrable plus tard | Vie moyenne ~35 ans de jeu → ~1 an ≈ 17 s à vitesse x1. Le réglage sera une seule constante, exposée dans l'interface plus tard |
-| Style | Réaliste | Carte aux couleurs naturelles (relief ombré, végétation, neige, eau), habitants petits et discrets, pas de pixel art |
+| Style de la vue en relief (22/12) | Pixel 32 bits par défaut ; 16 bits, 64 bits et réaliste au choix | Voir « L'aspect » |
+| Style de la carte 2D | Réaliste | Carte aux couleurs naturelles (relief ombré, végétation, neige, eau), habitants petits et discrets, pas de pixel art |
 | Extinction | Autorisée | Si tout le monde meurt, la chronique l'annonce et on relance une nouvelle planète. Pas d'aide cachée pour les sauver |
 | Appareil | Téléphone et PC | Interface adaptative : tactile (glisser, pincer) et souris/clavier, dès l'étape 1 |
 | Rejouer | Non | Pas de bouton « rejouer ». La graine reste en interne, uniquement pour corriger les bugs |
