@@ -12,7 +12,7 @@ import { callRealm, conquers, demandSubmission, hegemony, realmDistance, sameRea
 import { goesBySea, wayTo } from './seafaring';
 import { aiCouncil, askCouncil, type CouncilKind } from './council-ai';
 import { describeTraits } from '../mind/personality';
-import { away, campaigns, equipment, fighter } from './war';
+import { away, campaigns, equipment, fighter, price } from './war';
 
 /**
  * Échanges et conflits entre tribus, décidés pour de vraies raisons.
@@ -598,7 +598,7 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
   let spoils = '';
   if (win && conquers(p, A, B, sa, sb, rng)) {
     submit(p, B, A, 'conquête', tick);
-    chronicle.add(tick, `La tribu ${A.name} ${landing}prend le village de la tribu ${B.name}. Au lieu de le vider, elle lui laisse ses champs contre une part de chaque récolte : la tribu ${B.name} devient sa vassale. Blessés : ${hurt.join(', ')}.`, A.id);
+    chronicle.add(tick, `La tribu ${A.name} ${landing}prend le village de la tribu ${B.name}. Au lieu de le vider, elle lui laisse ses champs contre ${price(B)}. Blessés : ${hurt.join(', ')}.`, A.id);
     return;
   }
   if (win) {
@@ -644,7 +644,7 @@ export function ties(p: People, A: Tribe): TieView[] {
     const status = A.overlord === B.id ? 'suzeraine' : B.overlord === A.id ? 'vassale' : atWar(A, B) ? 'en guerre' : A.league && A.league === B.league ? 'liguée' : allied(A, B) ? 'alliée' : r > 0.3 ? 'amicale' : r < -0.3 ? 'méfiante' : 'neutre';
     const sign = status === 'en guerre' || status === 'méfiante' ? -1 : status === 'neutre' ? (r < 0 ? -1 : 1) : 1;
     const lower = status === 'suzeraine' ? A : B;
-    const bond = status === 'suzeraine' || status === 'vassale' ? `${lower.bond === 'serment' ? 'Par serment' : lower.bond === 'province' ? 'Province' : 'Soumise par la force'}, ${lower === A ? 'verse' : 'elle verse'} ${Math.round(lower.tribute * 100)} % de son grain chaque année` : '';
+    const bond = status === 'suzeraine' || status === 'vassale' ? `${lower.bond === 'serment' ? 'Par serment' : lower.bond === 'province' ? 'Province' : lower.bond === 'fief' ? 'Confiée à un seigneur de la famille' : lower.bond === 'alliance' ? 'Lui doit des soldats' : 'Soumise par la force'}${lower.tribute ? `, ${lower === A ? 'verse' : 'elle verse'} ${Math.round(lower.tribute * 100)} % de son grain chaque année` : ''}` : '';
     out.push({ id: B.id, status, why: bond || (status === 'liguée' ? `Ligue de ${A.league}` : '') || cap(joinReasons(reasons(A, B, sign))) });
   }
   const order = { suzeraine: -2, vassale: -1, 'en guerre': 0, liguée: 0.5, alliée: 1, méfiante: 2, amicale: 3, neutre: 4 };

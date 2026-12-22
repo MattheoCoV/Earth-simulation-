@@ -239,7 +239,12 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **À quoi sert un trésor** : acheter du grain quand la récolte manque, verser un tribut qui ne se perd pas en route, et payer des soldats.
     - **Soldats payés** : des jeunes d'un pays où la terre manque viennent se battre pour une solde. Ils ne sont ni citoyens ni captifs. La paix venue, ils rapportent les pièces chez eux ; sans solde, ils se paient dans le grenier.
     - Une carte des **monnaies** montre jusqu'où circulent les pièces de chaque cité.
-40. **Seigneurs, alliés soldats et mariages entre familles de chefs**.
+40. **Seigneurs, alliés soldats et mariages** (`society/lords.ts`) :
+    - **Seigneurs** : un roi confie un village soumis à quelqu'un de sa famille, surtout s'il n'a pas de scribes pour y envoyer des ordres. Le seigneur verse peu, vient avec ses guerriers, et sa place passe à ses enfants. Les cadets d'une maison royale partent aussi fonder leur village.
+    - **La parenté s'use** : à chaque génération, le roi et ses seigneurs deviennent des cousins plus éloignés. Les guerriers viennent moins nombreux, un seigneur peut devenir plus fort que son roi, puis ne plus aller à la cour (comme sous les Zhou, en Chine).
+    - Le jeu reconnaît un **royaume de seigneurs** quand au moins trois villages sont tenus ainsi.
+    - **Alliés soldats** : une cité gouvernée par un conseil ou des citoyens ne prend pas de grain aux vaincus, elle leur demande des soldats. Après quelques guerres, ils veulent y voter. Elle partage, ou ils se lèvent ensemble (comme les alliés de Rome).
+    - **Mariages** : deux familles de chefs s'unissent pour sceller une paix, une alliance ou un serment. Tant que le couple vit, on se fait moins facilement la guerre.
 41. **Religions, monuments et merveilles**.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
