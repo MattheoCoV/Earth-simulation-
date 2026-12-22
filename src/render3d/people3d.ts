@@ -3,6 +3,7 @@ import { Action, type PeopleView } from '../agents/people';
 import { Batch } from './batch';
 import { Heights, hash } from './heights';
 import { Gear, facingOf } from '../society/war';
+import { UNDYED } from '../render/civic';
 import type { Armies3D } from './armies3d';
 
 /** Taille d'un adulte, en cases (comme sur la carte 2D). */
@@ -30,6 +31,7 @@ function poseOf(action: Action, moving: boolean): Pose {
     case Action.MakeClothes:
     case Action.Socialize:
     case Action.Shelter:
+    case Action.Assemble:
       return 'sit';
     case Action.Gather:
     case Action.Drink:
@@ -176,7 +178,8 @@ export class People3D {
 
       const speed = Math.hypot(f.vx[k], f.vy[k]);
       const moving = speed > 0.002;
-      const pose = poseOf(v.action[k] as Action, moving);
+      const act = v.action[k] as Action;
+      const pose = act === Action.Assemble && !moving && v.leaders[v.tribe[k]] === v.id[k] ? 'stand' : poseOf(act, moving);
       // Regard : dans le sens de la marche ; sinon vers le feu du camp s'il est tout près ; sinon une direction à soi.
       let want = this.heading.get(id) ?? hash(id, 5) * Math.PI * 2;
       const front = facingOf(gear);
@@ -266,7 +269,7 @@ export class People3D {
 
       const skin = SKIN[Math.floor(hash(v.tribe[k] * 7 + 1, 2) * 3 + hash(id, 1) * 2.99) % SKIN.length];
       const hair = age > 30 && hash(id, 4) < (age - 30) / 12 ? ([176, 172, 166] as const) : HAIR[Math.floor(hash(id, 6) * HAIR.length)];
-      const tc = tribe.color;
+      const tc = v.bound[k] === 1 ? UNDYED : tribe.color;
       this.skirt.add(Hf, 96 + tc[0] * 0.3, 70 + tc[1] * 0.3, 44 + tc[2] * 0.3);
       for (const side of [-1, 1]) {
         M.copy(Hf).multiply(T.makeTranslation(side * 0.07, 0, 0)).multiply(R.makeRotationX(side < 0 ? l1 : l2));

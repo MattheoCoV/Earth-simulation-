@@ -9,6 +9,10 @@ import { SITE_TEXT } from '../society/trades';
 import { AGE_STEPS } from '../mind/inventions';
 import { SEA_LANE } from '../society/seafaring';
 import type { ArmyView } from '../society/war';
+import { LAWS, type LawKind } from '../society/laws';
+import { leaderTitle } from '../society/polity';
+import { elide } from '../core/french';
+import { tickToDate } from '../core/time';
 
 /** Panneau d'informations sur la case touchée. */
 export function renderInspector(
@@ -82,7 +86,8 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>${v.names[k]}</h2>
-    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu ${t.name}${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${male ? 'chef' : 'cheffe'} de la tribu` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
+    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu ${t.name}${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${leaderTitle(t.polity.rule, male)}` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
+    ${v.status[k] ? `<p class="sub">${cap(v.status[k])}.</p>` : ''}
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
     <p class="traits">${v.traits[k].length ? `${cap(v.traits[k].join(', '))}.` : ''}${v.fame[k] ? ` <span class="fame">Connu${male ? '' : 'e'} : ${v.fame[k]}.</span>` : ''}</p>
     <button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>
@@ -211,20 +216,27 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const womenAll = members.filter((k) => v.age[k] >= 12 && v.sex[k] !== 1).length;
 
   const rows: [string, string][] = [];
-  if (t.chief) rows.push(['Guidée par', v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
+  const g = t.polity;
+  const she = v.sex[v.id.indexOf(v.leaders[id])] === 0;
+  if (t.chief) rows.push([g.rule === 'chef' ? 'Guidée par' : cap(leaderTitle(g.rule, !she)), v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
+  if (g.rule === 'conseil') rows.push(['Qui décide', `Un conseil de ${g.seats} personnes, les plus écoutées de la cité`]);
+  if (g.rule === 'citoyens') rows.push(['Qui décide', `Ses ${g.citizens} citoyens, qui se réunissent tous les neuf jours et élisent un magistrat pour un an${g.captives ? '. Les captifs n’ont pas de voix' : ''}`]);
+  if (g.laws.length) rows.push([g.laws.length > 1 ? 'Ses lois' : 'Sa loi', `<ul class="laws">${g.laws.map((l) => `<li>${cap(LAWS[l.kind as LawKind].short)} <span class="sub">(an ${tickToDate(l.tick).year}, ${escapeHtml(l.by)})</span></li>`).join('')}</ul>`]);
+  const bound = [g.captives ? `${g.captives} captif${g.captives > 1 ? 's' : ''} de guerre` : '', g.debtors ? `${g.debtors} personne${g.debtors > 1 ? 's' : ''} pour une dette` : ''].filter(Boolean);
+  if (bound.length) rows.push(['Sans liberté', cap(listFr(bound))]);
   if (t.capacity > 0) rows.push(['Ses terres', `${t.land ? `${t.land} case${t.land > 1 ? 's' : ''} où ses gens chassent et cueillent tous les jours, ` : ''}de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
   if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ${t.bonds.length ? `, grâce à ${listFr(t.bonds)}` : ' : au-delà, elle se séparera'}`]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
   if (t.jobs) rows.push(['Métiers', `${cap(t.jobs)}, nourris par le grain des autres`]);
   if (t.site) rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall }[t.site])}`]);
   if (t.granary >= 0.5 || t.levy > 0)
-    rows.push(['Le grain', `${t.levy > 0 ? `Le chef garde ${pct(t.levy)} de chaque récolte pour lui et les métiers` : 'Partagé entre tous'}${t.grudge > 0.35 ? ', et la colère monte' : t.grudge > 0.15 ? ', et certains grondent' : ''}`]);
+    rows.push(['Le grain', `${t.levy > 0 ? `${g.rule === 'chef' ? `Le chef garde ${pct(t.levy)} de chaque récolte pour lui et les métiers` : `La cité met de côté ${pct(t.levy)} de chaque récolte pour ses dépenses`}` : 'Partagé entre tous'}${t.grudge > 0.35 ? ', et la colère monte' : t.grudge > 0.15 ? ', et certains grondent' : ''}`]);
   const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
   if (r.overlord >= 0) {
     const mood = r.strain > 0.6 ? 'Elle est prête à rompre' : r.strain > 0.35 ? 'Elle s’en plaint' : 'Elle lui est fidèle';
     rows.push(['Sa suzeraine', `${nameOf(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : r.bond === 'province' ? `qui la fait gouverner par ${r.governor}` : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
   }
-  if (r.vassals.length) rows.push([r.empire ? `Empire de ${r.empire}` : r.kingdom ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(nameOf))}, qui ${r.vassals.length > 1 ? 'lui versent' : 'lui verse'} un tribut${r.relays ? '. Des relais portent ses ordres' : ''}`]);
+  if (r.vassals.length) rows.push([r.empire ? `Empire de ${r.empire}` : r.kingdom && g.rule === 'chef' ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(nameOf))}, qui ${r.vassals.length > 1 ? 'lui versent' : 'lui verse'} un tribut${r.relays ? '. Des relais portent ses ordres' : ''}`]);
   if (r.league) rows.push(['Sa ligue', `Ligue de ${r.league}, avec ${listFr(v.tribes.filter((o) => o.id !== id && o.population && o.realm.league === r.league).map((o) => o.name))}`]);
   const partners = v.tribes.filter((o) => o.id !== id && o.population && (t.sea.lanes.some(([k, u]) => k === o.id && u >= SEA_LANE) || o.sea.lanes.some(([k, u]) => k === id && u >= SEA_LANE)));
   if (partners.length) rows.push(['Par la mer', `Ses navires et ceux de ${listFr(partners.map((o) => o.name))} vont et viennent`]);
@@ -256,7 +268,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const next = t.next;
   const ageBlock = t.age
     ? `<div class="age">
-        <p><b>${t.age}</b>${next ? ` · vers le ${next.name}` : ''}</p>
+        <p><b>${t.age}</b>${next ? ` · vers ${/^[AÂEÉIOU]/.test(next.name) ? 'l’' : 'le '}${next.name}` : ''}</p>
         ${next ? `<span class="bar"><i style="width:${Math.round((next.done / next.total) * 100)}%"></i></span><p class="sub">${next.missing.length ? `Il lui manque ${listFr(next.missing)}.` : 'Elle a tout ce qu’il faut.'}</p>` : ''}
       </div>`
     : '';
@@ -270,19 +282,19 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>Tribu ${t.name}</h2>
-    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.realm.empire ? ' · un empire' : t.realm.kingdom ? ' · un royaume' : t.realm.bond === 'province' ? ' · une province' : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? ` · cité de ${t.city}` : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
+    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.realm.empire ? ' · un empire' : t.realm.kingdom ? (g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · cité de ${t.city}`) : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
     ${
       t.population
         ? `<div class="acts">
         <button class="act" data-act="camp" title="Centrer la carte sur son camp">${icon('locate', 16)}Le camp</button>
         <button class="act" data-act="land" title="Voir toutes ses terres">${icon('scan', 16)}Ses terres</button>
-        ${v.leaders[id] >= 0 ? `<button class="act" data-act="chief" aria-pressed="${followingChief}" title="La caméra suit son chef">${icon('eye', 16)}${followingChief ? 'Suivi' : 'Suivre le chef'}</button>` : ''}
+        ${v.leaders[id] >= 0 ? `<button class="act" data-act="chief" aria-pressed="${followingChief}" title="La caméra suit la personne qui la mène">${icon('eye', 16)}${followingChief ? 'Suivi' : g.rule === 'chef' ? 'Suivre le chef' : g.rule === 'conseil' ? 'Suivre qui préside' : 'Suivre l’élu'}</button>` : ''}
       </div>`
         : ''
     }
     ${trials.length ? `<ul class="trials">${trials.join('')}</ul>` : ''}
     ${ageBlock}
-    ${rows.length ? `<dl class="facts">${rows.map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join('')}</dl>` : ''}
+    ${rows.length ? `<dl class="facts">${rows.map(([k, val]) => `<dt>${elide(k)}</dt><dd>${elide(val)}</dd>`).join('')}</dl>` : ''}
     ${
       members.length
         ? `<h3>Ses gens</h3>
@@ -374,6 +386,8 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('wheat', 16), 'Un champ semé près du camp ; plus tard, des huttes : un village, qui grandit en cercles autour du feu.')}
       ${row(icon('wheat', 16), 'Dans un village : le grenier sur pilotis, le puits, puis un temple ou la grande maison du chef.')}
       ${row(icon('box', 16), 'Une cité : des maisons de brique, un rempart et sa porte, des scribes. Avec l’écriture, elle entre dans l’Antiquité.')}
+      ${row(icon('scale', 16), 'Une pierre dressée devant le temple ou la grande maison : ses lois écrites, une ligne de signes par loi.')}
+      ${row(icon('users', 16), 'Des gens assis en demi-cercle près du feu, le matin : un conseil, ou l’assemblée des citoyens.')}
       ${row(icon('sailboat', 16), 'Au bord de la mer : le ponton d’un port, ses pirogues, puis ses navires à voile, à la couleur de leur tribu.')}
       ${row(line('rgb(233,226,208)', true), 'Une route de mer entre deux rivages (vue de loin).')}
       ${row(icon('swords', 16), 'Une armée en marche (le nombre dit combien ils sont) et son chemin en pointillés ; au milieu d’un cercle, le lieu d’une bataille.')}

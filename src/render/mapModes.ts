@@ -1,4 +1,5 @@
 import type { TribeView } from '../agents/people';
+import { elide } from '../core/french';
 import type { TieView } from '../society/diplomacy';
 
 /**
@@ -55,7 +56,8 @@ function realmColor(tribes: TribeView[], t: TribeView): Rgb {
 }
 
 /** « Empire de Brolgat », « Royaume de Nou », ou simplement le nom de la tribu. */
-export const realmTitle = (t: TribeView) => (t.realm?.empire ? `Empire de ${t.realm.empire}` : t.realm?.kingdom ? `Royaume de ${t.name}` : t.name);
+export const realmTitle = (t: TribeView) =>
+  elide(t.realm?.empire ? `Empire de ${t.realm.empire}` : t.realm?.kingdom ? (t.polity.rule === 'chef' ? `Royaume de ${t.name}` : `République de ${t.city || t.name}`) : t.name);
 
 /** La couleur des terres de chaque tribu vivante, selon la carte. */
 export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ages: string[]): Map<number, Rgb> {

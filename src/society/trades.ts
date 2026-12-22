@@ -4,6 +4,9 @@ import type { Chronicle } from '../events/chronicle';
 import { KNOWS, learn, teach } from '../mind/learning';
 import { honor } from './prestige';
 import { BAND_SIZE, isVillage } from './cohesion';
+import { isCaptive, isFree } from './bondage';
+import { LEVY_CAP, hasLaw, wrong } from './laws';
+import { head, shake, title, vacancy, will } from './polity';
 import { forgeArms, metalOf } from './war';
 
 /**
@@ -130,7 +133,8 @@ export function jobSlots(t: Tribe): number {
   if (!isVillage(t) || t.population < BAND_SIZE) return 0;
   const each = t.grain / t.population;
   if (each < 8) return 0;
-  return Math.floor(t.population * (0.12 * Math.min(1, each / 25) + 0.35 * t.levy));
+  // Les champs que cultivent des captifs libèrent d'autres bras.
+  return Math.floor(t.population * (0.12 * Math.min(1, each / 25) + 0.35 * t.levy) + 0.35 * t.captives);
 }
 
 /** Part du grain perdue chaque jour : à l'abri il se garde, en trop dans des paniers il moisit et les rongeurs s'y mettent. */
@@ -143,9 +147,9 @@ export function grainLoss(p: People, t: Tribe): number {
   return kept + 0.006 * exposed;
 }
 
-/** Une récolte rentre : le chef en met une part de côté. */
-export function takeLevy(t: Tribe, food: number): void {
-  if (t.levy > 0) t.reserved += food * t.levy;
+/** Une récolte rentre : le chef en met une part de côté, et bien plus quand ce sont des captifs ou des serviteurs qui moissonnent. */
+export function takeLevy(t: Tribe, food: number, free = true): void {
+  if (t.levy > 0) t.reserved += food * (free ? t.levy : Math.max(t.levy, 0.6));
 }
 
 /** Une heure de travail à son métier. */
@@ -369,7 +373,7 @@ function dailyCity(p: People, t: Tribe, members: number[], rng: Rng, chronicle: 
 
 function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, tick: number): void {
   // On quitte son métier trop vieux ou trop faible pour le faire.
-  for (const i of members) if (p.job[i] && (p.health[i] < 0.3 || p.age[i] > 70)) p.job[i] = Job.None;
+  for (const i of members) if (p.job[i] && (p.health[i] < 0.3 || p.age[i] > 70 || !isFree(p, i))) p.job[i] = Job.None;
   const workers = members.filter((i) => p.alive[i] && p.job[i]);
   const slots = jobSlots(t);
   // Le grain manque : le métier le moins utile retourne aux champs (un à la fois, avec un peu de marge).
@@ -384,7 +388,7 @@ function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, 
     let best = -1, bestGift = 0;
     for (const i of members) {
       // Qui sait écrire peut laisser son ancien métier ; pour les autres, on prend des bras libres.
-      if (!p.alive[i] || p.army[i] >= 0 || (job === Job.Scribe ? p.job[i] === job : p.job[i]) || i === t.chief || p.age[i] < 16 || p.age[i] > 60 || p.health[i] < 0.5) continue;
+      if (!p.alive[i] || !isFree(p, i) || p.army[i] >= 0 || (job === Job.Scribe ? p.job[i] === job : p.job[i]) || i === t.chief || p.age[i] < 16 || p.age[i] > 60 || p.health[i] < 0.5) continue;
       const g = gift(p, i, job);
       if (g > bestGift) (bestGift = g), (best = i);
     }
@@ -405,20 +409,22 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
   const chief = t.chief;
   if (chief < 0 || !p.alive[chief]) return;
   let hunger = 0, n = 0;
-  for (const i of members) if (p.job[i] === Job.None && i !== chief) (hunger += p.hunger[i]), n++;
+  for (const i of members) if (p.job[i] === Job.None && i !== chief && !isCaptive(p, i)) (hunger += p.hunger[i]), n++;
   hunger /= Math.max(1, n);
 
   // Chaque saison, le chef choisit : partager, ou prélever une part de la récolte.
   if (day % 90 === t.id % 90) {
-    const greed = 1 - p.generosity[chief];
+    const greed = 1 - will(p, t).generosity;
     const before = t.levy;
     // On ne prélève que ce qu'on peut garder sous clé : il faut un grenier.
     const can = t.population >= 50 && t.granary > 0.5 && tick > t.levyBan;
-    t.levy = can && greed > 0.5 ? Math.min(0.3, 0.05 + 0.5 * (greed - 0.5)) : 0;
+    // Un conseil et des citoyens prélèvent aussi, moins, et pour tous : des murs, des navires, du grain pour les mauvais jours.
+    const share = t.rule === 'citoyens' ? 0.1 : greed > 0.5 ? Math.min(0.3, 0.05 + 0.5 * (greed - 0.5)) : t.rule === 'conseil' ? 0.08 : 0;
+    t.levy = can ? Math.min(share, hasLaw(t, 'impot') ? LEVY_CAP : 1) : 0;
     if (!before && t.levy > 0) {
       const again = t.told & TOLD_LEVY;
       t.told |= TOLD_LEVY;
-      chronicle.add(tick, `${p.names[chief]}, à la tête de la tribu ${t.name}, garde désormais pour ${p.sex[chief] ? 'lui' : 'elle'} et les siens une part de chaque récolte${again ? " : l'impôt revient" : " : c'est le premier impôt"}.`, t.id);
+      chronicle.add(tick, `${t.rule === 'chef' ? `${p.names[chief]}, à la tête de la tribu ${t.name}, garde désormais pour ${p.sex[chief] ? 'lui' : 'elle'} et les siens une part de chaque récolte` : `${title(p, t)} met désormais de côté une part de chaque récolte pour les dépenses de tous`}${again ? " : l'impôt revient" : " : c'est le premier impôt"}.`, t.id);
     } else if (before && !t.levy) {
       t.reserved = 0;
       chronicle.add(tick, `La tribu ${t.name} ne prélève plus rien sur les récoltes : le grain est de nouveau à tous.`, t.id);
@@ -427,15 +433,15 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
 
   // Avoir faim devant un grenier plein met en colère ; un prélèvement lourd aussi, plus lentement.
   const hoarding = t.reserved > 0.5 * t.population;
-  t.grudge = clamp01(t.grudge + 0.0016 * t.levy + (hoarding && hunger > 0.25 ? 0.05 * (hunger - 0.25) : 0) - 0.001 * Math.max(t.grudge, 0.2));
+  t.grudge = clamp01(t.grudge + (t.rule === 'chef' ? 0.0016 : t.rule === 'conseil' ? 0.0012 : 0.0004) * (hasLaw(t, 'impot') ? 0.5 : 1) * t.levy + (hoarding && hunger > 0.25 ? 0.05 * (hunger - 0.25) : 0) - 0.001 * Math.max(t.grudge, 0.2));
   if (t.grudge < 0.35 || !t.levy) return;
 
   // Un chef prudent sent la colère et ouvre le grenier à temps.
-  if (rng.chance(0.003 * p.caution[chief])) {
+  if (rng.chance(0.003 * will(p, t).caution)) {
     t.reserved = 0;
     t.levy *= 0.5;
     t.grudge *= 0.5;
-    chronicle.add(tick, `Devant la colère des siens, ${p.names[chief]} ouvre le grenier de la tribu ${t.name} et prélève moins de grain.`, t.id);
+    chronicle.add(tick, `Devant la colère des siens, ${head(p, t)} ouvre le grenier et prélève moins de grain.`, t.id);
     return;
   }
   // Sinon les affamés se révoltent, d'autant moins volontiers qu'il y a des gardes.
@@ -446,7 +452,10 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
   t.levyBan = tick + 24 * 360 * 10;
   p.prestige[chief] *= 0.1;
   for (const i of members) if (p.job[i] === Job.Guard || (p.job[i] === Job.Soldier && p.army[i] < 0)) (p.job[i] = Job.None), (p.health[i] = Math.max(0.1, p.health[i] - 0.3));
-  chronicle.add(tick, `La tribu ${t.name} se révolte contre ${p.names[chief]} : on force le grenier et on partage le grain prélevé.`, t.id);
+  chronicle.add(tick, `La tribu ${t.name} se révolte contre ${t.rule === 'conseil' ? 'son conseil' : p.names[chief]} : on force le grenier et on partage le grain prélevé.`, t.id);
+  wrong(t, 'impot', 0.6);
+  shake(t, 0.6);
+  vacancy(p, t, chronicle, tick, `${p.names[chief]} n'est plus ${p.sex[chief] ? 'écouté' : 'écoutée'}`);
 }
 
 /**

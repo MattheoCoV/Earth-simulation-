@@ -4,6 +4,9 @@ import type { Fire } from '../climate/fire';
 import { KNOWS, fireValue } from './learning';
 import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
+import { isCaptive, isFree } from '../society/bondage';
+import { called, seat } from '../society/polity';
+import { localHour } from '../climate/sun';
 import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
 import { nearestStone } from './tools';
 import { STORE_PER_PERSON, storePerPerson } from './store';
@@ -62,6 +65,8 @@ export function decide(i: number, ctx: DecideContext): Choice {
   const x = p.x[i], y = p.y[i];
   const atCamp = dist(x, y, tribe.campX, tribe.campY, W) < CAMP_RADIUS;
   const arrived = dist(x, y, p.targetX[i], p.targetY[i], W) < 0.04;
+  // Qui n'est plus libre travaille d'abord pour les autres (voir society/bondage.ts).
+  const bound = !isFree(p, i), toil = bound ? 0.3 : 0;
   const options: Option[] = [];
   const add = (score: number, action: Action, reason: string, target: Option['target'] = null) => {
     if (score > 0) options.push({ score, action, reason, target });
@@ -255,15 +260,21 @@ export function decide(i: number, ctx: DecideContext): Choice {
     }
   }
 
+  // --- Décider ensemble ---
+  if (!night && !child && atCamp && tribe.rule !== 'chef') {
+    const why = called(p, tribe, i, ctx.day, localHour(ctx.day * 24, x, W));
+    if (why) add(1 - hungry * 0.5 - thirsty * 0.5, Action.Assemble, why, () => seat(tribe, i));
+  }
+
   // --- Champs ---
   if (!night && p.age[i] >= 10) {
     const d = atCamp ? 0 : dist(x, y, tribe.campX, tribe.campY, W);
     if (tribe.crop >= 1 && tribe.field > 0) {
       // La moisson n'attend pas : tout le monde s'y met.
-      if (atCamp) add(0.55 + 0.4 * dr - hungry * 0.2, Action.Harvest, 'le grain est mûr, récolte le champ');
+      if (atCamp) add(0.55 + 0.4 * dr - hungry * 0.2 + toil, Action.Harvest, bound ? 'moissonne pour ses maîtres' : 'le grain est mûr, récolte le champ');
       else if (d < 3) add(0.35 + 0.3 * dr - d * 0.05, Action.GoCamp, 'rentre pour la moisson', [tribe.campX, tribe.campY]);
     } else if (p.kSow[i] >= KNOWS && tribe.crop < 0.3 && tribe.field < fieldMax(tribe) && growingSeason(climate, tile) && p.provisions[i] > 0.1) {
-      if (atCamp) add(0.25 + 0.4 * dr + 0.15 * ca - hungry * 0.4, Action.Sow, 'sème des graines pour la saison prochaine');
+      if (atCamp) add(0.25 + 0.4 * dr + 0.15 * ca - hungry * 0.4 + toil, Action.Sow, bound ? 'sème les champs de ses maîtres' : 'sème des graines pour la saison prochaine');
       else if (d < 2 && p.provisions[i] > 0.5) add(0.15 + 0.25 * dr - d * 0.05, Action.GoCamp, 'rentre semer au camp', [tribe.campX, tribe.campY]);
     }
   }
@@ -291,7 +302,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const canBuild = world.wood[tile] > 30 || tribe.found.includes('pottery');
     // Une fois les huttes debout, le grenier, puis le temple ou la grande maison.
     if (tribe.site && tribe.shelter >= 0.5 && p.kBuild[i] >= KNOWS && canBuild)
-      add(0.22 + 0.3 * dr - hungry * 0.5, Action.Build, SITE_TEXT[tribe.site][0]);
+      add(0.22 + 0.3 * dr - hungry * 0.5 + 0.5 * toil, Action.Build, SITE_TEXT[tribe.site][0]);
     if (p.kBuild[i] >= KNOWS && tribe.shelter < 0.7 && canBuild)
       add((0.7 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.6) + 0.05 - hungry * 0.3, Action.Build, coldSeason ? 'renforce l’abri avant le froid' : "répare l'abri du camp");
     else if (p.kBuild[i] < KNOWS && p.cold[i] > 0.25 && world.wood[tile] > 60)
@@ -330,7 +341,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
   if (lonely > 0.2 && !atCamp) add(lonely, Action.Socialize, so > 0.65 ? 'sociable, rejoint les autres' : 'se sent seul' + e, () => jitter(rng, tribe.campX, tribe.campY, 0.15));
 
   // --- Exploration (jamais la nuit ; les enfants restent près du camp) ---
-  if (!night && !child) {
+  if (!night && !child && !isCaptive(p, i)) {
     const urge = p.boredom[i] * (0.2 + cu * 1.1) * (1 - 0.5 * ca) - hungry * 0.3 - thirsty * 0.5;
     if (current === Action.Explore && !arrived) add(urge + 0.3, Action.Explore, exploreReason(cu, e), null);
     else if (urge > 0.15) {

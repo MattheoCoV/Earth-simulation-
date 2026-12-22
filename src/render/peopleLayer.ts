@@ -4,6 +4,7 @@ import { Action, CAMP_RADIUS, type PeopleView, type TribeView } from '../agents/
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
 import { Gear } from '../society/war';
+import { STELE, UNDYED, drawStele } from './civic';
 import { drawArms, drawCampThing, drawHelmet, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
 
@@ -217,6 +218,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       if (t.grain > 0.05) items.push({ y: sy + BASKETS[1] * z, draw: () => baskets(ctx, sx + BASKETS[0] * z, sy + BASKETS[1] * z, z, t) });
       if (t.well) items.push({ y: sy + WELL[1] * z, draw: () => well(ctx, sx + WELL[0] * z, sy + WELL[1] * z, z) });
       if (t.hall > 0.02) items.push({ y: sy + HALL[1] * z, draw: () => hall(ctx, sx + HALL[0] * z, sy + HALL[1] * z, z, t) });
+      if (t.polity.laws.length) items.push({ y: sy + STELE[1] * z, draw: () => drawStele(ctx, sx + STELE[0] * z, sy + STELE[1] * z, z, t) });
       if (t.granary > 0.02) items.push({ y: sy + GRANARY[1] * z, draw: () => granary(ctx, sx + GRANARY[0] * z, sy + GRANARY[1] * z, z, t.granary) });
       items.push({ y: sy, draw: () => firePit(ctx, sx, sy, z, t.campFire, s.time) });
       // Les bêtes gardées paissent au sud-ouest du camp (une silhouette par bête, au plus douze).
@@ -592,6 +594,7 @@ function poseOf(action: Action, moving: boolean): Pose {
     case Action.MakeClothes:
     case Action.Socialize:
     case Action.Shelter:
+    case Action.Assemble:
       return 'sit';
     case Action.Gather:
     case Action.Drink:
@@ -620,14 +623,15 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const H = Math.max(10, PERSON_HEIGHT * z) * scale;
   const speed = Math.hypot(s.vx[k], s.vy[k]);
   const action = v.action[k] as Action;
-  const pose = poseOf(action, speed > 0.002);
+  // Devant l'assemblée, celui qui parle est debout.
+  const pose = action === Action.Assemble && speed <= 0.002 && v.leaders[v.tribe[k]] === id ? 'stand' : poseOf(action, speed > 0.002);
   const gear = v.gear[k];
   const facing = sideOf(gear) || (s.vx[k] < -0.0005 ? -1 : s.vx[k] > 0.0005 ? 1 : hash(id, 1) < 0.5 ? -1 : 1);
   const skin = SKIN[(hash(id, 2) * SKIN.length) | 0];
   const skinCss = rgb(skin);
   const hair = age > 50 ? 'rgb(176,174,168)' : HAIR[(hash(id, 3) * HAIR.length) | 0];
   const female = v.sex[k] === 0;
-  const body = rgb(t.color);
+  const body = rgb(v.bound[k] === 1 ? UNDYED : t.color);
   const selected = id === s.selectedId;
   const lw = Math.max(1.2, H * 0.1);
 

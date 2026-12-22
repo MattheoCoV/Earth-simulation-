@@ -1,6 +1,9 @@
 import type { People, Tribe } from '../agents/people';
 import type { Chronicle } from '../events/chronicle';
 import { describeTraits } from '../mind/personality';
+import { isFree } from './bondage';
+import { hasLaw, wrong } from './laws';
+import { shake, vacancy } from './polity';
 
 /**
  * Le prestige : ce qui fait qu'une tribu écoute quelqu'un.
@@ -35,7 +38,7 @@ function heirloom(p: People, t: Tribe, i: number): number {
 export function mostRespected(p: People, t: Tribe): number {
   let best = -1, bestScore = -1;
   for (const i of p.members[t.id] ?? []) {
-    if (!p.alive[i] || p.age[i] < 18) continue;
+    if (!p.alive[i] || p.age[i] < 18 || !isFree(p, i)) continue;
     const s = standing(p, t, i);
     if (s > bestScore) (bestScore = s), (best = i);
   }
@@ -46,11 +49,14 @@ export function mostRespected(p: People, t: Tribe): number {
 function dispute(p: People, t: Tribe, old: number, next: number, chronicle: Chronicle, tick: number): void {
   let rival = -1;
   for (const i of p.members[t.id] ?? []) {
-    if (i === next || !p.alive[i] || p.age[i] < 18 || p.caution[i] > 0.5) continue;
+    if (i === next || !p.alive[i] || !isFree(p, i) || p.age[i] < 18 || p.caution[i] > 0.5) continue;
     if (!childOf(p, i, old) && p.prestige[i] < p.prestige[next]) continue;
     if (rival < 0 || p.prestige[i] > p.prestige[rival]) rival = i;
   }
-  if (rival < 0) return;
+  // Une loi dit qui succède : on peut le regretter, on ne le dispute plus.
+  if (rival < 0 || hasLaw(t, 'heritage')) return;
+  wrong(t, 'heritage', 0.7);
+  shake(t, 0.25);
   t.grudge = Math.min(1, t.grudge + 0.3);
   p.prestige[next] *= 0.7;
   chronicle.add(tick, `${p.names[rival]}${childOf(p, rival, old) ? `, ${p.sex[rival] ? 'frère' : 'sœur'} de ${p.names[next]},` : ''} conteste la succession : la tribu ${t.name} est divisée.`, t.id);
@@ -63,6 +69,9 @@ export function dailyPrestige(p: People, chronicle: Chronicle, tick: number): vo
     if (t.population <= 0) continue;
     // Le dernier chef annoncé : à sa mort, un autre a pu prendre sa place dans la journée.
     const old = t.ruler >= 0 ? t.ruler : t.chief;
+    // Un conseil ou des citoyens choisissent eux-mêmes qui les mène (voir polity.ts).
+    if (t.rule !== 'chef') continue;
+    if (old >= 0 && !p.alive[old] && vacancy(p, t, chronicle, tick, `${p.names[old]} est ${p.sex[old] ? 'mort' : 'morte'}`)) continue;
     const next = mostRespected(p, t);
     if (next < 0) continue;
     t.chief = t.ruler = next;

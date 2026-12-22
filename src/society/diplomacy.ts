@@ -1,4 +1,6 @@
 import { leaderOf, type People, type Tribe } from '../agents/people';
+import { exchangeCaptives, isCaptive } from './bondage';
+import { head, title, will } from './polity';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
@@ -132,7 +134,7 @@ export function traded(A: Tribe, B: Tribe, what: string, chronicle: Chronicle, t
 export function strength(p: People, t: Tribe): number {
   let s = 0, n = 0;
   for (const i of p.members[t.id] ?? []) {
-    if (p.age[i] < 15 || p.age[i] > 50 || p.health[i] < 0.4 || away(p, i)) continue;
+    if (p.age[i] < 15 || p.age[i] > 50 || p.health[i] < 0.4 || isCaptive(p, i) || away(p, i)) continue;
     s += fighter(p, i);
     n++;
   }
@@ -247,7 +249,8 @@ export function dailyDiplomacy(p: People, rng: Rng, chronicle: Chronicle, tick: 
 function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number, W: number) {
   const chief = leaderOf(p, A);
   if (chief < 0) return;
-  const bold = 1 - p.caution[chief], soc = p.sociability[chief], gen = p.generosity[chief], careful = p.caution[chief];
+  const soul = will(p, A);
+  const bold = 1 - soul.caution, soc = soul.sociability, gen = soul.generosity, careful = soul.caution;
   const hunger = avgHunger(p, A);
   const sa = power(p, A);
   for (const B of alive) {
@@ -359,9 +362,8 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       continue;
     }
     if (ally > 0.9) {
-      const other = leaderOf(p, B);
       const back = ledger(B, A);
-      const answer = back.good * (0.5 + (other >= 0 ? p.sociability[other] : 0.5)) + (common ? 0.6 : 0) - back.grief;
+      const answer = back.good * (0.5 + will(p, B).sociability) + (common ? 0.6 : 0) - back.grief;
       if (answer > 0.5) {
         A.allies.push(B.id);
         B.allies.push(A.id);
@@ -405,7 +407,7 @@ export function declareWar(p: People, A: Tribe, B: Tribe, chief: number, why: st
     tick,
     speech
       ? `${cap(chiefWords(p, chief, trait(p, chief, 'caution')))} réunit le conseil : « ${speech} » La tribu ${A.name} part en guerre contre la tribu ${B.name}.`
-      : `${cap(chiefWords(p, chief, trait(p, chief, 'caution')))} mène la tribu ${A.name} à la guerre contre la tribu ${B.name} : ${joinReasons(why.slice(0, 3)) || 'ils sont trop près'}.`,
+      : `${A.rule === 'chef' ? `${cap(chiefWords(p, chief, trait(p, chief, 'caution')))} mène la tribu ${A.name} à la guerre` : `${title(p, A)} vote la guerre`} contre la tribu ${B.name} : ${joinReasons(why.slice(0, 3)) || 'ils sont trop près'}.`,
     A.id,
   );
   callAllies(p, A, B, alive, chronicle, tick);
@@ -415,29 +417,29 @@ export function declareWar(p: People, A: Tribe, B: Tribe, chief: number, why: st
 
 /** A propose la paix à B ; le chef de B accepte ou non. */
 function offerPeace(p: People, A: Tribe, B: Tribe, chief: number, losses: number, since: number, chronicle: Chronicle, tick: number, speech = '') {
-  const careful = p.caution[chief], gen = p.generosity[chief];
-  const other = leaderOf(p, B);
+  const { caution: careful, generosity: gen } = will(p, A);
+  const other = leaderOf(p, B), theirs = will(p, B);
   const otherLedger = ledger(B, A);
-  const accept = other < 0 ? 1 : otherLedger.grief * -0.2 * (1 - p.caution[other]) + (0.3 + p.caution[other]) * 0.7 + since * 0.3 + p.generosity[other] * 0.3;
+  const accept = other < 0 ? 1 : otherLedger.grief * -0.2 * (1 - theirs.caution) + (0.3 + theirs.caution) * 0.7 + since * 0.3 + theirs.generosity * 0.3;
   if (accept > 0.4) {
     endWar(A, B, tick);
     remember(A, B, 'paix', 0.25, 'nous avons fait la paix', tick, 0.5);
     remember(B, A, 'paix', 0.25, 'nous avons fait la paix', tick, 0.5);
+    const back = exchangeCaptives(p, A, B);
     const why = losses > 0.5 ? `après tant de pertes` : since > 1 ? `après une longue guerre` : `sans plus de combats`;
-    const opening = speech ? `${cap(chiefWords(p, chief, ''))} va trouver la tribu ${B.name} : « ${speech} »` : `${cap(chiefWords(p, chief, trait(p, chief, careful > gen ? 'caution' : 'generosity')))} propose la paix à la tribu ${B.name} ${why}.`;
-    chronicle.add(tick, `${opening} Elle accepte : la guerre entre les tribus ${A.name} et ${B.name} est finie.`, A.id);
+    const opening = speech ? `${cap(chiefWords(p, chief, ''))} va trouver la tribu ${B.name} : « ${speech} »` : `${A.rule === 'chef' ? cap(chiefWords(p, chief, trait(p, chief, careful > gen ? 'caution' : 'generosity'))) : title(p, A)} propose la paix à la tribu ${B.name} ${why}.`;
+    chronicle.add(tick, `${opening} Elle accepte : la guerre entre les tribus ${A.name} et ${B.name} est finie.${back ? ` On se rend ${back > 1 ? `${back} captifs` : 'un captif'}.` : ''}`, A.id);
   } else {
     const no = reasons(B, A, -1, 1)[0];
-    chronicle.add(tick, `${speech ? `${cap(chiefWords(p, chief, ''))} propose la paix : « ${speech} » ` : ''}La tribu ${A.name} propose la paix, mais ${chiefWords(p, other, trait(p, other, 'caution'))} refuse${no ? ` : ${no}` : ''}.`, A.id);
+    chronicle.add(tick, `${speech ? `${cap(chiefWords(p, chief, ''))} propose la paix : « ${speech} » ` : ''}La tribu ${A.name} propose la paix, mais ${B.rule === 'chef' ? chiefWords(p, other, trait(p, other, 'caution')) : head(p, B)} refuse${no ? ` : ${no}` : ''}.`, A.id);
   }
 }
 
 /** A propose une alliance à B ; le chef de B répond selon ce qu'il pense de A. */
 function offerAlliance(p: People, A: Tribe, B: Tribe, alive: Tribe[], chronicle: Chronicle, tick: number, speech: string) {
   const common = alive.some((C) => C !== A && C !== B && atWar(A, C) && atWar(B, C));
-  const other = leaderOf(p, B);
   const back = ledger(B, A);
-  const answer = back.good * (0.5 + (other >= 0 ? p.sociability[other] : 0.5)) + (common ? 0.6 : 0) - back.grief + 0.2;
+  const answer = back.good * (0.5 + will(p, B).sociability) + (common ? 0.6 : 0) - back.grief + 0.2;
   const chief = leaderOf(p, A);
   if (answer > 0.5) {
     A.allies.push(B.id);
@@ -518,7 +520,7 @@ function callAllies(p: People, A: Tribe, B: Tribe, alive: Tribe[], chronicle: Ch
     if (chief < 0) continue;
     const loyalty = ledger(C, A).good;
     const dislike = ledger(C, B).grief - ledger(C, B).good;
-    const join = (loyalty + dislike) * (0.4 + (1 - p.caution[chief])) - (allied(C, B) ? 1 : 0);
+    const join = (loyalty + dislike) * (0.4 + (1 - will(p, C).caution)) - (allied(C, B) ? 1 : 0);
     if (join > 0.5) {
       startWar(C, B, tick);
       chronicle.add(tick, `Fidèle à son alliance avec la tribu ${A.name}, la tribu ${C.name} entre elle aussi en guerre contre la tribu ${B.name}.`, C.id);
@@ -539,7 +541,7 @@ function callLeague(p: People, A: Tribe, B: Tribe, chronicle: Chronicle, tick: n
   for (const C of p.tribes) {
     if (C === B || C.league !== B.league || C.population <= 0 || atWar(C, A)) continue;
     const chief = leaderOf(p, C);
-    if (chief >= 0 && p.caution[chief] < 0.85) {
+    if (chief >= 0 && will(p, C).caution < 0.85) {
       startWar(C, A, tick);
       chronicle.add(tick, `La ligue de ${B.league} tient sa promesse : la tribu ${C.name} prend les armes contre la tribu ${A.name}.`, C.id);
     } else remember(B, C, 'lache', -0.4, 'ils ont oublié le serment de la ligue', tick, 0.8);
@@ -552,7 +554,7 @@ function maybeRaid(p: People, A: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
   const chief = leaderOf(p, A);
   if (chief < 0) return;
   const hunger = avgHunger(p, A);
-  const bold = 1 - p.caution[chief];
+  const bold = 1 - will(p, A).caution;
   for (const id of A.atWar) {
     const B = p.tribes[id];
     // Entre villages, on lève une armée (voir war.ts) ; un raid est l'affaire d'une petite troupe.

@@ -225,8 +225,14 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - **Après** : le vaincu devient vassal ou il est pillé. Le grain, les bêtes et les chevaux font vraiment le chemin du retour.
     - **Soldats de métier** : un chef qui prélève du grain et tient du métal peut nourrir des soldats toute l'année.
     - **Voir une bataille** : en accéléré elle passe en un clin d'œil. Le temps ralentit quelques secondes quand il s'en prépare une, et un bouton propose d'aller regarder (réglage dans la légende).
-38. **Monnaie, lois et citoyens** : pièces, lois écrites, conseils, esclaves et alliés.
-39. **Religions, monuments et merveilles**.
+38. **Lois, conseils et citoyens, captifs et dettes** (`society/laws.ts`, `society/polity.ts`, `society/bondage.ts`) :
+    - **Lois écrites** : les mêmes torts reviennent (vengeances, dettes, impôts, captifs, mesures truquées, héritages disputés). Le plus lourd finit gravé sur une pierre dressée devant le temple ou la grande maison. Deux cités n'ont donc pas les mêmes lois, et un chef avide repousse celles qui lui coûtent, jusqu'à la révolte.
+    - **Qui gouverne** : on ne se passe pas de l'avis de ceux dont on a besoin. Quand les armes, le grain et le commerce viennent de tous, la mort d'un chef ou une révolte peut laisser la place à un **conseil**, puis à une **assemblée de citoyens** qui élit quelqu'un pour un an. Quand le pouvoir vit du tribut, des captifs et de soldats payés, il se referme, et quelqu'un peut tout reprendre pour lui seul.
+    - **Décider à plusieurs** : le caractère qui pèse dans la guerre, la paix ou l'impôt est celui de tous les votants, plus celui du seul chef. On voit les citoyens s'asseoir sur la place, le matin.
+    - **Captifs** : une armée victorieuse ramène des gens. Ils travaillent aux champs sans voix ni armes, s'échappent, se marient, sont libérés, ou se soulèvent et fondent leur propre tribu.
+    - **Dettes** : qui a faim emprunte au grenier du chef ; qui ne peut plus rendre finit par le servir. Une loi peut effacer les dettes.
+39. **Monnaie et marchés, seigneurs, alliés soldats**.
+40. **Religions, monuments et merveilles**.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 

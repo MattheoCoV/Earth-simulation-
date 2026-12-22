@@ -395,6 +395,9 @@ body:has(#history:not([hidden])) #map-tools { display: none; }
 #inspector dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #inspector dl.facts dd { text-align: left; }
 #inspector dl.facts i { font-style: normal; color: var(--accent); }
+#inspector ul.laws { margin: 0; padding: 0; list-style: none; }
+#inspector ul.laws li + li { margin-top: 3px; }
+#inspector ul.laws .sub { margin: 0; font-size: 13px; white-space: nowrap; }
 #inspector .res { list-style: none; margin: 14px 0 0; padding: 0; font-size: 14px; display: grid; gap: 7px; }
 #inspector .res li { display: grid; grid-template-columns: 1fr 130px; align-items: center; gap: 12px; }
 .bar { display: block; height: 5px; border-radius: 3px; background: rgba(241, 230, 210, 0.12); overflow: hidden; }

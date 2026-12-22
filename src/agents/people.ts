@@ -21,6 +21,9 @@ import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
 import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
+import { dailyBondage, statusLine } from '../society/bondage';
+import { type PolityView, type Rule, type Temper, NO_POLITY, dailyPolity, freshPolity, polityView } from '../society/polity';
+import type { Law, LawKind } from '../society/laws';
 import { type SeaView, dailySea, freshSeafaring, seaView } from '../society/seafaring';
 import { type Army, type ArmyView, type Battle, type BattleView, armyViews, battleViews, dailyWar, freshWar, gearOf, metalOf, soldierHour, soldierReason, updateArmies } from '../society/war';
 import { type Sea, seaOf } from '../world/sea';
@@ -72,6 +75,7 @@ export enum Action {
   Besiege,
   Fight,
   Defend,
+  Assemble,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -110,6 +114,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.Besiege]: 'assiège un village',
   [Action.Fight]: 'se bat',
   [Action.Defend]: 'monte la garde en armes',
+  [Action.Assemble]: 'prend part aux décisions',
 };
 
 export enum Cause {
@@ -260,6 +265,19 @@ export interface Tribe {
   tin: boolean;
   besieged: number;
   warTold: number;
+  /** Qui gouverne et selon quelles lois (voir society/polity.ts, laws.ts et bondage.ts, qui expliquent chaque valeur). */
+  rule: Rule;
+  council: number[];
+  voice: number;
+  temper: Temper | null;
+  ruleSince: number;
+  electedAt: number;
+  crisis: number;
+  laws: Law[];
+  wrongs: Partial<Record<LawKind, number>>;
+  captives: number;
+  debtors: number;
+  bondTold: number;
   ruler: number;
   dynasty: number;
 }
@@ -396,6 +414,11 @@ export class People {
   readonly job: Uint8Array;
   /** L'armée dont on fait partie (-1 : aucune). */
   readonly army: Int32Array;
+  /** Libre, captif ou serviteur pour dette (voir society/bondage.ts), depuis quand ; la tribu à laquelle on l'a pris (-1 : il est d'ici) ; grain dû au chef. */
+  readonly status: Uint8Array;
+  readonly boundAt: Int32Array;
+  readonly origin: Int16Array;
+  readonly debt: Float32Array;
   readonly fame: string[] = [];
   readonly kills: Uint16Array;
   /** Les petites découvertes de la préhistoire (voir mind/inventions.ts), une conviction 0..1 chacune. */
@@ -485,6 +508,10 @@ export class People {
     this.kWarm = f();
     this.job = new Uint8Array(capacity);
     this.army = new Int32Array(capacity).fill(-1);
+    this.status = new Uint8Array(capacity);
+    this.boundAt = new Int32Array(capacity);
+    this.origin = new Int16Array(capacity).fill(-1);
+    this.debt = f();
     this.kFood = f();
     this.kBurn = f();
     this.kCarry = f();
@@ -688,7 +715,7 @@ const arrivedAt = (p: People, i: number) => Math.abs(p.targetX[i] - p.x[i]) + Ma
 /** Ce que l'on peut encore faire quand l'ennemi campe devant les portes. */
 const INDOORS: ReadonlySet<number> = new Set([
   Action.Idle, Action.Wander, Action.Drink, Action.EatProvisions, Action.TakeStore, Action.Store, Action.Share, Action.Socialize, Action.Sleep, Action.Shelter, Action.GoCamp,
-  Action.Flee, Action.WarmByFire, Action.FeedFire, Action.MakeFire, Action.MakeClothes, Action.Knap, Action.Build, Action.Work, Action.Tend,
+  Action.Flee, Action.WarmByFire, Action.FeedFire, Action.MakeFire, Action.MakeClothes, Action.Knap, Action.Build, Action.Work, Action.Tend, Action.Assemble,
 ]);
 
 /** Les portes sont fermées : ni cueillette, ni chasse, ni champs. On boit l'eau des jarres et l'on attend. */
@@ -932,6 +959,8 @@ export function updatePeople(
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyHerd(people, world, climate, rng, chronicle, tick);
     dailyTrades(people, rng, chronicle, tick, Math.floor(day));
+    dailyBondage(people, rng, chronicle, tick, world);
+    dailyPolity(people, rng, chronicle, tick, Math.floor(day));
     dailySpeech(people, rng, chronicle, tick);
     dailyLand(people, land, chronicle, tick);
     dailyDiplomacy(people, rng, chronicle, tick, W);
@@ -1053,6 +1082,10 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       }
       break;
     }
+    case Action.Assemble:
+      // La place est à deux pas : on y est vite.
+      for (let k = 0; k < 6; k++) walk(people, i, world, W, H);
+      break;
     case Action.GoDrink:
     case Action.GoEat:
     case Action.GoCamp:
@@ -1273,6 +1306,7 @@ export function freshTribeState() {
     ...freshRealm(),
     ...freshSeafaring(),
     ...freshWar(),
+    ...freshPolity(),
     ruler: -1,
     dynasty: 0,
   };
@@ -1416,8 +1450,11 @@ export interface PeopleView {
   knows: string[];
   /** Ce pour quoi on connaît chacun (« grand chasseur », « a fait naître le feu »…), ou ''. */
   fame: string[];
-  /** Son métier (« potier »), ou '' s'il n'en a pas. */
+  /** Son métier (« potier »), ou '' s'il n'en a pas ; captif, endetté… ou ''. */
   job: string[];
+  status: string[];
+  /** Libre (0), captif (1) ou serviteur pour une dette (2). */
+  bound: Uint8Array;
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
   clothes: Uint8Array;
@@ -1468,6 +1505,8 @@ export interface TribeView {
   ties: TieView[];
   realm: RealmView;
   sea: SeaView;
+  /** Qui décide, les lois écrites, ceux qui ont perdu leur liberté. */
+  polity: PolityView;
   /** Armes de métal, chevaux, et l'armée qui l'assiège (-1 : aucune). */
   arms: number;
   /** Le métal que ses forges travaillent le mieux, en français. */
@@ -1537,6 +1576,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     knows: [],
     fame: [],
     job: [],
+    status: [],
+    bound: new Uint8Array(n),
     torch: new Uint8Array(n),
     clothes: new Uint8Array(n),
     tool: new Uint8Array(n),
@@ -1570,6 +1611,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       ties: [],
       realm: NO_REALM,
       sea: NO_SEA,
+      polity: NO_POLITY,
       arms,
       metal: { '': 'métal', copper: 'cuivre', bronze: 'bronze', iron: 'fer' }[metalOf(p.tribes[id])],
       horses,
@@ -1605,6 +1647,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.ties = ties(p, t);
     v2.realm = realmView(p, t);
     v2.sea = seaView(p, t);
+    v2.polity = polityView(p, t);
     const c = v.leaders[t.id];
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
@@ -1652,6 +1695,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
     v.fame.push(full ? p.fame[i] ?? '' : '');
     v.job.push(!full ? '' : JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
+    v.status.push(!full ? '' : statusLine(p, i, tick));
+    v.bound[k] = p.status[i];
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
     v.tool[k] = p.tool[i] > 0 ? 1 : 0;

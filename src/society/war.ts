@@ -10,6 +10,8 @@ import { landPath } from '../world/paths';
 import type { World } from '../world/world';
 import { isVillage } from './cohesion';
 import { allied, atWar, avgHunger, balance, covet, remember, strength } from './diplomacy';
+import { firstCaptives, isCaptive, keepWounded, release, takeCaptives } from './bondage';
+import { shake, will } from './polity';
 import { honor } from './prestige';
 import { canRule, conquers, roadBetween, submit } from './realm';
 import { goesBySea, sails, trafficOf } from './seafaring';
@@ -65,6 +67,8 @@ export interface Army {
   since: number;
   food: number;
   loot: { grain: number; herd: number; horses: number };
+  /** Ceux qu'elle ramène de force (voir bondage.ts). */
+  captives: number[];
   /** Pas de nouvel assaut avant ce tick. */
   patience: number;
 }
@@ -236,7 +240,7 @@ function maybeCampaign(p: People, A: Tribe, world: World, climate: Climate, rng:
   if (tick - A.lastRaid < CAMPAIGN_REST || A.besieged >= 0 || armyOf(p, A) || garrisonOf(p, A)) return;
   const chief = leaderOf(p, A);
   if (chief < 0 || climate.temperature[tileAt(world, A.campX, A.campY)] < 7 || (A.field > 0 && A.crop > 0.6)) return;
-  const bold = 1 - p.caution[chief], hunger = avgHunger(p, A);
+  const bold = 1 - will(p, A).caution, hunger = avgHunger(p, A);
   for (const id of A.atWar) {
     const B = p.tribes[id];
     // On suit son suzerain à la guerre, on ne la mène pas à sa place.
@@ -317,7 +321,7 @@ function routeTo(p: People, world: World, A: Tribe, B: Tribe): { path: Step[]; d
 const ableMen = (p: People, t: Tribe, W: number) =>
   (p.members[t.id] ?? []).filter(
     (i) =>
-      p.alive[i] && p.army[i] < 0 && p.health[i] >= 0.6 && p.sick[i] <= 0 && p.age[i] >= 16 && p.age[i] <= 48 && p.pregnantSince[i] < 0 &&
+      p.alive[i] && p.army[i] < 0 && !isCaptive(p, i) && p.health[i] >= 0.6 && p.sick[i] <= 0 && p.age[i] >= 16 && p.age[i] <= 48 && p.pregnantSince[i] < 0 &&
       (p.sex[i] === 1 || p.job[i] === Job.Guard || p.job[i] === Job.Soldier) &&
       p.job[i] !== Job.Scribe && p.job[i] !== Job.Keeper && p.job[i] !== Job.Priest &&
       dist(p.x[i], p.y[i], t.campX, t.campY, W) < 1.5,
@@ -377,6 +381,7 @@ function levy(p: People, world: World, A: Tribe, target: Tribe, share: number, l
     since: tick,
     food,
     loot: { grain: 0, herd: 0, horses: 0 },
+    captives: [],
     patience: 0,
   };
   enlist(p, army);
@@ -395,14 +400,14 @@ function enlist(p: People, a: Army): void {
 function garrison(p: People, B: Tribe, enemy: Tribe, tick: number, W: number): Army | null {
   const old = garrisonOf(p, B);
   if (old) return old;
-  const men = (p.members[B.id] ?? []).filter((i) => p.alive[i] && p.army[i] < 0 && p.health[i] >= 0.5 && p.age[i] >= 15 && p.age[i] <= 50 && p.pregnantSince[i] < 0 && (p.sex[i] || p.caution[i] < 0.4) && dist(p.x[i], p.y[i], B.campX, B.campY, W) < 1.2);
+  const men = (p.members[B.id] ?? []).filter((i) => p.alive[i] && p.army[i] < 0 && !isCaptive(p, i) && p.health[i] >= 0.5 && p.age[i] >= 15 && p.age[i] <= 50 && p.pregnantSince[i] < 0 && (p.sex[i] || p.caution[i] < 0.4) && dist(p.x[i], p.y[i], B.campX, B.campY, W) < 1.2);
   if (men.length < 3) return null;
   const chief = leaderOf(p, B);
   const id = p.nextArmy++;
   const armed = Math.min(men.length, B.arms), mounted = Math.min(men.length, B.horses);
   B.arms -= armed;
   B.horses -= mounted;
-  const a: Army = { id, tribe: B.id, enemy: enemy.id, target: B.id, aid: false, lead: id, men, size: men.length, captain: men.includes(chief) ? chief : men.reduce((x, y) => (p.prestige[y] > p.prestige[x] ? y : x)), armed, mounted, path: [], gone: 0, x: B.campX, y: B.campY, side: 0, state: 'garnison', since: tick, food: 0, loot: { grain: 0, herd: 0, horses: 0 }, patience: 0 };
+  const a: Army = { id, tribe: B.id, enemy: enemy.id, target: B.id, aid: false, lead: id, men, size: men.length, captain: men.includes(chief) ? chief : men.reduce((x, y) => (p.prestige[y] > p.prestige[x] ? y : x)), armed, mounted, path: [], gone: 0, x: B.campX, y: B.campY, side: 0, state: 'garnison', since: tick, food: 0, loot: { grain: 0, herd: 0, horses: 0 }, captives: [], patience: 0 };
   enlist(p, a);
   return a;
 }
@@ -424,6 +429,15 @@ function disband(p: People, a: Army): void {
     p.targetX[i] = p.x[i];
     p.targetY[i] = p.y[i];
   }
+  // Les captifs arrivent avec elle ; si plus personne ne les garde, ils sont libres de repartir (voir dailyBondage).
+  for (const i of a.captives) {
+    if (!p.alive[i] || p.army[i] !== a.id) continue;
+    p.army[i] = -1;
+    p.action[i] = 0;
+    if (!back.length) release(p, i);
+    p.x[i] = p.targetX[i] = t.campX;
+    p.y[i] = p.targetY[i] = t.campY;
+  }
   p.armies = p.armies.filter((o) => o !== a);
 }
 
@@ -433,6 +447,7 @@ export function updateArmies(p: People, world: World, climate: Climate, rng: Rng
   if (!p.armies.length) return;
   const W = world.width;
   for (const a of [...p.armies]) {
+    a.captives = a.captives.filter((i) => p.alive[i] && p.army[i] === a.id && p.tribe[i] === a.tribe);
     a.men = a.men.filter((i) => p.alive[i] && p.army[i] === a.id && p.tribe[i] === a.tribe);
     if (!a.men.includes(a.captain) && a.men.length) a.captain = a.men.reduce((x, y) => (p.prestige[y] > p.prestige[x] ? y : x));
     if (!a.men.length) {
@@ -550,8 +565,8 @@ function alarm(p: People, B: Tribe, A: Tribe, world: World, chronicle: Chronicle
 
 function comeHome(p: People, a: Army, chronicle: Chronicle, tick: number): void {
   const t = p.tribes[a.tribe];
-  const rich = a.loot.grain > 20 || a.loot.herd >= 2 || a.loot.horses >= 2;
-  if (rich && a.lead === a.id) chronicle.add(tick, `L'armée de la tribu ${t.name} rentre avec ${list([a.loot.grain > 20 ? 'des sacs de grain' : '', a.loot.herd >= 2 ? `${Math.floor(a.loot.herd)} bêtes` : '', a.loot.horses >= 2 ? `${Math.floor(a.loot.horses)} chevaux` : ''].filter(Boolean))} pris à la tribu ${p.tribes[a.enemy].name}.`, t.id);
+  const rich = a.loot.grain > 20 || a.loot.herd >= 2 || a.loot.horses >= 2 || a.captives.length > 0;
+  if (rich && a.lead === a.id) chronicle.add(tick, `L'armée de la tribu ${t.name} rentre avec ${list([a.loot.grain > 20 ? 'des sacs de grain' : '', a.loot.herd >= 2 ? `${Math.floor(a.loot.herd)} bêtes` : '', a.loot.horses >= 2 ? `${Math.floor(a.loot.horses)} chevaux` : '', a.captives.length ? `${a.captives.length} captif${a.captives.length > 1 ? 's' : ''}` : ''].filter(Boolean))} pris à la tribu ${p.tribes[a.enemy].name}.`, t.id);
   disband(p, a);
 }
 
@@ -578,7 +593,7 @@ function confront(p: People, a: Army, B: Tribe, world: World, rng: Rng, chronicl
   if (!home || sb < 0.15 * sa) return capture(p, a, B, sa, sb, 'sans combat', rng, chronicle, tick);
   const wall = B.wall >= 0.3 ? B.wall : 0;
   const cb = leaderOf(p, B);
-  const careful = cb >= 0 ? p.caution[cb] : 0.5;
+  const careful = will(p, B).caution;
   // Des secours en route donnent du courage à ceux qui attendent derrière leurs murs.
   const hope = p.armies.some((o) => o.aid && o.target === B.id) ? 1.4 : 1;
   const ratio = sa / Math.max(1, sb * (1 + wall) * hope);
@@ -635,7 +650,7 @@ function siegeDay(p: People, a: Army, B: Tribe, world: World, climate: Climate, 
   const dry = !B.well && climate.water[tile] < 45 && days > 6;
   const cb = leaderOf(p, B);
   const despair = (left < 0.6 ? 0.25 : left < 1.5 ? 0.06 : 0) + (dry ? 0.15 : 0) + Math.max(0, avgHunger(p, B) - 0.5) * 0.4;
-  if (rng.chance(despair * (0.5 + (cb >= 0 ? p.caution[cb] : 0.5)))) return capture(p, a, B, sa, sb, dry && left > 1.5 ? 'par la soif' : 'par la faim', rng, chronicle, tick);
+  if (rng.chance(despair * (0.5 + will(p, B).caution))) return capture(p, a, B, sa, sb, dry && left > 1.5 ? 'par la soif' : 'par la faim', rng, chronicle, tick);
 
   // --- Ceux du dehors : la fièvre, la faim, le froid, la lassitude. ---
   if (days > 15 && rng.chance(0.006 * Math.min(2, men / 30))) {
@@ -720,7 +735,9 @@ function fight(p: People, b: Battle, world: World, rng: Rng, chronicle: Chronicl
   const nerve = (armies: Army[], home: boolean, captain: number) => {
     const c = armies[0]?.captain ?? -1;
     const fell = captain >= 0 && (!p.alive[captain] || p.health[captain] <= 0);
-    return 0.24 + (c >= 0 ? 0.2 * (1 - p.caution[c]) : 0) + (home ? 0.08 : 0) - (fell ? 0.12 : 0);
+    // Qui a voté la guerre, ou défend une cité qui est la sienne, tient plus longtemps.
+    const free = armies[0] && p.tribes[armies[0].tribe].rule === 'citoyens';
+    return 0.24 + (c >= 0 ? 0.2 * (1 - p.caution[c]) : 0) + (home ? 0.08 : 0) + (free ? 0.05 : 0) - (fell ? 0.12 : 0);
   };
   const lostA = 1 - muster(p, sideA) / Math.max(1, b.startA), lostB = 1 - muster(p, sideB) / Math.max(1, b.startB);
   const brokenA = lostA >= nerve(sideA, false, before.a), brokenB = lostB >= nerve(sideB, true, before.b);
@@ -771,6 +788,7 @@ function settle(p: People, b: Battle, A: Tribe, B: Tribe, sideA: Army[], sideB: 
   if (b.kind === 'plaine') {
     chronicle.add(tick, `Bataille devant ${homeOf(B)}, ${b.startA} contre ${b.startB} : ${b.won ? `${who(sideA)} ${new Set(sideA.map((o) => o.tribe)).size > 1 ? 'enfoncent' : 'enfonce'} les défenseurs` : `les défenseurs tiennent bon, et l'armée de la tribu ${A.name} s'enfuit`}. ${toll}${fallen(was.a)}${fallen(was.b)}`, b.won ? A.id : B.id);
     if (!main) return;
+    if (!b.won) prisoners(p, b, sideA, B, rng, chronicle, tick);
     if (!b.won) return void (remember(B, A, 'attaque', -0.4, 'ils ont attaqué notre village', tick, 1.5), remember(A, B, 'repousse', -0.4, 'ils nous ont battus', tick, 1), recall(p, main.lead, tick));
     // Ce qui reste des défenseurs court se mettre à l'abri du rempart.
     if (B.wall >= 0.5 && sb * rampart(B, false) > 0.8 * sa) {
@@ -810,6 +828,17 @@ function settle(p: People, b: Battle, A: Tribe, B: Tribe, sideA: Army[], sideB: 
   else recall(p, main.lead, tick);
 }
 
+/** L'armée qui fuit laisse ses blessés : ceux qu'elle attaquait les gardent. */
+function prisoners(p: People, b: Battle, side: Army[], B: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
+  const fallen = side.flatMap((a) => a.men.filter((i) => p.alive[i] && p.health[i] > 0 && !fit(p, i) && rng.chance(0.5)));
+  const kept = keepWounded(p, fallen, B, tick);
+  if (kept) chronicle.add(tick, `La tribu ${B.name} relève ${kept} blessé${kept > 1 ? 's' : ''} que la tribu ${p.tribes[b.a].name} a laissé${kept > 1 ? 's' : ''} sur le terrain, et ${kept > 1 ? 'les garde captifs' : 'le garde captif'}.`, B.id);
+}
+
+/** Ceux que l'armée ramène avec elle, pour la chronique. */
+const led = (A: Tribe, n: number) =>
+  n ? ` Elle emmène ${n > 1 ? `${n} personnes, qui ne sont plus libres` : 'une personne, qui n’est plus libre'}${firstCaptives(A) ? ' : ce sont ses premiers captifs, et ils cultiveront ses champs' : ''}.` : '';
+
 /** Le village est pris : on le soumet si l'on sait gouverner, sinon on le vide. */
 function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: string, rng: Rng, chronicle: Chronicle, tick: number): void {
   const A = p.tribes[a.tribe];
@@ -820,8 +849,12 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   if (chief >= 0) honor(p, chief, 0.3, B.city ? `a pris ${B.city}` : 'a pris un village ennemi');
   const fell = how ? `${B.city || `Le village de la tribu ${B.name}`} tombe ${how}. ` : '';
   if (conquers(p, A, B, sa, sb, rng)) {
+    // Qui a résisté paie aussi de sa personne ; ceux qui se sont soumis sans combattre n'ont pas connu cela.
+    const captives = takeCaptives(p, A, B, a.men.length / 2, a.id, rng, tick);
+    a.captives.push(...captives);
     submit(p, B, A, 'conquête', tick);
-    chronicle.add(tick, `${fell}La tribu ${A.name} prend ${homeOf(B)}. Au lieu de le vider, elle lui laisse ses champs contre une part de chaque récolte : la tribu ${B.name} devient sa vassale.`, A.id);
+    if (captives.length) remember(B, A, 'chaines', -0.4, 'ils ont emmené des nôtres', tick, 1);
+    chronicle.add(tick, `${fell}La tribu ${A.name} prend ${homeOf(B)}. Au lieu de le vider, elle lui laisse ses champs contre une part de chaque récolte : la tribu ${B.name} devient sa vassale.${led(A, captives.length)}`, A.id);
     return recall(p, a.id, tick);
   }
   // Le butin : ce que des bras, des chevaux et des navires peuvent rapporter.
@@ -841,9 +874,14 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
     const share = o.men.length / Math.max(1, host.reduce((s, x) => s + x.men.length, 0));
     o.loot = { grain: o.loot.grain + taken * share, herd: o.loot.herd + herd * share, horses: o.loot.horses + horses * share };
   }
+  // Et des gens, pour qui a de quoi les nourrir et les garder.
+  const captives = takeCaptives(p, A, B, a.men.length, a.id, rng, tick);
+  a.captives.push(...captives);
+  shake(B, 0.5);
   remember(B, A, 'pille', -0.8, 'ils ont pillé notre village', tick, 2);
+  if (captives.length) remember(B, A, 'chaines', -0.6, 'ils ont emmené des nôtres', tick, 1.5);
   const parts = [taken > 5 ? 'le grain' : '', herd ? `${herd} bête${herd > 1 ? 's' : ''}` : '', horses ? `${horses} ${horses > 1 ? 'chevaux' : 'cheval'}` : ''].filter(Boolean);
-  chronicle.add(tick, `${fell}La tribu ${A.name} pille ${homeOf(B)}${parts.length ? ` et emporte ${list(parts)}` : ''}. ${B.wall > 0.2 ? 'Elle abat un pan du rempart et brûle le grenier' : 'Elle brûle le grenier'}.`, A.id);
+  chronicle.add(tick, `${fell}La tribu ${A.name} pille ${homeOf(B)}${parts.length ? ` et emporte ${list(parts)}` : ''}. ${B.wall > 0.2 ? 'Elle abat un pan du rempart et brûle le grenier' : 'Elle brûle le grenier'}.${led(A, captives.length)}`, A.id);
   recall(p, a.id, tick);
 }
 
@@ -886,6 +924,11 @@ function place(p: People, a: Army, W: number, tick: number): void {
   }
   if (a.state === 'marche' || a.state === 'retour') {
     const halt = night && !along(a, a.gone)[2];
+    // Les captifs suivent, en file, derrière ceux qui les ont pris.
+    a.captives.forEach((i, k) => {
+      const [x, y] = along(a, a.gone - Math.ceil(a.men.length / 2) * 0.028 - 0.03 - k * 0.022);
+      put(i, x, y, halt ? Action.Sleep : Action.March);
+    });
     a.men.forEach((i, k) => {
       // Deux par deux, le long du chemin ; la nuit, on dort au bord.
       const [x, y, sea] = along(a, a.gone - Math.floor(k / 2) * 0.028);
@@ -936,6 +979,7 @@ export function soldierHour(p: People, i: number, t: Tribe, hours: number, clima
 export function soldierReason(p: People, i: number): string {
   const a = p.armies.find((o) => o.id === p.army[i]);
   if (!a) return '';
+  if (isCaptive(p, i)) return `est emmené${p.sex[i] ? '' : 'e'} de force par l’armée de la tribu ${p.tribes[a.tribe].name}`;
   const E = p.tribes[a.enemy].name, n = a.men.length - 1, T = p.tribes[a.target];
   const crowd = i === a.captain ? `à la tête de ${n} autres` : `avec ${n} autres`;
   if (p.health[i] <= 0.3) return 'est à terre, blessé au combat';
