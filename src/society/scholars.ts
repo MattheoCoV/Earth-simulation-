@@ -127,14 +127,14 @@ export function dailyScholars(p: People, world: World, rng: Rng, chronicle: Chro
 function school(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
   const members = p.members[t.id] ?? [], masters = members.filter((i) => p.alive[i] && p.job[i] === Job.Scribe);
   const open = masters.length && t.population >= 70 && t.besieged < 0;
-  t.school = Math.max(0, Math.min(1, t.school + (open ? 0.02 * Math.min(3, masters.length) : -0.02)));
+  t.school = Math.max(0, Math.min(1, t.school + (open ? 0.006 * Math.min(3, masters.length) : -0.01)));
   t.pupils = 0;
   if (!open || t.school < 0.3) return;
   if (!t.artsTold.includes('ecole')) {
     t.artsTold.push('ecole');
     const w = p.names[masters[0]];
     const known = p.tribes.some((o) => o !== t && o.artsTold.includes('ecole'));
-    chronicle.add(tick, `Dans la cour de sa maison, ${w} fait recopier des signes à une poignée d'enfants. Qui se trompe écrase l'argile et recommence. ${known ? `${t.city || `La tribu ${t.name}`} a maintenant une école.` : 'Personne n’avait encore tenu école.'}`, t.id);
+    chronicle.add(tick, known ? `${t.city || `La tribu ${t.name}`} a son école : ${w} y apprend à écrire à une poignée d'enfants.` : `Dans la cour de sa maison, ${w} fait recopier des signes à une poignée d'enfants. Qui se trompe écrase l'argile et recommence. Personne n'avait encore tenu école.`, t.id);
   }
   // Peu d'enfants y vont : il faut pouvoir se passer d'eux aux champs. Les curieux restent.
   const k = p.know.writing, seats = 5 * masters.length;
@@ -162,7 +162,7 @@ function matter(p: People, t: Tribe, art: Art, tick: number): number {
 
 function research(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   const minds = scholarsOf(p, t), library = p.monuments.some((m) => m.tribe === t.id && m.kind === 'bibliotheque' && m.built >= 1 && !m.ruin);
-  for (const a of ART_LIST) if (t.arts[a]) t.arts[a] = Math.max(0, t.arts[a]! - (library ? 0.0004 : minds.length || t.school > 0.5 ? 0.0012 : 0.004));
+  for (const a of ART_LIST) if (t.arts[a]) t.arts[a] = Math.max(0, t.arts[a]! - (library ? 0.0001 : minds.length || t.school > 0.5 ? 0.0003 : 0.002));
 
   if (minds.length) {
     if (!t.study || (day + t.id * 13) % 720 === 0) {
@@ -170,7 +170,7 @@ function research(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chroni
       t.study = ART_LIST.map((a) => [score(a), a] as const).reduce((x, y) => (y[0] > x[0] ? y : x))[1];
     }
     const wit = minds.reduce((s, i) => s + 0.4 + p.curiosity[i], 0);
-    gain(p, t, t.study, 0.0045 * Math.min(5, wit) * (library ? 1.4 : 1) * (1 - 0.5 * (t.arts[t.study] ?? 0)), minds, world, chronicle, tick, null);
+    gain(p, t, t.study, 0.0012 * Math.min(5, wit) * (library ? 1.4 : 1) * (1 - 0.5 * (t.arts[t.study] ?? 0)), minds, world, chronicle, tick, null);
   } else t.study = '';
 
   // Les marchands rapportent des copies, si quelqu'un ici sait les lire.
@@ -178,7 +178,7 @@ function research(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chroni
   for (const [o, use] of markets(p, t))
     for (const a of ART_LIST) {
       const ahead = (o.arts[a] ?? 0) - (t.arts[a] ?? 0);
-      if (ahead > 0.05) gain(p, t, a, 0.02 * use * ahead, minds, world, chronicle, tick, o);
+      if (ahead > 0.05) gain(p, t, a, 0.008 * use * ahead, minds, world, chronicle, tick, o);
     }
 }
 

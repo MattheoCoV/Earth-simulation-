@@ -101,7 +101,7 @@ function feast(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   const soul = will(p, t), each = t.grain / t.population, chief = leaderOf(p, t);
   const guests = p.tribes.filter((o) => o !== t && o.population > 0 && isVillage(o) && !atWar(t, o) && (t.relations[o.id] ?? -1) > 0.1 && (roadBetween(t, o) > 0.25 || dist(t.campX, t.campY, o.campX, o.campY, W) < 5));
   // Donner sans compter : il faut un chef généreux, ou un chef qui veut qu'on parle de lui.
-  const lavish = each > 30 && guests.length >= 2 && tick - t.lavishAt > 12 * YEAR && rng.chance(0.15 + 0.5 * soul.generosity);
+  const lavish = each > 30 && guests.length >= 2 && tick - t.lavishAt > 15 * YEAR && rng.chance(0.3 * soul.generosity);
   const eaten = (lavish ? 5 : 1) * t.population + (lavish ? 2 : 0.3) * guests.reduce((s, o) => s + 0.3 * o.population, 0);
   t.grain = Math.max(0, t.grain - Math.min(0.25 * t.grain, eaten));
   t.reserved = Math.min(t.reserved, t.grain);
@@ -114,10 +114,21 @@ function feast(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
     remember(o, t, 'fete', lavish ? 0.25 : 0.05, lavish ? 'ils nous ont tout donné, ce soir-là' : 'ils nous ont invités à leur fête', tick, 0.6);
     remember(t, o, 'fete', 0.04, 'ils ont dansé avec nous', tick, 0.4);
   }
+  const who = title(p, t), first = !p.tribes.some((o) => o.feastTold);
   if (lavish) {
     t.lavishAt = tick;
-    chronicle.add(tick, `${title(p, t)} fait ouvrir le grenier pour la fête des moissons : ${guests.length} tribus invitées, ${drunk ? 'des jarres pleines, ' : ''}des bêtes entières sur le feu, et chacun repart avec un sac de grain. Il en reste moins pour l'hiver, mais personne n'oubliera qui a tant donné.`, t.id);
-  } else if (!t.feastTold) chronicle.add(tick, `Le grain est rentré. La tribu ${t.name} allume un grand feu et danse deux nuits${drunk ? ', et l’on boit' : ''} : c'est sa première fête des moissons.`, t.id);
+    const all = `${guests.length} tribus`;
+    chronicle.add(
+      tick,
+      [
+        `${who} fait ouvrir le grenier pour la fête des moissons : ${all} invitées, ${drunk ? 'des jarres pleines, ' : ''}des bêtes entières sur le feu, et chacun repart avec un sac de grain. L'hiver sera plus maigre, mais personne n'oubliera qui a tant donné.`,
+        `À la fête des moissons, ${who.replace(/^L/, 'l')} distribue tout ce qui lui reste, jusqu'à son manteau. Les gens de ${all} rentrent chez eux les bras chargés, un peu honteux de ne rien pouvoir rendre d'aussi beau.`,
+        `Trois jours de danse, ${all} autour du même feu : ${who.replace(/^L/, 'l')} veut que l'on parle de cette fête longtemps, et l'on en parlera.`,
+      ][(t.id + Math.floor(day / 360)) % 3],
+      t.id,
+    );
+  } else if (!t.feastTold)
+    chronicle.add(tick, first ? `Le grain est rentré. La tribu ${t.name} allume un grand feu et danse deux nuits${drunk ? ', et l’on boit' : ''}. Personne n'avait encore fêté la moisson.` : `Pour la première fois, la tribu ${t.name} fête la fin de sa moisson${drunk ? ', et l’on boit jusqu’au matin' : ' par deux nuits de danse'}.`, t.id);
   t.feastTold = true;
 }
 

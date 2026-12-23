@@ -158,12 +158,12 @@ function make(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
   const kinds = GOOD_LIST.filter((g) => makes(t, g));
   for (const g of GOOD_LIST) {
     if (!kinds.includes(g)) {
-      if (t.knack[g]) t.knack[g] = Math.max(0, t.knack[g] - 0.002);
+      if (t.knack[g]) t.knack[g] = Math.max(0, t.knack[g] - 0.001);
       continue;
     }
     const hands = (g === 'étoffe' ? 3 * countJob(p, t, Job.Weaver) : 0) + spare / kinds.length;
     if (hands <= 0) continue;
-    const knack = (t.knack[g] = Math.min(1, (t.knack[g] ?? 0) + 0.0012 * Math.min(2, hands / 3)));
+    const knack = (t.knack[g] = Math.min(1, (t.knack[g] ?? 0) + 0.0005 * Math.min(2, hands / 3)));
     // Au-delà de ce que l'on use et de ce que l'on vend, on fait autre chose.
     if (stockOf(t, g) > 3 * plenty(t, g) + 5) continue;
     put(t, g, 10 * GOODS[g].yield * hands * (0.5 + knack), t.id, 0);

@@ -34,7 +34,7 @@ describe('la fête des moissons', () => {
     for (const i of p.members[A.id]) p.loneliness[i] = 0.8;
     const grain = A.grain;
     days(1);
-    expect(told('fête des moissons')).toBe(true);
+    expect(told('fêté la moisson')).toBe(true);
     expect(A.grain).toBeLessThan(grain);
     expect(A.grudge).toBeLessThan(0.5);
     expect(p.loneliness[p.members[A.id][0]]).toBeLessThan(0.5);
@@ -49,12 +49,12 @@ describe('la fête des moissons', () => {
   });
 
   it('un chef généreux peut vider son grenier en un soir, et y gagner', () => {
-    const { p, A, B, days, told } = country();
+    const { p, A, B, days } = country();
     A.temper = { caution: 0, generosity: 1, sociability: 1 };
     A.chief = p.members[A.id][0];
     const had = p.prestige[A.chief];
-    for (let k = 0; k < 12 && A.lavishAt < 0; k++) (A.reaped = true), (A.grain = 8000), days(360);
-    expect(told('fait ouvrir le grenier')).toBe(true);
+    for (let k = 0; k < 40 && A.lavishAt < 0; k++) (A.reaped = true), (A.grain = 8000), days(360);
+    expect(A.lavishAt).toBeGreaterThan(0);
     expect(p.prestige[A.chief]).toBeGreaterThan(had + 0.5);
     expect(B.relations[A.id]).toBeGreaterThan(0.35);
   });

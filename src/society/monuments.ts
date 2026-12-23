@@ -20,11 +20,11 @@ import { Job, countJob } from './trades';
  *
  * Loi du monde : une cité qui a du grain et des bras de trop les dépense dans ce qui compte pour elle. Ce qu'elle bâtit dit qui elle est :
  * un roi veut une tombe qui dure plus que lui, des prêtres une montagne pour leur dieu, des marins un feu que l'on voit du large,
- * des citoyens un lieu où se voir tous, des scribes une maison pour tout ce qui est écrit.
+ * des citoyens un lieu où se voir tous, des scribes une maison pour tout ce qui est écrit, et celle qui tient de grands jeux un endroit où les regarder.
  * Il faut des années de travail, du grain pour nourrir ceux qui portent les pierres, et la patience de ceux qui paient.
  * Quand la cité meurt, le monument reste. Ceux qui passent plus tard se demandent qui l'a bâti.
  */
-export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien';
+export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade';
 
 /**
  * Ce que l'on bâtit dépend du pays, comme dans l'histoire : la pierre nue et le sable donnent des pyramides et des obélisques,
@@ -85,6 +85,9 @@ const FORMS = {
   alignement: ['les alignements', 'Personne ne sait plus les compter.'],
   colosse: ['le colosse', 'Les navires le saluent en entrant au port.'],
   statues: ['les guerriers de pierre', "Une coupe à la main, ils regardent vers l'aube."],
+  stade: ['le stade', 'La piste fait six cents pieds, et tout le monde voit enfin l’arrivée.', 'terrasse'],
+  hippodrome: ['l’hippodrome', 'Les chevaux y tournent autour de deux bornes, au ras de la pierre.', 'feutre'],
+  arene: ['le cercle de lutte', 'On s’assoit tout autour, sur la terre levée, et personne n’est mal placé.', 'ronde'],
 } satisfies Record<string, Look>;
 export type MonumentForm = keyof typeof FORMS;
 export const MONUMENT_FORMS = Object.keys(FORMS) as MonumentForm[];
@@ -95,6 +98,7 @@ const BUILDS: Record<Exclude<MonumentKind, 'phare'>, Record<Country, MonumentFor
   dieu: { desert: ['pylones'], maquis: ['ziggourat', 'colonnes'], savane: ['enceinte'], jungle: ['cinqtours'], steppe: ['cerfs'], foret: ['cromlech'], froid: ['boisdebout'], roche: ['terrasses'] },
   theatre: { desert: ['centcolonnes'], maquis: ['gradins'], savane: ['palabres'], jungle: ['balle'], steppe: ['grandetente'], foret: ['grandehalle'], froid: ['grandehalle'], roche: ['gradins'] },
   bibliotheque: { desert: ['tablettes'], maquis: ['bibliotheque', 'tablettes'], savane: ['tablettes'], jungle: ['pavillon'], steppe: ['gravees'], foret: ['gravees', 'bibliotheque'], froid: ['gravees'], roche: ['bibliotheque'] },
+  stade: { desert: ['hippodrome'], maquis: ['stade'], savane: ['arene'], jungle: ['arene'], steppe: ['hippodrome'], foret: ['stade'], froid: ['arene'], roche: ['stade'] },
   gardien: { desert: ['sphinx'], maquis: ['colosse'], savane: ['stele'], jungle: ['tetes', 'moais'], steppe: ['statues'], foret: ['alignement', 'totems'], froid: ['totems'], roche: ['stele', 'statues'] },
 };
 
@@ -152,7 +156,7 @@ const YEAR = 360 * TICKS_PER_DAY;
 const PER_HOUR = 0.0000015;
 const GRAIN_PER_HOUR = 0.003;
 /** Une cité n'en bâtit pas plus de tant. */
-const MOST = 3;
+const MOST = 4;
 
 export function freshMonuments() {
   return {
@@ -206,6 +210,8 @@ function wish(p: People, t: Tribe): Wish[] {
   if (t.port >= 1 && t.ships >= 3 && not('phare')) out.push({ kind: 'phare', who: -1, to: place, why: `Trop de navires se perdent en cherchant la côte` });
   if (t.rule !== 'chef' && not('theatre')) out.push({ kind: 'theatre', who: -1, to: place, why: `Ceux qui décident ensemble veulent un lieu où se voir tous` });
   if (countJob(p, t, Job.Scribe) >= 4 && t.laws.length > 0 && not('bibliotheque')) out.push({ kind: 'bibliotheque', who: -1, to: place, why: `Les écrits s'entassent, et personne ne les a tous lus` });
+  const games = p.games.find((g) => g.home === t.id && !g.ended);
+  if (games && games.held >= 2 && not('stade')) out.push({ kind: 'stade', who: -1, to: place, why: `Aux derniers jeux, on se poussait et l'on montait aux arbres pour voir quelque chose` });
   // Une cité qui a déjà bâti pour elle-même veut que l'on sache de loin à qui est ce pays.
   if (mine.length > 0 && not('gardien')) out.push({ kind: 'gardien', who: -1, to: place, why: `${place} veut que l'on sache de loin à qui est ce pays` });
   return out;
@@ -281,7 +287,7 @@ function benefits(p: People, t: Tribe, rng: Rng): void {
     if (m.built < 1) continue;
     // On vient voir une merveille de loin, et l'on paie son repas.
     if (m.wonder) t.silver += 0.02 * t.population * (0.3 + t.market);
-    if (m.kind === 'theatre') for (const i of p.members[t.id] ?? []) (p.loneliness[i] *= 0.5), (p.boredom[i] *= 0.5);
+    if (m.kind === 'theatre' || m.kind === 'stade') for (const i of p.members[t.id] ?? []) (p.loneliness[i] *= 0.5), (p.boredom[i] *= 0.5);
     if (m.kind === 'bibliotheque') {
       // Ce qui est écrit ne meurt pas avec celui qui savait : un curieux le retrouve.
       const list = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.age[i] > 12 && p.know.writing[i] > 0.3);

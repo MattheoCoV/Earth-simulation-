@@ -47,4 +47,4 @@ export function drawStele(ctx: CanvasRenderingContext2D, x: number, y: number, z
 }
 
 /** Largeur d'un monument, en cases : bien plus grand que les maisons autour. */
-export const MONUMENT_SIZE: Record<MonumentKind, number> = { tombeau: 0.24, dieu: 0.25, phare: 0.24, theatre: 0.23, bibliotheque: 0.2, gardien: 0.2 };
+export const MONUMENT_SIZE: Record<MonumentKind, number> = { tombeau: 0.24, dieu: 0.25, phare: 0.24, theatre: 0.23, bibliotheque: 0.2, gardien: 0.2, stade: 0.29 };

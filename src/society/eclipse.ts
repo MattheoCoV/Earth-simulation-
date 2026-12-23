@@ -92,11 +92,13 @@ export function dailySky(p: People, world: World, chronicle: Chronicle, tick: nu
     if (blame) (t.grudge = Math.min(1, t.grudge + 0.12)), shake(t, 0.25);
     if (told && !blame) continue;
     told = true;
-    chronicle.add(
-      tick,
-      `En plein midi, il fait nuit au-dessus de la tribu ${t.name}. Les bêtes se taisent, les gens crient et frappent sur des pots pour faire fuir ce qui mange le soleil. Il revient presque aussitôt${b ? `, et l'on remercie ${b.name}` : ''}.${blame ? ` Mais on murmure que le ciel en veut à ${title(p, t).replace(/^L/, 'l')}.` : ''}`,
-      t.id,
-    );
+    const back = b ? `, et l'on remercie ${b.name}` : '';
+    const scene = [
+      `En plein midi, il fait nuit au-dessus de la tribu ${t.name}. Les bêtes se taisent, les gens crient et frappent sur des pots pour faire fuir ce qui mange le soleil. Il revient presque aussitôt${back}.`,
+      `Une ombre arrive par l'ouest et couvre les champs de la tribu ${t.name}. On voit les étoiles, il fait froid, les oiseaux vont dormir. Puis un trait de lumière, et le jour est là${back}.`,
+      `Quelque chose mord le soleil. Dans la tribu ${t.name}, on rentre les enfants, on se couvre la tête. Quand la lumière revient, plus personne n'a envie de travailler ce jour-là.`,
+    ][(day / SEASON + t.id) % 3];
+    chronicle.add(tick, `${scene}${blame ? ` Mais on murmure que le ciel en veut à ${title(p, t).replace(/^L/, 'l')}.` : ''}`, t.id);
   }
 }
 
