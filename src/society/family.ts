@@ -12,6 +12,7 @@ import type { Climate } from '../climate/climate';
 import { FIELD_LAND, tillage } from '../mind/farm';
 import { isKin } from './lords';
 import { tributeMouths } from './realm';
+import { haul } from './mills';
 import { colonySite, foundColony } from './seafaring';
 import { farmMouths } from './farms';
 import { hamletMouths } from './needs';
@@ -97,7 +98,7 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   if (t.field > 0 || t.grain > 0.5) cap *= t.found.includes('grind') ? 1.9 : 1.6;
   // Un village défriche et cultive autour de lui, d'autant plus qu'il a de quoi ouvrir et enrichir la terre.
   // Une cité fait venir le grain de plus loin, et l'écriture permet de le compter, de le répartir et de prévoir.
-  if (isVillage(t)) cap += FIELD_LAND * (world.plants[cy * W + ((cx + W) % W)] / 255) * tillage(t) * (t.city ? 1.5 : 1) * (t.found.includes('writing') ? 1.4 : 1);
+  if (isVillage(t)) cap += FIELD_LAND * (world.plants[cy * W + ((cx + W) % W)] / 255) * tillage(t) * (1 + 0.15 * haul(t)) * (t.city ? 1.5 : 1) * (t.found.includes('writing') ? 1.4 : 1);
   cap += hamletMouths(t) + farmMouths(t, world);
   // Le tribut nourrit des bouches au loin, et en retire à ceux qui le versent.
   cap = Math.max(5, cap + tributeMouths(t));

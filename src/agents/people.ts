@@ -25,6 +25,7 @@ import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '..
 import { dailyBondage, statusLine } from '../society/bondage';
 import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '../society/faith';
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
+import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
 import { freshMaterials, performHaul } from '../society/materials';
@@ -329,6 +330,13 @@ export interface Tribe {
   judged: Record<number, number>;
   work: number;
   workAt: number;
+  /** Charrettes et moulin à eau (voir society/mills.ts, qui explique chaque valeur). */
+  rolling: number;
+  millAt: MillPlace | null;
+  mill: number;
+  milling: boolean;
+  millTold: boolean;
+  millDry: number;
   unions: Union[];
   wedAt: Record<number, number>;
   ruler: number;
@@ -1056,6 +1064,7 @@ export function updatePeople(
     dailyStore(people, chronicle, tick, Math.floor(day));
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyHerd(people, world, climate, rng, chronicle, tick);
+    dailyMills(people, world, climate, chronicle, tick, Math.floor(day));
     dailyTrades(people, rng, chronicle, tick, Math.floor(day));
     dailyBondage(people, rng, chronicle, tick, world);
     dailyPolity(people, rng, chronicle, tick, Math.floor(day));
@@ -1367,8 +1376,9 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   // Le feu ne suit la tribu que si quelqu'un sait le transporter.
   if (tribe.campFire > 0 && !(people.members[tribe.id] ?? []).some((j) => people.kCarry[j] >= KNOWS)) tribe.campFire = 0;
   [tribe.campX, tribe.campY] = spot;
-  // Avec des bêtes pour les porter, les tentes suivent.
-  addHomes(tribe, -tribe.homes * (tribe.herd >= 3 && !(tribe.fireFirsts & FireFirst.Village) ? 0.4 : 1));
+  // Avec des bêtes pour les porter, les tentes suivent ; sur des chariots, presque tout suit.
+  const wagons = haul(tribe);
+  addHomes(tribe, -tribe.homes * (tribe.herd >= 3 && !(tribe.fireFirsts & FireFirst.Village) ? 0.4 - 0.3 * wagons : 1));
   leaveHamlets(tribe);
   // Le tas de bois et de pierre reste où il est : c'est trop lourd.
   tribe.wood = tribe.stone = tribe.clay = 0;
@@ -1383,7 +1393,7 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   }
   // Le champ reste sur place ; on emporte un peu de grain.
   tribe.field = tribe.crop = tribe.volunteer = tribe.tilled = 0;
-  tribe.grain = Math.min(tribe.grain, 0.6 * tribe.population);
+  tribe.grain = Math.min(tribe.grain, (0.6 + 2 * wagons) * tribe.population);
   tribe.lastMoveDay = day;
   // Seuls les départs vers un autre type de paysage entrent dans la chronique.
   const to = world.biome[tileAt(world, best[0], best[1])];
@@ -1425,6 +1435,7 @@ export function freshTribeState() {
     ...freshLords(),
     ...freshFaith(),
     ...freshMonuments(),
+    ...freshMills(),
     ...freshSeafaring(),
     ...freshWar(),
     ...freshPolity(),
@@ -1686,6 +1697,8 @@ export interface TribeView {
   hamlets: { x: number; y: number; need: Need }[];
   /** Ses fermes loin du village, et combien de maisons elles ont. */
   farms: { x: number; y: number; homes: number }[];
+  /** Ses moulins et ses charrettes. */
+  mill: MillView;
 }
 
 const NO_TRAITS: string[] = [];
@@ -1790,6 +1803,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       needs: [],
       hamlets: [],
       farms: [],
+      mill: NO_MILL,
     })),
   };
   for (const v2 of v.tribes) {
@@ -1809,6 +1823,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);
+    v2.mill = millView(t);
     v2.hamlets = t.hamlets.map(({ x, y, need }) => ({ x, y, need }));
     v2.farms = t.farms.map(({ x, y, homes }) => ({ x, y, homes }));
     v2.found = foundLine(t);

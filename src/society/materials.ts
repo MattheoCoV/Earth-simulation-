@@ -39,6 +39,9 @@ export function siteCost(world: World, t: Tribe): Cost {
     case 'grenier':
     case 'port':
       return { wood: 0.03 };
+    case 'moulin':
+      // Une charpente, une roue, et des meules de bonne pierre.
+      return { wood: 0.025, stone: 0.005 };
     case 'rempart':
       return stony ? { wood: 0.01, stone: 0.02 } : { wood: 0.02, clay: 0.01 };
     case 'monument':

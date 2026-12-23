@@ -8,6 +8,7 @@ import type { World } from '../world/world';
 import { isVillage } from './cohesion';
 import { remember } from './diplomacy';
 import { PER_HOME, addHomes, farmHomes } from './homes';
+import { haul } from './mills';
 import { holdLand } from './territory';
 
 /**
@@ -39,10 +40,10 @@ const HOME_MOUTHS = 13;
 /** On y pense tous les dix jours. */
 const ROUND = 10;
 
-/** Combien de monde nourrissent les fermes : une bonne terre, de bons outils, et pas trop de route jusqu'au grenier. */
+/** Combien de monde nourrissent les fermes : une bonne terre, de bons outils, et pas trop de route jusqu'au grenier (une charrette la raccourcit). */
 export function farmMouths(t: Tribe, world: World): number {
-  const tools = 0.45 + 0.55 * tillage(t);
-  return t.farms.reduce((s, f) => s + (f.homes * HOME_MOUTHS * tools * (world.plants[f.tile] / 255)) / (1 + 0.04 * dist(f.x, f.y, t.campX, t.campY, world.width)), 0);
+  const tools = 0.45 + 0.55 * tillage(t), road = 0.04 * (1 - 0.6 * haul(t));
+  return t.farms.reduce((s, f) => s + (f.homes * HOME_MOUTHS * tools * (world.plants[f.tile] / 255)) / (1 + road * dist(f.x, f.y, t.campX, t.campY, world.width)), 0);
 }
 
 export function dailyFarms(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {

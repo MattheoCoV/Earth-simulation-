@@ -15,8 +15,8 @@ import { type Face, type V3, type Shape, B, C, D, O, P, R, S, T, W } from './sha
 /** Ce qu'on bâtit : abri d'un camp, maison d'un village, maison d'une cité, puis les bâtiments communs. */
 type Core = 'camp' | 'village' | 'cite' | 'grenier' | 'temple' | 'palais' | 'rempart';
 /** Puis ce qu'on bâtit hors les murs : la maison de chaque tradition, avec ce qu'il faut au métier de ses gens. */
-export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | MonumentForm;
-export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie'];
+export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'moulin' | MonumentForm;
+export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'moulin'];
 
 /** Des cornes ou des perches croisées au bout d'un faîte. */
 const horns = (s: Shape, x: number, y: number, z: number, size: number, tint = B) =>
@@ -445,6 +445,15 @@ const OUTER: Record<Exclude<Kind, Core | MonumentForm>, (t: Tradition) => Shape>
   potier: (t) => {
     const s = homestead(t, 0.74).lathe(0.5, 0, -0.04, [[0.3, 0], [0.31, 0.16], [0.25, 0.36], [0.12, 0.5], [0.09, 0.6]], 12, W, Mat.Daub).box(0.5, 0, 0.26, 0.24, 0.24, 0.1, P, Mat.Stone).box(0.5, 0, 0.3, 0.14, 0.17, 0.05, D, Mat.Plain);
     for (const [x, z, k] of [[0.1, 0.5, 1], [0.26, 0.58, 0.8], [0.42, 0.62, 1.1], [0.62, 0.6, 0.85], [0.8, 0.5, 1]]) s.lathe(x, 0, z, [[0.035 * k, 0], [0.065 * k, 0.07 * k], [0.03 * k, 0.13 * k], [0.042 * k, 0.15 * k]], 8, T, Mat.Plain);
+    return s;
+  },
+  // La maison au bord de l'eau, sur un soubassement de pierre ; à droite, l'essieu de la roue (dessinée à part, car elle tourne), et des sacs devant la porte.
+  moulin: (t) => {
+    const s = SETS[t].village().move(-0.08, 0.1, 0, 0.84).add(S().box(-0.08, 0, 0, 0.92, 0.12, 1.0, P, Mat.Stone));
+    s.box(0.41, 0, 0, 0.1, 0.3, 0.3, P, Mat.Stone);
+    for (const z of [-0.42, 0.42]) s.pole([0.4, 0, z], [0.84, 0, z], 0.035).pole([0.8, 0, z], [0.8, 0.26, z], 0.03);
+    s.pole([0.8, 0.26, -0.46], [0.8, 0.26, 0.46], 0.026);
+    for (const [x, z, h] of [[-0.42, 0.62, 0.16], [-0.27, 0.66, 0.14], [-0.35, 0.76, 0.15]]) s.lathe(x, 0, z, [[0.07, 0], [0.085, h * 0.5], [0.035, h], [0, h]], 7, O, Mat.Plain);
     return s;
   },
   // Des cuves de pierre pour tremper les peaux, d'autres peaux sur leurs cadres.
