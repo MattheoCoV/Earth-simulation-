@@ -112,6 +112,7 @@ export function enslave(p: People, i: number, A: Tribe, army: number, tick: numb
   if (B.chief === i) B.chief = -1;
   p.tribe[i] = A.id;
   p.origin[i] = origin;
+  p.movedAt[i] = -1;
   p.status[i] = Status.Captive;
   p.boundAt[i] = tick;
   p.debt[i] = 0;
@@ -350,6 +351,7 @@ export function statusLine(p: People, i: number, tick: number): string {
   }
   if (p.status[i] === Status.Debtor) return `${male ? 'serviteur' : 'servante'} pour une dette de grain, ${ago}`;
   if (isHired(p, i)) return `${male ? 'soldat payé, venu' : 'soldate payée, venue'} de la tribu ${p.tribes[p.origin[i]].name} ${ago}`;
+  if (p.origin[i] >= 0 && p.movedAt[i] >= 0) return `${male ? 'venu' : 'venue'} vivre ici de la tribu ${p.tribes[p.origin[i]].name}, ${ago}`;
   if (p.origin[i] >= 0) return `${male ? 'ancien captif, né' : 'ancienne captive, née'} dans la tribu ${p.tribes[p.origin[i]].name}`;
   return p.debt[i] > 1 ? `doit ${Math.round(p.debt[i])} mesures de grain au grenier du chef` : '';
 }

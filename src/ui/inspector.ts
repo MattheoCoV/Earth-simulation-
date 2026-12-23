@@ -303,6 +303,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     const mood = r.strain > 0.6 ? 'Elle est prête à rompre' : r.strain > 0.35 ? 'Elle s’en plaint' : 'Elle lui est fidèle';
     rows.push(['Sa suzeraine', `${nameOf(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : r.bond === 'province' ? `qui la fait gouverner par ${r.governor}` : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
   }
+  const mv = t.moving, folk = (list: [number, number][]) => `${list.slice(0, 4).map(([k, n]) => `${n} de la tribu ${nameOf(k)}`).join(', ')}${list.length > 4 ? '…' : ''}`;
+  const many = mv.from.reduce((s, [, n]) => s + n, 0), gone = mv.gone.reduce((s, [, n]) => s + n, 0);
+  if (many) rows.push(['Venus vivre ici', `${many} habitant${many > 1 ? 's' : ''} sur ${t.population} : ${folk(mv.from)}${g.rule === 'citoyens' ? '. Ils travaillent et paient, mais n’ont pas de voix' : ''}`]);
+  if (mv.closed) rows.push(['Ses portes', 'Fermées aux familles qui cherchent où vivre']);
+  if (gone) rows.push(['Partis vivre ailleurs', `${gone} de ses gens : ${mv.gone.slice(0, 4).map(([k, n]) => `${n} chez la tribu ${nameOf(k)}`).join(', ')}`]);
   const q = t.pacts, link = (h: { who: number; name: string }) => `<button class="person-link" data-person="${h.who}">${h.name}</button>`;
   for (const f of q.feuds) rows.push([`Querelle avec la tribu ${nameOf(f.id)}`, f.line]);
   if (r.overlord >= 0 && q.blend > 0.3) rows.push(['Un seul peuple ?', q.blend >= 1 ? `Ses gens et ceux de la tribu ${nameOf(r.overlord)} ne se distinguent plus` : q.blend > 0.65 ? `On s’y marie souvent avec ceux de la tribu ${nameOf(r.overlord)}` : `La langue de la tribu ${nameOf(r.overlord)} y gagne du terrain`]);

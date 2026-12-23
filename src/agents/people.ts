@@ -26,6 +26,7 @@ import { dailyBondage, statusLine } from '../society/bondage';
 import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '../society/faith';
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
 import { type GoodsState, type GoodsView, NO_GOODS, dailyGoods, freshGoods, goodsView } from '../society/goods';
+import { type MovingState, type MovingView, NO_MOVING, dailyMoving, freshMoving, movingView } from '../society/moving';
 import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, infantToll, pipedWater, waterView } from '../society/water';
 import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
@@ -166,7 +167,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Sea]: 'en mer',
 };
 
-export interface Tribe extends WaterState, GoodsState {
+export interface Tribe extends WaterState, GoodsState, MovingState {
   id: number;
   name: string;
   color: [number, number, number];
@@ -530,6 +531,8 @@ export class People {
   readonly status: Uint8Array;
   readonly boundAt: Int32Array;
   readonly origin: Int16Array;
+  /** Venu·e vivre ici de son plein gré à ce tick (-1 : né·e ici, ou amené·e de force ; voir society/moving.ts). */
+  readonly movedAt: Int32Array;
   readonly debt: Float32Array;
   readonly fame: string[] = [];
   readonly kills: Uint16Array;
@@ -624,6 +627,7 @@ export class People {
     this.status = new Uint8Array(capacity);
     this.boundAt = new Int32Array(capacity);
     this.origin = new Int16Array(capacity).fill(-1);
+    this.movedAt = new Int32Array(capacity).fill(-1);
     this.debt = f();
     this.kFood = f();
     this.kBurn = f();
@@ -1114,6 +1118,7 @@ export function updatePeople(
     dailyLords(people, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
     dailyGoods(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyMoving(people, rng, chronicle, tick, Math.floor(day), W);
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyFaith(people, rng, chronicle, tick, Math.floor(day));
     dailyMonuments(people, world, rng, chronicle, tick, Math.floor(day));
@@ -1476,6 +1481,7 @@ export function freshTribeState() {
     ...freshMills(),
     ...freshWater(),
     ...freshGoods(),
+    ...freshMoving(),
     ...freshSeafaring(),
     ...freshWar(),
     ...freshPolity(),
@@ -1753,6 +1759,7 @@ export interface TribeView {
   /** Ses canaux, ses égouts, son aqueduc, et ce que l'eau lui coûte. */
   water: WaterView;
   goods: GoodsView;
+  moving: MovingView;
 }
 
 const NO_TRAITS: string[] = [];
@@ -1861,6 +1868,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       mill: NO_MILL,
       water: NO_WATER,
       goods: NO_GOODS,
+      moving: NO_MOVING,
     })),
   };
   for (const v2 of v.tribes) {
@@ -1884,6 +1892,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.mill = millView(t);
     v2.water = waterView(t);
     v2.goods = goodsView(p, t);
+    v2.moving = movingView(p, t, tick);
     v2.hamlets = t.hamlets.map(({ x, y, need, ore }) => ({ x, y, need, ore }));
     v2.farms = t.farms.map(({ x, y, homes }) => ({ x, y, homes }));
     v2.found = foundLine(t);
