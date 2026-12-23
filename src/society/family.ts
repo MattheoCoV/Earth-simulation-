@@ -13,6 +13,7 @@ import { FIELD_LAND, tillage } from '../mind/farm';
 import { isKin } from './lords';
 import { tributeMouths } from './realm';
 import { haul } from './mills';
+import { shareArms } from './arms';
 import { colonySite, foundColony } from './seafaring';
 import { farmMouths } from './farms';
 import { hamletMouths } from './needs';
@@ -279,6 +280,7 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
   const name = newTribe.name;
   // Les plus fâchés sont partis.
   if (why === 'colère') tribe.grudge *= 0.5;
+  shareArms(tribe, newTribe, followers.size / Math.max(1, tribe.population));
   settle(people, tribe, newTribe, [...followers]);
   if (colony) return foundColony(people, tribe, newTribe, founder, followers.size - 1, chronicle, tick);
   const trait = describeTraits(people.traitsOf(founder), people.sex[founder] === 1)[0];

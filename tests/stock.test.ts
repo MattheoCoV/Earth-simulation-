@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FireFirst, packPeople } from '../src/agents/people';
+import { noKit } from '../src/society/arms';
 import { Simulation } from '../src/core/simulation';
 import { performHaul, shortest } from '../src/society/materials';
 import { performRaise } from '../src/society/trades';
@@ -31,7 +32,7 @@ describe('réserves et armes', () => {
     const { p, t, view } = village();
     t.found.push('bronze');
     t.arms = 5;
-    const army = (state: string, armed: number) => ({ id: 1, tribe: 0, enemy: 1, target: 1, men: [], path: [], state, armed, mounted: 0, loot: {}, captives: [] }) as never;
+    const army = (state: string, armed: number) => ({ id: 1, tribe: 0, enemy: 1, target: 1, men: [], path: [], state, armed, mounted: 0, kit: { ...noKit(), spears: 3 }, loot: {}, captives: [] }) as never;
     p.armies.push(army('garnison', 4), army('siège', 7));
     p.tribes[0].atWar = [];
     const s = view().stock;

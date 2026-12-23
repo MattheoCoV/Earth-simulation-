@@ -17,6 +17,7 @@ import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/i
 import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
+import { drawOres } from './render/ores';
 import { drawCaravans } from './render/market';
 import { MAP_MODES, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
 import { renderMapKey } from './ui/map-key';
@@ -649,7 +650,7 @@ tribesEl.addEventListener('wheel', (e) => {
   if (tribesEl.scrollWidth > tribesEl.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) tribesEl.scrollLeft += e.deltaY;
 }, { passive: true });
 
-// --- Les cartes à thème : paysage, territoires, diplomatie, âges. ---
+// --- Les cartes à thème : paysage, territoires, diplomatie, âges, ressources. ---
 const mapModesEl = document.querySelector<HTMLElement>('#map-modes')!;
 const mapKeyEl = document.querySelector<HTMLElement>('#map-key')!;
 mapModesEl.innerHTML = MAP_MODES.map((m) => `<button data-map="${m.id}" title="Carte : ${m.label}" aria-label="${m.label}">${icon(m.icon, 18)}<span class="t">${m.label}</span></button>`).join('');
@@ -1129,6 +1130,10 @@ function draw(now: number) {
       const v3 = view3d;
       drawTies(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapMode, mapTribe);
     }
+    if (mapMode === 'ressources' && world) {
+      const v3 = view3d;
+      drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world);
+    }
     view3d.drawLabels(ctx, f, tag, mark, themed);
     if (world && (!themed || mapMode === 'diplomatie')) {
       const v3 = view3d;
@@ -1158,7 +1163,7 @@ function draw(now: number) {
     drawTerritory(ctx, camera, rangeOutlines, colors, world.width, strong, true, boost);
     drawTerritory(ctx, camera, outlines, colors, world.width, strong, false, boost);
   }
-  if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies')) drawRoads(ctx, camera, latest.people.tribes, world.width);
+  if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width);
   if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime);
   if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : war.ships(tribes, herdTime));
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
@@ -1190,6 +1195,7 @@ function draw(now: number) {
     if (!themed || mapMode === 'diplomatie') drawTies(ctx, flat(camera), camera, tribes, world.width, mapMode, mark);
   }
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
+  if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
 }

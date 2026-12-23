@@ -1,5 +1,6 @@
 import type { People, Tribe } from '../agents/people';
-import { KNOWS } from '../mind/learning';
+import { type Kit, addKit, noKit } from './arms';
+import { missingOre, type Ore } from './ores';
 import { STORE_PER_PERSON } from '../mind/store';
 import { type Material, wanted } from './materials';
 import { grainRoom } from './trades';
@@ -35,30 +36,33 @@ export interface StockView {
   spareTools: number;
   equipped: number;
   adults: number;
-  /** Adultes qui chassent à la lance, à l'arc : chacun fabrique et porte la sienne. */
-  spears: number;
-  bows: number;
+  /** Lances, arcs, boucliers, chars… au village, et ceux qu'une armée a emportés (voir arms.ts). */
+  kit: Kit;
+  kitAway: Kit;
   /** Armes de métal au village, et celles que ses armées ont emportées ; de même pour les chevaux. */
   armsHome: number;
   armsAway: number;
   horsesHome: number;
   horsesAway: number;
   rams: boolean;
-  /** Ses artisans trouvent-ils de l'étain ? */
-  tin: boolean;
+  /** Métal et sel en réserve, gisements à portée, et le métal qui arrête ses forges ('' : aucun). */
+  ores: Record<Ore, number>;
+  lodes: Ore[];
+  missing: Ore | '';
 }
 
 export const NO_STOCK: StockView = {
   materials: { wood: { have: 0, goal: 0 }, stone: { have: 0, goal: 0 }, clay: { have: 0, goal: 0 } },
   food: 0, grain: 0, carried: 0, foodDays: 0, grainDays: 0, foodFull: 0, grainFull: 0, jars: 0, hides: 0, clothed: 0, spareTools: 0, equipped: 0, adults: 0,
-  spears: 0, bows: 0, armsHome: 0, armsAway: 0, horsesHome: 0, horsesAway: 0, rams: false, tin: false,
+  kit: noKit(), kitAway: noKit(), armsHome: 0, armsAway: 0, horsesHome: 0, horsesAway: 0, rams: false, ores: { copper: 0, tin: 0, iron: 0, salt: 0 }, lodes: [], missing: '',
 };
 
 export function stockView(p: People, t: Tribe): StockView {
   const v: StockView = {
     ...NO_STOCK,
     materials: { wood: { have: t.wood, goal: wanted(t, 'wood') }, stone: { have: t.stone, goal: wanted(t, 'stone') }, clay: { have: t.clay, goal: wanted(t, 'clay') } },
-    food: t.store, grain: t.grain, jars: Math.floor(t.jars), spareTools: Math.floor(t.tools), rams: t.found.includes('ram'), tin: t.tin,
+    food: t.store, grain: t.grain, jars: Math.floor(t.jars), spareTools: Math.floor(t.tools), rams: t.found.includes('ram'),
+    kit: { ...t.kit }, kitAway: noKit(), ores: { ...t.ores }, lodes: t.lodes, missing: missingOre(t),
   };
   for (const i of p.members[t.id] ?? []) {
     if (!p.alive[i]) continue;
@@ -68,13 +72,12 @@ export function stockView(p: People, t: Tribe): StockView {
     if (p.age[i] < GROWN) continue;
     v.adults++;
     if (p.tool[i] > 0.05) v.equipped++;
-    if (p.know.spear[i] >= KNOWS) v.spears++;
-    if (p.know.bow[i] >= KNOWS) v.bows++;
   }
   // Une armée prend ses armes et ses chevaux dans ceux du village : une garnison est restée chez elle.
   let armsHome = t.arms, armsAway = 0, horsesHome = t.horses, horsesAway = 0;
   for (const a of p.armies) {
     if (a.tribe !== t.id) continue;
+    addKit(a.state === 'garnison' ? v.kit : v.kitAway, a.kit);
     if (a.state === 'garnison') (armsHome += a.armed), (horsesHome += a.mounted);
     else (armsAway += a.armed), (horsesAway += a.mounted);
   }

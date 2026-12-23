@@ -3,6 +3,7 @@ import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS, learn, teach } from './learning';
 import { describeTraits } from './personality';
+import { saltDay } from '../society/ores';
 import { grainFor, isFed } from '../society/trades';
 
 /**
@@ -76,8 +77,9 @@ export function dailyStore(p: People, chronicle: Chronicle, tick: number, day: n
     }
     const members = p.members[tribe.id] ?? [];
     const dryers = members.some((i) => p.kDry[i] >= KNOWS);
-    // Dans des pots fermés, les réserves se gardent mieux.
-    const rate = (dryers ? (tribe.campFire > 0 ? 0.004 : 0.025) : 0.08) * (tribe.found.includes('pottery') ? 0.6 : 1);
+    // Dans des pots fermés, les réserves se gardent mieux ; salées, mieux encore.
+    const salted = saltDay(tribe);
+    const rate = (dryers ? (tribe.campFire > 0 ? 0.004 : 0.025) : 0.08) * (tribe.found.includes('pottery') ? 0.6 : 1) * salted;
     tribe.store *= 1 - rate;
     if (tribe.store < 0.01) tribe.store = 0;
     if (tribe.fireFirsts & FireFirst.Dried && !dryers) {

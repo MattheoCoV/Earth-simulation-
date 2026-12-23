@@ -57,7 +57,7 @@ export function front(popA: number, popB: number, wall = 0) {
       for (let i = 0; i < p.count; i++) if (p.alive[i] && p.health[i] <= 0) (p.alive[i] = 0), p.tribes[p.tribe[i]].population--;
       if (tick % 24 === 0) {
         p.refreshMembers();
-        dailyWar(p, world, sim.climate, sim.rng, sim.chronicle, tick, tick / 24);
+        dailyWar(p, world, sim.climate, sim.rng, sim.chronicle, tick);
       }
       if (until?.()) return true;
     }

@@ -8,6 +8,7 @@ import { allied, atWar, avgHunger, balance, declareWar, endWar, remember, startW
 import { isFree } from './bondage';
 import { hasLaw } from './laws';
 import { sameFaith } from './faith';
+import { blendDay, breakWord, holdsHostage } from './pacts';
 import { newKing } from './lords';
 import { title, will } from './polity';
 import { honor } from './prestige';
@@ -184,6 +185,7 @@ export function free(V: Tribe): void {
   V.governor = V.lord = -1;
   V.kin = V.lineage = V.served = 0;
   V.franchise = false;
+  V.blend = 0;
 }
 
 /**
@@ -216,7 +218,7 @@ export function demandSubmission(p: People, A: Tribe, B: Tribe, W: number, alive
   }
   remember(B, A, 'exige', -0.5, 'ils ont voulu nous soumettre', tick, 1);
   chronicle.add(tick, `${title(p, A)} exige ${asks} de la tribu ${B.name} : ${why}. ${title(p, B)} refuse.`, A.id);
-  if (bold > 0.35) declareWar(p, A, B, ca, ['elle refuse de se soumettre'], alive, chronicle, tick);
+  if (bold > 0.35) declareWar(p, A, B, ca, ['elle refuse de se soumettre'], alive, chronicle, tick, '', 'tribut');
   return true;
 }
 
@@ -316,8 +318,10 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
   const { grief, good } = balance(V, L);
   const faith = V.beliefs.some((b) => L.beliefs.some((c) => c.kind === b.kind && c.name === b.name)) || sameFaith(V, L);
   const heavy = 0.08 + 2.2 * V.tribute + 0.9 * avgHunger(p, V) + 0.3 * grief + 0.018 * far + (V.bond === 'conquête' ? 0.15 : 0) + (V.bond === 'fief' ? 0.45 * (1 - V.kin) : 0) + (V.bond === 'alliance' ? 0.05 * Math.min(8, V.served) : 0) + sprawl(p, L);
-  const kept = 0.35 * will(p, L).generosity + (faith ? 0.1 : 0) + 0.2 * Math.min(1, good) + (V.atWar.length ? 0.15 : 0) + (V.bond === 'fief' ? 0.3 * V.kin : 0) + (V.franchise ? 0.5 : 0);
+  const kept = 0.35 * will(p, L).generosity + (faith ? 0.1 : 0) + 0.2 * Math.min(1, good) + (V.atWar.length ? 0.15 : 0) + (V.bond === 'fief' ? 0.3 * V.kin : 0) + (V.franchise ? 0.5 : 0) + 0.35 * V.blend;
   V.strain += (Math.max(0, Math.min(1, heavy - kept)) - V.strain) * 0.003;
+
+  blendDay(p, V, L, rng, chronicle, tick);
 
   // La capitale soutient son gouverneur : son autorité s'use moins vite.
   if (V.governor === cv) p.prestige[cv] += 0.0015;
@@ -455,7 +459,8 @@ function wantsOut(p: People, V: Tribe, L: Tribe, chief: number, tick: number): n
   const fresh = V.bond === 'conquête' ? 0.3 * Math.max(0, 1 - (tick - V.bondSince) / (8 * YEAR)) : 0;
   // Un gouverneur vient de la capitale : il pèse surtout sa propre ambition, plus grande quand la capitale est loin des yeux.
   const mood = V.bond === 'province' ? 0.45 * V.strain + 0.45 * ambition(p, chief) * (L.relays ? 0.6 : 1) : V.bond === 'fief' ? 0.6 * V.strain + 0.7 * ambition(p, chief) * (1 - V.kin) : V.strain * (0.8 + 0.5 * (1 - will(p, V).caution));
-  return mood - fresh - 0.25 * will(p, V).caution * Math.max(0, ratio - 1);
+  // Un même peuple ne se quitte pas pour un rien, et l'on pense à l'enfant qui vit là-bas.
+  return mood - fresh - 0.3 * V.blend - (holdsHostage(L, V) ? 0.15 : 0) - 0.25 * will(p, V).caution * Math.max(0, ratio - 1);
 }
 
 /** Un vassal refuse le tribut ; d'autres mécontents peuvent en profiter, et le suzerain peut revenir en force. */
@@ -464,6 +469,7 @@ export function rupture(p: People, V: Tribe, L: Tribe, because: string, rng: Rng
   const ruler = leaderOf(p, V);
   const secedes = V.bond === 'province' && ruler >= 0 && ruler === V.governor;
   const cousin = V.bond === 'fief', far = V.lineage;
+  if (V.bond === 'serment' && !because) breakWord(V, 0.25);
   const why = because || (avgHunger(p, V) > 0.35 ? `les siens ont faim pendant que le grain part chez les autres` : V.bond === 'conquête' ? 'elle n’a jamais accepté sa défaite' : 'ce serment lui coûte plus qu’il ne lui rapporte');
   for (const o of [V, ...others]) {
     free(o);
@@ -476,7 +482,7 @@ export function rupture(p: People, V: Tribe, L: Tribe, because: string, rng: Rng
   else chronicle.add(tick, `La tribu ${V.name} refuse le tribut et rompt avec la tribu ${L.name} : ${why}.${others.length ? ` ${others.length > 1 ? 'Les tribus' : 'La tribu'} ${others.map((o) => o.name).join(' et ')} ${others.length > 1 ? 'font' : 'fait'} de même.` : ''}`, V.id);
   const chief = leaderOf(p, L);
   if (chief >= 0 && 1 - will(p, L).caution > 0.45 && strength(p, L) > 0.9 * strength(p, V)) {
-    declareWar(p, L, V, chief, ['elle a rompu son serment'], p.tribes.filter((t) => t.population > 0), chronicle, tick);
+    declareWar(p, L, V, chief, ['elle a rompu son serment'], p.tribes.filter((t) => t.population > 0), chronicle, tick, '', 'serment');
   }
 }
 

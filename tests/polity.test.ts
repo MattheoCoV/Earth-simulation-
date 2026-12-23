@@ -166,7 +166,8 @@ describe('captifs et dettes', () => {
     const { p, A, B, days, march, told } = front(140, 60);
     for (const i of p.members[A.id]) p.generosity[i] = 0.1;
     // Ceux-là ne se rendront pas sans se battre.
-    for (const i of p.members[B.id]) p.caution[i] = 0.3;
+    for (const i of p.members[B.id]) p.caution[i] = 0;
+    B.memory[A.id] = [{ key: 'pille', tick: 0, w: -2, why: 'ils ont pillé notre village' }];
     A.found.push('iron');
     A.arms = 90;
     const army = march();

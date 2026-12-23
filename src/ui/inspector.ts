@@ -15,6 +15,7 @@ import { MOTIF_NAMES, PIGMENT_NAMES } from '../render/materials';
 import { SEA_LANE } from '../society/seafaring';
 import type { ArmyView } from '../society/war';
 import { MARKS } from '../society/money';
+import type { Ore } from '../society/ores';
 import { type Need, PRESSING } from '../society/needs';
 import { LAWS, type LawKind } from '../society/laws';
 import { leaderTitle } from '../society/polity';
@@ -212,7 +213,10 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
   if (t.hardship.includes('froid')) trials.push(`<li>${icon('thermometer-snowflake', 18)}<span>Un hiver terrible s'est abattu sur elle.</span></li>`);
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
-  if (t.atWar.length) trials.push(`<li>${icon('swords', 18)}<span>En guerre contre ${t.atWar.map((o) => v.tribes[o]?.name).filter(Boolean).join(', ')}.</span></li>`);
+  for (const w of t.pacts.wars) {
+    const lead = w.score >= 0.75 ? 'Elle a l’avantage' : w.score <= -0.75 ? 'Elle est en train de perdre' : 'Personne n’a encore l’avantage';
+    trials.push(`<li>${icon('swords', 18)}<span>En guerre contre la tribu ${v.tribes[w.id].name}, ${w.aim}. ${lead}.</span></li>`);
+  }
 
   // Ce qui lui manque, et ce qu'elle a choisi d'y faire.
   const lackRows = t.needs.map((n) => `<li>${cap(NEED_TEXT[n.need])} : ${n.level > 0.7 ? 'il en manque beaucoup' : n.level >= PRESSING ? 'il en manque' : 'cela va mieux'}, ${escapeHtml(n.doing)}.</li>`);
@@ -261,7 +265,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     rows.push(['Ses maisons', `${cap(homeWords(c.tradition, dwelling(t)))}${decor}${from && from.id !== id ? `. Une façon de bâtir qui lui vient de la tribu ${from.name}` : ''}`]);
   }
   if (lackRows.length) rows.push(['Ce qui lui manque', `<ul class="laws">${lackRows.join('')}</ul>`]);
-  if (t.hamlets.length) rows.push([t.hamlets.length > 1 ? 'Ses hameaux' : 'Son hameau', cap(listFr(t.hamlets.map((h) => HAMLET_TEXT[h.need])))]);
+  if (t.hamlets.length) rows.push([t.hamlets.length > 1 ? 'Ses hameaux' : 'Son hameau', hamletList(t.hamlets)]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
   if (t.jobs) rows.push(['Métiers', `${cap(t.jobs)}, nourris par le grain des autres`]);
   const great = v.monuments.filter((k) => k.tribe === id), site = great.find((k) => k.built < 1 && !k.ruin), stand = great.filter((k) => k.built >= 1);
@@ -291,6 +295,12 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     const mood = r.strain > 0.6 ? 'Elle est prête à rompre' : r.strain > 0.35 ? 'Elle s’en plaint' : 'Elle lui est fidèle';
     rows.push(['Sa suzeraine', `${nameOf(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : r.bond === 'province' ? `qui la fait gouverner par ${r.governor}` : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
   }
+  const q = t.pacts, link = (h: { who: number; name: string }) => `<button class="person-link" data-person="${h.who}">${h.name}</button>`;
+  for (const f of q.feuds) rows.push([`Querelle avec la tribu ${nameOf(f.id)}`, f.line]);
+  if (r.overlord >= 0 && q.blend > 0.3) rows.push(['Un seul peuple ?', q.blend >= 1 ? `Ses gens et ceux de la tribu ${nameOf(r.overlord)} ne se distinguent plus` : q.blend > 0.65 ? `On s’y marie souvent avec ceux de la tribu ${nameOf(r.overlord)}` : `La langue de la tribu ${nameOf(r.overlord)} y gagne du terrain`]);
+  if (q.held.length) rows.push([q.held.length > 1 ? 'Ses otages' : 'Son otage', `${listFr(q.held.map((h) => `${link(h)} (de la tribu ${nameOf(h.from)})`))}, pour garantir la paix`]);
+  if (q.given.length) rows.push(['En otage ailleurs', listFr(q.given.map((h) => `${link(h)}, dans la tribu ${nameOf(h.at)}`))]);
+  if (q.broken > 0.1) rows.push(['Sa parole', q.broken > 0.5 ? 'Plus personne ne s’y fie : elle a trahi ses alliés' : 'On s’en méfie un peu : elle n’a pas toujours tenu ses promesses']);
   if (r.unions.length) rows.push([r.unions.length > 1 ? 'Ses mariages' : 'Un mariage', listFr(r.unions.map((u) => `${u.names} (avec la tribu ${nameOf(u.id)})`))]);
   if (r.vassals.length) rows.push([r.empire ? `Empire de ${r.empire}` : r.kingdom && g.rule === 'chef' ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(nameOf))}, qui ${r.vassals.every((k) => ['fief', 'alliance'].includes(v.tribes[k].realm.bond)) ? `lui ${r.vassals.length > 1 ? 'envoient' : 'envoie'} des guerriers` : `lui ${r.vassals.length > 1 ? 'versent' : 'verse'} un tribut`}${r.relays ? '. Des relais portent ses ordres' : ''}`]);
   if (r.league) rows.push(['Sa ligue', `Ligue de ${r.league}, avec ${listFr(v.tribes.filter((o) => o.id !== id && o.population && o.realm.league === r.league).map((o) => o.name))}`]);
@@ -390,8 +400,20 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.hidden = false;
 }
 
-const NEED_TEXT: Record<Need, string> = { nourriture: 'la nourriture', eau: 'l’eau', toit: 'de quoi bâtir des maisons', vêtements: 'les peaux contre le froid', outils: 'de quoi faire des outils' };
-const HAMLET_TEXT: Record<Need, string> = { nourriture: 'un pour chasser et cueillir', eau: 'un près de l’eau', toit: 'un pour couper du bois', vêtements: 'un pour les peaux', outils: 'un pour la pierre ou l’étain' };
+const COUNT = ['', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six'];
+/** « Deux pour les peaux et une mine de cuivre » : les hameaux d'une tribu, ceux de même sorte ensemble. */
+function hamletList(hamlets: PeopleView['tribes'][number]['hamlets']): string {
+  const kinds = new Map<string, number>();
+  for (const h of hamlets) {
+    const what = h.ore && (h.need === 'métal' || h.need === 'sel') ? MINE_TEXT[h.ore] : HAMLET_TEXT[h.need];
+    kinds.set(what, (kinds.get(what) ?? 0) + 1);
+  }
+  return cap(listFr([...kinds].map(([what, n]) => (n === 1 ? `${what.startsWith('mine') ? 'une' : 'un'} ${what}` : `${COUNT[n] ?? n} ${what.replace(/^mine/, 'mines')}`))));
+}
+
+const NEED_TEXT: Record<Need, string> = { nourriture: 'la nourriture', eau: 'l’eau', toit: 'de quoi bâtir des maisons', vêtements: 'les peaux contre le froid', outils: 'de quoi faire des outils', sel: 'le sel', métal: 'le métal pour ses forges' };
+const HAMLET_TEXT: Record<Need, string> = { nourriture: 'pour chasser et cueillir', eau: 'près de l’eau', toit: 'pour couper du bois', vêtements: 'pour les peaux', outils: 'pour la pierre', sel: 'pour le sel', métal: 'pour le métal' };
+const MINE_TEXT: Record<Ore, string> = { copper: 'mine de cuivre', tin: 'mine d’étain', iron: 'mine de fer', salt: 'où l’on récolte le sel' };
 
 const days = (n: number) => `${Math.max(1, n)} jour${n > 1 ? 's' : ''}`;
 
@@ -472,6 +494,7 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('mountain', 16), 'Paysage : la planète telle qu’elle est.')}
       ${row(icon('flag', 16), 'Territoires : qui tient quelles terres.')}
       ${row(icon('handshake', 16), 'Diplomatie : guerres, alliances, amitiés et méfiances. Touchez une tribu pour voir le monde à travers elle.')}
+      ${row(icon('pickaxe', 16), 'Ressources : où se trouvent le cuivre, l’étain, le fer et le sel. Qui n’en a pas doit en échanger, fonder un hameau de mineurs, ou se battre.')}
       ${row(icon('milestone', 16), 'Âges : plus c’est clair, plus la tribu est avancée.')}
     </ul>
     <h3>Les âges</h3>

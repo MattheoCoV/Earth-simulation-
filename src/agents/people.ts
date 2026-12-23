@@ -28,6 +28,10 @@ import { type Monument, dailyMonuments, freshMonuments } from '../society/monume
 import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
+import { type Kit, dailyArms, freshArms } from '../society/arms';
+import { type Feud, freshFeuds } from '../society/feuds';
+import { type Aim, type Hostage, NO_PACT, type PactView, freshPacts, hostageLine, pactView } from '../society/pacts';
+import { type Ore, freshOres } from '../society/ores';
 import { freshMaterials, performHaul } from '../society/materials';
 import { NO_STOCK, stockView, type StockView } from '../society/stock';
 import { type PolityView, type Rule, type Temper, NO_POLITY, dailyPolity, freshPolity, polityView } from '../society/polity';
@@ -285,7 +289,6 @@ export interface Tribe {
   /** Armes, chevaux et sièges (voir society/war.ts, qui explique chaque valeur). */
   arms: number;
   horses: number;
-  tin: boolean;
   besieged: number;
   warTold: number;
   /** Qui gouverne et selon quelles lois (voir society/polity.ts, laws.ts et bondage.ts, qui expliquent chaque valeur). */
@@ -352,6 +355,23 @@ export interface Tribe {
   carried: boolean;
   wonOver: number;
   needTold: Record<string, number>;
+  /** Buts de guerre, otages, paroles trahies, peuples qui se mêlent (voir society/pacts.ts). */
+  aims: Record<number, Aim>;
+  tally: Record<number, number>;
+  hostages: Hostage[];
+  broken: number;
+  blend: number;
+  sentAt: number;
+  /** Bêtes volées et sang versé, pas encore réglés (voir society/feuds.ts). */
+  feuds: Record<number, Feud>;
+  prowled: number;
+  /** Métal et sel gardés, gisements à portée (voir society/ores.ts) ; lances, arcs, boucliers (voir society/arms.ts). */
+  ores: Record<Ore, number>;
+  lodes: Ore[];
+  kit: Kit;
+  speared: number;
+  bowed: number;
+  kitTold: number;
   /** Bois, pierre et argile gardés au camp, en charges (voir society/materials.ts). */
   wood: number;
   stone: number;
@@ -1073,8 +1093,9 @@ export function updatePeople(
     growLand(people, land, world, Math.floor(day));
     dailyNeeds(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyFarms(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyArms(people, rng, chronicle, tick, Math.floor(day));
     dailyDiplomacy(people, rng, chronicle, tick, W);
-    dailyWar(people, world, climate, rng, chronicle, tick, Math.floor(day));
+    dailyWar(people, world, climate, rng, chronicle, tick);
     dailySea(people, rng, chronicle, tick, Math.floor(day), W, H);
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
     dailyLords(people, rng, chronicle, tick, Math.floor(day));
@@ -1167,8 +1188,9 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       const hunters = 1 + countNear(people, i, NEAR, 5, Action.Hunt);
       // Une pointe de pierre aide à tuer, une lame à découper : plus de viande par bête.
       const tool = toolBonus(people, i);
-      // Un épieu durci au feu, puis l'arc, qui tue de loin.
-      const weapon = (people.know.spear[i] >= KNOWS ? 1.25 : 1) * (people.know.bow[i] >= KNOWS ? 1.4 : 1) * (people.know.bronze[i] >= KNOWS ? 1.25 : people.know.copper[i] >= KNOWS ? 1.1 : 1);
+      // Un épieu durci au feu, puis l'arc, qui tue de loin ; encore faut-il avoir le sien (voir society/arms.ts).
+      const band = people.tribes[people.tribe[i]];
+      const weapon = (people.know.spear[i] >= KNOWS ? 1 + 0.25 * band.speared : 1) * (people.know.bow[i] >= KNOWS ? 1 + 0.4 * band.bowed : 1) * (people.know.bronze[i] >= KNOWS ? 1.25 : people.know.copper[i] >= KNOWS ? 1.1 : 1);
       const chance = climate.game[tile] * 0.25 * (1 + 0.5 * (hunters - 1)) * (0.7 + 0.6 * (1 - people.caution[i])) * (1 + 0.5 * tool) * weapon;
       if (rng.chance(chance)) {
         let food = 1.2 * (1 + 0.3 * tool);
@@ -1441,6 +1463,10 @@ export function freshTribeState() {
     ...freshPolity(),
     ...freshNeeds(),
     ...freshMaterials(),
+    ...freshPacts(),
+    ...freshFeuds(),
+    ...freshOres(),
+    ...freshArms(),
     ruler: -1,
     dynasty: 0,
   };
@@ -1647,6 +1673,8 @@ export interface TribeView {
   ties: TieView[];
   realm: RealmView;
   sea: SeaView;
+  /** Ce qu'elle veut de ses guerres, ses otages, ce que vaut sa parole. */
+  pacts: PactView;
   /** Qui décide, les lois écrites, ceux qui ont perdu leur liberté. */
   polity: PolityView;
   /** Son trésor, son marché, la monnaie qu'elle utilise. */
@@ -1694,7 +1722,7 @@ export interface TribeView {
   hardship: string[];
   /** Ce qui lui manque et ce qu'elle y fait ; ses hameaux, loin du village. */
   needs: NeedView[];
-  hamlets: { x: number; y: number; need: Need }[];
+  hamlets: { x: number; y: number; need: Need; ore: Ore | '' }[];
   /** Ses fermes loin du village, et combien de maisons elles ont. */
   farms: { x: number; y: number; homes: number }[];
   /** Ses moulins et ses charrettes. */
@@ -1771,6 +1799,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       ties: [],
       realm: NO_REALM,
       sea: NO_SEA,
+      pacts: NO_PACT,
       polity: NO_POLITY,
       money: NO_MONEY,
       faiths: [],
@@ -1814,6 +1843,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.ties = ties(p, t);
     v2.realm = realmView(p, t);
     v2.sea = seaView(p, t);
+    v2.pacts = pactView(p, t);
     v2.polity = polityView(p, t);
     v2.money = moneyView(p, t);
     v2.stock = stockView(p, t);
@@ -1824,7 +1854,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);
     v2.mill = millView(t);
-    v2.hamlets = t.hamlets.map(({ x, y, need }) => ({ x, y, need }));
+    v2.hamlets = t.hamlets.map(({ x, y, need, ore }) => ({ x, y, need, ore }));
     v2.farms = t.farms.map(({ x, y, homes }) => ({ x, y, homes }));
     v2.found = foundLine(t);
     v2.age = AGES[t.age];
@@ -1869,7 +1899,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
     v.fame.push(full ? p.fame[i] ?? '' : '');
     v.job.push(!full ? '' : JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
-    v.status.push(!full ? '' : statusLine(p, i, tick));
+    v.status.push(!full ? '' : statusLine(p, i, tick) || hostageLine(p, i));
     v.bound[k] = p.status[i];
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;

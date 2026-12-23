@@ -1,4 +1,6 @@
 import type { TribeView } from '../agents/people';
+import { CREW, PIECES, PIECE_NAMES, type Piece } from '../society/arms';
+import { ORES, ORE_NAMES } from '../society/ores';
 import { MATERIALS, type Material, around } from '../society/materials';
 import type { World } from '../world/world';
 import { icon } from './icons';
@@ -37,17 +39,31 @@ function reserves(t: TribeView): string[] {
   return out;
 }
 
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+const PIECE_ICON: Record<Piece, string> = { spears: 'swords', bows: 'swords', slings: 'swords', shields: 'shield', armour: 'shield', chariots: 'paw-print' };
+const PIECE_NOTE: Partial<Record<Piece, string>> = { chariots: `Deux chevaux et ${CREW} personnes par char`, shields: 'De bois et de cuir : ils arrêtent les flèches', armour: 'De cuir épais' };
+
+/** Le métal et le sel : ce qu'elle garde, et s'il y a une mine à portée. */
+function ores(t: TribeView): string[] {
+  const s = t.stock;
+  return ORES.filter((o) => s.ores[o] >= 1 || (s.lodes.includes(o) && (o === 'salt' ? t.village : t.metal !== 'métal'))).map((o) =>
+    row(o === 'salt' ? 'box' : 'mountain', cap(ORE_NAMES[o]), s.ores[o] < 1 ? 'aucune réserve' : some(s.ores[o], o === 'salt' ? 'pain' : 'lingot'), s.lodes.includes(o) ? (o === 'salt' ? 'Elle en récolte sur ses terres' : 'Il y a une mine sur ses terres') : o === 'salt' ? 'Il vient d’ailleurs. La viande salée se garde deux fois plus longtemps' : 'Il vient d’ailleurs'),
+  );
+}
+
 /** Les armes qu'elle a. */
 function weapons(t: TribeView): string[] {
   const s = t.stock, out: string[] = [];
   const metal = s.armsHome + s.armsAway;
   if (metal || t.metal !== 'métal') {
     const where = s.armsAway ? `${num(s.armsHome)} au village, ${num(s.armsAway)} avec l’armée` : '';
-    const tin = t.metal === 'bronze' && !s.tin ? 'Il manque de l’étain pour en couler d’autres' : '';
-    out.push(row('swords', `Armes de ${t.metal}`, metal ? num(metal) : 'aucune', [where, tin].filter(Boolean).join('. ')));
+    const lack = s.missing ? `Il manque ${s.missing === 'tin' ? 'de l’étain' : `du ${ORE_NAMES[s.missing]}`} pour en forger d’autres` : '';
+    out.push(row('swords', `Armes ${t.metal === 'fer' ? 'de fer' : `de ${t.metal}`}`, metal ? num(metal) : 'aucune', [where, lack].filter(Boolean).join('. ')));
   }
-  if (s.bows) out.push(row('swords', 'Arcs', num(s.bows)));
-  if (s.spears) out.push(row('swords', 'Lances', num(s.spears)));
+  for (const k of PIECES) {
+    const here = Math.floor(s.kit[k]), away = Math.floor(s.kitAway[k]);
+    if (here + away) out.push(row(PIECE_ICON[k], cap(PIECE_NAMES[k][1]), num(here + away), [away ? `${num(here)} au village, ${num(away)} avec l’armée` : '', PIECE_NOTE[k] ?? ''].filter(Boolean).join('. ')));
+  }
   if (s.rams) out.push(row('shield', 'Béliers', 'sait en bâtir', 'On les construit sur place, pendant un siège'));
   return out;
 }
@@ -74,7 +90,7 @@ function richness(t: TribeView, world: World, what: Material): string {
 
 export function stockBlock(t: TribeView, world: World | null): string {
   if (!t.population) return '';
-  const kept = [...reserves(t), ...materials(t, world)], arms = weapons(t);
+  const kept = [...reserves(t), ...materials(t, world), ...ores(t)], arms = weapons(t);
   return `<h3>Ses réserves</h3>
     ${kept.length ? `<ul class="stock">${kept.join('')}</ul>` : '<p class="sub">Rien d’avance : elle vit au jour le jour.</p>'}
     <h3>Ses armes</h3>

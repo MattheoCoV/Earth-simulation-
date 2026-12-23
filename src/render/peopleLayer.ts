@@ -15,7 +15,7 @@ import { Gear } from '../society/war';
 import { drawStall, stalls } from './market';
 import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawWheel, wheelSpot, wheelTurn } from './mills';
 import { MONUMENT_SIZE, STELE, UNDYED, drawStele } from './civic';
-import { thrustOf, drawArms, drawCampThing, drawHelmet, drawHorse, sideOf, type CampThing } from './armies';
+import { thrustOf, drawArms, drawCampThing, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
 
 /** En dessous de ce zoom (pixels par case), on montre les tribus ; au-dessus, chaque habitant. */
@@ -676,6 +676,9 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   if (gear & Gear.Mounted) {
     drawHorse(ctx, x, y, H, facing, pose === 'walk', s.time, id);
     y -= H * 0.42;
+  } else if (gear & Gear.Chariot) {
+    drawChariot(ctx, x, y, H, facing, pose === 'walk', t.color, s.time, id);
+    y -= H * 0.34;
   }
 
   // Repères du corps selon la pose (y vers le haut = négatif).

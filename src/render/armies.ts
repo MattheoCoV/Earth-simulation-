@@ -402,8 +402,67 @@ export function drawHorse(ctx: CanvasRenderingContext2D, x: number, y: number, H
 /** Le geste de celui qui se bat (-1 : ramassé derrière son bouclier, 1 : fendu en avant). */
 export const thrustOf = (id: number, time: number) => Math.sin(time * 0.012 + hash(id, 9) * 6);
 
-/** Lance, bouclier aux couleurs de la tribu, et l'enseigne de celui qui mène. (sx, sy) : l'épaule. */
+/** Un char : deux chevaux, une caisse légère et ses roues à rayons. (x, y) : le sol sous celui qui se tient dessus. */
+export function drawChariot(ctx: CanvasRenderingContext2D, x: number, y: number, H: number, facing: number, moving: boolean, color: [number, number, number], time: number, id: number): void {
+  const f = facing;
+  drawHorse(ctx, x + f * H * 1.25, y - H * 0.08, H * 0.92, f, moving, time, id + 7);
+  drawHorse(ctx, x + f * H * 1.15, y + H * 0.05, H * 0.92, f, moving, time, id);
+  ctx.strokeStyle = 'rgb(92,66,40)';
+  ctx.lineWidth = Math.max(1, H * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(x, y - H * 0.34);
+  ctx.lineTo(x + f * H * 1.2, y - H * 0.46);
+  ctx.stroke();
+  ctx.fillStyle = `rgb(${color.map((c) => Math.round(c * 0.75 + 30)).join(',')})`;
+  ctx.strokeStyle = 'rgb(60,42,28)';
+  ctx.lineWidth = Math.max(1, H * 0.04);
+  ctx.beginPath();
+  ctx.moveTo(x - f * H * 0.3, y - H * 0.3);
+  ctx.lineTo(x + f * H * 0.28, y - H * 0.3);
+  ctx.quadraticCurveTo(x + f * H * 0.42, y - H * 0.6, x + f * H * 0.26, y - H * 0.74);
+  ctx.lineTo(x + f * H * 0.16, y - H * 0.4);
+  ctx.lineTo(x - f * H * 0.3, y - H * 0.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  const r = H * 0.27, turn = moving ? time * 0.01 * f : 0;
+  ctx.lineWidth = Math.max(1, H * 0.05);
+  ctx.beginPath();
+  ctx.arc(x, y - r, r, 0, Math.PI * 2);
+  for (let k = 0; k < 4; k++) {
+    const a = turn + (k * Math.PI) / 4;
+    ctx.moveTo(x - Math.cos(a) * r, y - r - Math.sin(a) * r);
+    ctx.lineTo(x + Math.cos(a) * r, y - r + Math.sin(a) * r);
+  }
+  ctx.stroke();
+}
+
+/** Un arc tenu devant soi, bandé quand on se bat. */
+function drawBow(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, time: number, id: number): void {
+  const hx = sx + facing * H * 0.34, hy = sy + H * 0.12, pull = fighting ? (0.5 + 0.5 * thrustOf(id, time)) * H * 0.22 : 0;
+  ctx.strokeStyle = 'rgb(122,84,46)';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(1, H * 0.055);
+  ctx.beginPath();
+  ctx.moveTo(hx - facing * H * 0.1, hy - H * 0.42);
+  ctx.quadraticCurveTo(hx + facing * H * 0.16, hy, hx - facing * H * 0.1, hy + H * 0.42);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(236,226,204,0.9)';
+  ctx.lineWidth = Math.max(0.6, H * 0.02);
+  ctx.beginPath();
+  ctx.moveTo(hx - facing * H * 0.1, hy - H * 0.42);
+  ctx.lineTo(hx - facing * (H * 0.1 + pull), hy);
+  ctx.lineTo(hx - facing * H * 0.1, hy + H * 0.42);
+  if (fighting) {
+    ctx.moveTo(hx - facing * (H * 0.1 + pull), hy);
+    ctx.lineTo(hx + facing * H * 0.22, hy);
+  }
+  ctx.stroke();
+}
+
+/** Lance ou arc, bouclier aux couleurs de la tribu, et l'enseigne de celui qui mène. (sx, sy) : l'épaule. */
 export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, color: [number, number, number], gear: number, time: number, id: number): void {
+  if (gear & Gear.Bow) return drawBow(ctx, sx, sy, H, facing, fighting, time, id);
   const thrust = fighting ? thrustOf(id, time) * H * 0.16 : 0;
   const metal = gear & Gear.Helmet ? 'rgb(206,190,150)' : 'rgb(150,146,140)';
   const [ax, ay, bx, by] = fighting
@@ -446,6 +505,7 @@ export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, 
     ctx.fill();
     ctx.stroke();
   }
+  if (!(gear & Gear.Shield)) return;
   const cx = sx + facing * H * 0.16, cy = sy + H * 0.2;
   ctx.fillStyle = `rgb(${color.join(',')})`;
   ctx.beginPath();

@@ -270,16 +270,19 @@ export class People3D {
       q.setFromAxisAngle(up, cur);
       s.setScalar(size);
       B.compose(p, q, s);
+      const tc = v.bound[k] === 1 ? UNDYED : tribe.color;
       if (rides) {
         this.arms?.horse(B, moving, f.time, id);
         B.multiply(T.makeTranslation(0, 0.42, 0));
+      } else if (gear & Gear.Chariot && pose !== 'lie') {
+        this.arms?.chariot(B, tc, moving, f.time, id);
+        B.multiply(T.makeTranslation(0, 0.38, 0));
       }
       Hf.copy(B).multiply(T.makeTranslation(0, hip, 0));
       if (roll) Hf.multiply(R.makeRotationX(roll));
 
       const skin = SKIN[Math.floor(hash(v.tribe[k] * 7 + 1, 2) * 3 + hash(id, 1) * 2.99) % SKIN.length];
       const hair = age > 30 && hash(id, 4) < (age - 30) / 12 ? ([176, 172, 166] as const) : HAIR[Math.floor(hash(id, 6) * HAIR.length)];
-      const tc = v.bound[k] === 1 ? UNDYED : tribe.color;
       this.skirt.add(Hf, 96 + tc[0] * 0.3, 70 + tc[1] * 0.3, 44 + tc[2] * 0.3);
       for (const side of [-1, 1]) {
         M.copy(Hf).multiply(T.makeTranslation(side * 0.07, 0, 0)).multiply(R.makeRotationX(side < 0 ? l1 : l2));
