@@ -26,11 +26,13 @@ import { drawTerritory, territoryOutlines, type Outline } from './render/territo
 import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
+import { PlanetsPanel } from './ui/planets';
+import { cards } from './worker/shelf';
 import type { ClimateView } from './climate/climate';
 import { type World, tileIndex } from './world/world';
 import { waterways } from './world/waterways';
 import type { Biome } from './world/biomes';
-import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
+import type { FromWorker, Page, Snapshot, ToWorker } from './worker/protocol';
 import type { Look, Quality, View3D } from './render3d/view3d';
 import { listModels, loadSettings, saveSettings } from './llm/ollama';
 import { deliberate, tellSaga } from './llm/council';
@@ -283,8 +285,30 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     void runCouncils();
     return;
   }
+  if (msg.type === 'saved') {
+    savedTick = msg.card.tick;
+    if (planets.current === msg.card.id) planets.warn('');
+    saveDone?.();
+    return;
+  }
+  if (msg.type === 'notSaved') {
+    planets.warn(msg.full ? "Il n'y a plus assez de place sur cet appareil pour garder cette planète. En effacer une, ou la garder dans un fichier." : "Ce navigateur n'a pas pu garder cette planète (navigation privée ?). Elle sera perdue en fermant la page.");
+    saveDone?.();
+    return;
+  }
+  if (msg.type === 'lost') {
+    // Illisible : on ne reste pas devant un écran vide.
+    newWorld();
+    if (planetsEl.hidden) void planets.toggle();
+    planets.say("Cette planète n'a pas pu reprendre : ses données sont abîmées, ou elles viennent d'une version trop différente du site. En voici une nouvelle.");
+    return;
+  }
   if (msg.type === 'world') {
     world = msg.world;
+    latest = null;
+    savedTick = -1;
+    settled = true;
+    store('planete', planets.current);
     outlines = [];
     rangeOutlines = [];
     currentSeed = msg.seed;
@@ -310,6 +334,13 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     chronicle.clear();
     battleBanner.clear();
     history.clear();
+    resumed = msg.page ?? null;
+    if (resumed) {
+      chronicle.restore(resumed.chronicle);
+      history.restore(resumed.history);
+      send({ type: 'setSpeed', speed: resumed.speed });
+      send({ type: 'setPaused', paused: resumed.paused });
+    }
     dirty = true;
   } else if (msg.type === 'climate') {
     if (!world || msg.seed !== currentSeed) return;
@@ -350,7 +381,11 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (mapTribe >= 0 && !msg.people.tribes[mapTribe]?.population) mapTribe = -1;
     updateMapKey();
     // Nouvelle planète : on commence en regardant la première tribu.
-    if (first && msg.people.tribes.length) focusTribe(0, false);
+    // Une planète reprise : on revient où on regardait.
+    if (first && resumed?.camera && camera) {
+      Object.assign(camera, resumed.camera);
+      camera.setViewport(canvas.clientWidth, canvas.clientHeight);
+    } else if (first && msg.people.tribes.length) focusTribe(0, false);
     updateControls();
     battleBanner.update(msg.people, msg.battle, msg.watching, msg.pace <= DAYLIGHT_MAX_TPS);
     if (selectedPerson >= 0) {
@@ -432,7 +467,8 @@ canvas.addEventListener('pointermove', stopFollowing);
 host3d.addEventListener('pointermove', stopFollowing);
 
 function newWorld() {
-  loadingEl.hidden = false;
+  leave(newId());
+  loadingEl.textContent = 'Création du monde…';
   send({ type: 'init', seed: askedSeed || randomSeed() });
   send({ type: 'setAi', on: ai.on && !!ai.model });
   sagas.clear();
@@ -440,7 +476,76 @@ function newWorld() {
   councilQueue.length = 0;
   askedSeed = 0;
 }
-newWorld();
+
+// --- Les planètes gardées : rangées toutes seules, reprises où on les a laissées. ---
+const planetsEl = document.querySelector<HTMLElement>('#planets')!;
+const planets = new PlanetsPanel(planetsEl);
+/** Heure de jeu de la dernière sauvegarde, et ce que la page avait retenu de la planète reprise. */
+let savedTick = -1;
+/** Une planète est bien arrivée à l'écran (faux entre deux planètes). */
+let settled = false;
+let resumed: Page | null = null;
+let saveDone: (() => void) | null = null;
+const SAVE_EVERY_MS = 30_000;
+const newId = () => `${Date.now().toString(36)}-${randomSeed().toString(36)}`;
+
+/** Range la planète en cours, si elle a vécu depuis la dernière fois. */
+function savePlanet(): Promise<void> {
+  if (!latest || !settled || latest.tick === savedTick) return Promise.resolve();
+  const living = latest.people.tribes.filter((t) => t.population > 0).sort((a, b) => b.population - a.population);
+  const [all, major] = chronicle.pack();
+  const population = living.reduce((n, t) => n + t.population, 0);
+  const card = { id: planets.current, seen: Date.now(), population, tribes: living.length, first: living[0]?.name ?? '', age: living[0]?.age ?? '' };
+  const view = camera && { cx: camera.cx, cy: camera.cy, zoom: camera.zoom };
+  const told = all.length ? all[all.length - 1].id : -1;
+  send({ type: 'save', card, page: { chronicle: [all, major], history: history.pack(), camera: view, told, speed: skipSpeed ?? latest.speed, paused: latest.paused } });
+  // Une sauvegarde qui ne répond pas ne bloque rien.
+  return new Promise((ok) => {
+    const timer = setTimeout(ok, 5000);
+    saveDone = () => (clearTimeout(timer), ok());
+  });
+}
+
+/** Quitte la planète en cours (elle est rangée) pour celle-ci. */
+function leave(id: string) {
+  void savePlanet();
+  settled = false;
+  planets.current = id;
+  loadingEl.hidden = false;
+}
+
+function resume(id: string, file?: Uint8Array<ArrayBuffer>) {
+  leave(id);
+  loadingEl.textContent = 'Retour sur la planète…';
+  send({ type: 'resume', id, file });
+  send({ type: 'setAi', on: ai.on && !!ai.model });
+  sagas.clear();
+  aiJournal = [];
+  councilQueue.length = 0;
+}
+
+planets.onNew = newWorld;
+planets.onResume = (id) => resume(id);
+planets.onFile = (bytes) => resume(newId(), bytes);
+planets.onSave = savePlanet;
+setInterval(() => {
+  if (!document.hidden) void savePlanet();
+}, SAVE_EVERY_MS);
+// Sur téléphone, une page cachée peut être fermée sans prévenir : c'est le dernier moment sûr pour ranger.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) void savePlanet();
+});
+window.addEventListener('pagehide', () => void savePlanet());
+
+/** À l'ouverture : la planète d'un lien, sinon celle qu'on regardait, sinon une nouvelle. */
+async function start() {
+  const kept = askedSeed ? [] : await cards().catch(() => []);
+  const last = kept.find((c) => c.id === stored('planete')) ?? kept[0];
+  if (last) resume(last.id);
+  else newWorld();
+  // Le navigateur ne doit pas faire de la place en jetant des planètes. (Firefox poserait la question : on ne l'embête pas.)
+  if (!/firefox/i.test(navigator.userAgent)) void navigator.storage?.persist?.().catch(() => false);
+}
 
 function onTap(sx: number, sy: number) {
   if (!camera || !world) return;
@@ -1007,9 +1112,15 @@ history.onPick = (id) => {
     }).observe(a, { attributes: true, attributeFilter: ['hidden'] });
   watch(historyEl, chronicleEl);
   watch(chronicleEl, historyEl);
+  // Les planètes aussi, par-dessus la fiche.
+  for (const el of [historyEl, chronicleEl]) watch(planetsEl, el);
+  for (const el of [historyEl, chronicleEl, inspectorEl]) watch(el, planetsEl);
+  new MutationObserver(() => {
+    if (!planetsEl.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
+  }).observe(planetsEl, { attributes: true, attributeFilter: ['hidden'] });
 }
 document.querySelector('#chronicle-btn')!.innerHTML = `${icon('book-open', 20)}<span class="label">Chronique</span>`;
-newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Nouvelle planète</span>`;
+newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Planètes</span>`;
 // Sur téléphone, la fiche et la chronique occupent la même place : en ouvrir une ferme l'autre.
 {
   const narrow = window.matchMedia('(max-width: 720px)');
@@ -1035,7 +1146,7 @@ newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Nouvelle planè
 playBtn.addEventListener('click', () => {
   if (latest) send({ type: 'setPaused', paused: !latest.paused });
 });
-newWorldBtn.addEventListener('click', newWorld);
+newWorldBtn.addEventListener('click', () => void planets.toggle());
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
@@ -1258,3 +1369,4 @@ function frame(now: number) {
 }
 requestAnimationFrame(render);
 void setMode(mode3d);
+void start();

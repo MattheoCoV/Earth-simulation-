@@ -132,6 +132,21 @@ export class HistoryView {
     if (!this.panel.hidden) this.render();
   }
 
+  /** Les courbes et les repères, pour les retrouver plus tard. */
+  pack(): unknown {
+    return { samples: this.samples, marks: this.marks.map((m) => ({ ...m, kind: MARKS[m.kind].label })) };
+  }
+
+  restore(saved: unknown): void {
+    this.clear();
+    const s = saved as { samples: Sample[]; marks: { tick: number; kind: string; text: string; tribe: number }[] };
+    this.samples = s.samples;
+    // La liste des repères peut avoir changé depuis : on les retrouve par leur nom.
+    this.marks = s.marks.map((m) => ({ ...m, kind: MARKS.findIndex((k) => k.label === m.kind) })).filter((m) => m.kind >= 0);
+    this.lastSample = this.samples.length ? Math.floor(this.samples[this.samples.length - 1].tick / (SAMPLE_DAYS * TICKS_PER_DAY)) : -1;
+    if (!this.panel.hidden) this.render();
+  }
+
   /** Un nouvel état de la simulation : un point par mois de jeu. */
   record(tick: number, tribes: Tribe[]): void {
     this.tribes = tribes;

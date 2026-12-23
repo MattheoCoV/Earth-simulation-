@@ -52,6 +52,18 @@ export class ChronicleView {
     if (!this.panel.hidden) this.renderPanel();
   }
 
+  /** Ce que la page a déjà raconté, pour le retrouver plus tard. */
+  pack(): ChronicleEvent[][] {
+    return [this.all, this.major];
+  }
+
+  restore([all, major]: ChronicleEvent[][]): void {
+    this.clear();
+    this.all.push(...all);
+    this.major.push(...major);
+    if (!this.panel.hidden) this.renderPanel();
+  }
+
   add(events: ChronicleEvent[]): void {
     if (!events.length) return;
     this.all.push(...events);
