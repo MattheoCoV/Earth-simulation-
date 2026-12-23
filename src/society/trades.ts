@@ -1,3 +1,5 @@
+import type { World } from '../world/world';
+import { performHaul, potterCost, siteCost, smithCost, supply } from './materials';
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -8,7 +10,7 @@ import { isCaptive, isFree, isHired } from './bondage';
 import { LEVY_CAP, hasLaw, wrong } from './laws';
 import { head, shake, title, vacancy, will } from './polity';
 import { building, raiseMonument } from './monuments';
-import { forgeArms, metalOf } from './war';
+import { forgeArms, metalOf, needsArms } from './war';
 
 /**
  * Greniers et métiers.
@@ -161,16 +163,27 @@ export function takeLevy(t: Tribe, food: number, free = true): void {
 }
 
 /** Une heure de travail à son métier. */
-export function performWork(p: People, i: number, t: Tribe, rng: Rng): void {
+export function performWork(p: People, i: number, t: Tribe, world: World, rng: Rng): void {
   honor(p, i, 0.00015);
   switch (p.job[i] as Job) {
     case Job.Potter:
+      // Assez de jarres pour tous : au lieu d'user de l'argile, on refait le tas.
+      if (t.jars >= 5 * t.population - 1) {
+        performHaul(t, world);
+        break;
+      }
+      if (!supply(t, world, potterCost)) break;
       t.jars = Math.min(5 * t.population, t.jars + 0.06);
       learn(p, i, 'pottery', 0.001);
       if (rng.chance(0.05)) teach(p, i, 'pottery', rng);
       break;
     case Job.Smith: {
       const metal = p.know.iron[i] >= KNOWS ? 'iron' : p.know.bronze[i] >= KNOWS ? 'bronze' : p.know.copper[i] >= KNOWS ? 'copper' : 'polish';
+      if (t.tools >= 0.5 * t.population - 1 && (metal === 'polish' || !needsArms(t))) {
+        performHaul(t, world);
+        break;
+      }
+      if (!supply(t, world, smithCost(metal !== 'polish'))) break;
       t.tools = Math.min(0.5 * t.population, t.tools + 0.03);
       if (metal !== 'polish') forgeArms(t);
       learn(p, i, metal, 0.001);
@@ -207,7 +220,8 @@ export function performWork(p: People, i: number, t: Tribe, rng: Rng): void {
 }
 
 /** Bâtir le grenier, le temple ou le palais avec le bois et la terre des environs. */
-export function performRaise(p: People, i: number, t: Tribe, chronicle: Chronicle, tick: number): void {
+export function performRaise(p: People, i: number, t: Tribe, world: World, chronicle: Chronicle, tick: number): void {
+  if (!supply(t, world, siteCost(world, t))) return;
   learn(p, i, 'build', 0.005);
   if (t.site === 'grenier') {
     t.granary = Math.min(1, t.granary + 0.001);

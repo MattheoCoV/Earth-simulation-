@@ -1,6 +1,6 @@
 import type { TribeView } from '../agents/people';
-import { nearestStone } from '../mind/tools';
-import { tileIndex, type World } from '../world/world';
+import { MATERIALS, type Material, around } from '../society/materials';
+import type { World } from '../world/world';
 import { icon } from './icons';
 
 /** Les réserves et les armes d'une tribu, dans sa fiche. */
@@ -52,20 +52,31 @@ function weapons(t: TribeView): string[] {
   return out;
 }
 
-/** Le bois et la pierre ne se gardent pas : on va les prendre autour du camp. */
-export function aroundLine(t: TribeView, world: World): string {
-  const at = tileIndex(world, t.campX, t.campY);
-  const much = (v: number) => (v > 150 ? 'en abondance' : v > 60 ? 'assez' : v > 20 ? 'peu' : 'presque pas');
-  const stone = Math.max(world.stone[at], nearestStone(world, at) ? 81 : 0);
-  return `Autour du camp : du bois ${much(world.wood[at])}, de la pierre ${much(stone)}${t.stock.tin && t.metal !== 'métal' ? ', et de l’étain à portée' : ''}. On les prend sur place, sans les mettre en réserve.`;
+const MATERIAL: Record<Material, [icon: string, name: string]> = { wood: ['tree', 'Bois'], stone: ['mountain', 'Pierre'], clay: ['box', 'Argile'] };
+
+/** Bois, pierre, argile : ce qu'il y a au tas, et si le pays en donne. */
+function materials(t: TribeView, world: World | null): string[] {
+  const out: string[] = [];
+  for (const what of MATERIALS) {
+    const { have, goal } = t.stock.materials[what];
+    if (have < 1 && goal <= 0) continue;
+    const near = world ? richness(t, world, what) : '';
+    out.push(row(MATERIAL[what][0], MATERIAL[what][1], have < 1 ? 'aucune charge' : some(have, 'charge'), near, goal > 0 ? have / goal : -1, have < 0.2 * goal));
+  }
+  return out;
+}
+
+/** Ce qu'on trouve autour du camp. */
+function richness(t: TribeView, world: World, what: Material): string {
+  const v = around(world, t, what);
+  return `${v > 0.55 ? 'Il y en a beaucoup' : v > 0.25 ? 'Il y en a' : v > 0.12 ? 'Il y en a peu' : 'Il n’y en a presque pas'} autour du camp`;
 }
 
 export function stockBlock(t: TribeView, world: World | null): string {
   if (!t.population) return '';
-  const kept = reserves(t), arms = weapons(t);
+  const kept = [...reserves(t), ...materials(t, world)], arms = weapons(t);
   return `<h3>Ses réserves</h3>
     ${kept.length ? `<ul class="stock">${kept.join('')}</ul>` : '<p class="sub">Rien d’avance : elle vit au jour le jour.</p>'}
-    ${world ? `<p class="sub around">${aroundLine(t, world)}</p>` : ''}
     <h3>Ses armes</h3>
     ${arms.length ? `<ul class="stock">${arms.join('')}</ul>` : `<p class="sub">Pas encore d’armes${t.stock.equipped ? ', seulement ses outils de pierre' : ''}.</p>`}`;
 }

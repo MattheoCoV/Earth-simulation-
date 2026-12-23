@@ -27,6 +27,7 @@ import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '.
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
 import { type Union, dailyLords, freshLords } from '../society/lords';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
+import { freshMaterials, performHaul } from '../society/materials';
 import { NO_STOCK, stockView, type StockView } from '../society/stock';
 import { type PolityView, type Rule, type Temper, NO_POLITY, dailyPolity, freshPolity, polityView } from '../society/polity';
 import type { Law, LawKind } from '../society/laws';
@@ -84,6 +85,7 @@ export enum Action {
   Defend,
   Assemble,
   Fallen,
+  Haul,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -124,6 +126,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.Defend]: 'se tient prêt, en armes',
   [Action.Assemble]: 'prend part aux décisions',
   [Action.Fallen]: 'est à terre, blessé au combat',
+  [Action.Haul]: 'rapporte des matériaux au camp',
 };
 
 export enum Cause {
@@ -335,6 +338,10 @@ export interface Tribe {
   carried: boolean;
   wonOver: number;
   needTold: Record<string, number>;
+  /** Bois, pierre et argile gardés au camp, en charges (voir society/materials.ts). */
+  wood: number;
+  stone: number;
+  clay: number;
 }
 
 /** Premières rencontres d'une tribu avec le feu. */
@@ -1006,11 +1013,12 @@ export function updatePeople(
       if (q > 0 && (BRIEF.has(people.action[i]) || (WALKING.has(people.action[i]) && arrivedAt(people, i)))) think(here);
       if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, here, chronicle, tick, step))
         if (people.action[i] === Action.MakeClothes) performMakeClothes(people, i, rng);
-        else if (people.action[i] === Action.Work) performWork(people, i, tribe, rng);
-        else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) performRaise(people, i, tribe, chronicle, tick);
+        else if (people.action[i] === Action.Work) performWork(people, i, tribe, world, rng);
+        else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) performRaise(people, i, tribe, world, chronicle, tick);
         else if (people.action[i] === Action.Build || (people.action[i] === Action.Shelter && people.kBuild[i] < KNOWS && world.wood[here] > 40))
           // En se serrant contre le froid, on peut avoir l'idée d'appuyer des branches pour couper le vent.
           performBuild(people, i, tribe, world, here, rng, chronicle, tick);
+        else if (people.action[i] === Action.Haul) performHaul(tribe, world);
         else if (people.action[i] === Action.Store) performStore(people, i, tribe, rng, chronicle, tick);
         else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
         else if (people.action[i] === Action.Sow) performSow(people, i, tribe, rng);
@@ -1354,6 +1362,8 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   // Avec des bêtes pour les porter, les tentes suivent.
   tribe.shelter = tribe.herd >= 3 && !(tribe.fireFirsts & FireFirst.Village) ? tribe.shelter * 0.6 : 0;
   leaveHamlets(tribe);
+  // Le tas de bois et de pierre reste où il est : c'est trop lourd.
+  tribe.wood = tribe.stone = tribe.clay = 0;
   // Les réserves sèches se portent ; un tas de nourriture fraîche reste sur place.
   if (!(people.members[tribe.id] ?? []).some((j) => people.kDry[j] >= KNOWS)) tribe.store = 0;
   else tribe.store = Math.min(tribe.store, 0.3 * 2 * tribe.population);
@@ -1411,6 +1421,7 @@ export function freshTribeState() {
     ...freshWar(),
     ...freshPolity(),
     ...freshNeeds(),
+    ...freshMaterials(),
     ruler: -1,
     dynasty: 0,
   };

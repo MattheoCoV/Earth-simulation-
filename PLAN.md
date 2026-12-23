@@ -294,7 +294,7 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
 ### Les réserves et les armes d'une tribu (Mat, 23/12)
 
 - La fiche de tribu montre ce qu'elle garde (viande, grain, bêtes, chevaux, peaux, outils, jarres, argent), en quantité et en jours de nourriture, puis ses armes, au village ou parties avec l'armée. On ne fait que compter ce que la simulation suit déjà (`society/stock.ts`, affiché par `ui/stock.ts`).
-- Le bois et la pierre ne sont pas gardés en réserve : la fiche dit ce qu'on en trouve autour du camp.
+- **Bois, pierre et argile** (`society/materials.ts`) sont de vrais tas au camp, comptés en charges (ce qu'une personne porte sur son dos). Les habitants les refont quand rien ne presse ; le grenier, le port, le rempart, le temple, le palais, les monuments, la forge, le potier et le feu en consomment. Si le tas est vide, l'ouvrier passe son heure à aller chercher ce qui manque. Une bande qui lève le camp laisse son tas derrière elle.
 - Lances et arcs : un par adulte qui sait le faire, comme à la chasse. Seules les armes de métal sont fabriquées, emportées et perdues une par une.
 
 ---

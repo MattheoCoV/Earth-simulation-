@@ -167,10 +167,13 @@ export function fighter(p: People, i: number): number {
   return trained * (p.sex[i] ? 1 : 0.6) * (1 + 0.5 * Math.min(1, p.tool[i] * 2)) * (0.6 + 0.6 * (1 - p.caution[i]));
 }
 
+/** Assez d'armes pour ceux qui se battent ? */
+export const needsArms = (t: Tribe) => t.arms < 0.35 * t.population;
+
 /** Une heure de forge : des armes, si l'on a le métal. Sans étain, un artisan du bronze ne coule presque rien. */
 export function forgeArms(t: Tribe): void {
   const metal = metalOf(t);
-  if (!metal || t.arms >= 0.35 * t.population) return;
+  if (!metal || !needsArms(t)) return;
   t.arms += metal === 'bronze' && !t.tin ? 0.002 : 0.012;
 }
 

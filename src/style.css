@@ -492,7 +492,6 @@ body:has(#history:not([hidden])) #map-tools { display: none; }
 #inspector .stock b { font-weight: 600; font-variant-numeric: tabular-nums; }
 #inspector .stock .note { grid-column: 2 / -1; color: var(--muted); font-size: 13px; }
 #inspector .stock .bar { grid-column: 2 / -1; margin-top: 3px; }
-#inspector .around { margin-top: 10px; font-size: 13px; }
 #inspector .doing-now { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: 13.5px; }
 #inspector .doing-now li { display: inline-flex; gap: 6px; padding: 4px 9px; border-radius: 6px; background: var(--panel-2); }
 #inspector .doing-now b { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }

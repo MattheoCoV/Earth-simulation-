@@ -1,6 +1,7 @@
 import type { People, Tribe } from '../agents/people';
 import { KNOWS } from '../mind/learning';
 import { STORE_PER_PERSON } from '../mind/store';
+import { type Material, wanted } from './materials';
 import { grainRoom } from './trades';
 
 /**
@@ -14,6 +15,8 @@ const RATION = 0.16;
 const GROWN = 12;
 
 export interface StockView {
+  /** Bois, pierre et argile au camp (en charges), et les réserves que l'on vise. */
+  materials: Record<Material, { have: number; goal: number }>;
   /** Viande et cueillette au camp, grain, provisions portées par chacun (en mesures). */
   food: number;
   grain: number;
@@ -46,12 +49,17 @@ export interface StockView {
 }
 
 export const NO_STOCK: StockView = {
+  materials: { wood: { have: 0, goal: 0 }, stone: { have: 0, goal: 0 }, clay: { have: 0, goal: 0 } },
   food: 0, grain: 0, carried: 0, foodDays: 0, grainDays: 0, foodFull: 0, grainFull: 0, jars: 0, hides: 0, clothed: 0, spareTools: 0, equipped: 0, adults: 0,
   spears: 0, bows: 0, armsHome: 0, armsAway: 0, horsesHome: 0, horsesAway: 0, rams: false, tin: false,
 };
 
 export function stockView(p: People, t: Tribe): StockView {
-  const v: StockView = { ...NO_STOCK, food: t.store, grain: t.grain, jars: Math.floor(t.jars), spareTools: Math.floor(t.tools), rams: t.found.includes('ram'), tin: t.tin };
+  const v: StockView = {
+    ...NO_STOCK,
+    materials: { wood: { have: t.wood, goal: wanted(t, 'wood') }, stone: { have: t.stone, goal: wanted(t, 'stone') }, clay: { have: t.clay, goal: wanted(t, 'clay') } },
+    food: t.store, grain: t.grain, jars: Math.floor(t.jars), spareTools: Math.floor(t.tools), rams: t.found.includes('ram'), tin: t.tin,
+  };
   for (const i of p.members[t.id] ?? []) {
     if (!p.alive[i]) continue;
     v.carried += p.provisions[i];

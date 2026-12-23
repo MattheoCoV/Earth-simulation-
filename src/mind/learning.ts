@@ -243,6 +243,7 @@ export function performFireAction(
       if (tribe.campFire <= 0) return true;
       if (rng.chance(wood * 1.3)) {
         tribe.campFire = Math.min(1, tribe.campFire + 0.3);
+        tribe.wood = Math.max(0, tribe.wood - 0.1);
         const first = p.kFeed[i] < KNOWS;
         learn(p, i, 'feed', first ? 0.5 : 0.08);
         teach(p, i, 'feed', rng);

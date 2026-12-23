@@ -25,11 +25,12 @@ describe('armes et chevaux', () => {
     // Une forge ne travaille le métal que si l'artisan sait le faire.
     const smith = p.members[A.id][0];
     p.job[smith] = Job.Smith;
+    A.wood = A.stone = 10;
     A.arms = 0;
-    performWork(p, smith, A, sim.rng);
+    performWork(p, smith, A, sim.world, sim.rng);
     expect(A.arms).toBe(0);
     p.know.iron[smith] = 0.9;
-    performWork(p, smith, A, sim.rng);
+    performWork(p, smith, A, sim.world, sim.rng);
     expect(A.arms).toBeGreaterThan(0);
     // Mieux armé, et à cheval, on vaut plus ; mais une épée ne sert qu'à une personne.
     expect(equipment(A, 10, 10, 0)).toBeGreaterThan(equipment(A, 10, 5, 0));

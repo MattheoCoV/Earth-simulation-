@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { packPeople } from '../src/agents/people';
+import { FireFirst, packPeople } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
+import { performHaul, shortest } from '../src/society/materials';
+import { performRaise } from '../src/society/trades';
 import { lasting, stockBlock } from '../src/ui/stock';
 
 function village() {
@@ -45,5 +47,29 @@ describe('réserves et armes', () => {
     for (const i of p.members[0]) p.provisions[i] = p.hides[i] = p.clothes[i] = p.tool[i] = 0;
     expect(stockBlock(view(), null)).toContain('au jour le jour');
     expect(['0.4', '1.5', '12', '75', '800'].map((d) => lasting(+d))).toEqual(['moins d’un jour', '1 jour', '12 jours', '2 mois', '2 ans']);
+  });
+});
+
+describe('bois, pierre et argile', () => {
+  it('sans rien au tas, l’ouvrier va d’abord chercher de quoi bâtir, puis le chantier en consomme', () => {
+    const { sim, p, t } = village();
+    t.site = 'grenier';
+    const i = p.members[0][0];
+    performRaise(p, i, t, sim.world, sim.chronicle, 0);
+    expect(t.granary).toBe(0);
+    expect(t.wood).toBeGreaterThan(0);
+    t.wood = 5;
+    performRaise(p, i, t, sim.world, sim.chronicle, 0);
+    expect(t.granary).toBeGreaterThan(0);
+    expect(t.wood).toBeLessThan(5);
+  });
+
+  it('une bande qui sait tailler la pierre fait un tas, et la fiche le montre', () => {
+    const { sim, t, view } = village();
+    t.fireFirsts |= FireFirst.Tool;
+    expect(shortest(t)!.what).toBe('stone');
+    for (let k = 0; k < 400; k++) performHaul(t, sim.world);
+    expect(shortest(t)).toBeNull();
+    expect(stockBlock(view(), sim.world)).toMatch(/Pierre<\/span><b>\d+ charge/);
   });
 });
