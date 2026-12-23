@@ -6,6 +6,7 @@ import { INVENTIONS } from '../mind/inventions';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
 import { GUILD } from '../mind/invention-ids';
 import { isVillage } from './cohesion';
+import { knowsArt } from './scholars';
 import { trespass } from './territory';
 import { catchDisease } from './disease';
 import { wayTo } from './seafaring';
@@ -62,7 +63,7 @@ export function travelTales(p: People, alive: Tribe[], rng: Rng, chronicle: Chro
     for (const C of alive) {
       if (C === A || (A.relations[C.id] ?? 0) < 0.1) continue;
       const B = alive.find((o) => o !== A && o !== C && A.relations[o.id] === undefined && (C.relations[o.id] ?? -1) > 0 && wayTo(p, A, o, W) < HEARSAY);
-      if (!B || !rng.chance(0.08)) continue;
+      if (!B || !rng.chance(knowsArt(A, 'terre', 1) ? 0.25 : 0.08)) continue;
       const alone = alive.filter((o) => A.relations[o.id] !== undefined).length < 3;
       setRelation(A, B, 0.05);
       // Un voisin de plus quand on en a déjà beaucoup n'est pas une nouvelle.

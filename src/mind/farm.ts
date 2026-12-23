@@ -1,5 +1,6 @@
 import { CAMP_RADIUS, FireFirst, dist, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
+import { calendar } from '../society/scholars';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
@@ -72,7 +73,7 @@ export function performHarvest(p: People, i: number, tribe: Tribe): void {
   const take = Math.min(0.08, tribe.field);
   tribe.field -= take;
   // Ce qu'on sait du champ (choisir les bonnes graines, désherber) multiplie la récolte.
-  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill)) * saltLoss(tribe) * (tribe.flowing ? 1 + 0.3 * tribe.canal : 1);
+  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill)) * saltLoss(tribe) * (tribe.flowing ? 1 + 0.3 * tribe.canal : 1) * calendar(tribe);
   // Moudre le grain le rend plus nourrissant ; compter les lunes aide à semer au bon moment.
   if (p.know.grind[i] >= KNOWS) food *= 1.3;
   if (tribe.found.includes('count')) food *= 1.15;
@@ -82,7 +83,7 @@ export function performHarvest(p: People, i: number, tribe: Tribe): void {
   food *= 0.2;
   p.provisions[i] = Math.min(1, p.provisions[i] + food);
   tribe.harvested += take;
-  if (tribe.field <= 0.001) (tribe.field = 0), (tribe.crop = 0);
+  if (tribe.field <= 0.001) (tribe.field = 0), (tribe.crop = 0), (tribe.reaped = true);
 }
 
 /**

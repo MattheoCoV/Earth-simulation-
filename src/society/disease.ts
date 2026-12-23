@@ -2,6 +2,7 @@ import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { knowsArt } from './scholars';
 import { witness } from './beliefs';
 import { feverOdds, feverSpread } from './water';
 
@@ -51,7 +52,7 @@ export function dailyDisease(p: People, rng: Rng, chronicle: Chronicle, tick: nu
     if (!t.plague) {
       if (tick < t.immuneUntil) continue;
       const crowd = (t.population / 25) * (1 + (t.herd > 2 ? 0.6 : 0) + (t.field > 0 ? 0.4 : 0));
-      if (rng.chance((crowd * feverOdds(t)) / YEARS_BETWEEN / 360)) outbreak(p, t, rng, chronicle, tick);
+      if (rng.chance((crowd * feverOdds(t) * (knowsArt(t, 'corps', 3) ? 0.7 : 1)) / YEARS_BETWEEN / 360)) outbreak(p, t, rng, chronicle, tick);
       continue;
     }
     // Contagion : chaque malade peut en contaminer d'autres ; les malades guérissent en une douzaine de jours.

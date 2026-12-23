@@ -27,6 +27,9 @@ import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '.
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
 import { type GoodsState, type GoodsView, NO_GOODS, dailyGoods, freshGoods, goodsView } from '../society/goods';
 import { type MovingState, type MovingView, NO_MOVING, dailyMoving, freshMoving, movingView } from '../society/moving';
+import { type ScholarState, type ScholarView, NO_SCHOLARS, cure, dailyScholars, engineering, freshScholars, scholarView } from '../society/scholars';
+import { dailySky } from '../society/eclipse';
+import { type FestivalState, type FestivalView, type Games, NO_FESTIVAL, dailyFestival, festivalView, freshFestival } from '../society/festival';
 import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, infantToll, pipedWater, waterView } from '../society/water';
 import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
@@ -167,7 +170,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Sea]: 'en mer',
 };
 
-export interface Tribe extends WaterState, GoodsState, MovingState {
+export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState, FestivalState {
   id: number;
   name: string;
   color: [number, number, number];
@@ -449,6 +452,8 @@ export class People {
   nextArmy = 1;
   /** Les religions nées sur cette planète, et tout ce qu'on y a bâti de grand (les ruines aussi). */
   faiths: Faith[] = [];
+  /** Les grands jeux (voir society/festival.ts). */
+  games: Games[] = [];
   monuments: Monument[] = [];
   count = 0;
   /** L'affichage regarde de près, au ralenti : chacun est suivi heure par heure (voir strideFor). */
@@ -959,7 +964,7 @@ export function updatePeople(
     if (felt < 0) h -= -felt * 0.0012 * hours;
     if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4 && people.sick[i] <= 0) h += 0.004 * hours;
     // La fièvre affaiblit, surtout les tout-petits, les vieux et ceux qui ont faim ou froid.
-    if (people.sick[i] > 0) h -= 0.0025 * hours * feverRisk(people, i) * (tribe.healers ? 0.7 : 1);
+    if (people.sick[i] > 0) h -= 0.0025 * hours * feverRisk(people, i) * cure(tribe);
     // Pris dans les flammes : on se brûle (on survit si on en sort vite).
     const burning = wildHeat > 0 ? fire.flame[tile] : 0;
     if (burning > 0.15) {
@@ -971,7 +976,7 @@ export function updatePeople(
     // --- Mort ---
     // Risque de mourir de vieillesse ou de maladie : élevé chez les tout-petits, puis après 35 ans.
     // Des guérisseurs dans la tribu : moins de petits emportés par la maladie.
-    const yearlyRisk = () => 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.06 * infantToll(tribe) : 0) * (tribe.healers ? 0.7 : 1);
+    const yearlyRisk = () => 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.06 * infantToll(tribe) : 0) * cure(tribe);
     let cause: Cause | -1 = -1;
     if (people.lostAtSea.size && people.lostAtSea.delete(i)) cause = Cause.Sea;
     else if (people.health[i] <= 0) {
@@ -1065,7 +1070,12 @@ export function updatePeople(
       if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, here, chronicle, tick, step))
         if (people.action[i] === Action.MakeClothes) performMakeClothes(people, i, rng);
         else if (people.action[i] === Action.Work) performWork(people, i, tribe, world, rng);
-        else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) performRaise(people, i, tribe, world, chronicle, tick);
+        else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) {
+          performRaise(people, i, tribe, world, chronicle, tick);
+          // Qui sait tracer un angle droit et monter une poulie va plus vite.
+          const skilled = engineering(tribe);
+          if (skilled && tribe.site && rng.chance(skilled)) performRaise(people, i, tribe, world, chronicle, tick);
+        }
         else if (people.action[i] === Action.Build || (people.action[i] === Action.Shelter && people.kBuild[i] < KNOWS && world.wood[here] > 40))
           // En se serrant contre le froid, on peut avoir l'idée d'appuyer des branches pour couper le vent.
           performBuild(people, i, tribe, world, here, rng, chronicle, tick);
@@ -1118,9 +1128,12 @@ export function updatePeople(
     dailyLords(people, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
     dailyGoods(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyScholars(people, world, rng, chronicle, tick, Math.floor(day));
+    dailySky(people, world, chronicle, tick, Math.floor(day));
     dailyMoving(people, rng, chronicle, tick, Math.floor(day), W);
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyFaith(people, rng, chronicle, tick, Math.floor(day));
+    dailyFestival(people, rng, chronicle, tick, Math.floor(day), W);
     dailyMonuments(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
@@ -1482,6 +1495,8 @@ export function freshTribeState() {
     ...freshWater(),
     ...freshGoods(),
     ...freshMoving(),
+    ...freshScholars(),
+    ...freshFestival(),
     ...freshSeafaring(),
     ...freshWar(),
     ...freshPolity(),
@@ -1760,6 +1775,8 @@ export interface TribeView {
   water: WaterView;
   goods: GoodsView;
   moving: MovingView;
+  learning: ScholarView;
+  festival: FestivalView;
 }
 
 const NO_TRAITS: string[] = [];
@@ -1869,6 +1886,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       water: NO_WATER,
       goods: NO_GOODS,
       moving: NO_MOVING,
+      learning: NO_SCHOLARS,
+      festival: NO_FESTIVAL,
     })),
   };
   for (const v2 of v.tribes) {
@@ -1893,6 +1912,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.water = waterView(t);
     v2.goods = goodsView(p, t);
     v2.moving = movingView(p, t, tick);
+    v2.learning = scholarView(p, t);
+    v2.festival = festivalView(p, t);
     v2.hamlets = t.hamlets.map(({ x, y, need, ore }) => ({ x, y, need, ore }));
     v2.farms = t.farms.map(({ x, y, homes }) => ({ x, y, homes }));
     v2.found = foundLine(t);

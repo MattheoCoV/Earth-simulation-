@@ -7,6 +7,7 @@ import { remember } from './diplomacy';
 import { type Country, countryAt } from './monuments';
 import { markets, usesCoin } from './money';
 import { honor } from './prestige';
+import { knowsArt } from './scholars';
 import { Job, countJob } from './trades';
 
 /**
@@ -208,7 +209,7 @@ function use(p: People, t: Tribe): void {
 function exchange(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
   const links = markets(p, t);
   if (!links.length) return;
-  const sellers = 1 + 0.5 * countJob(p, t, Job.Merchant);
+  const sellers = (1 + 0.5 * countJob(p, t, Job.Merchant)) * (knowsArt(t, 'terre', 2) ? 1.4 : 1);
   for (const [o, road] of links)
     for (const g of GOOD_LIST) {
       const s = t.goods[g];

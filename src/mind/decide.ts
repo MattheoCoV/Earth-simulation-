@@ -7,6 +7,7 @@ import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
 import { isBound, isCaptive } from '../society/bondage';
 import { called, seat } from '../society/polity';
+import { dancer, feasting } from '../society/festival';
 import { AT_VILLAGE, countryHome, farmWork, hamletWork, roadReason } from '../society/country';
 import { localHour } from '../climate/sun';
 import { pipedWater } from '../society/water';
@@ -273,6 +274,12 @@ export function decide(i: number, ctx: DecideContext): Choice {
       // Les curieux désœuvrés cassent des pierres pour voir.
       add(cu * (0.12 + 0.2 * p.boredom[i]), Action.Knap, `curieu${male ? 'x' : 'se'}, casse des pierres pour voir`);
     }
+  }
+
+  // --- La fête ---
+  if (atCamp && !away && tribe.feastDay >= 0) {
+    const hour = localHour(ctx.day * 24, x, W);
+    if (feasting(tribe, Math.floor(ctx.day), hour)) add(1.1 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, p.age[i] >= 60 ? 'regarde danser les autres' : 'danse autour du grand feu', () => dancer(tribe, i, hour));
   }
 
   // --- Décider ensemble ---

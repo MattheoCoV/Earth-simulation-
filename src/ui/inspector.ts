@@ -18,6 +18,7 @@ import type { ArmyView } from '../society/war';
 import { MARKS } from '../society/money';
 import type { Ore } from '../society/ores';
 import { type Need, PRESSING } from '../society/needs';
+import { ARTS } from '../society/scholars';
 import { LAWS, type LawKind } from '../society/laws';
 import { leaderTitle } from '../society/polity';
 import { elide } from '../core/french';
@@ -303,6 +304,14 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     const mood = r.strain > 0.6 ? 'Elle est prête à rompre' : r.strain > 0.35 ? 'Elle s’en plaint' : 'Elle lui est fidèle';
     rows.push(['Sa suzeraine', `${nameOf(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : r.bond === 'province' ? `qui la fait gouverner par ${r.governor}` : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
   }
+  const le = t.learning;
+  if (le.school) rows.push(['Son école', `${le.pupils ? `${le.pupils} enfant${le.pupils > 1 ? 's' : ''} y apprennent à écrire`.replace(/^1 enfant y apprennent/, '1 enfant y apprend') : 'Personne n’y apprend en ce moment'}. ${le.readers} habitant${le.readers > 1 ? 's' : ''} sur ${t.population} ${le.readers > 1 ? 'savent' : 'sait'} lire`]);
+  if (le.scholars) rows.push([le.scholars > 1 ? 'Ses savants' : 'Un savant', `${le.scholars > 1 ? `Ils sont ${le.scholars} et étudient` : 'Il y en a un, qui étudie'} ${le.study ? ARTS[le.study].about : 'ce qui leur passe par la tête'}`]);
+  const learnt = le.arts.filter((x) => x.steps);
+  if (learnt.length) rows.push(['Ses livres', `<ul class="laws">${learnt.map((x) => `<li>${cap(ARTS[x.art].about)} : ${ARTS[x.art].steps.slice(0, x.steps).map(([s]) => s).join(', ')}${x.art === 'terre' && le.girth ? ` <span class="sub">(${le.girth.toLocaleString('fr-FR')} jours de marche pour en faire le tour)</span>` : ''}</li>`).join('')}</ul>`]);
+  const fe = t.festival;
+  if (fe.games) rows.push(['Ses jeux', `Tous les quatre ans, tenus ${fe.games.held} fois. La dernière fois, ${fe.games.villages} villages : ${listFr(fe.games.winners.map((w) => `<button class="person-link" data-person="${w.who}">${w.name}</button> (${v.tribes[w.tribe].name}) a remporté ${w.event}`))}`]);
+  if (fe.wins) rows.push(['Ses champions', `${fe.wins} victoire${fe.wins > 1 ? 's' : ''} aux grands jeux`]);
   const mv = t.moving, folk = (list: [number, number][]) => `${list.slice(0, 4).map(([k, n]) => `${n} de la tribu ${nameOf(k)}`).join(', ')}${list.length > 4 ? '…' : ''}`;
   const many = mv.from.reduce((s, [, n]) => s + n, 0), gone = mv.gone.reduce((s, [, n]) => s + n, 0);
   if (many) rows.push(['Venus vivre ici', `${many} habitant${many > 1 ? 's' : ''} sur ${t.population} : ${folk(mv.from)}${g.rule === 'citoyens' ? '. Ils travaillent et paient, mais n’ont pas de voix' : ''}`]);

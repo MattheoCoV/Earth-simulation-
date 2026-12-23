@@ -20,6 +20,7 @@ import { shake, will } from './polity';
 import { honor } from './prestige';
 import { canRule, conquers, followers, roadBetween, submit } from './realm';
 import { goesBySea, sails } from './seafaring';
+import { STEPS, burnBooks, knowsArt } from './scholars';
 import { Job } from './trades';
 import { cutAqueduct, pipedWater } from './water';
 
@@ -549,7 +550,7 @@ function turnBack(a: Army, tick: number): void {
 const party = (p: People, lead: number) => p.armies.filter((a) => a.lead === lead && a.state !== 'garnison');
 
 /** Toute la campagne rentre. */
-function recall(p: People, lead: number, tick: number): void {
+export function recall(p: People, lead: number, tick: number): void {
   for (const a of party(p, lead)) turnBack(a, tick);
   for (const t of p.tribes) if (t.besieged === lead) t.besieged = -1;
 }
@@ -871,7 +872,7 @@ function strike(p: People, side: Army[], by: Tribe, hits: number, rng: Rng, tick
   for (let n = Math.floor(hits) + (rng.chance(hits % 1) ? 1 : 0); n > 0 && standing.length; n--) {
     const i = standing[rng.int(standing.length)];
     if (!fit(p, i) || (guard > 0 && rng.chance(guard))) continue;
-    p.health[i] = rng.chance(0.16) ? 0 : p.health[i] - 0.3 - rng.next() * 0.5;
+    p.health[i] = rng.chance(0.16) ? 0 : p.health[i] - (0.3 + rng.next() * 0.5) * (knowsArt(p.tribes[p.tribe[i]], 'corps', 2) ? 0.75 : 1);
     p.woundedAt[i] = tick;
     p.woundedBy[i] = by.id;
     if (p.health[i] <= 0) dead++;
@@ -992,6 +993,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
     const captives = A.rule !== 'chef' ? [] : takeCaptives(p, A, B, a.men.length / 2, a.id, rng, tick);
     a.captives.push(...captives);
     submit(p, B, A, 'conquête', tick);
+    burnBooks(B, A, 0.15);
     if (captives.length) remember(B, A, 'chaines', -0.4, 'ils ont emmené des nôtres', tick, 1);
     chronicle.add(tick, `${fell}La tribu ${A.name} prend ${homeOf(B)}. Au lieu de le vider, elle lui laisse ses champs contre ${price(B)}.${led(A, captives.length)}`, A.id);
     return recall(p, a.id, tick);
@@ -1017,6 +1019,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   a.loot.silver = (a.loot.silver ?? 0) + silver;
   const fine = GOOD_LIST.filter((g) => GOODS[g].price > 2 && enjoys(B, g));
   a.loot.goods = plunder(B, 0.6);
+  const books = burnBooks(B, A, 0.6);
   B.wall *= 0.6;
   B.granary *= 0.6;
   for (const o of host) {
@@ -1030,7 +1033,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   remember(B, A, 'pille', -0.8, 'ils ont pillé notre village', tick, 2);
   if (captives.length) remember(B, A, 'chaines', -0.6, 'ils ont emmené des nôtres', tick, 1.5);
   const parts = [taken > 5 ? 'le grain' : '', herd ? `${herd} bête${herd > 1 ? 's' : ''}` : '', horses ? `${horses} ${horses > 1 ? 'chevaux' : 'cheval'}` : '', arms >= 2 ? `${Math.floor(arms)} armes de métal` : '', silver > 20 ? 'l’argent' : '', ...fine.slice(0, 2).map((g) => GOODS[g].the)].filter(Boolean);
-  chronicle.add(tick, `${fell}La tribu ${A.name} pille ${homeOf(B)}${parts.length ? ` et emporte ${list(parts)}` : ''}. ${B.wall > 0.2 ? 'Elle abat un pan du rempart et brûle le grenier' : 'Elle brûle le grenier'}.${led(A, captives.length)}`, A.id);
+  chronicle.add(tick, `${fell}La tribu ${A.name} pille ${homeOf(B)}${parts.length ? ` et emporte ${list(parts)}` : ''}. ${B.wall > 0.2 ? 'Elle abat un pan du rempart et brûle le grenier' : 'Elle brûle le grenier'}${books >= STEPS[0] ? ', et des années de tablettes finissent en morceaux' : ''}.${led(A, captives.length)}`, A.id);
   A.wonOver = B.id;
   recall(p, a.id, tick);
 }
