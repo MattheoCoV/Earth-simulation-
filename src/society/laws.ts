@@ -15,11 +15,11 @@ import { SEA_LANE } from './seafaring';
  * Loi du monde : les mêmes torts reviennent toujours. Tant qu'on se connaît tous, on les règle à la voix et de mémoire ;
  * dans une cité, chacun a sa version. Un jour, quelqu'un fait écrire la règle, et on la dresse là où tout le monde passe.
  * Chaque sorte de tort s'accumule à son rythme (vengeances, dettes, impôts trop lourds, captifs, mesures truquées, héritages
- * disputés), et la loi qui vient d'abord est celle dont le village a le plus besoin : deux cités n'ont pas les mêmes lois.
+ * disputés, digues mal tenues), et la loi qui vient d'abord est celle dont le village a le plus besoin : deux cités n'ont pas les mêmes lois.
  * Certaines coûtent à ceux qui gouvernent. Un chef avide les refuse jusqu'à ce que la colère l'y force ;
  * une assemblée de citoyens les vote presque tout de suite.
  */
-export type LawKind = 'sang' | 'dette' | 'impot' | 'captifs' | 'mesures' | 'heritage';
+export type LawKind = 'sang' | 'dette' | 'impot' | 'captifs' | 'mesures' | 'heritage' | 'eau';
 
 export interface Law {
   kind: LawKind;
@@ -45,6 +45,7 @@ export const LAWS: Record<LawKind, Text> = {
   captifs: { says: 'Qui a servi sept ans est libre.', short: 'un captif est libre au bout de sept ans', why: 'les captifs s’enfuyaient ou se soulevaient', costly: true },
   mesures: { says: 'Une seule mesure pour le grain, un seul poids pour le métal.', short: 'mêmes poids et mêmes mesures pour tous', why: 'chaque marchand apportait sa propre mesure', costly: false },
   heritage: { says: 'La place du chef va à son aîné, et nul ne la dispute.', short: 'l’aîné succède, et nul ne le conteste', why: 'chaque succession divisait les siens', costly: false },
+  eau: { says: 'Chacun cure son bout de canal. Qui laisse sa digue céder rend au voisin le grain perdu.', short: 'chacun entretient son bout de canal et paie les dégâts', why: 'une digue mal tenue noyait le champ d’à côté', costly: false },
 };
 
 const YEAR = 360 * TICKS_PER_DAY;

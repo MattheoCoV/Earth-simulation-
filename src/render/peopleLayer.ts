@@ -6,6 +6,7 @@ import type { Waterways } from '../world/waterways';
 import { type Kind, dwelling } from './buildings';
 import { drawBuilding } from './building-sprites';
 import { tribePalette } from './materials';
+import { drawAqueduct, drawDitches, salted } from './canals';
 import { farmstead, fieldPlan, isSown, plotColor } from './fields';
 import { GRANARY, HALL, WELL, villagePlan, wallFacing, type Lane, type VillagePlan } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
@@ -84,6 +85,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
       if (!offscreen(cam, x, y, 1.2 * z)) drawFields(ctx, s, farmstead(t, k), x, y);
     });
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
+    if (t.water.aqueduct && !offscreen(cam, sx, sy, 8 * z)) drawAqueduct(ctx, t, sx, sy, z);
     if (offscreen(cam, sx, sy, 2.3 * z)) continue;
     const plan = villagePlan(t, s.waters);
     drawFields(ctx, s, t, sx, sy);
@@ -185,6 +187,7 @@ function drawFields(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView,
     };
     drawn.set(plan, d);
   }
+  drawDitches(ctx, t, plan, sx, sy, z);
   if (z >= CAMP_ZOOM) drawLanes(ctx, d.lanes, sx, sy, z);
   const ripe = Math.min(1, t.crop), close = z >= CAMP_ZOOM;
   ctx.save();
@@ -194,7 +197,7 @@ function drawFields(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView,
   plan.plots.forEach((p, k) => {
     const q = d.plots[k], sown = isSown(t, p);
     // De près on voit la terre entre les rangs, de loin la couleur de ce qui pousse.
-    ctx.fillStyle = rgb(plotColor(p, sown, z >= FIGURE_ZOOM ? ripe * 0.74 : ripe), 0.95);
+    ctx.fillStyle = rgb(salted(plotColor(p, sown, z >= FIGURE_ZOOM ? ripe * 0.74 : ripe), t.water.salt), 0.95);
     ctx.fill(q.edge, 'evenodd');
     ctx.strokeStyle = 'rgba(78,60,36,0.75)';
     ctx.lineWidth = Math.max(0.7 / z, 0.006);

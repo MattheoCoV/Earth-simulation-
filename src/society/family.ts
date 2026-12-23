@@ -19,6 +19,7 @@ import { farmMouths } from './farms';
 import { hamletMouths } from './needs';
 import { BAND_SIZE, BIG_VILLAGE, type SplitReason, isVillage, splitReason } from './cohesion';
 import { childCulture } from './culture';
+import { irrigation, saltLoss } from './water';
 
 /** Durée d'une grossesse, en jours. */
 const PREGNANCY_DAYS = 270;
@@ -100,6 +101,8 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   // Un village défriche et cultive autour de lui, d'autant plus qu'il a de quoi ouvrir et enrichir la terre.
   // Une cité fait venir le grain de plus loin, et l'écriture permet de le compter, de le répartir et de prévoir.
   if (isVillage(t)) cap += FIELD_LAND * (world.plants[cy * W + ((cx + W) % W)] / 255) * tillage(t) * (1 + 0.15 * haul(t)) * (t.city ? 1.5 : 1) * (t.found.includes('writing') ? 1.4 : 1);
+  // Des champs arrosés : au bord d'une rivière, le désert nourrit mieux que la prairie.
+  if (isVillage(t)) cap = cap * saltLoss(t) + 1.5 * FIELD_LAND * irrigation(t, world) * tillage(t) * (t.city ? 1.4 : 1);
   cap += hamletMouths(t) + farmMouths(t, world);
   // Le tribut nourrit des bouches au loin, et en retire à ceux qui le versent.
   cap = Math.max(5, cap + tributeMouths(t));

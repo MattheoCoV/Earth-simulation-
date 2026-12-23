@@ -12,6 +12,7 @@ import { head, shake, title, vacancy, will } from './polity';
 import { freedArms, leaveMill, raiseMill, wantsMill } from './mills';
 import { building, raiseMonument } from './monuments';
 import { forgeArms, metalOf, needsArms } from './war';
+import { pipedWater, raiseWaterwork, wantsAqueduct, wantsCanal, wantsDrains } from './water';
 
 /**
  * Greniers et métiers.
@@ -66,7 +67,7 @@ export const JOB_REASONS: Record<Job, string> = {
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
-export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin';
+export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin' | 'canal' | 'égouts' | 'aqueduc';
 
 /** Un chantier en mots : ce que fait celui qui y travaille, et son nom dans la fiche de tribu. */
 export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
@@ -77,6 +78,9 @@ export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
   monument: ['taille et tire des pierres pour le monument', 'Un monument, bâti'],
   moulin: ['bâtit le moulin au bord de la rivière', 'Un moulin à eau, bâti'],
   port: ['bâtit les pontons du port', 'Un port, bâti'],
+  canal: ['creuse et cure les canaux des champs', 'Des canaux, creusés'],
+  égouts: ['pose les briques des égouts', 'Des égouts, posés'],
+  aqueduc: ['bâtit les arches de l’aqueduc', 'Un aqueduc, bâti'],
 };
 
 /** Une cité : tant de monde au même endroit, avec sa grande maison et des gens de métier ; elle cesse de l'être si elle se vide. */
@@ -236,6 +240,8 @@ export function performRaise(p: People, i: number, t: Tribe, world: World, chron
     raiseMonument(p, t, chronicle, tick);
   } else if (t.site === 'moulin') {
     raiseMill(p, t, chronicle, tick);
+  } else if (t.site === 'canal' || t.site === 'égouts' || t.site === 'aqueduc') {
+    raiseWaterwork(t, chronicle, tick);
   } else if (t.site === 'port') {
     t.port = Math.min(1, t.port + 0.0005);
     if (t.port >= 1) {
@@ -276,6 +282,8 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
   if (!isVillage(t)) return '';
   const each = t.grain / t.population;
   if (t.granary < (t.site === 'grenier' ? 1 : 0.7) && each > 6) return 'grenier';
+  // Les canaux avant tout le reste : sans eux, pas de grain l'an prochain.
+  if (wantsCanal(t)) return 'canal';
   if (each > 6 && wantsMill(t)) return 'moulin';
   // Des pirogues, la mer devant soi et de quoi nourrir des marins : autant avoir un port.
   if (t.harbour >= 0 && t.population >= 35 && each > 6 && t.found.includes('boat') && t.port < (t.site === 'port' || !(t.told & TOLD_PORT) ? 1 : 0.7)) return 'port';
@@ -285,6 +293,10 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
   const wallTo = t.site === 'rempart' || !(t.told & TOLD_WALL) ? 1 : 0.7;
   const wantsWall = t.population >= (danger ? 70 : 110) && each > 6 && t.wall < wallTo;
   if (wantsWall && (danger || t.hall >= 0.7)) return 'rempart';
+  if (t.hall >= 0.7 && each > 8) {
+    if (wantsDrains(t)) return 'égouts';
+    if (wantsAqueduct(t)) return 'aqueduc';
+  }
   if (t.hall >= 0.7 && building(t)) return 'monument';
   // Tant que la grande maison n'a jamais été finie, on y revient ; ensuite on ne fait que la réparer.
   if (t.population < 60 || each < 10 || t.hall >= (t.site || !(t.told & TOLD_HALL) ? 1 : 0.7)) return '';
@@ -499,7 +511,7 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
  * si la terre n'est pas trop sèche. Renvoie vrai si le puits donne de l'eau.
  */
 export function digWell(p: People, t: Tribe, moisture: number, chronicle: Chronicle, tick: number): boolean {
-  if (t.well) return true;
+  if (t.well || pipedWater(t)) return true;
   if (!isVillage(t) || moisture < 0.2) return false;
   const diggers = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 14 && p.kBuild[i] >= KNOWS);
   if (diggers.length < 4) return false;

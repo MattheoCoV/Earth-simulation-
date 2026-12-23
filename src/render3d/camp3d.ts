@@ -11,6 +11,7 @@ import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
 import { HEARTHS, type Kind, dwelling } from '../render/buildings';
 import { tribePalette } from '../render/materials';
+import { salted } from '../render/canals';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
 import { GRANARY, HALL, WELL, villagePlan, wallFacing } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
@@ -301,7 +302,7 @@ export class Camp3D {
       if (fields.lanes.length) this.decal(`s${t.id}`, `${pos},${fields.key}`, () => drapeLanes(heights, x, y, fields.lanes, STREET));
       if (fields.plots.length) {
         const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length;
-        this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)}`, () => drapePlots(heights, x, y, fields.plots, (f) => plotColor(f, isSown(t, f), ripe * 0.74)));
+        this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)},${Math.round(t.water.salt * 12)}`, () => drapePlots(heights, x, y, fields.plots, (f) => salted(plotColor(f, isSown(t, f), ripe * 0.74), t.water.salt)));
         if (o.zoom >= 40 && t.crop > 0.02) {
           const hgt = 0.006 + 0.014 * ripe;
           for (const f of fields.plots) {

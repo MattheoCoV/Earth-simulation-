@@ -39,6 +39,13 @@ export function siteCost(world: World, t: Tribe): Cost {
     case 'grenier':
     case 'port':
       return { wood: 0.03 };
+    // Un canal ne prend que des bras, et quelques fagots pour tenir les digues.
+    case 'canal':
+      return { wood: 0.004 };
+    case 'égouts':
+      return { clay: 0.03 };
+    case 'aqueduc':
+      return stony ? { stone: 0.03, wood: 0.005 } : { clay: 0.03, wood: 0.01 };
     case 'moulin':
       // Une charpente, une roue, et des meules de bonne pierre.
       return { wood: 0.025, stone: 0.005 };

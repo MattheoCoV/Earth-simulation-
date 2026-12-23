@@ -51,6 +51,8 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     bonds.push([20 * Math.min(1, chief / 2.5), 'le respect de son chef']);
     if (t.hall >= 0.7) bonds.push([15, t.hallKind === 'temple' ? 'son temple' : 'son palais']);
     if (t.wall >= 0.7) bonds.push([10, 'son rempart']);
+    if (t.canal >= 0.5) bonds.push([15 * t.canal, 'ses canaux']);
+    if (t.aqueduct >= 0.7) bonds.push([10, 'son aqueduc']);
     if (t.found.includes('seal')) bonds.push([10, 'ses sceaux']);
     if (scribes(p, t)) bonds.push([90, 'ses scribes']);
     const shared = Math.max(0, ...Object.values(t.flock));

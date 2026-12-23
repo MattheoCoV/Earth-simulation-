@@ -205,6 +205,8 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.field > 0) has.push('un champ');
   if (t.granary >= 0.7) has.push('un grenier');
   if (t.well) has.push('un puits');
+  if (t.water.aqueduct >= 0.7) has.push('un aqueduc');
+  if (t.water.drains >= 0.7) has.push('des égouts');
   if (t.hall >= 0.7) has.push(t.hallKind === 'temple' ? 'un temple' : 'la grande maison du chef');
   if (t.wall >= 0.7) has.push('un rempart');
   if (t.sea.port >= 0.7) has.push('un port');
@@ -271,7 +273,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const great = v.monuments.filter((k) => k.tribe === id), site = great.find((k) => k.built < 1 && !k.ruin), stand = great.filter((k) => k.built >= 1);
   if (stand.length) rows.push([stand.length > 1 ? 'Ses monuments' : stand[0].wonder ? 'Sa merveille' : 'Son monument', cap(listFr(stand.map((k) => `${escapeHtml(k.name)} (an ${tickToDate(k.done).year}${k.wonder && stand.length > 1 ? ', une merveille' : ''})`)))]);
   if (site) rows.push(['Monument', `${cap(escapeHtml(site.name))}, bâti à ${pct(site.built)}`]);
-  if (t.site && t.site !== 'monument') rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall, moulin: t.mill.built }[t.site])}`]);
+  if (t.site && t.site !== 'monument') rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall, moulin: t.mill.built, canal: t.water.canal, égouts: t.water.drains, aqueduc: t.water.aqueduct }[t.site])}`]);
+  const wa = t.water;
+  if (wa.canal >= 0.3)
+    rows.push(['Ses canaux', `${wa.canal >= 0.7 ? 'Ils arrosent tous ses champs' : 'À moitié envasés'}${wa.flowing ? '' : '. À sec en ce moment'}${wa.salt > 0.7 ? '. La terre est blanche de sel et ne rend presque plus rien' : wa.salt > 0.3 ? '. Le sel remonte et la récolte baisse' : ''}${wa.resting ? '. On laisse reposer un champ sur deux' : ''}`]);
+  if (wa.filth > 0.25 || wa.drains >= 0.7) rows.push(['Ses rues', wa.drains >= 0.7 ? 'Des égouts couverts emportent l’eau sale : la fièvre y vient moins' : wa.filth > 0.55 ? 'Trop de monde et trop d’ordures : la fièvre y revient souvent, et les petits en meurent' : 'L’eau sale stagne entre les maisons, et la fièvre aime cela']);
   const grind = GRIND_TEXT[t.mill.grinding];
   if (grind) rows.push(['Pour moudre', `${grind}${t.mill.built >= 0.7 && !t.mill.turning ? '. Son moulin à eau est arrêté : rivière trop basse, gel ou guerre' : ''}`]);
   if (t.mill.carts) rows.push(['Pour porter', 'Des charrettes tirées par des bœufs : la récolte rentre de plus loin, et le grain voyage mieux']);
@@ -478,6 +484,7 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('scale', 16), 'Une pierre dressée devant le temple ou la grande maison : ses lois écrites, une ligne de signes par loi.')}
       ${row(icon('coins', 16), 'Devant la porte d’un village : les étals de son marché, plus nombreux quand on y commerce beaucoup. Sur les chemins, les marchands et leurs ânes chargés.')}
       ${row(icon('wheat', 16), 'Au bord d’une rivière : un moulin à eau, dont la roue s’arrête quand l’eau est basse ou gelée. Près du grenier : une meule tournée par un âne. Sur les chemins, des charrettes tirées par des bœufs, une fois la roue inventée.')}
+      ${row(line('rgb(74,132,158)', false), 'Autour des champs, les canaux qui partent de la rivière, bruns quand ils sont à sec. Une terre trop arrosée blanchit de sel. Sur des arches de pierre : un aqueduc, d’une source à la cité.')}
       ${row(icon('landmark', 16), 'Près d’une grande cité : un monument, bâti en plusieurs années. Tombeau, maison d’un dieu, phare, lieu d’assemblée ou gardien, selon ce qui compte pour elle ; sa forme vient du pays : pyramides et sphinx au désert, kourganes dans la steppe, temples de bois au nord… Il reste en ruine quand elle disparaît.')}
       ${row(icon('users', 16), 'Des gens assis en demi-cercle près du feu, le matin : un conseil, ou l’assemblée des citoyens.')}
       ${row(icon('sailboat', 16), 'Au bord de la mer : le ponton d’un port, ses pirogues, puis ses navires à voile, à la couleur de leur tribu.')}

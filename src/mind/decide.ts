@@ -9,6 +9,7 @@ import { isBound, isCaptive } from '../society/bondage';
 import { called, seat } from '../society/polity';
 import { AT_VILLAGE, countryHome, farmWork, hamletWork, roadReason } from '../society/country';
 import { localHour } from '../climate/sun';
+import { pipedWater } from '../society/water';
 import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
 import { HAUL_REASONS, hasTimber, hauls, shortest } from '../society/materials';
 import { isVillage } from '../society/cohesion';
@@ -73,6 +74,8 @@ export function decide(i: number, ctx: DecideContext): Choice {
   const homeD = dist(x, y, homeX, homeY, W);
   const atCamp = homeD < CAMP_RADIUS;
   const arrived = dist(x, y, p.targetX[i], p.targetY[i], W) < 0.04;
+  // De l'eau au milieu du village : un puits, ou la fontaine d'un aqueduc.
+  const tap = tribe.well || pipedWater(tribe);
   // Qui n'est plus libre travaille d'abord pour les autres (voir society/bondage.ts).
   const bound = isBound(p, i), toil = bound ? 0.3 : 0;
   const options: Option[] = [];
@@ -112,9 +115,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const water = climate.water;
     if (water[tile] >= WATER_MIN) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif');
     else if (away && atCamp) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif, puise au puits de la ferme');
-    else if (tribe.well && atCamp) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif, puise au puits du village');
+    else if (tap && atCamp) add(0.4 + thirsty * 1.2, Action.Drink, tribe.well ? 'a soif, puise au puits du village' : 'a soif, boit à la fontaine de l’aqueduc');
     else if (tribe.carried && atCamp) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif, boit l’eau rapportée au village');
-    else if ((away || tribe.well || tribe.carried) && homeD < 1.5) add(0.3 + thirsty * 1.2, Action.GoDrink, away || tribe.well ? 'a soif, rentre boire au puits' : 'a soif, rentre boire au village', [homeX, homeY]);
+    else if ((away || tap || tribe.carried) && homeD < 1.5) add(0.3 + thirsty * 1.2, Action.GoDrink, away || tap ? 'a soif, rentre boire au puits' : 'a soif, rentre boire au village', [homeX, homeY]);
     else {
       // Un point d'eau dont on se souvient (s'il n'a pas tari), s'il est assez proche ; sinon on cherche autour,
       // plus loin quand la soif devient grave.

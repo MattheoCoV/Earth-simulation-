@@ -18,6 +18,7 @@ import { holdLand } from './territory';
 import { wayTo } from './seafaring';
 import { ORE_NAMES, findLodes, metalOf, missingOre, oreAt, recipeOf, type Ore } from './ores';
 import { needsArms } from './war';
+import { pipedWater } from './water';
 
 /**
  * Ce qui manque à une communauté, et ce qu'elle décide d'y faire.
@@ -136,7 +137,7 @@ export function lacks(p: People, t: Tribe, world: World, climate: Climate): Reco
   return {
     // La faim d'aujourd'hui, ou celle qu'on voit venir quand la terre porte déjà trop de monde.
     nourriture: Math.max(clamp01((avgHunger(p, t) - 0.3) / 0.35), 0.7 * clamp01((t.population / Math.max(1, t.capacity) - 0.85) / 0.4) * (t.capacity > 0 ? 1 : 0)),
-    eau: Math.max(clamp01((thirst - 0.35) / 0.3), climate.water[here] < WATER_MIN && !t.well ? (t.carried ? 0.2 : 0.6) : 0),
+    eau: Math.max(clamp01((thirst - 0.35) / 0.3), climate.water[here] < WATER_MIN && !t.well && !pipedWater(t) ? (t.carried ? 0.2 : 0.6) : 0),
     // Le manque suit le nombre de gens sans toit. Là où le bois ne manque pas, il suffit de bâtir (voir decide.ts).
     // Qui ne sait pas bâtir regarde comment font les voisins, surtout s'il ne bouge plus.
     toit: builds ? clamp01((1.6 * roofless(t)) / n) * clamp01((0.4 - timber) / 0.3) : isVillage(t) ? 0.7 : 0.4,

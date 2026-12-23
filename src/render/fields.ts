@@ -5,6 +5,7 @@ import { PER_HOME, farmHomes } from '../society/homes';
 import type { Waterways } from '../world/waterways';
 import { roadPath } from './politics';
 import { NO_MILL } from '../society/mills';
+import { NO_WATER } from '../society/water';
 import { FARM_YARD } from './hamlets';
 import { FLAT, outerHomes, type Lane } from './village';
 
@@ -250,7 +251,7 @@ const SPARE = 2.6;
 /** Une ferme lointaine vue comme un tout petit camp de la même tribu : ses champs suivent alors le terrain, comme ceux du village. */
 export function farmstead(t: TribeView, k: number): TribeView {
   const f = t.farms[k], share = (rural(t) * f.homes) / farmHomes(t);
-  return { ...t, id: -1 - t.id * 1000 - k, campX: f.x, campY: f.y, village: false, homes: 0, farms: [], hamlets: [], mill: NO_MILL, reach: FARM_YARD, tilled: t.tilled * share * SPARE, field: t.field * share * SPARE, realm: { ...t.realm, roads: [] } };
+  return { ...t, id: -1 - t.id * 1000 - k, campX: f.x, campY: f.y, village: false, homes: 0, farms: [], hamlets: [], mill: NO_MILL, water: NO_WATER, reach: FARM_YARD, tilled: t.tilled * share * SPARE, field: t.field * share * SPARE, realm: { ...t.realm, roads: [] } };
 }
 
 /** Pas de nouveau plan de ferme avant cette heure. */

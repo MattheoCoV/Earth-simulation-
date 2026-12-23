@@ -3,12 +3,14 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { witness } from './beliefs';
+import { feverOdds, feverSpread } from './water';
 
 /**
  * Les épidémies (lois du monde) :
  * - une fièvre naît plus souvent là où l'on vit nombreux et serrés, avec des bêtes ;
  * - elle passe d'une personne à l'autre dans la tribu, et d'une tribu à l'autre quand on se rencontre ;
  * - elle affaiblit surtout les tout-petits, les vieux et ceux qui ont faim ou froid ;
+ * - des rues sales la font naître plus souvent ; des égouts et l'eau d'une source la gênent (voir water.ts) ;
  * - qui y a survécu en est protégé pour longtemps, ce qui protège aussi la tribu.
  */
 
@@ -49,13 +51,13 @@ export function dailyDisease(p: People, rng: Rng, chronicle: Chronicle, tick: nu
     if (!t.plague) {
       if (tick < t.immuneUntil) continue;
       const crowd = (t.population / 25) * (1 + (t.herd > 2 ? 0.6 : 0) + (t.field > 0 ? 0.4 : 0));
-      if (rng.chance((crowd / YEARS_BETWEEN) / 360)) outbreak(p, t, rng, chronicle, tick);
+      if (rng.chance((crowd * feverOdds(t)) / YEARS_BETWEEN / 360)) outbreak(p, t, rng, chronicle, tick);
       continue;
     }
     // Contagion : chaque malade peut en contaminer d'autres ; les malades guérissent en une douzaine de jours.
     let sick = 0;
     for (const i of members) if (p.sick[i] > 0) sick++;
-    const pressure = Math.min(0.5, (sick / Math.max(1, members.length)) * 1.8);
+    const pressure = Math.min(0.5, (sick / Math.max(1, members.length)) * 1.8 * feverSpread(t));
     let still = 0;
     for (const i of members) {
       if (p.sick[i] > 0) {

@@ -25,6 +25,7 @@ import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '..
 import { dailyBondage, statusLine } from '../society/bondage';
 import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '../society/faith';
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
+import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, infantToll, pipedWater, waterView } from '../society/water';
 import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
@@ -164,7 +165,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Sea]: 'en mer',
 };
 
-export interface Tribe {
+export interface Tribe extends WaterState {
   id: number;
   name: string;
   color: [number, number, number];
@@ -965,7 +966,7 @@ export function updatePeople(
     // --- Mort ---
     // Risque de mourir de vieillesse ou de maladie : élevé chez les tout-petits, puis après 35 ans.
     // Des guérisseurs dans la tribu : moins de petits emportés par la maladie.
-    const yearlyRisk = () => 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.06 : 0) * (tribe.healers ? 0.7 : 1);
+    const yearlyRisk = () => 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.06 * infantToll(tribe) : 0) * (tribe.healers ? 0.7 : 1);
     let cause: Cause | -1 = -1;
     if (people.lostAtSea.size && people.lostAtSea.delete(i)) cause = Cause.Sea;
     else if (people.health[i] <= 0) {
@@ -1095,6 +1096,7 @@ export function updatePeople(
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyHerd(people, world, climate, rng, chronicle, tick);
     dailyMills(people, world, climate, chronicle, tick, Math.floor(day));
+    dailyWater(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyTrades(people, rng, chronicle, tick, Math.floor(day));
     dailyBondage(people, rng, chronicle, tick, world);
     dailyPolity(people, rng, chronicle, tick, Math.floor(day));
@@ -1267,7 +1269,7 @@ function fireFirsts(people: People, i: number, act: Action, tribe: Tribe, chroni
 export function atWell(people: People, i: number, W: number): boolean {
   const t = people.tribes[people.tribe[i]];
   if (people.post[i] >= 0 && dist(people.x[i], people.y[i], t.campX, t.campY, W) >= CAMP_RADIUS) return atHome(people, i, t, W); // chaque ferme a son puits
-  return t.well && dist(people.x[i], people.y[i], t.campX, t.campY, W) < CAMP_RADIUS;
+  return (t.well || pipedWater(t)) && dist(people.x[i], people.y[i], t.campX, t.campY, W) < CAMP_RADIUS;
 }
 
 /** Au village, on boit l'eau que des porteurs rapportent d'un hameau ou de chez un voisin. */
@@ -1470,6 +1472,7 @@ export function freshTribeState() {
     ...freshFaith(),
     ...freshMonuments(),
     ...freshMills(),
+    ...freshWater(),
     ...freshSeafaring(),
     ...freshWar(),
     ...freshPolity(),
@@ -1744,6 +1747,8 @@ export interface TribeView {
   farms: { x: number; y: number; homes: number }[];
   /** Ses moulins et ses charrettes. */
   mill: MillView;
+  /** Ses canaux, ses égouts, son aqueduc, et ce que l'eau lui coûte. */
+  water: WaterView;
 }
 
 const NO_TRAITS: string[] = [];
@@ -1850,6 +1855,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       hamlets: [],
       farms: [],
       mill: NO_MILL,
+      water: NO_WATER,
     })),
   };
   for (const v2 of v.tribes) {
@@ -1871,6 +1877,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);
     v2.mill = millView(t);
+    v2.water = waterView(t);
     v2.hamlets = t.hamlets.map(({ x, y, need, ore }) => ({ x, y, need, ore }));
     v2.farms = t.farms.map(({ x, y, homes }) => ({ x, y, homes }));
     v2.found = foundLine(t);

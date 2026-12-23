@@ -8,6 +8,7 @@ import { honor } from '../society/prestige';
 import { GUILD, INVENTION_IDS, type Invention } from './invention-ids';
 import { trafficOf } from '../society/seafaring';
 import { meadow } from '../society/war';
+import { dryness } from '../society/water';
 import { KNOWS, learn, skill, teach, type Skill } from './learning';
 import { describeTraits } from './personality';
 
@@ -439,6 +440,45 @@ export const INVENTIONS: Def[] = [
     deed: 'a fait moudre la rivière',
     first: (w, t) => `Une roue tombée dans la rivière se met à tourner toute seule. ${w} la regarde longtemps, puis pense à la meule : la tribu ${t} sait bâtir des moulins à eau.`,
     lost: 'bâtir des moulins à eau',
+  },
+  {
+    id: 'canal',
+    verb: 'creuser des canaux',
+    thing: 'des canaux d’irrigation',
+    needs: ['sow'],
+    during: ['Sow', 'Harvest'],
+    // Une rivière toute proche et des champs qui ont soif : l'idée vient vite au désert, rarement là où il pleut.
+    where: (c) => (c.tribe.canalAt && c.tribe.population >= 45 ? 0.05 + 0.95 * dryness(c.world, c.tribe) : 0),
+    rate: 1.5e-05,
+    deed: 'a mené la rivière jusqu’aux champs',
+    first: (w, t) => `Du bout de son bâton, ${w} ouvre une rigole dans la berge : l'eau court jusqu'au pied des épis. La tribu ${t} sait maintenant mener la rivière à ses champs.`,
+    lost: 'creuser des canaux',
+  },
+  {
+    id: 'drain',
+    verb: 'bâtir des égouts',
+    thing: 'des égouts couverts',
+    needs: ['build', 'pottery'],
+    during: ['Work', 'Build'],
+    // Il faut des rues sales, et avoir vu où la fièvre frappe d'abord.
+    where: (c) => (c.tribe.city && c.tribe.filth > 0.2 ? c.tribe.filth * (c.tribe.immuneUntil > 0 ? 1 : 0.2) : 0),
+    rate: 6e-06,
+    deed: 'a couvert les rigoles de la cité',
+    first: (w, t) => `La fièvre frappe toujours d'abord les maisons près de la mare aux ordures. ${w} fait creuser une rigole en pente et la couvre de briques : la tribu ${t} sait bâtir des égouts.`,
+    lost: 'bâtir des égouts',
+  },
+  {
+    id: 'aqueduct',
+    verb: 'bâtir des aqueducs',
+    thing: 'des aqueducs',
+    needs: ['build'],
+    during: ['Work', 'Build', 'Drink'],
+    // Une source plus haute que la ville ; qui a déjà creusé des canaux sait suivre une pente, qui sait compter la calcule.
+    where: (c) => (c.tribe.city && c.tribe.springAt && c.tribe.population >= 150 ? 1 : 0) * (knownHere(c, 'canal') ? 1 : 0.25) * (knownHere(c, 'writing') ? 1 : 0.3) * (metal(c) ? 1 : 0.3),
+    rate: 4e-06,
+    deed: 'a fait descendre une source jusqu’à la cité',
+    first: (w, t) => `Une source coule là-haut, dans les collines, et la cité boit une eau trouble. ${w} calcule une pente douce d'un bout à l'autre du chemin : la tribu ${t} sait bâtir des aqueducs.`,
+    lost: 'bâtir des aqueducs',
   },
 ];
 

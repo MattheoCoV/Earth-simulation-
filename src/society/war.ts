@@ -20,6 +20,7 @@ import { honor } from './prestige';
 import { canRule, conquers, followers, roadBetween, submit } from './realm';
 import { goesBySea, sails } from './seafaring';
 import { Job } from './trades';
+import { cutAqueduct, pipedWater } from './water';
 
 /**
  * Le fer, les chevaux et les armées.
@@ -727,7 +728,8 @@ function siegeDay(p: People, a: Army, B: Tribe, world: World, climate: Climate, 
 
   // --- Ceux du dedans : plus de grain, plus d'eau. ---
   const left = (B.grain + B.store) / Math.max(1, B.population);
-  const dry = !B.well && climate.water[tile] < 45 && days > 6;
+  if (days > 4 && rng.chance(0.3)) cutAqueduct(A, B, chronicle, tick);
+  const dry = !B.well && !pipedWater(B) && climate.water[tile] < 45 && days > 6;
   const cb = leaderOf(p, B);
   const despair = (left < 0.6 ? 0.25 : left < 1.5 ? 0.06 : 0) + (dry ? 0.15 : 0) + Math.max(0, avgHunger(p, B) - 0.5) * 0.4;
   if (rng.chance(despair * (0.5 + will(p, B).caution))) return capture(p, a, B, sa, sb, dry && left > 1.5 ? 'par la soif' : 'par la faim', rng, chronicle, tick);
