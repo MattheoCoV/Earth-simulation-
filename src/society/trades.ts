@@ -7,6 +7,7 @@ import { BAND_SIZE, isVillage } from './cohesion';
 import { isCaptive, isFree, isHired } from './bondage';
 import { LEVY_CAP, hasLaw, wrong } from './laws';
 import { head, shake, title, vacancy, will } from './polity';
+import { freedArms, leaveMill, raiseMill, wantsMill } from './mills';
 import { building, raiseMonument } from './monuments';
 import { forgeArms, metalOf } from './war';
 
@@ -63,7 +64,7 @@ export const JOB_REASONS: Record<Job, string> = {
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
-export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument';
+export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin';
 
 /** Un chantier en mots : ce que fait celui qui y travaille, et son nom dans la fiche de tribu. */
 export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
@@ -72,6 +73,7 @@ export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
   palais: ['bâtit la grande maison du chef', 'La grande maison du chef, bâtie'],
   rempart: ['élève le rempart', 'Un rempart, élevé'],
   monument: ['taille et tire des pierres pour le monument', 'Un monument, bâti'],
+  moulin: ['bâtit le moulin au bord de la rivière', 'Un moulin à eau, bâti'],
   port: ['bâtit les pontons du port', 'Un port, bâti'],
 };
 
@@ -138,8 +140,8 @@ export function jobSlots(t: Tribe): number {
   if (!isVillage(t) || t.population < BAND_SIZE) return 0;
   const each = t.grain / t.population;
   if (each < 8) return 0;
-  // Les champs que cultivent des captifs libèrent d'autres bras ; un marché fait vivre des gens qui ne cultivent pas.
-  return Math.floor(t.population * (0.12 * Math.min(1, each / 25) + 0.35 * t.levy + 0.05 * t.market) + 0.35 * t.captives);
+  // Les champs que cultivent des captifs libèrent d'autres bras, une meule qui tourne aussi ; un marché fait vivre des gens qui ne cultivent pas.
+  return Math.floor(t.population * (0.12 * Math.min(1, each / 25) + 0.35 * t.levy + 0.05 * t.market + freedArms(t) * Math.min(1, each / 25)) + 0.35 * t.captives);
 }
 
 /** Part du grain perdue chaque jour : à l'abri il se garde, en trop dans des paniers il moisit et les rongeurs s'y mettent. */
@@ -162,7 +164,7 @@ export function performWork(p: People, i: number, t: Tribe, rng: Rng): void {
   honor(p, i, 0.00015);
   switch (p.job[i] as Job) {
     case Job.Potter:
-      t.jars = Math.min(5 * t.population, t.jars + 0.06);
+      t.jars = Math.min(5 * t.population, t.jars + (p.know.potwheel[i] >= KNOWS ? 0.12 : 0.06));
       learn(p, i, 'pottery', 0.001);
       if (rng.chance(0.05)) teach(p, i, 'pottery', rng);
       break;
@@ -215,6 +217,8 @@ export function performRaise(p: People, i: number, t: Tribe, chronicle: Chronicl
     if (t.granary >= 1) t.site = '';
   } else if (t.site === 'monument') {
     raiseMonument(p, t, chronicle, tick);
+  } else if (t.site === 'moulin') {
+    raiseMill(p, t, chronicle, tick);
   } else if (t.site === 'port') {
     t.port = Math.min(1, t.port + 0.0005);
     if (t.port >= 1) {
@@ -255,6 +259,7 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
   if (!isVillage(t)) return '';
   const each = t.grain / t.population;
   if (t.granary < (t.site === 'grenier' ? 1 : 0.7) && each > 6) return 'grenier';
+  if (each > 6 && wantsMill(t)) return 'moulin';
   // Des pirogues, la mer devant soi et de quoi nourrir des marins : autant avoir un port.
   if (t.harbour >= 0 && t.population >= 35 && each > 6 && t.found.includes('boat') && t.port < (t.site === 'port' || !(t.told & TOLD_PORT) ? 1 : 0.7)) return 'port';
   const faith = t.beliefs.reduce((m, b) => Math.max(m, b.strength), 0);
@@ -492,6 +497,7 @@ export function digWell(p: People, t: Tribe, moisture: number, chronicle: Chroni
 export function abandonTrades(p: People, t: Tribe): void {
   const told = t.told, ban = t.levyBan, tools = t.tools;
   Object.assign(t, freshTrades(), { told: told & ~(TOLD_GRANARY | TOLD_HALL | TOLD_WALL | TOLD_PORT), levyBan: ban, tools, port: 0, ships: 0 });
+  leaveMill(t);
   for (const i of p.members[t.id] ?? []) p.job[i] = Job.None;
 }
 

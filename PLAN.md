@@ -261,6 +261,15 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - Avec le grain d'un voisin viennent aussi des semences : une tribu qui ne sait pas ou ne sait plus semer peut l'apprendre. Quand la faim menace, on sème davantage.
     - Fiche de tribu : « Ce qui lui manque » et « Ses hameaux ». Les hameaux se voient sur la carte et en relief.
     - **Des maisons partout** (Mat : « certaines tribus passent à l'âge du bronze et font du commerce sans maison, pas normal »). La cause : on n'apprenait à bâtir qu'en ayant froid, donc un peuple des pays chauds n'apprenait jamais. On bâtit maintenant aussi pour la pluie, ou parce qu'on vit longtemps au même endroit, et l'on apprend des voisins. Dans la steppe, on tend des peaux sur des perches ; ceux qui ont des bêtes emportent leurs tentes. Il faut des maisons pour être un village et pour entrer dans le Néolithique ou l'âge des métaux.
+43. **La roue et les moulins** (`society/mills.ts`, demande de Mat du 23/12) : cinq découvertes de plus, jamais imposées, chacune née d'un geste.
+    - **Le tour de potier** : un potier de métier fait deux fois plus de jarres.
+    - **La roue** : chez ceux qui gardent des bêtes, dans un pays ouvert, bien plus souvent avec du métal. Au nord de la mer Noire et en Europe centrale, vers 3500 av. J.-C. (pot de Bronocice, 3631 à 3380 av. J.-C. ; roue des marais de Ljubljana, vers 3200 : [Wheel](https://en.wikipedia.org/wiki/Wheel)). Une charrette ne vaut rien en jungle ou en montagne. Elle rentre la récolte de plus loin, porte mieux le grain acheté, et les nomades emportent presque toutes leurs tentes.
+    - **La meule tournante**, à la main : milieu du Ier millénaire av. J.-C., dans le nord-est de l'Espagne et le sud de la France (Els Vilars, seconde moitié du VIe siècle : [meules du premier âge du fer](https://una-editions.fr/early-iron-age-querns-in-northeast-of-iberian-peninsula)).
+    - **Le moulin tourné par un âne** : épave d'El Sec, IVe siècle av. J.-C. ([Mills Archive](https://new.millsarchive.org/from-quern-to-computer-the-history-of-flour-milling/5)).
+    - **Le moulin à eau** : vers le milieu du IIIe siècle av. J.-C., date encore discutée ; le premier moulin à blé cité par un auteur est celui de Cabira, avant 71 av. J.-C. ([Watermill](https://en.wikipedia.org/wiki/Watermill)). Il faut le bâtir au bord d'une vraie rivière. Il s'arrête quand elle est basse ou gelée, ou pendant un siège.
+    - **Effet des moulins** : ils ne rendent pas le grain plus nourrissant, ils libèrent des bras pour les métiers (jusqu'à 5 % des habitants, choix du jeu).
+    - Pas de moulin à vent : les moulins à vent pour le grain sont bien plus tardifs.
+    - À voir : la maison du moulin et sa roue qui tourne, l'âne autour de sa meule près du grenier, les charrettes à bœufs des marchands ; lignes « Pour moudre » et « Pour porter » dans la fiche d'une tribu.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 

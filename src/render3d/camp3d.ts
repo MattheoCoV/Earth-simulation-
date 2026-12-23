@@ -12,6 +12,7 @@ import { HEARTHS, type Kind, dwelling } from '../render/buildings';
 import { tribePalette } from '../render/materials';
 import { fieldPlan, isSown, plotColor } from '../render/fields';
 import { GRANARY, HALL, WELL, villagePlan, wallFacing } from '../render/village';
+import { MILL_SIZE } from '../render/mills';
 import { MONUMENT_SIZE, STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
 import { tileIndex, type World } from '../world/world';
@@ -346,8 +347,8 @@ export class Camp3D {
       });
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
       fields.outskirts.forEach((h, n) => {
-        const v = hash(t.id * 13 + n, 4), big = size * h.size, fire = HEARTHS[h.kind];
-        build(h.kind, x + h.x, y + h.y, big, h.rot, 0.96 + 0.1 * v, 0.88 + 0.2 * v);
+        const v = hash(t.id * 13 + n, 4), big = (h.kind === 'moulin' ? MILL_SIZE : size) * h.size, fire = HEARTHS[h.kind];
+        build(h.kind, x + h.x, y + h.y, big, h.rot, (h.kind === 'moulin' ? 1 : 0.96 + 0.1 * v) * (h.built ?? 1), 0.88 + 0.2 * v);
         if (!fire || o.zoom < 30) return;
         // Le feu de l'atelier, et sa fumée : la raison pour laquelle il est à l'écart.
         const [fx, fy, fz, fs] = fire, c = Math.cos(h.rot), sn = Math.sin(h.rot);

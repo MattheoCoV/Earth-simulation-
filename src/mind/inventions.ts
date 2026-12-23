@@ -67,8 +67,10 @@ const coast = (c: Ctx) => {
   return 0;
 };
 
-/** Job.Smith et Job.Sailor (voir trades.ts). */
-const SMITH = 3, SAILOR = 7;
+/** Job.Potter, Job.Smith et Job.Sailor (voir trades.ts). */
+const POTTER = 2, SMITH = 3, SAILOR = 7;
+const metal = (c: Ctx) => c.tribe.found.includes('copper') || c.tribe.found.includes('bronze') || c.tribe.found.includes('iron');
+const knownHere = (c: Ctx, s: Invention) => c.tribe.found.includes(s);
 /** Un métier du feu (potier ou artisan), ou quelqu'un qui n'a pas de métier et fait un peu de tout. Voir Job dans trades.ts. */
 const atKiln = (c: Ctx) => c.p.job[c.i] === 0 || c.p.job[c.i] === 2 || c.p.job[c.i] === 3;
 
@@ -369,6 +371,71 @@ export const INVENTIONS: Def[] = [
     deed: 'a tracé les premiers signes',
     first: (w, t) => `Il y a trop de grain et trop de bêtes pour s'en souvenir de tête. ${w} trace dans l'argile un signe pour chaque chose et une encoche pour chaque mesure : la tribu ${t} invente l'écriture.`,
     lost: 'écrire',
+  },
+  {
+    id: 'potwheel',
+    verb: 'tourner les pots',
+    thing: 'le tour de potier',
+    needs: ['pottery'],
+    during: ['Work'],
+    // Il faut faire des pots toute la journée pour se lasser de tourner autour. Qui a déjà vu une roue y pense plus vite.
+    where: (c) => (c.p.job[c.i] === POTTER ? 1 : 0) * (knownHere(c, 'wheel') ? 2 : 1),
+    rate: 8e-06,
+    deed: 'a tourné le premier pot',
+    first: (w, t) => `À force de tourner autour de son pot, ${w} finit par le poser sur un plateau qui tourne : l'argile monte toute seule entre les mains. La tribu ${t} a son premier tour de potier.`,
+    lost: 'se servir du tour de potier',
+  },
+  {
+    id: 'wheel',
+    verb: 'faire des roues et des charrettes',
+    thing: 'des charrettes à roues pleines',
+    // Des bêtes pour tirer, de quoi tailler une planche et ajuster un moyeu.
+    needs: ['polish', 'build', 'herd'],
+    during: ['Tend', 'Work'],
+    // Sans terrain ouvert une roue ne sert à rien : l'idée ne prend ni dans la jungle ni en montagne. Un outil de métal fait un bien meilleur moyeu.
+    where: (c) => (atKiln(c) && c.tribe.herd >= 4 && c.tribe.rolling > 0.25 ? c.tribe.rolling : 0) * (c.world.wood[c.tile] > 30 ? 1 : 0.4) * (metal(c) ? 1 : 0.15) * (knownHere(c, 'potwheel') ? 2 : 1),
+    rate: 6e-06,
+    deed: 'a fait rouler la première charrette',
+    first: (w, t) => `${w} faisait glisser une lourde charge sur des rondins. Trois planches taillées en disque, un essieu, deux bœufs devant : la charge roule. La tribu ${t} a inventé la roue.`,
+    lost: 'faire des roues',
+  },
+  {
+    id: 'quern',
+    verb: 'moudre à la meule tournante',
+    thing: 'des meules tournantes',
+    needs: ['grind'],
+    during: ['Harvest'],
+    // Il faut beaucoup de grain à moudre, et tailler deux pierres rondes qui s'emboîtent : le fer aide beaucoup (choix du jeu).
+    where: (c) => (c.tribe.population >= 50 ? 0.3 + 0.7 * stone(c) : 0) * (knownHere(c, 'iron') ? 1 : metal(c) ? 0.2 : 0),
+    rate: 1.2e-05,
+    deed: 'a taillé la première meule tournante',
+    first: (w, t) => `Au lieu de pousser une pierre d'avant en arrière, ${w} en pose une ronde sur une autre et la fait tourner avec un manche. Dans la tribu ${t}, on moud en bien moins de temps.`,
+    lost: 'tailler des meules tournantes',
+  },
+  {
+    id: 'beastmill',
+    verb: 'faire tourner la meule par une bête',
+    thing: 'des moulins tournés par des ânes',
+    needs: ['quern', 'herd'],
+    during: ['Harvest', 'Tend'],
+    where: (c) => (c.tribe.population >= 80 && c.tribe.herd >= 3 ? 1 : 0),
+    rate: 1e-05,
+    deed: 'a attelé une bête à la meule',
+    first: (w, t) => `${w} taille une meule trop lourde pour des bras, et y attelle un âne qui marche en rond. La tribu ${t} a son premier moulin.`,
+    lost: 'faire tourner la meule par une bête',
+  },
+  {
+    id: 'watermill',
+    verb: 'bâtir des moulins à eau',
+    thing: 'des moulins à eau',
+    // Une meule qui tourne et une roue sur son essieu : il reste à remarquer que la rivière pousse.
+    needs: ['quern', 'wheel', 'build'],
+    during: ['Harvest', 'Work'],
+    where: (c) => (c.tribe.millAt && c.tribe.population >= 100 ? 1 : 0) * (knownHere(c, 'beastmill') ? 1 : 0.4),
+    rate: 5e-06,
+    deed: 'a fait moudre la rivière',
+    first: (w, t) => `Une roue de charrette tombée dans la rivière se met à tourner toute seule. ${w} la regarde longtemps, puis pense à la meule : la tribu ${t} sait bâtir des moulins à eau.`,
+    lost: 'bâtir des moulins à eau',
   },
 ];
 

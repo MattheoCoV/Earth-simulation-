@@ -45,15 +45,18 @@ export interface Plot {
  * - la tannerie, qui sent mauvais et demande beaucoup d'eau, est loin des maisons et au bord de la rivière :
  *   c'est là que l'on travaille le cuir des vêtements et des chaussures ;
  * - le four du potier est lui aussi à l'écart, près de l'eau et de l'argile (le Céramique d'Athènes) ;
+ * - le moulin à eau est là où la rivière le veut (sa place vient de society/mills.ts) ;
  * - les chasseurs s'installent plus loin, vers le gibier (choix du jeu).
  */
-export type OuterKind = 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie';
+export type OuterKind = 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'moulin';
 export interface Outlying {
   kind: OuterKind;
   x: number;
   y: number;
   rot: number;
   size: number;
+  /** Le chantier d'un moulin, 0..1 (absent : c'est fini). */
+  built?: number;
 }
 
 export interface FieldPlan {
@@ -213,7 +216,7 @@ function sites(seed: number, cost: Float32Array, river: Float32Array, arable: Ui
 }
 
 type Place = { x: number; y: number };
-type Farmer = Pick<TribeView, 'id' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'shelter' | 'metal' | 'skills'>;
+type Farmer = Pick<TribeView, 'id' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'shelter' | 'metal' | 'skills' | 'mill'>;
 
 const countries = new WeakMap<Waterways, Map<string, Country>>();
 const plans = new WeakMap<Waterways, Map<string, FieldPlan>>();
@@ -232,11 +235,15 @@ function remember<T>(of: WeakMap<Waterways, Map<string, T>>, waters: Waterways, 
   return v;
 }
 
+/** Ce qu'on voit du chantier d'un moulin, par paliers : couvert dès 0,7, le reste est du travail à l'intérieur. */
+const millStage = (built: number) => (built >= 0.7 ? 1 : Math.ceil(built * 10) / 7);
+
 /** Les champs d'une tribu tels qu'ils sont défrichés aujourd'hui. */
 export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, monuments: Place[] = []): FieldPlan {
   const cells = (t.tilled * LAND_PER_UNIT) / (G * G);
   const outer = outerHomes(t);
-  if (cells < 1 && !outer) return EMPTY;
+  const mill = t.mill.built > 0.02 ? t.mill : null;
+  if (cells < 1 && !outer && !mill) return EMPTY;
   // Pas de forge sans métal, pas de four sans potier, pas de tannerie sans savoir coudre le cuir.
   const knows = (thing: string) => t.skills.some((s) => s.thing === thing && s.share > 0);
   const crafts: OuterKind[] = outer ? [...(t.metal && t.metal !== 'métal' ? ['forge' as const] : []), ...(knows('des aiguilles en os') ? ['tannerie' as const] : []), ...(knows('des poteries') ? ['potier' as const] : [])] : [];
@@ -253,9 +260,10 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
   }
   // On ne laboure pas au pied d'un monument, même en ruine.
   const kept = monuments.map((m) => ({ x: m.x - t.campX - Math.round((m.x - t.campX) / W) * W, y: m.y - t.campY })).filter((m) => Math.hypot(m.x, m.y) < 2 * N * G);
+  if (mill) kept.push({ x: mill.x, y: mill.y });
   const place = (o: Farmer) => `${o.campX},${o.campY}`;
   const land = `${place(t)}/${t.culture.tradition}`;
-  const key = `${land}/${t.village}/${t.reach.toFixed(2)}/${step}/${outer}${crafts}/${near.map(place).join()}/${linked.map((o) => place(o) + o.reach.toFixed(1)).join()}/${kept.map((m) => `${m.x.toFixed(2)},${m.y.toFixed(2)}`).join()}`;
+  const key = `${land}/${t.village}/${t.reach.toFixed(2)}/${step}/${outer}${crafts}/${near.map(place).join()}/${linked.map((o) => place(o) + o.reach.toFixed(1)).join()}/${kept.map((m) => `${m.x.toFixed(2)},${m.y.toFixed(2)}`).join()}/${mill ? millStage(mill.built) : ''}`;
   return remember(plans, waters, key, 120, () => {
     const country = remember(countries, waters, land, 40, () => survey(t.campX, t.campY, t.culture.tradition, waters));
     return layOut(t, tribes, near, linked, country, step < 0 ? 0 : Math.round(8 * 1.05 ** step), outer, crafts, key, W, kept);
@@ -291,6 +299,7 @@ function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: Tribe
   };
   // On bâtit d'abord : les champs entourent les fermes.
   const outskirts = settle(t, country, outer, crafts, free);
+  if (t.mill.built > 0.02) outskirts.push({ kind: 'moulin', x: t.mill.x, y: t.mill.y, rot: t.mill.rot, size: 1, built: millStage(t.mill.built) });
   const used = new Uint8Array(S * S);
   for (const o of outskirts)
     for (const [dx, dy] of [[0, 0], ...STEPS]) {

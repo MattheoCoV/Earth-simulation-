@@ -11,6 +11,7 @@ import { hasLaw } from './laws';
 import { title, will } from './polity';
 import { roadBetween } from './realm';
 import { laneBetween } from './seafaring';
+import { haul } from './mills';
 import { Job, countJob } from './trades';
 import { metalOf } from './war';
 
@@ -169,12 +170,14 @@ function buyGrain(p: People, t: Tribe, links: [Tribe, number][], chronicle: Chro
   for (const [o] of links) if (o.grain > 12 * o.population && (!seller || o.grain > seller.grain)) seller = o;
   if (!seller) return;
   const price = 1 + hunger;
-  const lot = Math.min(0.2 * seller.grain, 6 * t.population, t.silver / price);
+  // À dos d'âne, un long voyage mange une partie du grain ; une charrette en porte bien plus d'un coup.
+  const carts = haul(seller);
+  const lot = Math.min(0.2 * seller.grain, (6 + 3 * carts) * t.population, t.silver / price);
   seller.grain -= lot;
   seller.reserved = Math.min(seller.reserved, seller.grain);
   seller.silver += lot * price;
   t.silver -= lot * price;
-  t.grain += lot * (sameCoin(p, t, seller) ? 0.97 : 0.88);
+  t.grain += lot * (sameCoin(p, t, seller) ? 0.97 : 0.88 + 0.05 * carts);
   remember(t, seller, 'troc', 0.08, 'leur grain nous a nourris', tick, 0.8);
   if (tick - t.boughtAt > 5 * YEAR) chronicle.add(tick, `La récolte manque : ${nameOf(t)} achète avec son argent le grain de la tribu ${seller.name}, au lieu de le prendre ou de le mendier.`, t.id);
   t.boughtAt = tick;
