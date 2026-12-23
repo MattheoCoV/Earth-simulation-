@@ -1,3 +1,4 @@
+import { addHomes, countRoofs } from '../src/society/homes';
 import { describe, expect, it } from 'vitest';
 import { front } from './front';
 import { FireFirst, packPeople, tileAt, type Tribe } from '../src/agents/people';
@@ -17,7 +18,8 @@ function country() {
     X.arms = 0;
     X.found = ['copper'];
     X.fireFirsts |= FireFirst.Shelter;
-    X.shelter = 1;
+    X.homes = Math.ceil(X.population / 5);
+    countRoofs(X);
     X.capacity = 200;
     for (const Y of [A, B, C]) if (X !== Y) X.relations[Y.id] = 0.1;
     for (const i of p.members[X.id]) (p.hunger[i] = 0.1), (p.thirst[i] = 0.1), (p.clothes[i] = 1), (p.hides[i] = 0);
@@ -106,7 +108,7 @@ describe('ce qui manque à une tribu', () => {
       A.well = false;
       world.wood.fill(0);
       for (const t of [B, C]) world.wood[tileAt(world, t.campX, t.campY)] = 255;
-      A.shelter = Math.min(A.shelter, 0.1);
+      addHomes(A, -A.homes);
       A.fireFirsts |= FireFirst.Shelter | FireFirst.Clothes;
       sim.climate.temperature[here] = -5;
       for (const i of p.members[A.id]) p.clothes[i] = 0;

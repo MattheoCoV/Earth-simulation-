@@ -11,10 +11,10 @@ import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
-import { fieldPlan, type FieldPlan } from '../render/fields';
+import { farmstead, fieldPlan, type FieldPlan } from '../render/fields';
 import { villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
-import { HAMLET_RADIUS } from '../render/hamlets';
+import { FARM_YARD, HAMLET_RADIUS } from '../render/hamlets';
 import { Roads3D } from './roads3d';
 import { Market3D } from './market3d';
 import { Ships3D } from './ships3d';
@@ -447,6 +447,13 @@ export class View3D {
     for (const t of tribes) {
       if (t.population <= 0) continue;
       for (const h of t.hamlets) clearings.push([h.x, h.y, HAMLET_RADIUS]);
+      t.farms.forEach((h, k) => {
+        clearings.push([h.x, h.y, FARM_YARD]);
+        if (dist < 34 && Math.hypot(h.x - cam.cx, h.y - cam.cy) < Math.max(4, dist * 5)) {
+          const site = farmstead(t, k);
+          farmed.push([site, fieldPlan(site, tribes, waters, f.people?.monuments, true)]);
+        }
+      });
       const { radius } = villagePlan(t, waters);
       clearings.push([t.campX, t.campY, t.village ? radius + 0.04 : radius - 0.04]);
       if (t.village && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < radius) around = [t.campX, t.campY, radius + 0.16];

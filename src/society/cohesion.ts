@@ -1,21 +1,24 @@
 import type { People, Tribe } from '../agents/people';
 import { FireFirst } from '../agents/people';
 import { storePerPerson } from '../mind/store';
+import { PRESSING } from './needs';
 
 /**
- * Combien de gens peuvent vivre ensemble sans se séparer.
+ * Ce qui tient les gens ensemble.
  *
  * Au-delà d'une quarantaine de personnes, une bande de chasseurs-cueilleurs se dispute et se coupe en deux.
  * Un village peut grandir bien plus, mais seulement si quelque chose le tient ensemble : des champs qu'on ne
  * veut pas quitter, des rites, un grenier commun, des coutumes, un chef qu'on écoute.
- * Sans écriture ni lois, on plafonne vers 150 : chez les archéologues, c'est entre 127 et 158 personnes
- * que la tension devient critique dans un groupe où tout le monde doit se connaître (Alberti, PLoS ONE, 2014).
+ * Sans écriture ni lois, la tension devient forte entre 127 et 158 personnes, quand tout le monde doit se connaître
+ * (Alberti, PLoS ONE, 2014). Mais aucun nombre n'oblige un village à se séparer : on y a ses champs et sa maison.
+ * On ne le quitte que si l'on a faim, ou si l'on ne supporte plus ceux qui commandent. Au-delà de ce que ses liens
+ * tiennent ensemble, il est seulement plus fragile : la colère y suffit pour que des familles s'en aillent.
  *
  * Une cité va plus loin : des scribes et des lois remplacent la mémoire de chacun, un rempart dit qui est dedans,
  * un conseil ou une assemblée donne à chacun sa part des décisions (voir laws.ts et polity.ts).
  *
  * Rien n'est acquis : à la mort d'un chef respecté, ou quand le grenier est vide, la limite baisse,
- * et un village trop grand peut se déchirer.
+ * et un village mécontent peut se déchirer.
  */
 export const BAND_SIZE = 40;
 
@@ -28,7 +31,7 @@ const SCRIBE = 6;
 const CUSTOMS = ['music', 'burial', 'ochre', 'jewel', 'count'] as const;
 
 export interface Cohesion {
-  /** Nombre de personnes qui peuvent vivre ensemble. */
+  /** Nombre de personnes que ces liens tiennent bien ensemble : une bande se sépare au-delà, un village devient fragile. */
   limit: number;
   /** Ce qui les tient ensemble, en mots, du plus fort au plus faible. */
   bonds: string[];
@@ -71,11 +74,18 @@ export function cohesion(p: People, t: Tribe): Cohesion {
 /** La tribu a-t-elle quelqu'un dont c'est le métier d'écrire ? */
 export const scribes = (p: People, t: Tribe) => t.found.includes('writing') && (p.members[t.id] ?? []).some((i) => p.alive[i] && p.job[i] === SCRIBE);
 
+export type SplitReason = 'entente' | 'terres' | 'colère';
+/** À partir de là, la colère contre le chef ou les riches fait partir des familles. */
+const ANGER = 0.45;
+
 /** Pourquoi une partie de la tribu voudrait partir aujourd'hui (null : personne ne part). */
-export function splitReason(p: People, t: Tribe): 'entente' | 'terres' | null {
+export function splitReason(p: People, t: Tribe): SplitReason | null {
   if (t.population < BAND_SIZE) return null;
-  if (t.population >= cohesion(p, t).limit) return 'entente';
-  // La terre ne nourrit plus tout le monde : les nomades se séparent vite, un village serre les rangs plus longtemps.
   const crowd = t.population / Math.max(1, t.capacity);
-  return crowd > (isVillage(t) ? 1.25 : 0.9) ? 'terres' : null;
+  // Les nomades n'ont rien à quitter : ils se séparent dès qu'ils sont trop nombreux ou que le gibier se fait rare.
+  if (!isVillage(t)) return t.population >= cohesion(p, t).limit ? 'entente' : crowd > 0.9 ? 'terres' : null;
+  // Un village grandit tant que ses champs et ses fermes le nourrissent.
+  // Avec des navires, on n'attend pas la famine pour chercher des terres outre-mer.
+  if (crowd > 1.25 && (t.wants.nourriture > PRESSING || t.ships > 0)) return 'terres';
+  return t.grudge > ANGER && t.population >= cohesion(p, t).limit ? 'colère' : null;
 }

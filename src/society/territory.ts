@@ -62,36 +62,74 @@ export function dailyLand(p: People, land: Territory, chronicle: Chronicle, tick
 export const landWanted = (population: number) => Math.round(3 + 0.32 * population);
 /** On fait le tour de ses terres tous les dix jours. */
 const ROUND_DAYS = 10;
+/** Autour de ses maisons, un village est chez lui quoi qu'il arrive. */
+const HEART = 1.6;
+
+/** Un étranger qui chasse sur les terres d'un village n'en devient pas le maître. */
+export function passBy(p: People, land: Territory, tribe: Tribe, tile: number, hours: number): void {
+  const h = land.holder(tile);
+  if (h >= 0 && h !== tribe.id && isSettled(p.tribes[h])) return;
+  markLand(land, tribe.id, tile, hours);
+}
+const isSettled = (t: Tribe) => t.population > 0 && (t.fireFirsts & FireFirst.Village) !== 0;
 
 /**
  * Le territoire suit la population : plus il y a de bouches, plus on va loin chercher de quoi vivre.
  * Il s'étend de proche en proche là où le terrain s'y prête : vite le long des plaines fertiles,
- * mal en montagne et dans les pays pauvres, jamais par-dessus la mer. Près d'un voisin, chacun tire de son côté :
- * la frontière s'établit là où les deux sont aussi présents. Quand la tribu diminue, ses terres
+ * mal en montagne et dans les pays pauvres, jamais par-dessus la mer. Une terre libre se prend simplement ; celle
+ * d'un voisin se dispute à la lisière, où le plus nombreux pèse davantage, mais on ne passe pas à travers son pays.
+ * Seul un village en dispute un autre : une bande de passage ne lui prend rien. Quand la tribu diminue, ses terres
  * lointaines ne sont plus entretenues, et leur marque s'efface (voir dailyLand).
  */
 export function growLand(p: People, land: Territory, world: World, day: number): void {
   const { width: W, height: H, elevation, plants } = world;
+  const far = (t: Tribe, x: number, y: number) => {
+    const dx = Math.abs(x + 0.5 - t.campX);
+    return Math.hypot(Math.min(dx, W - dx), y + 0.5 - t.campY);
+  };
   for (const t of p.tribes) {
     if (t.population <= 0 || (day + t.id) % ROUND_DAYS) continue;
-    const want = landWanted(t.population), home = tileAt(world, t.campX, t.campY);
+    const want = landWanted(t.population), home = tileAt(world, t.campX, t.campY), settled = isSettled(t);
     const cost = new Map<number, number>([[home, 0]]), done = new Set<number>();
-    for (let k = 0; k < want; k++) {
+    // Les terres d'autrui ne comptent pas dans celles dont on a besoin : on en cherche d'autres ailleurs.
+    for (let k = 0; k < want; ) {
       let best = -1, least = Infinity;
       for (const [i, c] of cost) if (c < least && !done.has(i)) (best = i), (least = c);
       if (best < 0) break;
       done.add(best);
+      const x = best % W, y = (best / W) | 0, h = land.holder(best);
+      const other = h >= 0 && h !== t.id && p.tribes[h].population > 0 ? p.tribes[h] : null;
       // Bien tenu près du village, plus lâche au loin.
-      markLand(land, t.id, best, ROUND_DAYS * (2.4 - 1.4 * (k / want)));
-      const x = best % W, y = (best / W) | 0;
+      const care = ROUND_DAYS * (2.4 - 1.4 * (k / want));
+      if (other && best !== home) {
+        const theirs = far(other, x, y);
+        if (isSettled(other) && (!settled || (theirs < HEART && theirs <= far(t, x, y)))) continue;
+        markLand(land, t.id, best, care * Math.min(1.4, Math.max(0.7, Math.sqrt(t.population / other.population))));
+        continue;
+      }
+      markLand(land, t.id, best, care);
+      k++;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const ny = y + dy, i = ny * W + ((x + dx + W) % W);
         if (ny < 0 || ny >= H || elevation[i] < 0) continue;
-        const climb = Math.abs(elevation[i] - elevation[best]) / 400, h = land.holder(i);
-        const c = least + 1 + climb + 1.5 * (1 - plants[i] / 255) + (h >= 0 && h !== t.id ? 3 : 0);
+        const climb = Math.abs(elevation[i] - elevation[best]) / 400;
+        const c = least + 1 + climb + 1.5 * (1 - plants[i] / 255);
         if (c < (cost.get(i) ?? Infinity)) cost.set(i, c);
       }
     }
+  }
+}
+
+/** Ceux qui vivent dans un hameau ou une ferme tiennent la terre autour d'eux ; `force` : même chez un autre. */
+export function holdLand(land: Territory, world: World, tribe: number, tile: number, force = false): void {
+  const W = world.width, { owner, claim } = land;
+  for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const y = ((tile / W) | 0) + dy, i = y * W + (((tile % W) + dx + W) % W);
+    if (y < 0 || y >= world.height || world.elevation[i] < 0) continue;
+    if (owner[i] !== tribe && !force && land.holder(i) >= 0) continue;
+    const mine = owner[i] === tribe ? claim[i] : 0;
+    owner[i] = tribe;
+    claim[i] = Math.max(mine, dx || dy ? 0.4 : 0.7);
   }
 }
 

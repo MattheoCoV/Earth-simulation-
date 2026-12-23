@@ -1,3 +1,4 @@
+import { farmHomes, roofless } from '../society/homes';
 import type { FireView } from '../climate/fire';
 import { ACTION_LABELS, type Action, type PeopleView } from '../agents/people';
 import type { ClimateView } from '../climate/climate';
@@ -186,7 +187,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (!t) return;
   const has: string[] = [];
   if (t.campFire > 0) has.push('un feu au camp');
-  if (t.shelter > 0.2) has.push('des abris');
+  if (t.homes >= 1) has.push('des abris');
   if (t.store > 0.3) has.push('des réserves');
   if (t.field > 0) has.push('un champ');
   if (t.granary >= 0.7) has.push('un grenier');
@@ -232,8 +233,20 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const bound = [g.captives ? `${g.captives} captif${g.captives > 1 ? 's' : ''} de guerre` : '', g.debtors ? `${g.debtors} personne${g.debtors > 1 ? 's' : ''} pour une dette` : ''].filter(Boolean);
   if (bound.length) rows.push(['Sans liberté', cap(listFr(bound))]);
   if (t.capacity > 0) rows.push(['Ses terres', `${t.land ? `${t.land} case${t.land > 1 ? 's' : ''} où ses gens vivent, chassent et cultivent, ` : ''}de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
-  if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ${t.bonds.length ? `, grâce à ${listFr(t.bonds)}` : ' : au-delà, elle se séparera'}`]);
-  if (t.population && t.shelter >= 0.12) {
+  if (t.village) {
+    // Un village n'a pas de taille limite : ses liens disent seulement s'il est solide ou fragile.
+    const frail = t.limit > 0 && t.population > t.limit;
+    if (t.bonds.length) rows.push(['Vivre ensemble', `Ce qui l’unit : ${listFr(t.bonds)}${frail ? '. C’est peu pour tant de monde : si la colère monte, des familles partiront' : ''}`]);
+  } else if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ : au-delà, la bande se séparera`]);
+  if (t.population && (t.homes >= 1 || t.village)) {
+    const n = Math.floor(t.homes + 1e-6), out = roofless(t);
+    rows.push(['Logement', `${n} maison${n > 1 ? 's' : ''} pour ${t.population} habitants${out >= 5 ? `, ${out} personnes n’ont pas encore de toit` : ''}`]);
+  }
+  if (t.farms.length) {
+    const n = farmHomes(t);
+    rows.push(['Ses fermes', `${t.farms.length} loin du village (${n} maison${n > 1 ? 's' : ''}), où des paysans cultivent d’autres terres`]);
+  }
+  if (t.population && t.homes >= 1) {
     const c = t.culture, from = v.tribes[c.from];
     const decor = t.village || t.city ? `, décorées de ${MOTIF_NAMES[c.motif]} ${PIGMENT_NAMES[c.pigment]}` : '';
     rows.push(['Ses maisons', `${cap(homeWords(c.tradition, dwelling(t)))}${decor}${from && from.id !== id ? `. Une façon de bâtir qui lui vient de la tribu ${from.name}` : ''}`]);

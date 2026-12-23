@@ -1,8 +1,10 @@
 import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
+import { PER_HOME, farmHomes } from '../society/homes';
 import type { Waterways } from '../world/waterways';
 import { roadPath } from './politics';
+import { FARM_YARD } from './hamlets';
 import { FLAT, outerHomes, type Lane } from './village';
 
 /**
@@ -213,7 +215,7 @@ function sites(seed: number, cost: Float32Array, river: Float32Array, arable: Ui
 }
 
 type Place = { x: number; y: number };
-type Farmer = Pick<TribeView, 'id' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'shelter' | 'metal' | 'skills'>;
+type Farmer = Pick<TribeView, 'id' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'homes' | 'farms' | 'metal' | 'skills'>;
 
 const countries = new WeakMap<Waterways, Map<string, Country>>();
 const plans = new WeakMap<Waterways, Map<string, FieldPlan>>();
@@ -232,9 +234,28 @@ function remember<T>(of: WeakMap<Waterways, Map<string, T>>, waters: Waterways, 
   return v;
 }
 
-/** Les champs d'une tribu tels qu'ils sont défrichés aujourd'hui. */
-export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, monuments: Place[] = []): FieldPlan {
-  const cells = (t.tilled * LAND_PER_UNIT) / (G * G);
+/** Part des champs de la tribu qui entoure ses fermes lointaines. */
+const rural = (t: Farmer) => Math.min(0.7, (farmHomes(t) * PER_HOME) / Math.max(1, t.population));
+
+/** Au milieu de terres neuves, une famille cultive bien plus que pour elle : le reste part au village (voir farmMouths). */
+const SPARE = 2.6;
+
+/** Une ferme lointaine vue comme un tout petit camp de la même tribu : ses champs suivent alors le terrain, comme ceux du village. */
+export function farmstead(t: TribeView, k: number): TribeView {
+  const f = t.farms[k], share = (rural(t) * f.homes) / farmHomes(t);
+  return { ...t, id: -1 - t.id * 1000 - k, campX: f.x, campY: f.y, village: false, homes: 0, farms: [], hamlets: [], reach: FARM_YARD, tilled: t.tilled * share * SPARE, field: t.field * share * SPARE, realm: { ...t.realm, roads: [] } };
+}
+
+/** Pas de nouveau plan de ferme avant cette heure. */
+let rest = 0;
+
+/**
+ * Les champs d'une tribu tels qu'ils sont défrichés aujourd'hui.
+ * `patient` : pour les fermes, nombreuses à l'écran d'un coup, on trace les champs un plan après l'autre, sans figer l'image.
+ */
+export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, monuments: Place[] = [], patient = false): FieldPlan {
+  // Les paysans qui vivent au loin ont leurs propres champs, là-bas.
+  const cells = (t.tilled * (1 - rural(t)) * LAND_PER_UNIT) / (G * G);
   const outer = outerHomes(t);
   if (cells < 1 && !outer) return EMPTY;
   // Pas de forge sans métal, pas de four sans potier, pas de tannerie sans savoir coudre le cuir.
@@ -256,8 +277,15 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
   const place = (o: Farmer) => `${o.campX},${o.campY}`;
   const land = `${place(t)}/${t.culture.tradition}`;
   const key = `${land}/${t.village}/${t.reach.toFixed(2)}/${step}/${outer}${crafts}/${near.map(place).join()}/${linked.map((o) => place(o) + o.reach.toFixed(1)).join()}/${kept.map((m) => `${m.x.toFixed(2)},${m.y.toFixed(2)}`).join()}`;
-  return remember(plans, waters, key, 120, () => {
-    const country = remember(countries, waters, land, 40, () => survey(t.campX, t.campY, t.culture.tradition, waters));
+  if (patient && !plans.get(waters)?.has(key)) {
+    const from = performance.now();
+    if (from < rest) return EMPTY;
+    const plan = fieldPlan(t, tribes, waters, monuments), now = performance.now();
+    rest = now + Math.max(60, 2 * (now - from));
+    return plan;
+  }
+  return remember(plans, waters, key, 260, () => {
+    const country = remember(countries, waters, land, 90, () => survey(t.campX, t.campY, t.culture.tradition, waters));
     return layOut(t, tribes, near, linked, country, step < 0 ? 0 : Math.round(8 * 1.05 ** step), outer, crafts, key, W, kept);
   });
 }

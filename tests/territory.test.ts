@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { FireFirst } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
-import { Territory, dailyLand, foreignLand, growLand, landWanted, markLand, trespass } from '../src/society/territory';
+import { Territory, dailyLand, foreignLand, growLand, landWanted, markLand, passBy, trespass } from '../src/society/territory';
 
 describe('territoires', () => {
   const sim = new Simulation(7, 256, 128);
@@ -64,6 +65,33 @@ describe('territoires', () => {
     expect(own.holder(Math.floor(A.campY) * 256 + Math.floor(A.campX))).toBe(A.id);
     expect(own.holder(Math.floor(B.campY) * 256 + Math.floor(B.campX))).toBe(B.id);
     expect(Math.min(A.land, B.land)).toBeGreaterThan(8);
+    [B.campX, B.campY] = keep;
+  });
+
+  it('des chasseurs étrangers et une bande de passage ne prennent pas les terres d’une cité', () => {
+    const own = new Territory(256 * 128), keep = [B.campX, B.campY];
+    A.fireFirsts |= FireFirst.Village;
+    B.fireFirsts &= ~FireFirst.Village;
+    A.population = 200;
+    B.population = 30;
+    const year = (from: number, n: number, strangers: boolean) => {
+      for (let d = from; d < from + n; d++) {
+        dailyLand(p, own, sim.chronicle, 0);
+        growLand(p, own, sim.world, d);
+        // Quinze chasseurs, douze heures par jour, sur la même case.
+        if (strangers) for (let i = 0; i < own.owner.length; i++) if (d % 6 === i % 6 && own.holder(i) === A.id) passBy(p, own, B, i, 180);
+      }
+      dailyLand(p, own, sim.chronicle, 0);
+    };
+    B.population = 0;
+    year(0, 1500, false);
+    const before = A.land;
+    B.population = 30;
+    [B.campX, B.campY] = [A.campX + 2, A.campY];
+    year(1500, 1500, true);
+    expect(before).toBeGreaterThan(landWanted(200) * 0.85);
+    // La case du camp de la bande, tout au plus, change de mains.
+    expect(A.land).toBeGreaterThan(before - 3);
     [B.campX, B.campY] = keep;
   });
 });

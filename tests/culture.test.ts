@@ -84,7 +84,7 @@ describe('les bâtiments', () => {
     const river = waters.rivers.find((r) => !r.toSea)!;
     for (const [campX, campY] of [[t.campX, t.campY], [river.points[8] + 0.25, river.points[9]]])
       for (const tradition of TRADITIONS) {
-        const v = { ...t, campX, campY, population: 200, shelter: 1, village: true, field: 50, culture: { ...t.culture, tradition } };
+        const v = { ...t, campX, campY, population: 200, homes: 40, village: true, field: 50, culture: { ...t.culture, tradition } };
         const plan = villagePlan(v, waters);
         expect(plan.homes.length).toBeGreaterThan(20);
         for (const h of plan.homes) {

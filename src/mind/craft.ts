@@ -3,6 +3,7 @@ import type { Climate } from '../climate/climate';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
+import { LOADS_PER_HOME, addHomes, wearHomes } from '../society/homes';
 import type { World } from '../world/world';
 import { KNOWS, learn, teach } from './learning';
 import { describeTraits } from './personality';
@@ -67,18 +68,21 @@ export function performBuild(p: People, i: number, tribe: Tribe, world: World, t
   // Avec de l'argile, on monte des murs de terre là où le bois manque.
   // Et avec des peaux tendues sur quelques perches, on a une tente, même dans la steppe.
   const wood = Math.max(tribe.found.includes('pottery') ? 0.4 : 0, tribe.fireFirsts & FireFirst.Clothes ? 0.3 : 0, Math.min(1, world.wood[tile] / 255 + 0.1));
-  const knows = p.kBuild[i] >= KNOWS;
-  if (knows) {
-    if (rng.chance(wood)) {
-      tribe.shelter = Math.min(1, tribe.shelter + 0.06);
-      learn(p, i, 'build', 0.02);
-      teach(p, i, 'build', rng);
+  if (p.kBuild[i] >= KNOWS) {
+    // D'abord rapporter du bois, de l'argile ou des peaux ; ensuite bâtir, une maison après l'autre.
+    if (tribe.lumber < 1) {
+      if (rng.chance(wood)) tribe.lumber += LOADS_PER_HOME;
+      return;
     }
+    tribe.lumber -= 1;
+    addHomes(tribe, 1 / LOADS_PER_HOME);
+    learn(p, i, 'build', 0.02);
+    teach(p, i, 'build', rng);
     return;
   }
   // Sans savoir, on appuie quelques branches pour couper le vent… et parfois on remarque que ça marche.
   if (rng.chance(0.01 * wood * (0.4 + p.curiosity[i]))) {
-    tribe.shelter = Math.max(tribe.shelter, 0.2);
+    if (tribe.homes < 1) addHomes(tribe, 1 - tribe.homes);
     learn(p, i, 'build', 0.6);
     teach(p, i, 'build', rng);
     if (!(tribe.fireFirsts & FireFirst.Shelter)) {
@@ -102,7 +106,7 @@ function firstRoof(p: People, tribe: Tribe, members: number[], rain: number, rng
   const i = grown.reduce((a, b) => (p.curiosity[b] > p.curiosity[a] ? b : a));
   learn(p, i, 'build', 0.6);
   teach(p, i, 'build', rng);
-  tribe.shelter = Math.max(tribe.shelter, 0.2);
+  if (tribe.homes < 1) addHomes(tribe, 1 - tribe.homes);
   tribe.fireFirsts |= FireFirst.Shelter;
   chronicle.add(tick, `${who(p, i)} ${settled > 0.9 ? 'en a assez de dormir à la belle étoile au même endroit depuis des années' : 'en a assez de dormir sous la pluie'} et pose un toit de branches et de peaux sur quelques perches : la tribu ${tribe.name} construit son premier abri.`, tribe.id);
 }
@@ -111,7 +115,7 @@ function firstRoof(p: People, tribe: Tribe, members: number[], rain: number, rng
 export function dailyCraft(p: People, world: World, climate: Climate, rng: Rng, chronicle: Chronicle, tick: number): void {
   for (const tribe of p.tribes) {
     if (tribe.population <= 0) continue;
-    tribe.shelter = Math.max(0, tribe.shelter - 0.004);
+    wearHomes(tribe, (tribe.fireFirsts & FireFirst.Village) !== 0);
     const members = p.members[tribe.id] ?? [];
     if (tribe.fireFirsts & FireFirst.Clothes && !members.some((i) => p.kWear[i] >= KNOWS)) {
       tribe.fireFirsts &= ~FireFirst.Clothes;

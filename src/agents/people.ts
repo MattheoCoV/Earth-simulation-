@@ -33,8 +33,10 @@ import { type SeaView, dailySea, freshSeafaring, seaView } from '../society/seaf
 import { type Army, type ArmyView, type Battle, type BattleView, armyViews, battleViews, dailyWar, freshWar, gearOf, underAttack, metalOf, soldierHour, soldierReason, updateArmies } from '../society/war';
 import { type Sea, seaOf } from '../world/sea';
 import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
+import { type Farm, dailyFarms } from '../society/farms';
 import { type Answer, type Hamlet, type Need, type NeedView, ROAM, ROAM_REST, ROAM_TOIL, type Way, dailyNeeds, freshNeeds, leaveHamlets, needsView, pull, roams } from '../society/needs';
-import { Territory, dailyLand, foreignLand, growLand, markLand } from '../society/territory';
+import { addHomes } from '../society/homes';
+import { Territory, dailyLand, foreignLand, growLand, passBy } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
 import { catchYoung, dailyHerd, performTend } from '../mind/herd';
 import { attachment, dailyFarm, dropSeeds, performHarvest, performSow } from '../mind/farm';
@@ -168,6 +170,9 @@ export interface Tribe {
   fireDays: number;
   /** Abri du camp (0 = rien, 1 = solide). Il ne suit pas la tribu quand elle déménage. */
   shelter: number;
+  /** Maisons debout, et charges de bois, d'argile ou de peaux prêtes pour bâtir (voir society/homes.ts). */
+  homes: number;
+  lumber: number;
   /** Relation envers les autres tribus rencontrées (-1 hostile .. 1 amicale). */
   relations: Record<number, number>;
   /** Dernier affrontement raconté, par tribu adverse (pour ne pas répéter la chronique). */
@@ -330,6 +335,8 @@ export interface Tribe {
   answers: Partial<Record<Need, Answer>>;
   lessons: Record<Way, number>;
   hamlets: Hamlet[];
+  farms: Farm[];
+  farmTold: boolean;
   waterUntil: number;
   carried: boolean;
   wonOver: number;
@@ -720,6 +727,8 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       campFire: 0,
       fireDays: 0,
       shelter: 0,
+      homes: 0,
+      lumber: 0,
       relations: {},
       fightTold: {},
       store: 0,
@@ -891,7 +900,7 @@ export function updatePeople(
     }
     people.cold[i] = clamp01((12 - felt) / 30);
     // Là où l'on chasse et cueille, on se sent chez soi.
-    if (people.age[i] >= 12 && !night && people.army[i] < 0) markLand(land, tribe.id, tile, hours);
+    if (people.age[i] >= 12 && !night && people.army[i] < 0) passBy(people, land, tribe, tile, hours);
     hourlyClothes(people, i, tribe, rng, chronicle, tick, hours);
 
     let h = people.health[i];
@@ -1047,6 +1056,7 @@ export function updatePeople(
     dailyLand(people, land, chronicle, tick);
     growLand(people, land, world, Math.floor(day));
     dailyNeeds(people, world, climate, rng, chronicle, tick, Math.floor(day));
+    dailyFarms(people, world, rng, chronicle, tick, Math.floor(day));
     dailyDiplomacy(people, rng, chronicle, tick, W);
     dailyWar(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailySea(people, rng, chronicle, tick, Math.floor(day), W, H);
@@ -1351,7 +1361,8 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   if (tribe.campFire > 0 && !(people.members[tribe.id] ?? []).some((j) => people.kCarry[j] >= KNOWS)) tribe.campFire = 0;
   [tribe.campX, tribe.campY] = spot;
   // Avec des bêtes pour les porter, les tentes suivent.
-  tribe.shelter = tribe.herd >= 3 && !(tribe.fireFirsts & FireFirst.Village) ? tribe.shelter * 0.6 : 0;
+  addHomes(tribe, -tribe.homes * (tribe.herd >= 3 && !(tribe.fireFirsts & FireFirst.Village) ? 0.4 : 1));
+  tribe.lumber = 0;
   leaveHamlets(tribe);
   // Les réserves sèches se portent ; un tas de nourriture fraîche reste sur place.
   if (!(people.members[tribe.id] ?? []).some((j) => people.kDry[j] >= KNOWS)) tribe.store = 0;
@@ -1599,6 +1610,9 @@ export interface TribeView {
   volunteer: number;
   /** Abri du camp, 0..1. */
   shelter: number;
+  /** Maisons debout, et charges de bois, d'argile ou de peaux prêtes pour bâtir (voir society/homes.ts). */
+  homes: number;
+  lumber: number;
   /** Nombre de bêtes gardées au camp. */
   herd: number;
   /** Quelques mots de la langue de la tribu (chose → mot). */
@@ -1660,6 +1674,8 @@ export interface TribeView {
   /** Ce qui lui manque et ce qu'elle y fait ; ses hameaux, loin du village. */
   needs: NeedView[];
   hamlets: { x: number; y: number; need: Need }[];
+  /** Ses fermes loin du village, et combien de maisons elles ont. */
+  farms: { x: number; y: number; homes: number }[];
 }
 
 const NO_TRAITS: string[] = [];
@@ -1703,7 +1719,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     battles: battleViews(p),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, culture, campX, campY, population, campFire, store, grain, field, crop, tilled, reach, volunteer, shelter, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city, arms, horses, besieged }) => ({
+    tribes: p.tribes.map(({ id, name, color, culture, campX, campY, population, campFire, store, grain, field, crop, tilled, reach, volunteer, shelter, homes, lumber, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city, arms, horses, besieged }) => ({
       herd,
       words,
       beliefs: beliefs.map(({ kind, name }) => ({ kind, name })),
@@ -1724,6 +1740,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       reach,
       volunteer,
       shelter,
+      homes,
+      lumber,
       dries: (fireFirsts & FireFirst.Dried) !== 0,
       village: (fireFirsts & FireFirst.Village) !== 0,
       allies: [],
@@ -1761,6 +1779,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       hardship: [],
       needs: [],
       hamlets: [],
+      farms: [],
     })),
   };
   for (const v2 of v.tribes) {
@@ -1780,6 +1799,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);
     v2.hamlets = t.hamlets.map(({ x, y, need }) => ({ x, y, need }));
+    v2.farms = t.farms.map(({ x, y, homes }) => ({ x, y, homes }));
     v2.found = foundLine(t);
     v2.age = AGES[t.age];
     v2.skills = tribeSkills(p, t);

@@ -1,11 +1,12 @@
-import { HAMLET_RADIUS, hamletHomes } from './hamlets';
+import { raising } from '../society/homes';
+import { HAMLET_RADIUS, farmHouses, hamletHomes } from './hamlets';
 import { Action, type PeopleView, type TribeView } from '../agents/people';
 import type { Biome } from '../world/biomes';
 import type { Waterways } from '../world/waterways';
 import { type Kind, dwelling } from './buildings';
 import { drawBuilding } from './building-sprites';
 import { tribePalette } from './materials';
-import { fieldPlan, isSown, plotColor } from './fields';
+import { farmstead, fieldPlan, isSown, plotColor } from './fields';
 import { GRANARY, HALL, WELL, villagePlan, wallFacing, type Lane, type VillagePlan } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
@@ -77,6 +78,10 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
   if (z < PEOPLE_ZOOM) return;
   for (const t of v.tribes) {
     if (t.population <= 0) continue;
+    t.farms.forEach((f, k) => {
+      const x = screenX(cam, f.x, worldW), y = screenY(cam, f.y);
+      if (!offscreen(cam, x, y, 1.2 * z)) drawFields(ctx, s, farmstead(t, k), x, y);
+    });
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
     if (offscreen(cam, sx, sy, 2.3 * z)) continue;
     const plan = villagePlan(t, s.waters);
@@ -161,7 +166,7 @@ function streetsOf(plan: VillagePlan): [number, Path2D][] {
 
 /** Les champs autour du village : terre, sillons, puis plantes qui verdissent et dorent en mûrissant. */
 function drawFields(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView, sx: number, sy: number): void {
-  const z = s.cam.zoom, plan = fieldPlan(t, s.v.tribes, s.waters, s.v.monuments);
+  const z = s.cam.zoom, plan = fieldPlan(t, s.v.tribes, s.waters, s.v.monuments, t.id < 0);
   if (!plan.plots.length && !plan.lanes.length) return;
   let d = drawn.get(plan);
   if (!d) {
@@ -300,6 +305,16 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
         for (const o of hamletHomes(t, h)) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, o.kind, colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
       }
 
+  // Les fermes des paysans, au milieu de leurs champs.
+  if (z >= CAMP_ZOOM)
+    for (const t of v.tribes)
+      for (const f of t.farms) {
+        const x = screenX(cam, f.x, worldW), y = screenY(cam, f.y);
+        if (offscreen(cam, x, y, 0.4 * z)) continue;
+        const colors = tribePalette(t, s.biomeAt(f.x, f.y));
+        for (const o of farmHouses(t, f)) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, o.kind, colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
+      }
+
   for (const t of v.tribes) {
     if (t.population <= 0) continue;
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
@@ -307,8 +322,11 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     if (z >= CAMP_ZOOM) {
       const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), home = dwelling(t);
       const stand = (kind: Kind, bx: number, by: number, size: number, rot: number) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, colors, sx + bx * z, sy + by * z, size * z, rot) });
-      const size = HOME_SIZE * (0.6 + 0.4 * Math.min(1, t.shelter));
+      const size = HOME_SIZE;
       plan.homes.forEach((h) => stand(home, h.x, h.y, size * h.size, h.rot));
+      // La maison en chantier : sa charpente.
+      const site = plan.next;
+      if (site && raising(t)) items.push({ y: sy + site.y * z, draw: () => framework(ctx, sx + site.x * z, sy + site.y * z, size * site.size * z) });
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
       for (const o of fieldPlan(t, v.tribes, s.waters, v.monuments).outskirts) stand(o.kind, o.x, o.y, size * o.size, o.rot);
       if (t.wall > 0.02) for (const w of plan.wall.slice(0, Math.round(t.wall * plan.wall.length))) stand('rempart', w[0], w[1], 0.056, wallFacing(w));

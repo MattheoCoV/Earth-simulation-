@@ -13,8 +13,9 @@ import { FIELD_LAND, tillage } from '../mind/farm';
 import { isKin } from './lords';
 import { tributeMouths } from './realm';
 import { colonySite, foundColony } from './seafaring';
+import { farmMouths } from './farms';
 import { hamletMouths } from './needs';
-import { BAND_SIZE, BIG_VILLAGE, isVillage, splitReason } from './cohesion';
+import { BAND_SIZE, BIG_VILLAGE, type SplitReason, isVillage, splitReason } from './cohesion';
 import { childCulture } from './culture';
 
 /** Durée d'une grossesse, en jours. */
@@ -24,6 +25,11 @@ const BIRTH_SPACING_DAYS = DAYS_PER_YEAR * 3.5;
 /** Dans un village qui a du grain, on ne porte plus ses petits sur la route et la bouillie les sèvre plus tôt :
  *  les naissances se rapprochent (c'est ce qui a fait bondir la population au Néolithique). */
 const VILLAGE_SPACING_DAYS = DAYS_PER_YEAR * 2.4;
+const WHY_LEAVE: Record<SplitReason, string> = {
+  terres: 'la terre ne nourrissait plus tout le monde',
+  entente: 'ils étaient trop nombreux pour s’entendre',
+  colère: 'ils ne supportaient plus ceux qui les commandaient',
+};
 /** Ceux qui quittent un village pour en fonder un autre sont au plus ce nombre (le village reste debout). */
 const COLONY_SIZE = 35;
 
@@ -92,7 +98,7 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   // Un village défriche et cultive autour de lui, d'autant plus qu'il a de quoi ouvrir et enrichir la terre.
   // Une cité fait venir le grain de plus loin, et l'écriture permet de le compter, de le répartir et de prévoir.
   if (isVillage(t)) cap += FIELD_LAND * (world.plants[cy * W + ((cx + W) % W)] / 255) * tillage(t) * (t.city ? 1.5 : 1) * (t.found.includes('writing') ? 1.4 : 1);
-  cap += hamletMouths(t);
+  cap += hamletMouths(t) + farmMouths(t, world);
   // Le tribut nourrit des bouches au loin, et en retire à ceux qui le versent.
   cap = Math.max(5, cap + tributeMouths(t));
   t.capacity = t.capacity > 0 ? t.capacity * 0.995 + cap * 0.005 : cap;
@@ -104,7 +110,9 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
  */
 export function fertility(t: Tribe): number {
   const crowd = t.population / Math.max(1, t.capacity);
-  return Math.min(1, Math.max(0.2, 1.4 - crowd));
+  // Dans un village où les maisons manquent, les familles s'entassent et ont moins d'enfants.
+  const roofs = isVillage(t) ? 0.55 + 0.45 * Math.min(1, t.shelter / 0.85) : 1;
+  return Math.min(1, Math.max(0.2, 1.4 - crowd)) * roofs;
 }
 
 function isAdult(people: People, i: number): boolean {
@@ -214,7 +222,7 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
  * Une tribu trop grande pour s'entendre, ou à l'étroit sur ses terres, se divise (voir cohesion.ts) : la personne la plus curieuse (hors doyen) part fonder
  * une nouvelle tribu avec sa famille et ceux qui lui ressemblent le plus.
  */
-function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number, why: 'entente' | 'terres') {
+function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number, why: SplitReason) {
   // Les captifs ne choisissent pas de partir : ils restent, ou s'échappent (voir bondage.ts). Les soldats payés restent là où est la solde.
   const members = (people.members[tribe.id] ?? []).filter((i) => people.alive[i] && people.army[i] < 0 && !isCaptive(people, i) && !isHired(people, i));
   // Dans la famille d'un roi, il n'y a qu'une place : les frères et les cadets vont en chercher une ailleurs.
@@ -268,12 +276,14 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
 
   const newTribe = branchOff(people, tribe, tribe.language, campX, campY, day, tick, rng, !!colony);
   const name = newTribe.name;
+  // Les plus fâchés sont partis.
+  if (why === 'colère') tribe.grudge *= 0.5;
   settle(people, tribe, newTribe, [...followers]);
   if (colony) return foundColony(people, tribe, newTribe, founder, followers.size - 1, chronicle, tick);
   const trait = describeTraits(people.traitsOf(founder), people.sex[founder] === 1)[0];
   chronicle.add(
     tick,
-    `${people.names[founder]} (${trait}) quitte la tribu ${tribe.name} avec ${followers.size - 1} autres et fonde la tribu ${name} : ${why === 'terres' ? 'la terre ne nourrissait plus tout le monde' : 'ils étaient trop nombreux pour s’entendre'}.`,
+    `${people.names[founder]} (${trait}) quitte la tribu ${tribe.name} avec ${followers.size - 1} autres et fonde la tribu ${name} : ${WHY_LEAVE[why]}.`,
     newTribe.id,
   );
 }
@@ -299,6 +309,8 @@ function branchOff(people: People, parent: Tribe, language: Tribe['language'], c
     campFire: 0,
     fireDays: 0,
     shelter: 0,
+    homes: 0,
+    lumber: 0,
     store: 0,
     storeEaten: 0,
     volunteer: 0,
