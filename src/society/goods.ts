@@ -81,6 +81,8 @@ export interface Stocked {
   /** Le village d'où cela vient, et combien de marchés cela a traversé (0 : fait ici). */
   from: number;
   hops: number;
+  /** À qui on l'a acheté. */
+  via?: number;
 }
 
 export function freshGoods() {
@@ -116,10 +118,10 @@ export function makes(t: Tribe, g: Good): boolean {
   return t.localGoods.includes(g) && (g !== 'tapis' || t.herd >= 5);
 }
 
-const put = (t: Tribe, g: Good, n: number, from: number, hops: number) => {
-  const s = (t.goods[g] ??= { have: 0, from, hops });
+const put = (t: Tribe, g: Good, n: number, from: number, hops: number, via = from) => {
+  const s = (t.goods[g] ??= { have: 0, from, hops, via });
   // Ce qui vient du plus près donne son origine au tas.
-  if (s.have < 0.5 || hops < s.hops) (s.from = from), (s.hops = hops);
+  if (s.have < 0.5 || hops < s.hops) (s.from = from), (s.hops = hops), (s.via = via);
   s.have += n;
 };
 
@@ -225,7 +227,7 @@ function exchange(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: num
       if (n < 0.05) continue;
       const isNew = !o.goods[g], from = s.from, hops = s.hops + 1;
       s.have -= n;
-      put(o, g, n, from, hops);
+      put(o, g, n, from, hops, t.id);
       if (silver) (o.silver -= n * each), (t.silver += n * each);
       else (o.grain -= n * each), (o.reserved = Math.min(o.reserved, o.grain)), (t.grain += n * each);
       if (isNew && rng.chance(0.5)) remember(o, t, 'troc', 0.05, 'nous faisons du troc', tick, 0.8);
@@ -277,8 +279,8 @@ export const wonders = (t: Tribe) => GOOD_LIST.filter((g) => t.goods[g]?.hops &&
 export interface GoodsView {
   /** Ce qu'elle fait elle-même : la quantité, le tour de main, et dans combien d'autres villages on en trouve. */
   made: { good: Good; have: number; knack: number; users: number }[];
-  /** Ce qui vient d'ailleurs, et de quel village. */
-  bought: { good: Good; have: number; from: number; hops: number }[];
+  /** Ce qui vient d'ailleurs, de quel village, et par quel vendeur. */
+  bought: { good: Good; have: number; from: number; hops: number; via: number }[];
   comfort: number;
 }
 export const NO_GOODS: GoodsView = { made: [], bought: [], comfort: 0 };
@@ -289,7 +291,7 @@ export function goodsView(p: People, t: Tribe): GoodsView {
   for (const g of GOOD_LIST) {
     const s = t.goods[g];
     if (!s || s.have < 0.5) continue;
-    if (s.hops) v.bought.push({ good: g, have: s.have, from: s.from, hops: s.hops });
+    if (s.hops) v.bought.push({ good: g, have: s.have, from: s.from, hops: s.hops, via: s.via ?? s.from });
     else v.made.push({ good: g, have: s.have, knack: t.knack[g] ?? 0, users: buyers(p, t, g) });
   }
   return v;

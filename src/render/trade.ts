@@ -1,0 +1,118 @@
+import type { TribeView } from '../agents/people';
+import { GOODS, GOOD_LIST, type Good } from '../society/goods';
+import type { Camera } from './camera';
+import type { Project } from './politics';
+
+/**
+ * La carte « Produits » : le chemin de l'ambre, du vin ou de l'ivoire, de marché en marché.
+ * Chaque trait relie le village qui a vendu à celui qui a acheté. Suivis bout à bout, ils montrent la route entière,
+ * que personne n'a jamais faite d'un bout à l'autre (voir society/goods.ts).
+ */
+export const GOOD_COLOR: Record<Good, [number, number, number]> = {
+  étoffe: [196, 150, 214],
+  bière: [214, 178, 96],
+  vin: [186, 62, 104],
+  huile: [168, 190, 72],
+  encens: [240, 238, 224],
+  ivoire: [228, 206, 160],
+  plumes: [64, 200, 150],
+  tapis: [228, 104, 72],
+  miel: [246, 190, 52],
+  ambre: [240, 134, 34],
+  fourrures: [156, 116, 84],
+  lapis: [82, 128, 238],
+};
+/** On en fait un peu partout : sur la carte entière, leurs chemins restent discrets. */
+const COMMON: Good[] = ['étoffe', 'bière'];
+
+export const GOOD_NAMES = Object.fromEntries(GOOD_LIST.map((g) => [g, GOODS[g].the.replace(/^(le |la |les |l’)/, '')])) as Record<Good, string>;
+
+export interface Leg {
+  good: Good;
+  from: TribeView;
+  to: TribeView;
+}
+
+/** Les bouts de route à dessiner. Avec une tribu choisie, seulement ce qui arrive chez elle ou vient de chez elle, sur tout son chemin. */
+export function legs(tribes: TribeView[], focus: number): Leg[] {
+  const out: Leg[] = [];
+  for (const to of tribes) {
+    if (!to.population) continue;
+    for (const b of to.goods.bought) {
+      const from = tribes[b.via] ?? tribes[b.from];
+      if (!from || from === to || !from.population) continue;
+      if (focus >= 0 && to.id !== focus && b.from !== focus) continue;
+      out.push({ good: b.good, from, to });
+    }
+  }
+  if (focus < 0 || !tribes[focus]) return out;
+  // Ce qui arrive ici est passé par d'autres marchés : on remonte la route.
+  for (const b of tribes[focus].goods.bought) {
+    let at = tribes[b.via];
+    for (let k = 0; k < 12 && at && at.id !== b.from; k++) {
+      const buy = at.goods.bought.find((x) => x.good === b.good), seller = buy && tribes[buy.via];
+      if (!seller?.population || out.some((l) => l.good === b.good && l.from === seller && l.to === at)) break;
+      out.push({ good: b.good, from: seller, to: at });
+      at = seller;
+    }
+  }
+  return out;
+}
+
+/** Les produits qui voyagent en ce moment, et dans combien de villages on les trouve. */
+export function traded(tribes: TribeView[]): { good: Good; users: number }[] {
+  return GOOD_LIST.map((good) => ({ good, users: tribes.filter((t) => t.population > 0 && t.goods.bought.some((b) => b.good === good)).length })).filter((g) => g.users > 0).sort((a, b) => b.users - a.users);
+}
+
+/** À côté du nom d'une tribu : ce qu'on ne trouve que dans son pays, sinon ses étoffes. */
+export function specialty(t: TribeView): string {
+  const own = t.goods.made.map((m) => m.good), rare = own.filter((g) => !COMMON.includes(g));
+  return (rare.length ? rare : own.slice(0, 1)).slice(0, 3).map((g) => GOOD_NAMES[g]).join(', ');
+}
+
+export function drawTrade(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, tribes: TribeView[], W: number, focus: number): void {
+  // Les produits rares par-dessus les autres.
+  const plain = (l: Leg) => focus < 0 && COMMON.includes(l.good);
+  const all = legs(tribes, focus).sort((a, b) => Number(plain(b)) - Number(plain(a))), z = cam.zoom, lane = new Map<string, number>();
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const leg of all) {
+    const { good, from, to } = leg, faint = plain(leg);
+    const ax = from.campX - Math.round((from.campX - cam.cx) / W) * W;
+    let dx = to.campX - from.campX;
+    dx -= Math.round(dx / W) * W;
+    const a = project(ax, from.campY), b = project(ax + dx, to.campY);
+    if (!a || !b) continue;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), gap = Math.min(len / 4, Math.max(7, z * 0.7));
+    if (len < 14) continue;
+    // Plusieurs produits sur le même chemin : chacun sa courbe, côte à côte.
+    const pair = from.id < to.id ? `${from.id}-${to.id}` : `${to.id}-${from.id}`, n = lane.get(pair) ?? 0;
+    lane.set(pair, n + 1);
+    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, bend = (0.12 + 0.05 * n) * len + 5 * n;
+    const x0 = a[0] + ux * gap, y0 = a[1] + uy * gap, x1 = b[0] - ux * gap, y1 = b[1] - uy * gap;
+    const mx = (x0 + x1) / 2 - uy * bend, my = (y0 + y1) / 2 + ux * bend;
+    const color = `rgba(${GOOD_COLOR[good].join(',')},${faint ? 0.6 : 0.95})`;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(mx, my, x1, y1);
+    ctx.lineWidth = faint ? 3 : 4.4;
+    ctx.strokeStyle = `rgba(20,17,13,${faint ? 0.35 : 0.6})`;
+    ctx.stroke();
+    ctx.lineWidth = faint ? 1.5 : 2.4;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    // La pointe, dans le sens où la marchandise voyage.
+    const l = Math.hypot(x1 - mx, y1 - my) || 1, vx = (x1 - mx) / l, vy = (y1 - my) / l, r = faint ? 3.5 : 5;
+    ctx.beginPath();
+    ctx.moveTo(x1 + vx * r, y1 + vy * r);
+    ctx.lineTo(x1 - vx * r - vy * r, y1 - vy * r + vx * r);
+    ctx.lineTo(x1 - vx * r + vy * r, y1 - vy * r - vx * r);
+    ctx.closePath();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(20,17,13,0.7)';
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  ctx.restore();
+}

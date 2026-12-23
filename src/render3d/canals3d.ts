@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
-import { aqueductPath, ditchColor, ditches } from '../render/canals';
+import { ARCHES, aqueductPath, ditchColor, ditches } from '../render/canals';
 import type { FieldPlan } from '../render/fields';
 import { Batch, merge, tint } from './batch';
 import type { Heights } from './heights';
 
 /** Hauteur de l'aqueduc et distance entre deux piles, en cases. */
 const TALL = 0.075, STEP = 0.06;
+/** Au ras du sol, la rigole couverte dépasse à peine. */
+const LOW = 0.006;
 
 /** Les canaux posés sur le relief, et les arches des aqueducs (voir render/canals.ts). */
 export class Canals3D {
@@ -65,20 +67,27 @@ export class Canals3D {
     this.deck.end();
   }
 
+  /**
+   * L'eau ne remonte jamais : en partant de la ville, le canal est posé sur ses arches, puis rejoint le sol dès que la colline
+   * monte assez. Il ne repasse sur des arches que pour franchir un creux.
+   */
   private arches(t: TribeView, x: number, y: number): void {
-    const path = aqueductPath(t);
+    const path = aqueductPath(t), spots: { px: number; py: number; a: number }[] = [];
     let left = 0;
     for (let k = 0; k + 1 < path.length; k++) {
       const [ax, ay] = path[k], [bx, by] = path[k + 1], len = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax);
-      for (; left < len; left += STEP) {
-        const f = left / len, px = x + ax + (bx - ax) * f, py = y + ay + (by - ay) * f;
-        const h = Math.max(0, this.heights.at(px, py));
-        this.q.setFromAxisAngle(this.up, -a);
-        this.pier.add(this.m.compose(this.p.set(px, h - 0.01, py), this.q, this.s.set(1, TALL + 0.01, 1)));
-        const mx = px + Math.cos(a) * STEP * 0.5, my = py + Math.sin(a) * STEP * 0.5;
-        this.deck.add(this.m.compose(this.p.set(mx, (h + Math.max(0, this.heights.at(mx + Math.cos(a) * STEP * 0.5, my + Math.sin(a) * STEP * 0.5))) / 2 + TALL, my), this.q, this.s.set(STEP * 1.06, 1, 1)));
-      }
+      for (; left < len; left += STEP) spots.push({ px: x + ax + ((bx - ax) * left) / len, py: y + ay + ((by - ay) * left) / len, a });
       left -= len;
+    }
+    let deck = -1;
+    for (let k = spots.length - 1; k >= 0; k--) {
+      const { px, py, a } = spots[k], h = Math.max(0, this.heights.at(px, py)), far = Math.hypot(px - x, py - y) - t.reach;
+      // Loin de la ville, rien n'oblige à rester haut : le canal redescend doucement jusqu'à toucher terre.
+      deck = deck < 0 ? h + TALL : Math.max(h + LOW, Math.min(h + TALL * 1.7, far > ARCHES ? deck - 0.006 : deck));
+      if (far < ARCHES * 0.7) deck = Math.max(deck, h + TALL * 0.8);
+      this.q.setFromAxisAngle(this.up, -a);
+      if (deck - h > 0.022) this.pier.add(this.m.compose(this.p.set(px, h - 0.01, py), this.q, this.s.set(1, deck - h + 0.01, 1)));
+      this.deck.add(this.m.compose(this.p.set(px, deck, py), this.q, this.s.set(STEP * 1.1, 1, 1)));
     }
   }
 

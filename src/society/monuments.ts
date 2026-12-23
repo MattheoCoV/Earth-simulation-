@@ -230,12 +230,19 @@ function ground(p: People, world: World, t: Tribe): [number, number] | null {
       const dy = o.campY - gy, k = Math.max(0, Math.min(1, ((x - gx) * dx + (y - gy) * dy) / (dx * dx + dy * dy || 1)));
       return Math.hypot(x - gx - k * dx, y - gy - k * dy) < 0.3;
     });
+  // Ni sous l'aqueduc, qui arrive tout droit de sa source (voir render/canals.ts).
+  const spring = t.springAt, long = spring ? Math.hypot(spring.x, spring.y) : 0;
+  const underArches = (x: number, y: number) => {
+    if (!spring || t.aqueduct <= 0) return false;
+    const dx = x - t.campX, dy = y - t.campY, along = (dx * spring.x + dy * spring.y) / long;
+    return along > 0 && along < long && Math.abs(dy * spring.x - dx * spring.y) / long < 0.3;
+  };
   // Assez loin pour que la ville puisse encore grandir.
   const near = Math.max(1, t.reach + 0.45);
   for (const far of [near, near + 0.25])
     for (const a of [2.5, 3.1, 3.7, 2.2, 4.3]) {
       const x = t.campX + Math.cos(a) * far, y = t.campY + Math.sin(a) * far * 0.86;
-      if (y < 1 || y > world.height - 1 || waters.isWet(x, y, 0.16) || onPath(x, y)) continue;
+      if (y < 1 || y > world.height - 1 || waters.isWet(x, y, 0.16) || onPath(x, y) || underArches(x, y)) continue;
       if (p.monuments.some((m) => Math.hypot(m.x - x, m.y - y) < 0.4)) continue;
       return [(x + world.width) % world.width, y];
     }

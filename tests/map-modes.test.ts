@@ -5,6 +5,7 @@ import { AGES } from '../src/mind/inventions';
 import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, realmTitle, regions, tiePairs } from '../src/render/mapModes';
 import { placeMarks, type TribeMark } from '../src/render/tribeMarks';
 import { TRIBE_COLORS, pickColor, type Rgb } from '../src/society/colors';
+import { legs, specialty, traded } from '../src/render/trade';
 import { highlighted, niceStep, spread } from '../src/ui/history';
 
 const tribe = (id: number, over: Partial<TribeView> = {}) => ({ id, name: `T${id}`, color: TRIBE_COLORS[id], campX: 0, campY: 0, population: 20, ties: [], age: 'A', ...over }) as unknown as TribeView;
@@ -81,6 +82,20 @@ describe('cartes à thème', () => {
     const boxes = at.filter((p) => p !== null);
     expect(boxes.length).toBeLessThan(12);
     for (let i = 0; i < boxes.length; i++) for (let j = 0; j < i; j++) expect(Math.abs(boxes[i]![0] - boxes[j]![0]) >= 56 || Math.abs(boxes[i]![1] - boxes[j]![1]) >= 16).toBe(true);
+  });
+
+  it('produits : l’ambre passe de main en main, et la carte retrouve toute sa route', () => {
+    const goods = (made: string[], bought: [string, number, number, number][] = []) =>
+      ({ made: made.map((good) => ({ good, users: 0 })), bought: bought.map(([good, from, via, hops]) => ({ good, have: 1, from, via, hops })), comfort: 0 }) as unknown as TribeView['goods'];
+    // 0 ramasse l'ambre, le vend à 1, qui en revend à 2 ; 3 tisse pour elle seule.
+    const tribes = [tribe(0, { goods: goods(['ambre', 'étoffe']) }), tribe(1, { goods: goods([], [['ambre', 0, 0, 1]]) }), tribe(2, { goods: goods([], [['ambre', 0, 1, 2], ['étoffe', 3, 3, 1]]) }), tribe(3, { goods: goods(['étoffe']) })];
+    const path = (focus: number) => legs(tribes, focus).map((l) => `${l.good} ${l.from.id}-${l.to.id}`).sort();
+    expect(path(-1)).toEqual(['ambre 0-1', 'ambre 1-2', 'étoffe 3-2']);
+    expect(path(2)).toEqual(['ambre 0-1', 'ambre 1-2', 'étoffe 3-2']);
+    expect(path(3)).toEqual(['étoffe 3-2']);
+    expect(traded(tribes)[0]).toEqual({ good: 'ambre', users: 2 });
+    expect(specialty(tribes[0])).toBe('ambre');
+    expect(specialty(tribes[3])).toBe('étoffes');
   });
 });
 

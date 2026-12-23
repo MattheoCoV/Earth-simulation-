@@ -247,20 +247,27 @@ function truce(p: People, all: Tribe[], rng: Rng, tick: number): [Tribe, Tribe] 
 }
 
 const COUNT = ['', '', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix'];
+const NTH = ['', 'Premiers', 'Deuxièmes', 'Troisièmes', 'Quatrièmes', 'Cinquièmes', 'Sixièmes', 'Septièmes', 'Huitièmes', 'Neuvièmes', 'Dixièmes'];
+
+/** On retient le vainqueur de la course, comme en Grèce où il donnait son nom à l'année, puis ce qui sort de l'ordinaire. */
 function tell(p: People, g: Games, home: Tribe, here: string, all: Tribe[], peace: [Tribe, Tribe] | null, chronicle: Chronicle, tick: number): void {
   const honour = g.faith >= 0 && followers(p, p.faiths[g.faith]).length ? ` en l'honneur ${p.faiths[g.faith].form === 'dieu' ? `du dieu ${p.faiths[g.faith].name}` : `de ${p.faiths[g.faith].name}`}` : '';
-  const won = g.winners.map((w) => {
-    const times = g.crowns[w.who];
-    return `${p.names[w.who]} (tribu ${p.tribes[w.tribe].name}) remporte ${EVENTS[w.event][0]}${times > 1 ? `, sa ${times}e victoire ici` : ''}`;
-  });
-  const list = won.length > 1 ? `${won.slice(0, -1).join(', ')} et ${won[won.length - 1]}` : won[0] ?? '';
+  const race = g.winners.find((w) => w.event === 'course'), what: string[] = [];
+  if (race) what.push(`${p.names[race.who]}, de la tribu ${p.tribes[race.tribe].name}, gagne la course${g.crowns[race.who] > 1 ? ' une fois de plus' : ''}.`);
+  const star = g.winners.filter((w) => w !== race && g.crowns[w.who] > 1).sort((a, b) => g.crowns[b.who] - g.crowns[a.who])[0];
+  if (star) what.push(`On vient surtout voir ${p.names[star.who]}, de la tribu ${p.tribes[star.tribe].name} : cela lui fait ${COUNT[g.crowns[star.who]] ?? g.crowns[star.who]} victoires ici.`);
+  // Une tribu qui rafle tout.
+  const by = new Map<number, number>();
+  for (const w of g.winners) by.set(w.tribe, (by.get(w.tribe) ?? 0) + 1);
+  const [top, n] = [...by].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0];
+  if (!star && n >= 3) what.push(`${top === race?.tribe ? 'Les siens repartent' : `La tribu ${p.tribes[top].name} repart`} avec ${COUNT[n] ?? n} couronnes sur ${COUNT[g.winners.length] ?? g.winners.length}.`);
+  if (peace) what.push(`Le soir, des gens des tribus ${peace[0].name} et ${peace[1].name}, en guerre, se retrouvent autour du même feu. Ils rentrent chez eux avec la paix.`);
   const how = COUNT[all.length] ?? String(all.length);
-  const talk = peace ? ` Le soir, des gens des tribus ${peace[0].name} et ${peace[1].name}, en guerre, se retrouvent autour du même feu. Ils rentrent chez eux avec la paix.` : '';
   chronicle.add(
     tick,
     g.held === 1
-      ? `Des jeunes gens de ${how} villages se mesurent près de ${here}${honour}. Cela plaît tant que l'on promet de recommencer tous les quatre ans, et de laisser passer quiconque s'y rend, même un ennemi. ${list}.${talk}`
-      : `${g.held}es jeux de ${g.name}, ${how} villages. ${list}.${talk}`,
+      ? `Des jeunes gens de ${how} villages se mesurent près de ${here}${honour}. Cela plaît tant que l'on promet de recommencer tous les quatre ans, et de laisser passer quiconque s'y rend, même un ennemi. ${what.join(' ')}`
+      : `${NTH[g.held] ?? `${g.held}es`} jeux de ${g.name}, ${how} villages. ${what.join(' ')}`,
     home.id,
   );
 }

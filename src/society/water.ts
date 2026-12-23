@@ -127,7 +127,7 @@ export function intake(world: World, t: Pick<Tribe, 'campX' | 'campY' | 'reach'>
 }
 
 /** Une source plus haute que le village, d'où l'eau peut descendre : pas trop loin, jamais de l'autre côté de la mer. */
-export function spring(world: World, t: Pick<Tribe, 'campX' | 'campY'>): Conduit | null {
+export function spring(world: World, t: Pick<Tribe, 'campX' | 'campY'>, free: (tile: number) => boolean = () => true): Conduit | null {
   const W = world.width, here = world.elevation[tileIndex(world, t.campX, t.campY)];
   const { flow } = riversOf(world);
   let best: Conduit | null = null, score = 0;
@@ -138,7 +138,7 @@ export function spring(world: World, t: Pick<Tribe, 'campX' | 'campY'>): Conduit
       const tile = tileIndex(world, t.campX + dx, cy);
       if (world.elevation[tile] < here + 60 || world.freshwater[tile] < 80 || flow[tile] < 1) continue;
       const s = Math.min(1, (world.elevation[tile] - here) / 400) + 0.4 * (world.freshwater[tile] / 255) - 0.12 * d;
-      if (s <= score) continue;
+      if (s <= score || !free(tile)) continue;
       const x = Math.floor(t.campX) + dx + 0.5 - t.campX, y = cy + 0.5 - t.campY;
       // Pas de mer ni de creux profond sur le chemin.
       let dry = true;
@@ -149,6 +149,15 @@ export function spring(world: World, t: Pick<Tribe, 'campX' | 'campY'>): Conduit
       if (dry) (score = s), (best = { tile, x, y });
     }
   return best;
+}
+
+/** Une source que personne d'autre ne tient ni ne capte déjà. */
+function freeSpring(p: People, world: World, t: Tribe): (tile: number) => boolean {
+  const W = world.width, taken = p.tribes.filter((o) => o !== t && o.population > 0 && o.springAt && o.aqueduct > 0).map((o) => o.springAt!.tile);
+  return (tile) => {
+    const holder = p.land?.holder(tile) ?? -1;
+    return (holder < 0 || holder === t.id) && !taken.some((k) => Math.max(Math.abs((k % W) - (tile % W)), Math.abs(Math.floor(k / W) - Math.floor(tile / W))) < 2);
+  };
 }
 
 /** A boit-elle avant B à la même rivière ? */
@@ -252,7 +261,11 @@ function monthly(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronic
   // Le village a grandi jusqu'à la prise d'eau, ou n'en a pas encore.
   if (t.canalAt && Math.hypot(t.canalAt.x, t.canalAt.y) < t.reach + 0.15) t.canalAt = null;
   if (!t.canalAt && t.population >= CANAL_PEOPLE - 10) t.canalAt = intake(world, t);
-  if (!t.springAt && t.city) t.springAt = spring(world, t);
+  if (t.city && t.aqueduct <= 0) {
+    // Tant que rien n'est bâti, on regarde encore où aller chercher l'eau : la colline a pu changer de mains.
+    const free = freeSpring(p, world, t);
+    if (!t.springAt || !free(t.springAt.tile)) t.springAt = spring(world, t, free);
+  }
   if (t.canal < 0.3) return;
   wrong(t, 'eau', 0.012 * t.canal);
 

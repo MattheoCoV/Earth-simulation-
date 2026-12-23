@@ -18,6 +18,7 @@ import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
 import { drawOres } from './render/ores';
+import { drawTrade } from './render/trade';
 import { drawCaravans } from './render/market';
 import { MAP_MODES, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
 import { renderMapKey } from './ui/map-key';
@@ -1239,6 +1240,10 @@ function draw(now: number) {
       const v3 = view3d;
       drawTies(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapMode, mapTribe);
     }
+    if (mapMode === 'produits' && world) {
+      const v3 = view3d;
+      drawTrade(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapTribe);
+    }
     if (mapMode === 'ressources' && world) {
       const v3 = view3d;
       drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world);
@@ -1272,7 +1277,7 @@ function draw(now: number) {
     drawTerritory(ctx, camera, rangeOutlines, colors, world.width, strong, true, boost);
     drawTerritory(ctx, camera, outlines, colors, world.width, strong, false, boost);
   }
-  if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width);
+  if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'produits' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width);
   if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime);
   if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : war.ships(tribes, herdTime));
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
@@ -1304,6 +1309,7 @@ function draw(now: number) {
     if (!themed || mapMode === 'diplomatie') drawTies(ctx, flat(camera), camera, tribes, world.width, mapMode, mark);
   }
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
+  if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);
   if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);

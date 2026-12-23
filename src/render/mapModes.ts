@@ -4,6 +4,7 @@ import type { TieView } from '../society/diplomacy';
 import type { FaithView } from '../society/faith';
 import { MARKS } from '../society/money';
 import { ORE_NAMES } from '../society/ores';
+import { specialty } from './trade';
 
 /**
  * Les cartes à thème : la même planète, mais le paysage s'efface pour ne montrer qu'une chose.
@@ -12,9 +13,10 @@ import { ORE_NAMES } from '../society/ores';
  * - ages : où en est chaque tribu, de la pierre taillée à l'Antiquité.
  * - monnaies : avec quoi l'on paie, et jusqu'où circulent les pièces d'une cité.
  * - religions : le dieu ou la parole que suit chaque village ;
+ * - produits : ce que chaque pays fait de mieux, et le chemin que cela parcourt ;
  * - ressources : où dorment le cuivre, l'étain, le fer et le sel, et qui en tire quelque chose.
  */
-export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'ages' | 'monnaies' | 'religions' | 'ressources';
+export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'ages' | 'monnaies' | 'religions' | 'produits' | 'ressources';
 export type Status = TieView['status'];
 type Rgb = [number, number, number];
 
@@ -25,6 +27,7 @@ export const MAP_MODES: { id: MapMode; label: string; icon: string }[] = [
   { id: 'ages', label: 'Âges', icon: 'milestone' },
   { id: 'monnaies', label: 'Monnaies', icon: 'coins' },
   { id: 'religions', label: 'Religions', icon: 'landmark' },
+  { id: 'produits', label: 'Produits', icon: 'amphora' },
   { id: 'ressources', label: 'Ressources', icon: 'pickaxe' },
 ];
 
@@ -96,6 +99,12 @@ function realmColor(tribes: TribeView[], t: TribeView): Rgb {
 export const realmTitle = (t: TribeView) =>
   elide(t.realm?.empire ? `Empire de ${t.realm.empire}` : t.realm?.kingdom ? (t.polity.rule === 'chef' ? `Royaume de ${t.name}` : `République de ${t.city || t.name}`) : t.name);
 
+/** Plus on trouve de belles choses à son marché, plus une tribu est claire. */
+export const comfortColor = (comfort: number): Rgb => {
+  const k = Math.min(1, comfort / 0.6);
+  return [BARTER_COLOR[0] + 118 * k, BARTER_COLOR[1] + 96 * k, BARTER_COLOR[2] + 24 * k].map(Math.round) as Rgb;
+};
+
 /** La couleur des terres de chaque tribu vivante, selon la carte. */
 export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ages: string[]): Map<number, Rgb> {
   const out = new Map<number, Rgb>();
@@ -106,6 +115,7 @@ export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ag
     if (mode === 'ages') c = AGE_COLORS[Math.min(AGE_COLORS.length - 1, Math.max(0, ages.indexOf(t.age)))];
     else if (mode === 'monnaies') c = t.money.coin >= 0 ? tribes[t.money.coin].color : t.money.weighed ? SILVER_COLOR : BARTER_COLOR;
     else if (mode === 'religions') c = t.faiths[0]?.share >= FAITHFUL ? tribes[t.faiths[0].from].color : BARTER_COLOR;
+    else if (mode === 'produits') c = t.id === focus ? SELF_COLOR : comfortColor(t.goods.comfort);
     else if (mode === 'ressources') c = t.id === focus ? SELF_COLOR : PLAIN_COLOR;
     else if (mode === 'diplomatie') {
       const s = seen.get(t.id);
@@ -122,6 +132,11 @@ export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t:
   if (mode === 'ages') return (t) => `${t.name} · ${t.age}`;
   if (mode === 'religions') return (t) => `${t.name} · ${t.faiths[0]?.share >= FAITHFUL ? elide(faithWords(t.faiths[0])) : 'ses esprits'}`;
   if (mode === 'monnaies') return (t) => `${t.name} · ${t.money.coin >= 0 ? MARKS[t.money.mark].name.replace('la pièce ', '') : t.money.weighed ? 'argent pesé' : 'troc'}`;
+  if (mode === 'produits')
+    return (t) => {
+      const own = specialty(t);
+      return own ? `${t.name} · ${own}` : t.name;
+    };
   if (mode === 'ressources') return (t) => `${t.name}${t.stock.lodes.length ? ` · ${t.stock.lodes.map((o) => ORE_NAMES[o]).join(', ')}` : ''}`;
   if (mode === 'diplomatie') {
     if (focus < 0) return realmTitle;

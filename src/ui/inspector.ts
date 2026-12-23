@@ -502,6 +502,8 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('wheat', 16), 'Au bord d’une rivière : un moulin à eau, dont la roue s’arrête quand l’eau est basse ou gelée. Près du grenier : une meule tournée par un âne. Sur les chemins, des charrettes tirées par des bœufs, une fois la roue inventée.')}
       ${row(line('rgb(74,132,158)', false), 'Autour des champs, les canaux qui partent de la rivière, bruns quand ils sont à sec. Une terre trop arrosée blanchit de sel. Sur des arches de pierre : un aqueduc, d’une source à la cité.')}
       ${row(icon('landmark', 16), 'Près d’une grande cité : un monument, bâti en plusieurs années. Tombeau, maison d’un dieu, phare, lieu d’assemblée ou gardien, selon ce qui compte pour elle ; sa forme vient du pays : pyramides et sphinx au désert, kourganes dans la steppe, temples de bois au nord… Il reste en ruine quand elle disparaît.')}
+      ${row(icon('landmark', 16), 'Un stade, un hippodrome ou un cercle de lutte : là où se tiennent de grands jeux, tous les quatre ans.')}
+      ${row(icon('flame', 16), 'Des gens qui tournent autour du feu, le soir : la fête des moissons, une fois le grain rentré.')}
       ${row(icon('users', 16), 'Des gens assis en demi-cercle près du feu, le matin : un conseil, ou l’assemblée des citoyens.')}
       ${row(icon('sailboat', 16), 'Au bord de la mer : le ponton d’un port, ses pirogues, puis ses navires à voile, à la couleur de leur tribu.')}
       ${row(line('rgb(233,226,208)', true), 'Une route de mer entre deux rivages (vue de loin).')}
@@ -517,6 +519,7 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('mountain', 16), 'Paysage : la planète telle qu’elle est.')}
       ${row(icon('flag', 16), 'Territoires : qui tient quelles terres.')}
       ${row(icon('handshake', 16), 'Diplomatie : guerres, alliances, amitiés et méfiances. Touchez une tribu pour voir le monde à travers elle.')}
+      ${row(icon('amphora', 16), 'Produits : le vin, l’ambre, l’ivoire ou les étoffes, et leur chemin de marché en marché. Une tribu est plus claire quand la vie y est plus douce.')}
       ${row(icon('pickaxe', 16), 'Ressources : où se trouvent le cuivre, l’étain, le fer et le sel. Qui n’en a pas doit en échanger, fonder un hameau de mineurs, ou se battre.')}
       ${row(icon('milestone', 16), 'Âges : plus c’est clair, plus la tribu est avancée.')}
     </ul>

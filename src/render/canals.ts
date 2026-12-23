@@ -78,12 +78,38 @@ export function ditches(t: TribeView, plan: FieldPlan): Ditch[] {
   return out;
 }
 
+/**
+ * L'eau ne descend que si la pente est douce : la rigole suit les collines au lieu d'aller tout droit,
+ * et passe à côté des fermes. Près de la ville, plus rien à contourner : elle arrive presque droit.
+ */
+function slope(t: TribeView, x: number, y: number): [number, number][] {
+  const len = Math.hypot(x, y), end = (t.reach * 0.7) / len, bx = x * end, by = y * end * 0.92;
+  const run = Math.hypot(bx - x, by - y) || 1, ux = (bx - x) / run, uy = (by - y) / run, seed = t.id * 131 + 7;
+  const wind = [1, 2, 3, 5].map((n) => ({ n, a: ((hash(seed, n) - 0.5) * 0.3 * Math.min(run, 5)) / (n + 0.4) }));
+  const off = (f: number) => wind.reduce((s, w) => s + w.a * Math.sin(Math.PI * w.n * f), 0) * Math.min(1, (1 - f) * 2.2);
+  // Ce qui est sur le chemin : on le contourne du côté le plus court.
+  const around = [...t.farms, ...t.hamlets].flatMap((o) => {
+    const dx = o.x - t.campX - x, dy = o.y - t.campY - y, along = dx * ux + dy * uy, side = dy * ux - dx * uy - off(along / run);
+    return along > 0 && along < run && Math.abs(side) < 0.4 ? [{ along, push: (side > 0 ? -1 : 1) * (0.4 - Math.abs(side)) }] : [];
+  });
+  const n = Math.max(3, Math.ceil(run / 0.06)), out: [number, number][] = [];
+  for (let k = 0; k <= n; k++) {
+    const f = k / n, at = f * run;
+    let s = off(f);
+    for (const o of around) s += o.push * Math.exp(-(((at - o.along) / 0.42) ** 2)) * Math.min(1, at / 0.3, (run - at) / 0.3);
+    out.push([x + ux * at - uy * s, y + uy * at + ux * s]);
+  }
+  return out;
+}
+
+/** À quelle distance du rempart commencent les arches, en cases : plus loin, l'eau court dans une rigole couverte, au ras du sol. */
+export const ARCHES = 0.9;
+
 /** L'aqueduc, de la source au rempart ; pendant le chantier, on part de la source. */
 export function aqueductPath(t: TribeView): [number, number][] {
   const [x, y] = t.water.spring, built = t.water.aqueduct;
   if (built < 0.03 || (!x && !y)) return [];
-  const len = Math.hypot(x, y), end = (t.reach * 0.7) / len;
-  const path = bend(x, y, x * end, y * end * 0.92, 0, t.id * 131 + 7);
+  const path = slope(t, x, y);
   return path.slice(0, Math.max(2, Math.ceil(path.length * Math.min(1, built / 0.7))));
 }
 
@@ -122,12 +148,15 @@ export function drawDitches(ctx: CanvasRenderingContext2D, t: TribeView, plan: F
   ctx.restore();
 }
 
-/** L'aqueduc vu d'en haut : un ruban de pierre, l'ombre de ses arches, et l'eau au milieu. */
+/** L'aqueduc vu d'en haut : au loin, une rigole couverte et ses regards ; près de la ville, un ruban de pierre, l'ombre de ses arches, et l'eau au milieu. */
 export function drawAqueduct(ctx: CanvasRenderingContext2D, t: TribeView, sx: number, sy: number, z: number): void {
   if (z < 14) return;
-  const path = aqueductPath(t);
-  if (!path.length) return;
+  const whole = aqueductPath(t);
+  if (!whole.length) return;
   const w = Math.max(1.4, 0.034 * z);
+  // Où la rigole sort de terre et monte sur ses arches.
+  const rise = whole.findIndex(([x, y]) => Math.hypot(x, y) < t.reach + ARCHES), first = rise < 0 ? whole.length : rise;
+  let path = whole.slice(0, first + 1);
   const trace = (dx: number, dy: number) => {
     ctx.beginPath();
     path.forEach(([x, y], k) => (k ? ctx.lineTo(sx + x * z + dx, sy + y * z + dy) : ctx.moveTo(sx + x * z + dx, sy + y * z + dy)));
@@ -136,6 +165,19 @@ export function drawAqueduct(ctx: CanvasRenderingContext2D, t: TribeView, sx: nu
   ctx.save();
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(122,106,78,0.8)';
+  ctx.lineWidth = Math.max(1, w * 0.5);
+  trace(0, 0);
+  if (z > 60) {
+    ctx.fillStyle = 'rgb(176,162,132)';
+    for (let k = 4; k < path.length - 1; k += 5) {
+      ctx.beginPath();
+      ctx.arc(sx + path[k][0] * z, sy + path[k][1] * z, w * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  path = whole.slice(first);
+  if (path.length < 2) return ctx.restore();
   // L'ombre portée, coupée par la lumière qui passe sous les arches.
   ctx.strokeStyle = 'rgba(30,26,18,0.34)';
   ctx.lineWidth = w * 1.1;
