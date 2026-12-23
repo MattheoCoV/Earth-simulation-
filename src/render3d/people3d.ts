@@ -39,6 +39,7 @@ function poseOf(action: Action, speed: number): Pose {
     case Action.Gather:
     case Action.Drink:
     case Action.Sow:
+    case Action.Toil:
     case Action.Harvest:
     case Action.Scavenge:
     case Action.Store:

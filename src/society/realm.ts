@@ -399,6 +399,7 @@ function lostGovernor(p: People, V: Tribe, L: Tribe, chronicle: Chronicle, tick:
 export function moveHome(p: People, i: number, from: Tribe, to: Tribe): void {
   p.tribe[i] = to.id;
   p.job[i] = 0;
+  p.post[i] = -1;
   from.population--;
   to.population++;
   p.members[from.id] = (p.members[from.id] ?? []).filter((k) => k !== i);

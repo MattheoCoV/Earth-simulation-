@@ -1,4 +1,5 @@
-import { Action, CAMP_RADIUS, FireFirst, dist, type People, type Tribe } from '../agents/people';
+import { Action, FireFirst, dist, type People, type Tribe } from '../agents/people';
+import { atHome } from '../society/country';
 import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -57,7 +58,7 @@ interface Def {
   lost: string;
 }
 
-const atCamp = (c: Ctx) => dist(c.p.x[c.i], c.p.y[c.i], c.tribe.campX, c.tribe.campY, c.W) < CAMP_RADIUS;
+const atCamp = (c: Ctx) => atHome(c.p, c.i, c.tribe, c.W);
 const river = (c: Ctx) => (c.climate.water[c.tile] >= 80 ? 1 : c.climate.water[c.tile] >= 45 ? 0.3 : 0);
 const plants = (c: Ctx) => (c.world.plants[c.tile] / 255) * c.climate.plants[c.tile];
 const stone = (c: Ctx) => c.world.stone[c.tile] / 255;

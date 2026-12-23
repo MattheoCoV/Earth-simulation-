@@ -14,6 +14,7 @@ import { addKit, dropKit, guardOf, kitPower, kitWords, noKit, takeKit, TEAM, vol
 import { metalOf, smelt } from './ores';
 import { adopt, gain } from './pacts';
 import { firstCaptives, isCaptive, keepWounded, release, takeCaptives } from './bondage';
+import { ravage, watchRoads } from './country';
 import { shake, will } from './polity';
 import { honor } from './prestige';
 import { canRule, conquers, followers, roadBetween, submit } from './realm';
@@ -342,7 +343,8 @@ const ableMen = (p: People, t: Tribe, W: number) =>
       p.alive[i] && p.army[i] < 0 && !isCaptive(p, i) && p.health[i] >= 0.6 && p.sick[i] <= 0 && p.age[i] >= 16 && p.age[i] <= 48 && p.pregnantSince[i] < 0 &&
       (p.sex[i] === 1 || p.job[i] === Job.Guard || p.job[i] === Job.Soldier) &&
       p.job[i] !== Job.Scribe && p.job[i] !== Job.Keeper && p.job[i] !== Job.Priest &&
-      dist(p.x[i], p.y[i], t.campX, t.campY, W) < 1.5,
+      // Le paysan qu'on appelle quitte sa ferme et rattrape la colonne en route.
+      (dist(p.x[i], p.y[i], t.campX, t.campY, W) < 1.5 || p.post[i] >= 0),
   );
 
 /** Ce que vaudrait l'armée qu'une tribu peut envoyer. */
@@ -511,6 +513,8 @@ function runHome(p: People, W: number): void {
 export function updateArmies(p: People, world: World, climate: Climate, rng: Rng, chronicle: Chronicle, tick: number): void {
   const W = world.width;
   runHome(p, W);
+  if (p.armies.length || p.tribes.some((t) => t.refuge))
+    watchRoads(p, (id, cells) => p.armies.some((a) => a.target === id && !a.aid && a.state !== 'garnison' && a.state !== 'retour' && (a.state !== 'marche' || remaining(a) < cells)), chronicle, tick);
   if (!p.armies.length) return;
   for (const a of [...p.armies]) {
     a.captives = a.captives.filter((i) => p.alive[i] && p.army[i] === a.id && p.tribe[i] === a.tribe);
@@ -712,7 +716,8 @@ function siegeDay(p: People, a: Army, B: Tribe, world: World, climate: Climate, 
   // Les assiégeants vivent sur le pays : ils moissonnent les champs des autres.
   const forage = Math.min(B.field * 0.05, men * RATION * 0.5) + men * RATION * 0.35 * climate.plants[tile];
   B.field = Math.max(0, B.field - 0.05 * B.field);
-  for (const o of host) o.food += (forage * o.men.length) / Math.max(1, men);
+  const larders = ravage(A, B, world.width, rng, chronicle, tick);
+  for (const o of host) o.food += ((forage + larders) * o.men.length) / Math.max(1, men);
   // Béliers et échelles : le rempart s'use.
   const ram = host.some((o) => p.tribes[o.tribe].found.includes('ram'));
   B.wall = Math.max(0, B.wall - 0.0015 * (ram ? 4 : 1) * Math.min(2, men / 25));

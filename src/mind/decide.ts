@@ -7,6 +7,7 @@ import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
 import { isBound, isCaptive } from '../society/bondage';
 import { called, seat } from '../society/polity';
+import { AT_VILLAGE, countryHome, farmWork, hamletWork, roadReason } from '../society/country';
 import { localHour } from '../climate/sun';
 import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
 import { HAUL_REASONS, hasTimber, hauls, shortest } from '../society/materials';
@@ -66,7 +67,11 @@ export function decide(i: number, ctx: DecideContext): Choice {
   const elder = p.age[i] > 50;
   const current = p.action[i] as Action;
   const x = p.x[i], y = p.y[i];
-  const atCamp = dist(x, y, tribe.campX, tribe.campY, W) < CAMP_RADIUS;
+  // Chez lui : le village, ou la ferme et le hameau où il vit (voir society/country.ts). « Au camp » veut dire là.
+  const country = countryHome(p, i, tribe, ctx.day), away = country !== null;
+  const homeX = away ? country.x : tribe.campX, homeY = away ? country.y : tribe.campY;
+  const homeD = dist(x, y, homeX, homeY, W);
+  const atCamp = homeD < CAMP_RADIUS;
   const arrived = dist(x, y, p.targetX[i], p.targetY[i], W) < 0.04;
   // Qui n'est plus libre travaille d'abord pour les autres (voir society/bondage.ts).
   const bound = isBound(p, i), toil = bound ? 0.3 : 0;
@@ -98,13 +103,18 @@ export function decide(i: number, ctx: DecideContext): Choice {
   // La soif tue vite : passé un certain point, elle passe avant tout le reste.
   const thirsty = worry(p.thirst[i]) + (p.thirst[i] > 0.85 ? 1 : 0);
 
+  // --- En route entre le village et sa ferme ---
+  const onRoad = p.post[i] !== AT_VILLAGE && homeD > 0.6;
+  if (onRoad && (!night || tribe.refuge)) add((tribe.refuge ? 1.7 : 0.8) - hungry * 0.5 - thirsty * 0.6, Action.GoCamp, roadReason(p, i, tribe, country, ctx.day), () => jitter(rng, homeX, homeY, 0.12));
+
   // --- Soif ---
   if (thirsty > 0) {
     const water = climate.water;
     if (water[tile] >= WATER_MIN) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif');
+    else if (away && atCamp) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif, puise au puits de la ferme');
     else if (tribe.well && atCamp) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif, puise au puits du village');
     else if (tribe.carried && atCamp) add(0.4 + thirsty * 1.2, Action.Drink, 'a soif, boit l’eau rapportée au village');
-    else if ((tribe.well || tribe.carried) && dist(x, y, tribe.campX, tribe.campY, W) < 1.5) add(0.3 + thirsty * 1.2, Action.GoDrink, tribe.well ? 'a soif, rentre boire au puits' : 'a soif, rentre boire au village', [tribe.campX, tribe.campY]);
+    else if ((away || tribe.well || tribe.carried) && homeD < 1.5) add(0.3 + thirsty * 1.2, Action.GoDrink, away || tribe.well ? 'a soif, rentre boire au puits' : 'a soif, rentre boire au village', [homeX, homeY]);
     else {
       // Un point d'eau dont on se souvient (s'il n'a pas tari), s'il est assez proche ; sinon on cherche autour,
       // plus loin quand la soif devient grave.
@@ -138,18 +148,15 @@ export function decide(i: number, ctx: DecideContext): Choice {
   // Ceux qui ont un métier vivent du grenier : c'est leur part.
   const job = p.job[i] as Job;
   if (tribe.store + grainFor(p, tribe, i) > 0.05 && hungry > 0 && (!rationed || lean || job)) {
-    if (atCamp) add(0.4 + hungry * 1.1, Action.TakeStore, 'a faim, mange dans les réserves du camp');
-    else {
-      const d = dist(x, y, tribe.campX, tribe.campY, W);
-      if (d < 3 && reserve > 0.5) add(0.15 + hungry * 1.0 - d * 0.08, Action.GoCamp, 'a faim, rentre manger les réserves', [tribe.campX, tribe.campY]);
-    }
+    if (atCamp) add(0.4 + hungry * 1.1, Action.TakeStore, away ? 'a faim, mange ce que la ferme a gardé' : 'a faim, mange dans les réserves du camp');
+    else if (homeD < 3 && reserve > 0.5) add(0.15 + hungry * 1.0 - homeD * 0.08, Action.GoCamp, 'a faim, rentre manger les réserves', [homeX, homeY]);
   }
   if (p.age[i] >= 8 && p.provisions[i] > 0.6 && hungry < 0.3 && reserve < STORE_PER_PERSON) {
     // Ceux qui savent sécher la viande font des réserves, surtout quand le froid arrive.
     const coming = climate.temperature[tile] < 14 ? 1 : 0.4;
     const want = (p.provisions[i] - 0.4) * (0.25 + 0.3 * ge + 0.2 * dr + (dries ? 0.5 * coming : 0)) * (1 - reserve / STORE_PER_PERSON);
     if (atCamp) add(want, Action.Store, dries ? 'met de la viande à sécher au-dessus du feu' : 'dépose ce qu’il reste au camp');
-    else if (dries && p.provisions[i] > 0.85 && !night) add(want * 0.7, Action.GoCamp, 'rapporte ses provisions au camp', [tribe.campX, tribe.campY]);
+    else if (dries && p.provisions[i] > 0.85 && !night) add(want * 0.7, Action.GoCamp, 'rapporte ses provisions au camp', [homeX, homeY]);
   }
   // Affamé, on cherche à manger même la nuit (moins efficacement) et on se contente de peu.
   const starving = clamp01((p.hunger[i] - 0.75) / 0.25);
@@ -228,7 +235,8 @@ export function decide(i: number, ctx: DecideContext): Choice {
       );
     }
   }
-  if (atCamp && p.age[i] >= 8 && tribe.campFire > 0 && tribe.campFire < 0.75) {
+  // Le feu du camp, c'est celui du village : il a ses gardiens sur place.
+  if (atCamp && !away && p.age[i] >= 8 && tribe.campFire > 0 && tribe.campFire < 0.75) {
     // Plus le feu est près de mourir, plus c'est pressant (au point de se relever la nuit).
     const urgency = tribe.campFire < 0.3 ? (0.3 - tribe.campFire) * 2.5 * (0.5 + value) : 0;
     const s = knowsFeed ? (0.75 - tribe.campFire) * (0.6 + 0.5 * dr + 0.5 * value) + 0.15 + urgency : cu * (0.3 + 0.3 * (1 - ca)) * (1 - tribe.campFire);
@@ -236,16 +244,16 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const devout = knowsFeed && believes(tribe, 'feu');
     add(s + (devout ? 0.2 : 0), Action.FeedFire, devout ? `nourrit le feu pour ne pas fâcher ${tribe.beliefs.find((b) => b.kind === 'feu')!.name}` : knowsFeed ? 'le feu faiblit, lui donne du bois' : `curieu${male ? 'x' : 'se'}, jette une branche dans le feu`);
   }
-  if (atCamp && knowsFeed && tribe.campFire > 0 && p.age[i] >= 12) {
+  if (atCamp && !away && knowsFeed && tribe.campFire > 0 && p.age[i] >= 12) {
     // Quelqu'un reste veiller sur le feu : plutôt les prudents et ceux qui y tiennent, surtout s'il n'y a personne d'autre.
     add((0.2 + 0.4 * value + 0.2 * ca) * (ctx.company < 2 ? 1 : 0.45), Action.Idle, 'veille sur le feu du camp');
   }
-  if (!atCamp && knowsFeed && p.age[i] >= 8 && tribe.campFire > 0 && tribe.campFire < 0.45) {
+  if (!atCamp && !away && knowsFeed && p.age[i] >= 8 && tribe.campFire > 0 && tribe.campFire < 0.45) {
     // Le feu du camp va mourir : ceux qui savent l'entretenir rentrent s'en occuper (les plus attachés au feu d'abord).
     const d = dist(x, y, tribe.campX, tribe.campY, W);
     if (d < 2) add((0.45 - tribe.campFire) * 2 * (0.4 + value + 0.3 * dr) - d * 0.1, Action.GoCamp, 'le feu du camp faiblit, rentre le nourrir', () => jitter(rng, tribe.campX, tribe.campY, 0.1));
   }
-  if (atCamp && !night && p.age[i] >= 12 && tribe.campFire <= 0) {
+  if (atCamp && !away && !night && p.age[i] >= 12 && tribe.campFire <= 0) {
     if (knowsMake) add(0.25 + value * 0.6 + p.cold[i] * 0.6, Action.MakeFire, 'sait allumer le feu, frotte des bois');
     else if (knowsFeed && value > 0.35) add(cu * value * 0.45 * (0.5 + p.boredom[i]), Action.MakeFire, 'regrette le feu, cherche comment le faire naître');
   }
@@ -265,21 +273,21 @@ export function decide(i: number, ctx: DecideContext): Choice {
   }
 
   // --- Décider ensemble ---
-  if (!night && !child && atCamp && tribe.rule !== 'chef') {
+  if (!night && !child && atCamp && !away && tribe.rule !== 'chef') {
     const why = called(p, tribe, i, ctx.day, localHour(ctx.day * 24, x, W));
     if (why) add(1 - hungry * 0.5 - thirsty * 0.5, Action.Assemble, why, () => seat(tribe, i));
   }
 
   // --- Champs ---
   if (!night && p.age[i] >= 10) {
-    const d = atCamp ? 0 : dist(x, y, tribe.campX, tribe.campY, W);
+    const d = atCamp ? 0 : homeD;
     if (tribe.crop >= 1 && tribe.field > 0) {
       // La moisson n'attend pas : tout le monde s'y met.
       if (atCamp) add(0.55 + 0.4 * dr - hungry * 0.2 + toil, Action.Harvest, bound ? 'moissonne pour ses maîtres' : 'le grain est mûr, récolte le champ');
-      else if (d < 3) add(0.35 + 0.3 * dr - d * 0.05, Action.GoCamp, 'rentre pour la moisson', [tribe.campX, tribe.campY]);
+      else if (d < 3) add(0.35 + 0.3 * dr - d * 0.05, Action.GoCamp, 'rentre pour la moisson', [homeX, homeY]);
     } else if (p.kSow[i] >= KNOWS && tribe.crop < 0.3 && tribe.field < fieldMax(tribe) && growingSeason(climate, tile) && p.provisions[i] > 0.1) {
       if (atCamp) add(0.25 + 0.4 * dr + 0.15 * ca - hungry * 0.4 + toil + 0.3 * tribe.wants.nourriture, Action.Sow, bound ? 'sème les champs de ses maîtres' : 'sème des graines pour la saison prochaine');
-      else if (d < 2 && p.provisions[i] > 0.5) add(0.15 + 0.25 * dr - d * 0.05, Action.GoCamp, 'rentre semer au camp', [tribe.campX, tribe.campY]);
+      else if (d < 2 && p.provisions[i] > 0.5) add(0.15 + 0.25 * dr - d * 0.05, Action.GoCamp, 'rentre semer au camp', [homeX, homeY]);
     }
   }
 
@@ -288,6 +296,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
     if (atCamp) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, JOB_REASONS[job]);
     else add(0.4 + 0.2 * dr - hungry * 0.3 - thirsty * 0.4, Action.GoCamp, 'rentre travailler au village', () => jitter(rng, tribe.campX, tribe.campY, 0.15));
   }
+
+  // --- La journée au hameau ou à la ferme ---
+  if (!night && atCamp && country && p.age[i] >= 10) add(0.38 + 0.3 * dr - hungry * 0.5 - thirsty * 0.4, Action.Toil, 'need' in country ? hamletWork(country) : farmWork(tribe, i, climate.temperature[tile] < 6));
 
   // --- Troupeau ---
   if (!night && p.age[i] >= 8 && tribe.herd >= 1 && p.kHerd[i] >= KNOWS) {
@@ -305,7 +316,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
     // Sans bois, qui sait cuire l'argile bâtit en terre, et qui coud les peaux dresse une tente.
     const canBuild = world.wood[tile] > 30 || tribe.found.includes('pottery') || (tribe.fireFirsts & FireFirst.Clothes) !== 0;
     // Une fois les huttes debout, le grenier, puis le temple ou la grande maison.
-    if (tribe.site && tribe.shelter >= 0.5 && p.kBuild[i] >= KNOWS && canBuild)
+    if (tribe.site && !away && tribe.shelter >= 0.5 && p.kBuild[i] >= KNOWS && canBuild)
       add(0.22 + 0.3 * dr - hungry * 0.5 + 0.5 * toil, Action.Build, SITE_TEXT[tribe.site][0]);
     if (p.kBuild[i] >= KNOWS && tribe.homes < homesNeeded(tribe) && canBuild)
       add((1 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.7) + 0.06 - hungry * 0.3, Action.Build, !hasTimber(tribe) ? 'rapporte de quoi bâtir une maison' : roofless(tribe) >= 5 ? 'bâtit une maison pour ceux qui n’ont pas de toit' : 'répare une maison');
@@ -337,18 +348,19 @@ export function decide(i: number, ctx: DecideContext): Choice {
       // Les aventuriers (curieux et peu prudents) dorment à la belle étoile plutôt que de rentrer.
       const adventurous = cu * (1 - ca) * (1 - p.cold[i]);
       if (adventurous > 0.2) add(sleepiness * (0.6 + adventurous), Action.Sleep, 'dort à la belle étoile, loin du camp');
-      add(sleepiness * (0.8 + 0.3 * ca), Action.GoCamp, night ? 'la nuit tombe, rentre dormir au camp' : 'fatigué' + e + ', rentre au camp', () => jitter(rng, tribe.campX, tribe.campY, 0.15));
+      add(sleepiness * (0.8 + 0.3 * ca), Action.GoCamp, night ? 'la nuit tombe, rentre dormir au camp' : 'fatigué' + e + ', rentre au camp', () => jitter(rng, homeX, homeY, 0.15));
+      if (onRoad && night && !tribe.refuge) add(sleepiness * 1.3, Action.Sleep, 'dort au bord du chemin');
     }
   }
   if (p.cold[i] > 0.3) {
     const c = p.cold[i] * (1 + 0.5 * ca);
     if (atCamp) add(c, Action.Shelter, "a froid, se serre contre les autres");
-    else add(c * 0.9, Action.GoCamp, 'a froid, rentre se mettre à l’abri', [tribe.campX, tribe.campY]);
+    else add(c * 0.9, Action.GoCamp, 'a froid, rentre se mettre à l’abri', [homeX, homeY]);
   }
 
   // --- Compagnie ---
   const lonely = p.loneliness[i] * (0.3 + so);
-  if (lonely > 0.2 && !atCamp) add(lonely, Action.Socialize, so > 0.65 ? 'sociable, rejoint les autres' : 'se sent seul' + e, () => jitter(rng, tribe.campX, tribe.campY, 0.15));
+  if (lonely > 0.2 && !atCamp) add(lonely, Action.Socialize, so > 0.65 ? 'sociable, rejoint les autres' : 'se sent seul' + e, () => jitter(rng, homeX, homeY, 0.15));
 
   // --- Exploration (jamais la nuit ; les enfants restent près du camp) ---
   if (!night && !child && !isCaptive(p, i)) {
@@ -359,14 +371,14 @@ export function decide(i: number, ctx: DecideContext): Choice {
       const range = 0.8 + 3 * cu * (1 - 0.5 * ca);
       const a = rng.next() * Math.PI * 2;
       const r = range * (0.5 + 0.5 * rng.next());
-      add(urge, Action.Explore, exploreReason(cu, e), [tribe.campX + Math.cos(a) * r, tribe.campY + Math.sin(a) * r]);
+      add(urge, Action.Explore, exploreReason(cu, e), [homeX + Math.cos(a) * r, homeY + Math.sin(a) * r]);
     }
   }
 
   // --- Ne rien faire de spécial ---
   add(0.12 + (1 - dr) * 0.15, Action.Idle, dr < 0.35 ? `nonchalant${e}` : '');
-  if (!night && !atCamp && current !== Action.Explore) add(0.18 + ca * 0.2, Action.GoCamp, 'reste près du camp', () => jitter(rng, tribe.campX, tribe.campY, 0.25));
-  if (!night && atCamp) add(0.1 + 0.1 * cu, Action.Wander, '', () => jitter(rng, tribe.campX, tribe.campY, 0.3));
+  if (!night && !atCamp && current !== Action.Explore) add(0.18 + ca * 0.2, Action.GoCamp, away ? 'rentre à la ferme' : 'reste près du camp', () => jitter(rng, homeX, homeY, 0.25));
+  if (!night && atCamp) add(0.1 + 0.1 * cu, Action.Wander, '', () => jitter(rng, homeX, homeY, away ? 0.2 : 0.3));
 
   return pick(options, rng, current, arrived);
 }

@@ -65,6 +65,10 @@ describe('ce qui manque à une tribu', () => {
     expect(told('fonder un hameau')).toBe(true);
     A.store = 0;
     pass(10);
+    expect(A.store).toBe(0);
+    // Quand des familles y vivent (voir country.test.ts), le gibier et le poisson arrivent.
+    for (const h of A.hamlets) h.hands = 1;
+    pass(10);
     expect(A.store).toBeGreaterThan(1);
   });
 

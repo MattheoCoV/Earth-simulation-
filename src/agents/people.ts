@@ -42,6 +42,7 @@ import { type Sea, seaOf } from '../world/sea';
 import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
 import { type Farm, dailyFarms } from '../society/farms';
 import { type Answer, type Hamlet, type Need, type NeedView, ROAM, ROAM_REST, ROAM_TOIL, type Way, dailyNeeds, freshNeeds, leaveHamlets, needsView, pull, roams } from '../society/needs';
+import { AT_VILLAGE, atHome, countryHome, freshCountry } from '../society/country';
 import { addHomes } from '../society/homes';
 import { Territory, dailyLand, foreignLand, growLand, passBy } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
@@ -93,6 +94,8 @@ export enum Action {
   Assemble,
   Fallen,
   Haul,
+  /** Le travail d'une ferme ou d'un hameau : désherber, creuser la mine, abattre des arbres… */
+  Toil,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -134,6 +137,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.Assemble]: 'prend part aux décisions',
   [Action.Fallen]: 'est à terre, blessé au combat',
   [Action.Haul]: 'rapporte des matériaux au camp',
+  [Action.Toil]: 'travaille loin du village',
 };
 
 export enum Cause {
@@ -349,6 +353,8 @@ export interface Tribe {
   answers: Partial<Record<Need, Answer>>;
   lessons: Record<Way, number>;
   hamlets: Hamlet[];
+  /** L'ennemi approche : personne ne reste dans les fermes (voir society/country.ts). */
+  refuge: boolean;
   farms: Farm[];
   farmTold: boolean;
   waterUntil: number;
@@ -513,6 +519,8 @@ export class People {
   readonly prestige: Float32Array;
   /** Métier (voir society/trades.ts), 0 = aucun : vit de la chasse, de la cueillette et des champs. */
   readonly job: Uint8Array;
+  /** Où il vit : la case de sa ferme ou de son hameau, ou -1 au village (voir society/country.ts). */
+  readonly post: Int32Array;
   /** L'armée dont on fait partie (-1 : aucune). */
   readonly army: Int32Array;
   /** Libre, captif ou serviteur pour dette (voir society/bondage.ts), depuis quand ; la tribu à laquelle on l'a pris (-1 : il est d'ici) ; grain dû au chef. */
@@ -608,6 +616,7 @@ export class People {
     this.generation = new Uint16Array(capacity);
     this.kWarm = f();
     this.job = new Uint8Array(capacity);
+    this.post = new Int32Array(capacity).fill(-1);
     this.army = new Int32Array(capacity).fill(-1);
     this.status = new Uint8Array(capacity);
     this.boundAt = new Int32Array(capacity);
@@ -1256,6 +1265,7 @@ function fireFirsts(people: People, i: number, act: Action, tribe: Tribe, chroni
 /** Est-il au village, près d'un puits ? */
 export function atWell(people: People, i: number, W: number): boolean {
   const t = people.tribes[people.tribe[i]];
+  if (people.post[i] >= 0 && dist(people.x[i], people.y[i], t.campX, t.campY, W) >= CAMP_RADIUS) return atHome(people, i, t, W); // chaque ferme a son puits
   return t.well && dist(people.x[i], people.y[i], t.campX, t.campY, W) < CAMP_RADIUS;
 }
 
@@ -1280,11 +1290,12 @@ function perceive(people: People, i: number, world: World, climate: Climate, til
       if (world.elevation[j] < 0) continue;
       const cx = x0 + dx + 0.5, cy = y + 0.5;
       // On retient le point d'eau le plus proche du camp actuel.
-      const camp = people.tribes[people.tribe[i]];
+      const tribe = people.tribes[people.tribe[i]], home = countryHome(people, i, tribe, day);
+      const homeX = home ? home.x : tribe.campX, homeY = home ? home.y : tribe.campY;
       if (
         climate.water[j] >= WATER_MIN &&
         (!people.knowsWater[i] ||
-          dist(cx, cy, camp.campX, camp.campY, W) < dist(people.waterX[i], people.waterY[i], camp.campX, camp.campY, W) - 0.5)
+          dist(cx, cy, homeX, homeY, W) < dist(people.waterX[i], people.waterY[i], homeX, homeY, W) - 0.5)
       ) {
         people.knowsWater[i] = 1;
         people.waterX[i] = cx;
@@ -1462,6 +1473,7 @@ export function freshTribeState() {
     ...freshWar(),
     ...freshPolity(),
     ...freshNeeds(),
+    ...freshCountry(),
     ...freshMaterials(),
     ...freshPacts(),
     ...freshFeuds(),
@@ -1487,7 +1499,11 @@ function walk(people: People, i: number, world: World, W: number, H: number) {
   const dy = people.targetY[i] - people.y[i];
   const d = Math.hypot(dx, dy);
   if (d < 1e-6) return;
-  const speed = Math.min(d, WALK_SPEED * (1 - 0.3 * people.fatigue[i]));
+  // Entre sa ferme et le village, on suit un chemin que l'on connaît ; et l'on court si l'ennemi arrive. Les petits sont portés.
+  const small = people.age[i] < 6 && people.mother[i] >= 0;
+  const onRoad = people.post[i] !== AT_VILLAGE && d > (small ? 0.05 : 0.3) && (small || people.action[i] === Action.GoCamp);
+  const road = onRoad ? (small || people.tribes[people.tribe[i]].refuge ? 5 : 3) : 1;
+  const speed = Math.min(d, road * WALK_SPEED * (1 - 0.3 * people.fatigue[i]));
   // On essaie d'aller tout droit ; si la mer barre le chemin, on la contourne (±45°, ±90°).
   const angle = Math.atan2(dy, dx);
   for (const turn of [0, 0.785, -0.785, 1.571, -1.571]) {

@@ -29,6 +29,9 @@ describe('les fermes loin du village', () => {
     days(1500);
     expect(t.farms.length).toBeGreaterThan(2);
     expect(farmHomes(t)).toBeLessThanOrEqual(18); // la plupart des gens restent au village
+    // Ici personne n'a pu faire la route : une ferme vide ne nourrit personne (voir country.test.ts).
+    expect(farmMouths(t, sim.world)).toBe(0);
+    for (const f of t.farms) f.hands = 1;
     expect(farmMouths(t, sim.world)).toBeGreaterThan(20);
     for (const f of t.farms) {
       expect(Math.hypot(f.x - t.campX, f.y - t.campY)).toBeGreaterThan(2.5);

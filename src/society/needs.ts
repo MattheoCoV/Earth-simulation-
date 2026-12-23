@@ -62,6 +62,8 @@ export interface Hamlet {
   from: number;
   /** Le minerai que l'on y tire de la terre ('' : aucun). */
   ore: Ore | '';
+  /** Y a-t-il assez de monde pour y travailler, 0..1 (voir country.ts). */
+  hands: number;
 }
 
 export function freshNeeds() {
@@ -95,10 +97,9 @@ const SETTLED = 0.12;
 const TRIAL = YEAR;
 /** Nourriture qu'une personne mange par jour. */
 const RATION = 0.16;
-/** Un hameau : jusqu'où on le fonde, et combien de bras il faut pour en tirer tout ce qu'il donne. */
+/** Un hameau : jusqu'où on le fonde. */
 const HAMLET_REACH = 8;
 const WATER_REACH = 4;
-const HAMLET_HANDS = 25;
 /** Combien de monde un bon hameau nourrit. */
 const HAMLET_MOUTHS = 9;
 /** Lingots et pains de sel qu'un hameau de mineurs envoie en dix jours, et ce qu'un village en garde par personne. */
@@ -194,7 +195,7 @@ function site(p: People, t: Tribe, need: Need, world: World, climate: Climate, l
       const score = good / (1 + 0.08 * d);
       if (best && score <= best.score) continue;
       const spot = water.campSpot(tile);
-      if (!spot || p.tribes.some((o) => o.population > 0 && ((o !== t && dist(spot[0], spot[1], o.campX, o.campY, W) < 1.5) || o.hamlets.some((h) => h.tile === tile)))) continue;
+      if (!spot || p.tribes.some((o) => o.population > 0 && ((o !== t && dist(spot[0], spot[1], o.campX, o.campY, W) < 1.5) || o.hamlets.some((h) => h.tile === tile) || o.farms.some((f) => f.tile === tile && !(o === t && oreAt(world, tile)))))) continue;
       best = { tile, x: spot[0], y: spot[1], score };
     }
   }
@@ -390,7 +391,7 @@ export const roams = (t: Tribe) => !isVillage(t) && NEEDS.some((n) => t.answers[
 // --- Ce que le manque change ailleurs ---
 
 /** Combien de monde nourrissent les hameaux (voir updateCapacity). */
-export const hamletMouths = (t: Tribe) => HAMLET_MOUTHS * t.hamlets.filter((h) => h.need === 'nourriture').length;
+export const hamletMouths = (t: Tribe) => HAMLET_MOUTHS * t.hamlets.reduce((s, h) => s + (h.need === 'nourriture' ? h.hands : 0), 0);
 
 const LACK: Record<Need, { why: string; what: string; place: string }> = {
   nourriture: { why: 'nous manquons de nourriture alors qu’ils en ont', what: 'de quoi manger', place: 'des terres pleines de gibier et de plantes' },
@@ -402,7 +403,7 @@ const LACK: Record<Need, { why: string; what: string; place: string }> = {
   métal: { why: 'nos forges s’éteignent alors qu’ils ont une mine', what: 'du métal pour ses forges', place: 'un filon' },
 };
 const ofOre = (ore: Ore) => (ore === 'tin' ? 'de l’étain' : ore === 'salt' ? 'du sel' : `du ${ORE_NAMES[ore]}`);
-const place = (t: Tribe, need: Need) => (need === 'métal' && missingOre(t) ? `${missingOre(t) === 'tin' ? 'une montagne où l’on trouve' : 'un filon'} ${ofOre(missingOre(t) as Ore)}` : LACK[need].place);
+const place = (t: Tribe, need: Need) => (need === 'métal' && missingOre(t) ? (missingOre(t) === 'tin' ? 'une montagne où l’on trouve de l’étain' : `un filon de ${ORE_NAMES[missingOre(t) as Ore]}`) : LACK[need].place);
 const what = (t: Tribe, need: Need) => (need === 'métal' && missingOre(t) ? `${ofOre(missingOre(t) as Ore)} pour ses forges` : need === 'toit' && !knowsRoofs(t) ? 'un toit' : LACK[need].what);
 
 /** Ce que ce manque pèse dans la décision de faire la guerre à B, et les raisons qu'on en donne. */
@@ -496,7 +497,9 @@ function settle(p: People, t: Tribe, need: Need, a: Answer, world: World, climat
   if (t.besieged >= 0 || t.hamlets.length >= maxHamlets(t) || t.hamlets.some((h) => h.need === need && tick - h.since < YEAR / 2)) return;
   const s = site(p, t, need, world, climate);
   if (!s) return;
-  t.hamlets.push({ tile: s.tile, x: s.x, y: s.y, need, since: tick, from: -1, ore: oreAt(world, s.tile) });
+  // On a trouvé du minerai sous une de ses fermes : ceux qui y vivent deviennent mineurs.
+  t.farms = t.farms.filter((f) => f.tile !== s.tile);
+  t.hamlets.push({ tile: s.tile, x: s.x, y: s.y, need, since: tick, from: -1, ore: oreAt(world, s.tile), hands: 0 });
   hold(p, t, s.tile, world);
   if (tell(t, need, a, tick)) chronicle.add(tick, `Il manque ${what(t, need)} à la tribu ${t.name} : quelques familles partent fonder un hameau à l'écart du village, là où il y a ${place(t, need)}.`, t.id);
 }
@@ -506,7 +509,6 @@ const hold = (p: People, t: Tribe, tile: number, world: World, force = false) =>
 /** Ce que rapportent les hameaux ; on les perd si un voisin prend la terre, ou si plus personne ne peut y rester. */
 function keepHamlets(p: People, t: Tribe, world: World, climate: Climate, chronicle: Chronicle, tick: number): void {
   if (!isVillage(t)) return void (t.hamlets = []);
-  const hands = Math.min(1, grown(p, t).length / HAMLET_HANDS);
   t.hamlets = t.hamlets.filter((h) => {
     const holder = p.land ? p.land.holder(h.tile) : -1;
     if (holder >= 0 && holder !== t.id) {
@@ -524,15 +526,15 @@ function keepHamlets(p: People, t: Tribe, world: World, climate: Climate, chroni
     if (t.besieged >= 0) continue;
     // D'une mine, des porteurs descendent toutes les semaines, que l'on en manque encore ou non.
     if (h.ore) {
-      if (h.ore === 'salt' || recipeOf(t)[h.ore]) t.ores[h.ore] = Math.max(t.ores[h.ore], Math.min(MINE_ROOM * t.population, t.ores[h.ore] + MINED[h.ore] * hands));
+      if (h.ore === 'salt' || recipeOf(t)[h.ore]) t.ores[h.ore] = Math.max(t.ores[h.ore], Math.min(MINE_ROOM * t.population, t.ores[h.ore] + MINED[h.ore] * h.hands));
       if (h.need === 'métal' || h.need === 'sel') continue;
     }
-    const good = richness(h.need, t, h.tile, world, climate) * hands;
+    const good = richness(h.need, t, h.tile, world, climate) * h.hands;
     if (good <= 0) continue;
     if (h.need === 'nourriture') {
       t.store += good * HAMLET_MOUTHS * RATION * ROUND;
       // Ce qu'on y chasse n'y court plus.
-      climate.game[h.tile] *= 1 - 0.08 * hands;
+      climate.game[h.tile] *= 1 - 0.08 * h.hands;
     } else receive(p, t, h.need, tick, good);
   }
 }
@@ -611,7 +613,7 @@ function spoils(p: People, A: Tribe, world: World, climate: Climate, chronicle: 
     if (!isVillage(A) || B.population <= 0 || A.hamlets.length >= maxHamlets(A)) continue;
     const s = site(p, A, need, world, climate, B);
     if (!s) continue;
-    A.hamlets.push({ tile: s.tile, x: s.x, y: s.y, need, since: tick, from: B.id, ore: oreAt(world, s.tile) });
+    A.hamlets.push({ tile: s.tile, x: s.x, y: s.y, need, since: tick, from: B.id, ore: oreAt(world, s.tile), hands: 0 });
     hold(p, A, s.tile, world, true);
     remember(B, A, 'terres', -0.6, 'ils nous ont pris des terres', tick, 1.5);
     chronicle.add(tick, `Victorieuse, la tribu ${A.name} garde une partie des terres de la tribu ${B.name}, avec ${place(A, need)}, et y installe un hameau.`, A.id);

@@ -83,6 +83,7 @@ export function moveTo(p: People, i: number, to: Tribe, kids = true): void {
   for (const k of group) {
     p.tribe[k] = to.id;
     p.job[k] = 0;
+    p.post[k] = -1;
     from.population--;
     to.population++;
     p.members[from.id] = (p.members[from.id] ?? []).filter((x) => x !== k);
@@ -112,6 +113,7 @@ export function enslave(p: People, i: number, A: Tribe, army: number, tick: numb
   p.boundAt[i] = tick;
   p.debt[i] = 0;
   p.job[i] = 0;
+  p.post[i] = -1;
   p.army[i] = army;
   // On soigne ceux qu'on emmène, juste assez pour qu'ils marchent.
   p.health[i] = Math.max(p.health[i], 0.35);

@@ -1,4 +1,5 @@
-import { CAMP_RADIUS, FireFirst, dist, tileAt, type People, type Tribe } from '../agents/people';
+import { FireFirst, tileAt, type People, type Tribe } from '../agents/people';
+import { atHome } from '../society/country';
 import type { Climate } from '../climate/climate';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Rng } from '../core/rng';
@@ -29,7 +30,7 @@ export const clothesWarmth = (p: People, i: number) => p.clothes[i] * (p.know.ne
 /** Chaleur apportée par l'abri du camp pour qui y dort ou s'y abrite (en °C). */
 export function shelterWarmth(p: People, i: number, tribe: Tribe, W: number): number {
   if (tribe.shelter <= 0) return 0;
-  return dist(p.x[i], p.y[i], tribe.campX, tribe.campY, W) < CAMP_RADIUS ? tribe.shelter * 7 : 0;
+  return atHome(p, i, tribe, W) ? tribe.shelter * 7 : 0;
 }
 
 /** Une bête tuée : le chasseur garde la peau (on ne peut pas en porter beaucoup). */

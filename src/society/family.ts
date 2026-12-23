@@ -129,7 +129,9 @@ function tryPairing(people: People, i: number, rng: Rng, chronicle: Chronicle, t
   let best = -1, bestAffinity = 0.35;
   for (const j of people.members[people.tribe[i]] ?? []) {
     if (!people.alive[j] || people.sex[j] !== 1 || people.partner[j] >= 0 || !isAdult(people, j)) continue;
-    if (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR) continue;
+    // Qui vit dans une ferme rencontre les autres au marché du village.
+    const market = people.post[i] >= 0 || people.post[j] >= 0;
+    if (!market && (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR)) continue;
     if (people.mother[i] >= 0 && people.mother[i] === people.mother[j]) continue; // frère et sœur
     if (people.mother[j] === i || people.mother[i] === j || people.father[i] === j) continue;
     // Affinité : âges proches et caractères qui se ressemblent un peu, plus une part de hasard.
@@ -161,6 +163,7 @@ function tryPairing(people: People, i: number, rng: Rng, chronicle: Chronicle, t
       const moving = [i, ...(people.members[from.id] ?? []).filter((c) => people.age[c] < 12 && people.mother[c] === i)];
       for (const m of moving) {
         people.tribe[m] = to.id;
+        people.post[m] = -1;
         from.population--;
         to.population++;
       }
@@ -191,6 +194,7 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
   const k = people.add(tribe, people.x[mother], people.y[mother], 0, rng.int(2), tribe.language.word(rng), rng);
   if (k < 0) return;
   people.mother[k] = mother;
+  people.post[k] = people.post[mother];
   people.father[k] = father;
   people.generation[k] = people.generation[mother] + 1;
   people.hunger[k] = 0;
@@ -357,6 +361,7 @@ function settle(people: People, from: Tribe, to: Tribe, who: number[]): void {
   for (const i of who) {
     people.tribe[i] = to.id;
     people.job[i] = 0;
+    people.post[i] = -1;
     from.population--;
     to.population++;
     people.members[to.id].push(i);

@@ -59,7 +59,7 @@ describe('gisements', () => {
     mark(A.campX + 2, A.campY, 'copper');
     mark(A.campX + 6, A.campY, 'tin');
     expect(findLodes(world, A)).toEqual(['copper']);
-    A.hamlets = [{ tile: tileAt(world, A.campX + 6, A.campY), x: 0, y: 0, need: 'métal', since: 0, from: -1, ore: 'tin' }];
+    A.hamlets = [{ tile: tileAt(world, A.campX + 6, A.campY), x: 0, y: 0, need: 'métal', since: 0, from: -1, ore: 'tin', hands: 1 }];
     expect(findLodes(world, A)).toEqual(['copper', 'tin']);
   });
 });
@@ -91,6 +91,8 @@ describe('le métal et le sel comme besoins', () => {
     const map = oreMap(world);
     for (let i = 0; i < map.length; i++) if (world.elevation[i] >= 0 && Math.hypot((i % world.width) + 0.5 - A.campX, Math.floor(i / world.width) + 0.5 - A.campY) > 4.5) map[i] = 4;
     pass(150);
+    for (const h of A.hamlets) h.hands = 1;
+    pass(60);
     const mine = A.hamlets.find((h) => h.need === 'sel');
     expect(mine).toBeDefined();
     expect(oreAt(world, mine!.tile)).toBe('salt');

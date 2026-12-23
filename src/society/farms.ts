@@ -10,6 +10,7 @@ import { remember } from './diplomacy';
 import { PER_HOME, addHomes, farmHomes } from './homes';
 import { haul } from './mills';
 import { holdLand } from './territory';
+import { settleCountry } from './country';
 
 /**
  * Les fermes loin du village. Quand les champs voisins ne suffisent plus, des familles vont bâtir près de terres
@@ -23,6 +24,8 @@ export interface Farm {
   y: number;
   /** Maisons bâties là ; elles comptent dans celles de la tribu. */
   homes: number;
+  /** Y a-t-il assez de bras pour ses terres, 0..1 (voir country.ts). */
+  hands: number;
 }
 
 /** Une ferme commence par une maison, et finit en petit groupe de quatre. */
@@ -43,18 +46,16 @@ const ROUND = 10;
 /** Combien de monde nourrissent les fermes : une bonne terre, de bons outils, et pas trop de route jusqu'au grenier (une charrette la raccourcit). */
 export function farmMouths(t: Tribe, world: World): number {
   const tools = 0.45 + 0.55 * tillage(t), road = 0.04 * (1 - 0.6 * haul(t));
-  return t.farms.reduce((s, f) => s + (f.homes * HOME_MOUTHS * tools * (world.plants[f.tile] / 255)) / (1 + road * dist(f.x, f.y, t.campX, t.campY, world.width)), 0);
+  return t.farms.reduce((s, f) => s + (f.homes * HOME_MOUTHS * f.hands * tools * (world.plants[f.tile] / 255)) / (1 + road * dist(f.x, f.y, t.campX, t.campY, world.width)), 0);
 }
 
 export function dailyFarms(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   for (const t of p.tribes) {
-    if (t.population <= 0 || !isVillage(t)) {
-      if (t.farms.length) t.farms = [];
-      continue;
-    }
-    if ((day + t.id * 7) % ROUND) continue;
+    if (t.population <= 0 || !isVillage(t)) t.farms = t.farms.length ? [] : t.farms;
+    if (t.population <= 0 || (day + t.id * 7) % ROUND) continue;
     if (t.farms.length) keep(p, t, world, chronicle, tick);
-    if (t.besieged < 0) spread(p, t, world, rng, chronicle, tick);
+    if (isVillage(t) && !t.refuge) spread(p, t, world, rng, chronicle, tick);
+    settleCountry(p, t, world.width, rng);
   }
 }
 
@@ -125,7 +126,7 @@ function site(p: People, t: Tribe, world: World, rng: Rng): Farm | null {
     if (!clear({ x: t.campX, y: t.campY }, NEAREST) || !t.farms.every((f) => clear(f, APART))) continue;
     if (!rivals.every((o) => clear({ x: o.campX, y: o.campY }, 2.4) && o.farms.every((f) => clear(f, APART)))) continue;
     if (!p.tribes.every((o) => o.hamlets.every((h) => clear(h, 0.8)))) continue;
-    return { tile, x, y, homes: 1 };
+    return { tile, x, y, homes: 1, hands: 0 };
   }
   return null;
 }
