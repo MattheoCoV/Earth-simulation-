@@ -57,7 +57,9 @@ describe('greniers et métiers', () => {
     const { sim, p, t, days, told, m } = village(70, 40);
     days(1);
     expect(t.site).toBe('grenier');
-    for (let k = 0; k < 1100 && t.site; k++) performRaise(p, m[0], t, sim.chronicle, 0);
+    // Les matériaux sont déjà au pied du chantier.
+    t.wood = t.stone = t.clay = 1000;
+    for (let k = 0; k < 1100 && t.site; k++) performRaise(p, m[0], t, sim.world, sim.chronicle, 0);
     expect(t.granary).toBe(1);
     expect(told('achève son grenier')).toBe(true);
     const limit = cohesion(p, t).limit;

@@ -1,3 +1,5 @@
+import type { World } from '../world/world';
+import { performHaul, potterCost, siteCost, smithCost, supply } from './materials';
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -8,7 +10,7 @@ import { isCaptive, isFree, isHired } from './bondage';
 import { LEVY_CAP, hasLaw, wrong } from './laws';
 import { head, shake, title, vacancy, will } from './polity';
 import { building, raiseMonument } from './monuments';
-import { forgeArms, metalOf } from './war';
+import { forgeArms, metalOf, needsArms } from './war';
 
 /**
  * Greniers et métiers.
@@ -142,10 +144,13 @@ export function jobSlots(t: Tribe): number {
   return Math.floor(t.population * (0.12 * Math.min(1, each / 25) + 0.35 * t.levy + 0.05 * t.market) + 0.35 * t.captives);
 }
 
+/** Le grain qu'elle peut garder à l'abri : paniers, grenier et jarres. */
+export const grainRoom = (t: Tribe) => (LOOSE_PER_PERSON + GRANARY_PER_PERSON * t.granary) * t.population + GRAIN_PER_JAR * t.jars;
+
 /** Part du grain perdue chaque jour : à l'abri il se garde, en trop dans des paniers il moisit et les rongeurs s'y mettent. */
 export function grainLoss(p: People, t: Tribe): number {
   if (t.grain <= 0) return 0;
-  const safe = (LOOSE_PER_PERSON + GRANARY_PER_PERSON * t.granary) * t.population + GRAIN_PER_JAR * t.jars;
+  const safe = grainRoom(t);
   // Un gardien surveille, des sceaux disent qui a pris quoi.
   const kept = (countJob(p, t, Job.Keeper) ? 0.0012 : 0.002) * (t.found.includes('seal') ? 0.7 : 1);
   const exposed = Math.max(0, 1 - safe / t.grain);
@@ -158,16 +163,27 @@ export function takeLevy(t: Tribe, food: number, free = true): void {
 }
 
 /** Une heure de travail à son métier. */
-export function performWork(p: People, i: number, t: Tribe, rng: Rng): void {
+export function performWork(p: People, i: number, t: Tribe, world: World, rng: Rng): void {
   honor(p, i, 0.00015);
   switch (p.job[i] as Job) {
     case Job.Potter:
+      // Assez de jarres pour tous : au lieu d'user de l'argile, on refait le tas.
+      if (t.jars >= 5 * t.population - 1) {
+        performHaul(t, world);
+        break;
+      }
+      if (!supply(t, world, potterCost)) break;
       t.jars = Math.min(5 * t.population, t.jars + 0.06);
       learn(p, i, 'pottery', 0.001);
       if (rng.chance(0.05)) teach(p, i, 'pottery', rng);
       break;
     case Job.Smith: {
       const metal = p.know.iron[i] >= KNOWS ? 'iron' : p.know.bronze[i] >= KNOWS ? 'bronze' : p.know.copper[i] >= KNOWS ? 'copper' : 'polish';
+      if (t.tools >= 0.5 * t.population - 1 && (metal === 'polish' || !needsArms(t))) {
+        performHaul(t, world);
+        break;
+      }
+      if (!supply(t, world, smithCost(metal !== 'polish'))) break;
       t.tools = Math.min(0.5 * t.population, t.tools + 0.03);
       if (metal !== 'polish') forgeArms(t);
       learn(p, i, metal, 0.001);
@@ -204,7 +220,8 @@ export function performWork(p: People, i: number, t: Tribe, rng: Rng): void {
 }
 
 /** Bâtir le grenier, le temple ou le palais avec le bois et la terre des environs. */
-export function performRaise(p: People, i: number, t: Tribe, chronicle: Chronicle, tick: number): void {
+export function performRaise(p: People, i: number, t: Tribe, world: World, chronicle: Chronicle, tick: number): void {
+  if (!supply(t, world, siteCost(world, t))) return;
   learn(p, i, 'build', 0.005);
   if (t.site === 'grenier') {
     t.granary = Math.min(1, t.granary + 0.001);

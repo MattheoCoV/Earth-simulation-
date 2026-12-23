@@ -79,8 +79,8 @@ describe('la mer', () => {
       dailySea(p, sim.rng, sim.chronicle, d * 24, d, 256, 128);
       A.grain = 30 * A.population;
       const hands = p.members[A.id].slice(0, 6);
-      if (A.site === 'port') for (const i of hands) performRaise(p, i, A, sim.chronicle, d * 24);
-      else if (A.site) for (const i of hands) for (let k = 0; k < 8; k++) performRaise(p, i, A, sim.chronicle, d * 24);
+      if (A.site === 'port') for (const i of hands) performRaise(p, i, A, sim.world, sim.chronicle, d * 24);
+      else if (A.site) for (const i of hands) for (let k = 0; k < 8; k++) performRaise(p, i, A, sim.world, sim.chronicle, d * 24);
     }
     expect(told('elle a un port')).toBe(true);
     expect(A.ships).toBeGreaterThanOrEqual(1);
