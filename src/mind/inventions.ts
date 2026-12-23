@@ -393,8 +393,8 @@ export const INVENTIONS: Def[] = [
     needs: ['polish', 'build', 'herd'],
     during: ['Tend', 'Work'],
     // Sans terrain ouvert une roue ne sert à rien : l'idée ne prend ni dans la jungle ni en montagne. Un outil de métal fait un bien meilleur moyeu.
-    where: (c) => (atKiln(c) && c.tribe.herd >= 4 && c.tribe.rolling > 0.25 ? c.tribe.rolling : 0) * (c.world.wood[c.tile] > 30 ? 1 : 0.4) * (metal(c) ? 1 : 0.15) * (knownHere(c, 'potwheel') ? 2 : 1),
-    rate: 6e-06,
+    where: (c) => (atKiln(c) && c.tribe.herd >= 4 && c.tribe.rolling > 0.15 ? c.tribe.rolling : 0) * (c.world.wood[c.tile] > 30 ? 1 : 0.4) * (metal(c) ? 1 : 0.3) * (knownHere(c, 'potwheel') ? 2 : 1),
+    rate: 1.5e-05,
     deed: 'a fait rouler la première charrette',
     first: (w, t) => `${w} faisait glisser une lourde charge sur des rondins. Trois planches taillées en disque, un essieu, deux bœufs devant : la charge roule. La tribu ${t} a inventé la roue.`,
     lost: 'faire des roues',
@@ -428,13 +428,15 @@ export const INVENTIONS: Def[] = [
     id: 'watermill',
     verb: 'bâtir des moulins à eau',
     thing: 'des moulins à eau',
-    // Une meule qui tourne et une roue sur son essieu : il reste à remarquer que la rivière pousse.
-    needs: ['quern', 'wheel', 'build'],
+    // Qui moud à la meule tournante et sait bâtir n'a plus qu'à remarquer que la rivière pousse.
+    needs: ['quern', 'build'],
     during: ['Harvest', 'Work'],
-    where: (c) => (c.tribe.millAt && c.tribe.population >= 100 ? 1 : 0) * (knownHere(c, 'beastmill') ? 1 : 0.4),
-    rate: 5e-06,
+    // Il faut avoir déjà vu tourner quelque chose sur un essieu : une charrette surtout, un tour de potier à la rigueur.
+    // Le moulin à âne montre qu'une meule peut se passer de bras, et le fer fait un axe qui ne s'use pas : sans eux, l'idée vient rarement.
+    where: (c) => (c.tribe.millAt && c.tribe.population >= 80 ? 1 : 0) * (knownHere(c, 'wheel') ? 1 : knownHere(c, 'potwheel') ? 0.4 : 0) * (knownHere(c, 'beastmill') ? 1 : 0.15) * (knownHere(c, 'iron') ? 1 : 0.2),
+    rate: 1.2e-05,
     deed: 'a fait moudre la rivière',
-    first: (w, t) => `Une roue de charrette tombée dans la rivière se met à tourner toute seule. ${w} la regarde longtemps, puis pense à la meule : la tribu ${t} sait bâtir des moulins à eau.`,
+    first: (w, t) => `Une roue tombée dans la rivière se met à tourner toute seule. ${w} la regarde longtemps, puis pense à la meule : la tribu ${t} sait bâtir des moulins à eau.`,
     lost: 'bâtir des moulins à eau',
   },
 ];

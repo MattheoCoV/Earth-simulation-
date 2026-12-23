@@ -166,7 +166,7 @@ export function performWork(p: People, i: number, t: Tribe, rng: Rng): void {
     case Job.Potter:
       t.jars = Math.min(5 * t.population, t.jars + (p.know.potwheel[i] >= KNOWS ? 0.12 : 0.06));
       learn(p, i, 'pottery', 0.001);
-      if (rng.chance(0.05)) teach(p, i, 'pottery', rng);
+      if (rng.chance(0.05)) teach(p, i, p.know.potwheel[i] >= KNOWS && rng.chance(0.5) ? 'potwheel' : 'pottery', rng);
       break;
     case Job.Smith: {
       const metal = p.know.iron[i] >= KNOWS ? 'iron' : p.know.bronze[i] >= KNOWS ? 'bronze' : p.know.copper[i] >= KNOWS ? 'copper' : 'polish';
@@ -312,7 +312,7 @@ function gift(p: People, i: number, job: Job): number {
     case Job.Keeper:
       return p.caution[i] + 0.5 * p.drive[i];
     case Job.Potter:
-      return p.know.pottery[i] >= KNOWS ? p.know.pottery[i] + 0.5 * p.drive[i] : -1;
+      return p.know.pottery[i] >= KNOWS ? p.know.pottery[i] + p.know.potwheel[i] + 0.5 * p.drive[i] : -1;
     case Job.Smith: {
       const k = Math.max(p.know.polish[i], p.know.copper[i] * 1.5, p.know.bronze[i] * 2, p.know.iron[i] * 2.2);
       return k >= KNOWS ? k + 0.5 * p.drive[i] : -1;
