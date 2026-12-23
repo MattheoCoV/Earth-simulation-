@@ -763,7 +763,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
       ctx.closePath();
       ctx.fill();
     }
-  } else if (action === Action.Build) {
+  } else if (action === Action.Build || action === Action.Haul) {
     // Une branche portée sur l'épaule.
     ctx.strokeStyle = 'rgb(96,70,40)';
     ctx.lineWidth = Math.max(1, H * 0.06);

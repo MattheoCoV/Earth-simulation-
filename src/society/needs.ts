@@ -263,7 +263,7 @@ function receive(p: People, A: Tribe, need: Need, tick: number, strength = 1): v
   else if (need === 'toit' && !knowsRoofs(A)) {
     const pupil = grown(p, A).reduce((a, b) => (a < 0 || p.drive[b] > p.drive[a] ? b : a), -1);
     if (pupil >= 0) learn(p, pupil, 'build', 0.6), (A.fireFirsts |= FireFirst.Shelter), addHomes(A, Math.max(0, 1 - A.homes));
-  } else if (need === 'toit') A.lumber += 0.3 * homesNeeded(A) * strength;
+  } else if (need === 'toit') A.wood += 0.3 * homesNeeded(A) * strength;
   else if (need === 'vêtements') {
     const bare = (p.members[A.id] ?? []).filter((i) => p.alive[i] && p.hides[i] < 1).sort((a, b) => p.clothes[a] - p.clothes[b]);
     for (const i of bare.slice(0, Math.round(2 * strength))) p.hides[i] += 1;

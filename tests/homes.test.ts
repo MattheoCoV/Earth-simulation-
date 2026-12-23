@@ -17,17 +17,17 @@ describe('les maisons', () => {
 
   it('se bâtissent une par une, avec des matériaux rapportés', () => {
     p.kBuild[i] = 1;
-    t.homes = t.lumber = 0;
+    t.homes = t.wood = t.clay = 0;
     let trips = 0;
     for (let k = 0; k < 400 && t.homes < 4; k++) {
-      const had = t.homes, load = t.lumber;
+      const had = t.homes, load = t.wood;
       performBuild(p, i, t, sim.world, tile, rng, sim.chronicle, 0);
-      if (t.lumber > load) trips++;
+      if (t.wood > load) trips++;
       expect(t.homes - had).toBeLessThan(0.5);
       if (t.homes > had) expect(load).toBeGreaterThanOrEqual(1);
     }
     expect(t.homes).toBeCloseTo(4, 1);
-    expect(trips).toBe(4);
+    expect(trips).toBeGreaterThan(20); // une charge demande plusieurs heures
   });
 
   it('quand la population grandit, des gens sont sans toit et les naissances ralentissent', () => {

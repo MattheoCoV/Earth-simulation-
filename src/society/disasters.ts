@@ -70,13 +70,13 @@ export function burnCamps(p: People, fire: Fire, chronicle: Chronicle, tick: num
     const beasts = Math.ceil(t.herd * 0.4);
     if (beasts > 0) lost.push(`${beasts} bête${beasts > 1 ? 's' : ''}`);
     addHomes(t, farmHomes(t) - t.homes); // les fermes, au loin, sont épargnées
-    t.lumber = 0;
     t.store *= 0.3;
     t.grain *= 0.3;
     t.reserved *= 0.3;
     t.granary *= 0.2;
     t.hall *= 0.2;
     t.wall *= 0.7;
+    t.wood *= 0.1;
     t.field = 0;
     t.crop = 0;
     t.herd -= beasts;

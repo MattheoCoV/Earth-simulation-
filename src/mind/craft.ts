@@ -3,6 +3,7 @@ import type { Climate } from '../climate/climate';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
+import { takeTimber } from '../society/materials';
 import { LOADS_PER_HOME, addHomes, wearHomes } from '../society/homes';
 import type { World } from '../world/world';
 import { KNOWS, learn, teach } from './learning';
@@ -70,11 +71,7 @@ export function performBuild(p: People, i: number, tribe: Tribe, world: World, t
   const wood = Math.max(tribe.found.includes('pottery') ? 0.4 : 0, tribe.fireFirsts & FireFirst.Clothes ? 0.3 : 0, Math.min(1, world.wood[tile] / 255 + 0.1));
   if (p.kBuild[i] >= KNOWS) {
     // D'abord rapporter du bois, de l'argile ou des peaux ; ensuite bâtir, une maison après l'autre.
-    if (tribe.lumber < 1) {
-      if (rng.chance(wood)) tribe.lumber += LOADS_PER_HOME;
-      return;
-    }
-    tribe.lumber -= 1;
+    if (!takeTimber(tribe, world)) return;
     addHomes(tribe, 1 / LOADS_PER_HOME);
     learn(p, i, 'build', 0.02);
     teach(p, i, 'build', rng);

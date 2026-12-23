@@ -310,7 +310,6 @@ function branchOff(people: People, parent: Tribe, language: Tribe['language'], c
     fireDays: 0,
     shelter: 0,
     homes: 0,
-    lumber: 0,
     store: 0,
     storeEaten: 0,
     volunteer: 0,

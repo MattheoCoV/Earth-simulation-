@@ -394,6 +394,7 @@ function showTribe(id: number, force = false) {
     history: t ? chronicle.historyOf(id, t.name) : [],
     saga: { ai: ai.on && !!ai.model, ...sagas.get(id) },
     trend: history.trend(id, latest.tick),
+    world,
     followingChief: following >= 0 && chief >= 0 && following === chief,
   });
   if (tmp.innerHTML === tribeHtml && !inspectorEl.hidden) return;

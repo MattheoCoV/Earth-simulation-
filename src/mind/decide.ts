@@ -9,6 +9,8 @@ import { isBound, isCaptive } from '../society/bondage';
 import { called, seat } from '../society/polity';
 import { localHour } from '../climate/sun';
 import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
+import { HAUL_REASONS, hasTimber, hauls, shortest } from '../society/materials';
+import { isVillage } from '../society/cohesion';
 import { nearestStone } from './tools';
 import { STORE_PER_PERSON, storePerPerson } from './store';
 import type { Rng } from '../core/rng';
@@ -306,9 +308,15 @@ export function decide(i: number, ctx: DecideContext): Choice {
     if (tribe.site && tribe.shelter >= 0.5 && p.kBuild[i] >= KNOWS && canBuild)
       add(0.22 + 0.3 * dr - hungry * 0.5 + 0.5 * toil, Action.Build, SITE_TEXT[tribe.site][0]);
     if (p.kBuild[i] >= KNOWS && tribe.homes < homesNeeded(tribe) && canBuild)
-      add((1 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.7) + 0.06 - hungry * 0.3, Action.Build, tribe.lumber < 1 ? 'rapporte de quoi bâtir une maison' : roofless(tribe) >= 5 ? 'bâtit une maison pour ceux qui n’ont pas de toit' : 'répare une maison');
+      add((1 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.7) + 0.06 - hungry * 0.3, Action.Build, !hasTimber(tribe) ? 'rapporte de quoi bâtir une maison' : roofless(tribe) >= 5 ? 'bâtit une maison pour ceux qui n’ont pas de toit' : 'répare une maison');
     else if (p.kBuild[i] < KNOWS && p.cold[i] > 0.25 && world.wood[tile] > 60)
       add(p.cold[i] * cu * 0.5, Action.Build, 'a froid, appuie des branches contre le vent');
+  }
+
+  // --- Refaire le tas de bois, de pierre et d'argile ---
+  if (!night && atCamp && p.age[i] >= 10 && hauls(p, i)) {
+    const low = shortest(tribe);
+    if (low) add(0.05 + (0.06 + 0.14 * dr + (isVillage(tribe) ? 0.12 : 0)) * low.lack - hungry * 0.5 - thirsty * 0.5 + 0.5 * toil, Action.Haul, HAUL_REASONS[low.what]);
   }
 
   // --- Partager ---

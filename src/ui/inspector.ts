@@ -5,6 +5,7 @@ import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
 import { icon } from './icons';
+import { stockBlock } from './stock';
 import { dateLabel, escapeHtml } from './chronicle';
 import { SITE_TEXT } from '../society/trades';
 import { AGE_STEPS } from '../mind/inventions';
@@ -164,6 +165,8 @@ export interface TribeExtras {
   trend?: { delta: number; years: number } | null;
   /** La caméra suit-elle le chef ? */
   followingChief?: boolean;
+  /** La carte, pour dire ce qu'on trouve autour de son camp. */
+  world?: World | null;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
@@ -182,13 +185,12 @@ function doingNow(v: PeopleView, members: number[]): string {
 }
 
 export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: TribeExtras = {}): void {
-  const { history = [], saga = { ai: false }, trend = null, followingChief = false } = extras;
+  const { history = [], saga = { ai: false }, trend = null, followingChief = false, world = null } = extras;
   const t = v.tribes[id];
   if (!t) return;
   const has: string[] = [];
   if (t.campFire > 0) has.push('un feu au camp');
   if (t.homes >= 1) has.push('des abris');
-  if (t.store > 0.3) has.push('des réserves');
   if (t.field > 0) has.push('un champ');
   if (t.granary >= 0.7) has.push('un grenier');
   if (t.well) has.push('un puits');
@@ -196,9 +198,6 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.wall >= 0.7) has.push('un rempart');
   if (t.sea.port >= 0.7) has.push('un port');
   if (t.sea.ships) has.push(`${t.sea.ships} ${t.sea.sail ? `navire${t.sea.ships > 1 ? 's' : ''} à voile` : `grande${t.sea.ships > 1 ? 's' : ''} pirogue${t.sea.ships > 1 ? 's' : ''}`}`);
-  if (t.herd >= 1) has.push(`${Math.floor(t.herd)} bête${t.herd >= 2 ? 's' : ''}`);
-  if (t.horses >= 1) has.push(`${Math.floor(t.horses)} ${t.horses >= 2 ? 'chevaux dressés' : 'cheval dressé'}`);
-  if (t.arms >= 1) has.push(`${Math.floor(t.arms)} arme${t.arms >= 2 ? 's' : ''} de ${t.metal}`);
   const trials: string[] = [];
   if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
   if (t.hardship.includes('froid')) trials.push(`<li>${icon('thermometer-snowflake', 18)}<span>Un hiver terrible s'est abattu sur elle.</span></li>`);
@@ -267,7 +266,6 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     const worth = m.purity > 0.99 ? '' : m.purity > 0.7 ? '. On y a mis un peu de cuivre' : '. Il y a plus de cuivre que d’argent dedans, et les marchands s’en méfient';
     rows.push(['Sa monnaie', `${cap(MARKS[m.mark].name)}${own ? ', frappée ici' : `, de ${escapeHtml(maker.city || maker.name)}`}. Elle circule dans ${m.users} village${m.users > 1 ? 's' : ''}${worth}`]);
   } else if (m.weighed) rows.push(['Pour payer', 'De l’argent, pesé à chaque fois sur une balance']);
-  if (m.silver >= 5) rows.push(['Son trésor', `De quoi acheter ${m.silver.toLocaleString('fr-FR')} mesures de grain`]);
   if (m.market >= 0.08) rows.push(['Son marché', `${m.market > 0.6 ? 'On vient de loin y acheter et y vendre' : m.market > 0.3 ? 'Animé' : 'Quelques étals devant la porte'}`]);
   if (m.hired) rows.push(['Soldats payés', `${m.hired} étranger${m.hired > 1 ? 's' : ''}, ${m.coin >= 0 ? 'payés en pièces' : 'payés en argent'}`]);
   const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
@@ -344,6 +342,8 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     }
     ${trials.length ? `<ul class="trials">${trials.join('')}</ul>` : ''}
     ${ageBlock}
+    ${stockBlock(t, world)}
+    ${rows.length ? '<h3>Sa vie</h3>' : ''}
     ${rows.length ? `<dl class="facts">${rows.map(([k, val]) => `<dt>${elide(k)}</dt><dd>${elide(val)}</dd>`).join('')}</dl>` : ''}
     ${
       members.length
@@ -377,7 +377,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.hidden = false;
 }
 
-const NEED_TEXT: Record<Need, string> = { nourriture: 'la nourriture', eau: 'l’eau', toit: 'le bois pour les maisons', vêtements: 'les peaux contre le froid', outils: 'de quoi faire des outils' };
+const NEED_TEXT: Record<Need, string> = { nourriture: 'la nourriture', eau: 'l’eau', toit: 'de quoi bâtir des maisons', vêtements: 'les peaux contre le froid', outils: 'de quoi faire des outils' };
 const HAMLET_TEXT: Record<Need, string> = { nourriture: 'un pour chasser et cueillir', eau: 'un près de l’eau', toit: 'un pour couper du bois', vêtements: 'un pour les peaux', outils: 'un pour la pierre ou l’étain' };
 
 const days = (n: number) => `${Math.max(1, n)} jour${n > 1 ? 's' : ''}`;

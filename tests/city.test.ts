@@ -56,7 +56,7 @@ describe('cités et écriture', () => {
     days(300);
     expect(p.job[a]).toBe(Job.Scribe);
     expect(cohesion(p, t).limit).toBeGreaterThan(before + 60);
-    for (let k = 0; k < 3000; k++) performWork(p, a, t, sim.rng);
+    for (let k = 0; k < 3000; k++) performWork(p, a, t, sim.world, sim.rng);
     expect(m.filter((i) => p.know.writing[i] >= 0.3).length).toBeGreaterThan(1);
   });
 
@@ -76,7 +76,9 @@ describe('cités et écriture', () => {
     t.attackedAt = 0;
     days(1);
     expect(t.site).toBe('rempart');
-    for (let k = 0; k < 9000 && t.site; k++) performRaise(p, m[0], t, sim.chronicle, 0);
+    // Les matériaux sont déjà au pied du chantier.
+    t.wood = t.stone = t.clay = 1000;
+    for (let k = 0; k < 9000 && t.site; k++) performRaise(p, m[0], t, sim.world, sim.chronicle, 0);
     expect(told('ferme son rempart')).toBe(true);
     expect(wallSpots(0.5).length).toBeLessThan(wallSpots(1).length);
     expect(wallSpots(1).every(([x, y]) => !(Math.abs(x) < 0.02 && y > 0))).toBe(true);
