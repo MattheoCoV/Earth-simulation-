@@ -1,4 +1,5 @@
 import { Action, FireFirst, dist, type People, type Tribe } from '../agents/people';
+import { isVillage } from '../society/cohesion';
 import { atHome } from '../society/country';
 import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
@@ -479,6 +480,32 @@ export const INVENTIONS: Def[] = [
     deed: 'a fait descendre une source jusqu’à la cité',
     first: (w, t) => `Une source coule là-haut, dans les collines, et la cité boit une eau trouble. ${w} calcule une pente douce d'un bout à l'autre du chemin : la tribu ${t} sait bâtir des aqueducs.`,
     lost: 'bâtir des aqueducs',
+  },
+  {
+    id: 'weave',
+    verb: 'tisser',
+    thing: 'des étoffes tissées',
+    needs: ['cord', 'basket'],
+    during: ['MakeClothes', 'Idle', 'Tend'],
+    // De la laine sous la main, ou du lin dans les champs, et le temps de rester assis au même endroit.
+    where: (c) => (atCamp(c) && isVillage(c.tribe) ? (c.tribe.herd >= 5 ? 1 : c.tribe.field > 5 ? 0.4 : 0) : 0),
+    rate: 1e-06,
+    deed: 'a tissé la première étoffe',
+    first: (w, t) => `${w} tend des fils entre deux bâtons, comme pour un panier, et en croise d'autres au travers : c'est souple, léger et chaud. La tribu ${t} sait tisser.`,
+    lost: 'tisser',
+  },
+  {
+    id: 'brew',
+    verb: 'faire de la bière et du vin',
+    thing: 'de la bière et du vin',
+    needs: ['pottery', 'sow'],
+    during: ['Harvest', 'Idle', 'Work'],
+    // Il faut que du grain traîne assez longtemps dans une jarre.
+    where: (c) => (atCamp(c) && isVillage(c.tribe) ? Math.min(1, c.tribe.grain / (15 * Math.max(1, c.tribe.population))) : 0),
+    rate: 8e-07,
+    deed: 'a bu la première bière',
+    first: (w, t) => `Il a plu dans une jarre de grain oubliée, et cela mousse. ${w} goûte, rit, et appelle les autres : la tribu ${t} connaît la bière.`,
+    lost: 'faire de la bière',
   },
 ];
 

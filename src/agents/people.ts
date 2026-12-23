@@ -25,6 +25,7 @@ import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '..
 import { dailyBondage, statusLine } from '../society/bondage';
 import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '../society/faith';
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
+import { type GoodsState, type GoodsView, NO_GOODS, dailyGoods, freshGoods, goodsView } from '../society/goods';
 import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, infantToll, pipedWater, waterView } from '../society/water';
 import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
@@ -165,7 +166,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Sea]: 'en mer',
 };
 
-export interface Tribe extends WaterState {
+export interface Tribe extends WaterState, GoodsState {
   id: number;
   name: string;
   color: [number, number, number];
@@ -1112,6 +1113,7 @@ export function updatePeople(
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
     dailyLords(people, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyGoods(people, world, rng, chronicle, tick, Math.floor(day));
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyFaith(people, rng, chronicle, tick, Math.floor(day));
     dailyMonuments(people, world, rng, chronicle, tick, Math.floor(day));
@@ -1473,6 +1475,7 @@ export function freshTribeState() {
     ...freshMonuments(),
     ...freshMills(),
     ...freshWater(),
+    ...freshGoods(),
     ...freshSeafaring(),
     ...freshWar(),
     ...freshPolity(),
@@ -1749,6 +1752,7 @@ export interface TribeView {
   mill: MillView;
   /** Ses canaux, ses égouts, son aqueduc, et ce que l'eau lui coûte. */
   water: WaterView;
+  goods: GoodsView;
 }
 
 const NO_TRAITS: string[] = [];
@@ -1856,6 +1860,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       farms: [],
       mill: NO_MILL,
       water: NO_WATER,
+      goods: NO_GOODS,
     })),
   };
   for (const v2 of v.tribes) {
@@ -1878,6 +1883,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.needs = needsView(p, t);
     v2.mill = millView(t);
     v2.water = waterView(t);
+    v2.goods = goodsView(p, t);
     v2.hamlets = t.hamlets.map(({ x, y, need, ore }) => ({ x, y, need, ore }));
     v2.farms = t.farms.map(({ x, y, homes }) => ({ x, y, homes }));
     v2.found = foundLine(t);

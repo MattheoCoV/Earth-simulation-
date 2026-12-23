@@ -160,7 +160,9 @@ function land(p: People, A: Tribe, B: Tribe, rng: Rng, chronicle: Chronicle, tic
   const [lo, hi] = A.id < B.id ? [A, B] : [B, A];
   const lane = lo.seaRoutes[hi.id] ?? 0;
   lo.seaRoutes[hi.id] = lane + (1 - lane) * 0.06;
-  if (lane < SEA_LANE && lo.seaRoutes[hi.id] >= SEA_LANE) chronicle.add(tick, `Les navires des tribus ${A.name} et ${B.name} vont et viennent chaque année : c'est une route de mer.`, A.id);
+  // Une route qui faiblit puis reprend reste la même route : on ne la raconte qu'une fois.
+  const known = `mer ${hi.id}`;
+  if (lo.seaRoutes[hi.id] >= SEA_LANE && !lo.routesTold.includes(known)) lo.routesTold.push(known), chronicle.add(tick, `Les navires des tribus ${A.name} et ${B.name} vont et viennent chaque année : c'est une route de mer.`, A.id);
 
   // Un navire porte ce que vingt porteurs ne porteraient pas. Le grain venu de loin nourrit des bouches que la terre d'ici ne nourrirait pas.
   const load = 2 * Math.min(2, A.ships);

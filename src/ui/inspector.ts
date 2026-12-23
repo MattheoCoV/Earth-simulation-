@@ -6,6 +6,7 @@ import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
 import { icon } from './icons';
 import { stockBlock } from './stock';
+import { wareRows } from './wares';
 import { dateLabel, escapeHtml } from './chronicle';
 import { SITE_TEXT } from '../society/trades';
 import type { Grinding } from '../society/mills';
@@ -290,6 +291,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     rows.push(['Sa monnaie', `${cap(MARKS[m.mark].name)}${own ? ', frappée ici' : `, de ${escapeHtml(maker.city || maker.name)}`}. Elle circule dans ${m.users} village${m.users > 1 ? 's' : ''}${worth}`]);
   } else if (m.weighed) rows.push(['Pour payer', 'De l’argent, pesé à chaque fois sur une balance']);
   if (m.market >= 0.08) rows.push(['Son marché', `${m.market > 0.6 ? 'On vient de loin y acheter et y vendre' : m.market > 0.3 ? 'Animé' : 'Quelques étals devant la porte'}`]);
+  rows.push(...wareRows(t, v));
   if (m.hired) rows.push(['Soldats payés', `${m.hired} étranger${m.hired > 1 ? 's' : ''}, ${m.coin >= 0 ? 'payés en pièces' : 'payés en argent'}`]);
   const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
   if (r.bond === 'fief') {

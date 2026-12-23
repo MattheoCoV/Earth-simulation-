@@ -14,6 +14,7 @@ import { addKit, dropKit, guardOf, kitPower, kitWords, noKit, takeKit, TEAM, vol
 import { metalOf, smelt } from './ores';
 import { adopt, gain } from './pacts';
 import { firstCaptives, isCaptive, keepWounded, release, takeCaptives } from './bondage';
+import { type GoodsState, GOODS, GOOD_LIST, enjoys, plunder, unload } from './goods';
 import { ravage, watchRoads } from './country';
 import { shake, will } from './polity';
 import { honor } from './prestige';
@@ -73,7 +74,7 @@ export interface Army {
   state: ArmyState;
   since: number;
   food: number;
-  loot: { grain: number; herd: number; horses: number; arms: number; kit: Kit };
+  loot: { grain: number; herd: number; horses: number; arms: number; kit: Kit; silver?: number; goods?: GoodsState['goods'] };
   /** Ceux qu'elle ramène de force (voir bondage.ts). */
   captives: number[];
   /** Pas de nouvel assaut avant ce tick. */
@@ -469,6 +470,8 @@ function disband(p: People, a: Army): void {
     t.horses += (a.mounted + TEAM * a.kit.chariots) * kept + a.loot.horses;
     t.grain += a.food + a.loot.grain;
     t.herd += a.loot.herd;
+    t.silver += a.loot.silver ?? 0;
+    if (a.loot.goods) unload(t, a.loot.goods);
   }
   for (const i of back) {
     p.army[i] = -1;
@@ -1008,6 +1011,12 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   B.arms -= arms;
   a.loot.arms += arms;
   addKit(a.loot.kit, kit);
+  // L'argent et les belles choses tiennent peu de place : on fouille les maisons.
+  const silver = 0.6 * B.silver;
+  B.silver -= silver;
+  a.loot.silver = (a.loot.silver ?? 0) + silver;
+  const fine = GOOD_LIST.filter((g) => GOODS[g].price > 2 && enjoys(B, g));
+  a.loot.goods = plunder(B, 0.6);
   B.wall *= 0.6;
   B.granary *= 0.6;
   for (const o of host) {
@@ -1020,7 +1029,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   shake(B, 0.5);
   remember(B, A, 'pille', -0.8, 'ils ont pillé notre village', tick, 2);
   if (captives.length) remember(B, A, 'chaines', -0.6, 'ils ont emmené des nôtres', tick, 1.5);
-  const parts = [taken > 5 ? 'le grain' : '', herd ? `${herd} bête${herd > 1 ? 's' : ''}` : '', horses ? `${horses} ${horses > 1 ? 'chevaux' : 'cheval'}` : '', arms >= 2 ? `${Math.floor(arms)} armes de métal` : ''].filter(Boolean);
+  const parts = [taken > 5 ? 'le grain' : '', herd ? `${herd} bête${herd > 1 ? 's' : ''}` : '', horses ? `${horses} ${horses > 1 ? 'chevaux' : 'cheval'}` : '', arms >= 2 ? `${Math.floor(arms)} armes de métal` : '', silver > 20 ? 'l’argent' : '', ...fine.slice(0, 2).map((g) => GOODS[g].the)].filter(Boolean);
   chronicle.add(tick, `${fell}La tribu ${A.name} pille ${homeOf(B)}${parts.length ? ` et emporte ${list(parts)}` : ''}. ${B.wall > 0.2 ? 'Elle abat un pan du rempart et brûle le grenier' : 'Elle brûle le grenier'}.${led(A, captives.length)}`, A.id);
   A.wonOver = B.id;
   recall(p, a.id, tick);

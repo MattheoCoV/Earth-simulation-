@@ -6,6 +6,7 @@ import type { Chronicle } from '../events/chronicle';
 import { KNOWS, learn, teach } from '../mind/learning';
 import { honor } from './prestige';
 import { BAND_SIZE, isVillage } from './cohesion';
+import { makes } from './goods';
 import { isCaptive, isFree, isHired } from './bondage';
 import { LEVY_CAP, hasLaw, wrong } from './laws';
 import { head, shake, title, vacancy, will } from './polity';
@@ -34,9 +35,10 @@ export enum Job {
   Sailor,
   Soldier,
   Merchant,
+  Weaver,
 }
 
-export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant];
+export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant, Job.Weaver];
 
 /** Nom du métier : au masculin, au féminin, au pluriel. */
 export const JOB_NAMES: Record<Job, [string, string, string]> = {
@@ -50,6 +52,7 @@ export const JOB_NAMES: Record<Job, [string, string, string]> = {
   [Job.Sailor]: ['marin', 'marin', 'marins'],
   [Job.Soldier]: ['soldat', 'soldate', 'soldats'],
   [Job.Merchant]: ['marchand', 'marchande', 'marchands'],
+  [Job.Weaver]: ['tisserand', 'tisserande', 'tisserands'],
 };
 
 /** Pourquoi il ou elle travaille (affiché dans sa fiche). */
@@ -64,6 +67,7 @@ export const JOB_REASONS: Record<Job, string> = {
   [Job.Sailor]: 'sort les bateaux, nourri par le grenier',
   [Job.Soldier]: 's’exerce au combat, nourri par le grenier',
   [Job.Merchant]: 'pèse, compte et marchande devant la porte du village',
+  [Job.Weaver]: 'croise les fils sur son métier, nourri par le grenier',
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
@@ -330,6 +334,8 @@ function need(p: People, t: Tribe, job: Job, tick: number): number {
       return t.levy > 0 && metalOf(t) && (t.kingdom || t.empire || t.atWar.length || tick - t.attackedAt < 24 * 360 * 10) ? (t.atWar.length ? 1.15 : 0.7 + t.levy) * share(t.kingdom || t.empire ? 10 : 16) : 0;
     case Job.Merchant:
       return t.market > 0.12 ? (0.5 + 0.5 * t.market) * share(40) : 0;
+    case Job.Weaver:
+      return makes(t, 'étoffe') ? 0.75 * share(35) : 0;
     default:
       return 0;
   }
@@ -357,6 +363,8 @@ function gift(p: People, i: number, job: Job): number {
       return p.age[i] <= 50 ? 1 - p.caution[i] + 0.5 * p.curiosity[i] + p.know.boat[i] + p.know.sail[i] : -1;
     case Job.Merchant:
       return p.sociability[i] + 0.6 * p.curiosity[i] + 0.4 * p.drive[i] - 0.3 * p.generosity[i];
+    case Job.Weaver:
+      return p.know.weave[i] >= KNOWS ? p.know.weave[i] + 0.4 * p.drive[i] + 0.3 * p.caution[i] : -1;
     default:
       return -1;
   }
@@ -373,6 +381,7 @@ const FIRST: Record<Job, (n: string, t: Tribe, male: boolean) => string> = {
   [Job.Sailor]: (n, t, m) => `${n} passe désormais ses journées sur l'eau, et la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est son premier marin.`,
   [Job.Soldier]: (n, t, m) => `${n} n'aura plus d'autre métier que la guerre : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit et ${m ? 'le' : 'la'} fait s'exercer, en temps de paix aussi.`,
   [Job.Merchant]: (n, t) => `${n} ne cultive ni ne fabrique rien : acheter ici ce qui manque ailleurs suffit à vivre. La tribu ${t.name} découvre le métier de marchand.`,
+  [Job.Weaver]: (n, t, m) => `Du matin au soir, ${n} croise des fils sur un cadre de bois : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est ${m ? 'son premier tisserand' : 'sa première tisserande'}.`,
 };
 
 /** Une fois par jour : places ouvertes ou fermées, prélèvement, colère, bâtiments qui vieillissent. */
