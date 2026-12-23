@@ -146,7 +146,7 @@ describe('alliances', () => {
     expect(B.kit.shields).toBeGreaterThan(5);
     expect(A.kit.shields + B.kit.shields).toBe(shields);
     expect(B.grain).toBeGreaterThan(2 * B.population);
-    expect(told('lui envoie')).toBe(true);
+    expect(told('à son alliée')).toBe(true);
   });
 
   it('qui attaque une tribu trouve ses alliés devant lui ; celui qui ne vient pas perd sa réputation', () => {

@@ -308,6 +308,7 @@ export interface Tribe {
   captives: number;
   debtors: number;
   bondTold: number;
+  debtTold: number;
   /** Argent, marché, monnaie et soldats payés (voir society/money.ts, qui explique chaque valeur). */
   silver: number;
   market: number;

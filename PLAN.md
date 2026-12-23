@@ -290,6 +290,17 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - Une alliance qui ne sert plus à rien (ni visites, ni échanges, ni ennemi commun) s'oublie, sans que personne la rompe.
     - Mesuré en reprenant deux parties à l'an 170, sur 20 et 30 ans : 6 et 5 armées en route, 1 et 2 batailles, des sièges, des otages, jusqu'à 10 villages soumis sur 35 tribus. Avant ces réglages, sur les mêmes années : aucune armée. La population suit à peu près la même courbe.
     - À voir : la carte « Ressources », les mines, le sel et chaque arme dans la fiche de tribu, le but de chaque guerre et qui a l'avantage, les otages, les archers, les boucliers et les chars à l'écran.
+46. **Des planètes que l'on garde, une campagne habitée** (idées ajoutées après l'étape 45, avec l'accord de Mat). Les premières guerres entre villages viennent vers l'an 170, et fermer la page faisait tout perdre avant de les voir.
+    - **La sauvegarde** (`core/save.ts`, `worker/shelf.ts`) : la planète s'enregistre toute seule dans le navigateur, toutes les 30 secondes et quand on quitte la page. En revenant, on la retrouve où on l'avait laissée, avec sa chronique et ses courbes. Rien n'est envoyé ailleurs.
+    - La reprise est exacte : après 60 jours de plus, une planète reprise et la même jamais arrêtée sont identiques octet par octet (essayé avec 1 089 habitants : 4 Mo, 20 millisecondes pour enregistrer).
+    - **Le panneau « Planètes »** remplace le bouton « Nouvelle planète » : en commencer une autre, reprendre une ancienne, en emporter une dans un fichier (du Mac au téléphone, par exemple), en effacer une. On en garde huit ; au-delà, la plus jeune laisse sa place.
+    - Une planète commencée avant une mise à jour du site continue : ce qui lui manque est complété, et elle est essayée pendant huit jours avant de s'afficher.
+    - **La campagne** (`society/country.ts`) : des familles entières vivent dans les fermes lointaines et les hameaux. Elles y dorment, y sèment et y élèvent leurs enfants, et reviennent au village quelques fois par an. Une ferme ou une mine vide ne donne plus rien.
+    - **La guerre passe par là** : quand une armée approche, les paysans courent derrière le rempart, et la ville assiégée doit les nourrir aussi. Les assiégeants vident les fermes et les brûlent. En 431 av. J.-C., les Athéniens firent entrer femmes, enfants et mobilier dans leurs murs pendant que les Spartiates ravageaient l'Attique ([Thucydide, II, 14 et 18 à 23](https://scaife.perseus.org/library/passage/urn:cts:greekLit:tlg0003.tlg001.1st1K-eng1:2.14-2.24/text)).
+    - Les révoltes ont été mesurées, pas ajoutées : sur trois parties reprises vers l'an 180, pendant 6 à 8 ans, un village s'est soulevé contre son chef et deux tribus soumises ont refusé le tribut.
+    - La chronique regroupe ce qui arrive en même temps : les alliés qui entrent en guerre ensemble, les gens endettés quand ils deviennent nombreux.
+    - En relief, la couleur du territoire s'efface quand on s'approche : une terre bleue ressemblait à de l'eau.
+    - À voir : le panneau « Planètes », une ferme lointaine de près (ses habitants y dorment la nuit et y travaillent le jour), et ce qu'elle devient pendant un siège.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 
@@ -318,7 +329,7 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
   - la tannerie, si elle sait coudre le cuir, près de l'eau et loin des maisons, à cause de l'odeur : on y fait vêtements et chaussures ;
   - le four du potier, à l'écart et près de l'eau, comme au Céramique d'Athènes ;
   - les chasseurs, plus loin que les fermes (choix du jeu, pas une source précise).
-- C'est du décor : les habitants ne vont pas encore travailler dans ces maisons.
+- Ces maisons toutes proches restent un dessin : ceux qui y vivent sont comptés au village. Les fermes lointaines, elles, sont vraiment habitées depuis l'étape 46.
 
 ### Les réserves et les armes d'une tribu (Mat, 23/12)
 

@@ -50,10 +50,13 @@ export function freshBondage() {
     /** Captifs et serviteurs pour dettes en ce moment. */
     captives: 0,
     debtors: 0,
+    /** Combien ils étaient la dernière fois que la chronique en a parlé. */
+    debtTold: 0,
     /** Premières fois racontées. */
     bondTold: 0,
   };
 }
+const MANY = 4;
 const TOLD_CAPTIVES = 1;
 const TOLD_DEBT = 2;
 
@@ -291,7 +294,7 @@ function debts(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
     p.debt[i] -= back;
     t.reserved = Math.min(t.grain, t.reserved + back);
     if (p.status[i] === Status.Debtor) {
-      if (p.debt[i] < 0.05) release(p, i), chronicle.add(tick, `${p.names[i]} a fini de rendre le grain emprunté, et n'est plus ${p.sex[i] ? 'serviteur' : 'servante'} dans la tribu ${t.name}.`, t.id);
+      if (p.debt[i] < 0.05) release(p, i), t.debtTold < MANY && chronicle.add(tick, `${p.names[i]} a fini de rendre le grain emprunté, et n'est plus ${p.sex[i] ? 'serviteur' : 'servante'} dans la tribu ${t.name}.`, t.id);
       else t.debtors++;
     } else if (p.debt[i] > RUIN && !law && isFree(p, i) && p.age[i] >= 14 && i !== t.chief && rng.chance(0.03)) {
       p.status[i] = Status.Debtor;
@@ -302,8 +305,14 @@ function debts(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
       if (!(t.bondTold & TOLD_DEBT)) {
         t.bondTold |= TOLD_DEBT;
         chronicle.add(tick, `${p.names[i]} ne peut plus rendre le grain emprunté au grenier du chef : ${p.sex[i] ? 'le voilà son serviteur' : 'la voilà sa servante'} jusqu'à la dernière mesure. C'est la première fois que quelqu'un perd sa liberté pour une dette dans la tribu ${t.name}.`, t.id);
-      } else chronicle.add(tick, `${p.names[i]}, de la tribu ${t.name}, perd sa liberté pour une dette de grain.`, t.id);
+      } else if (t.debtors < MANY) chronicle.add(tick, `${p.names[i]}, de la tribu ${t.name}, perd sa liberté pour une dette de grain.`, t.id);
     }
+  }
+  // Quand ils sont nombreux, on ne les nomme plus un par un : on compte.
+  if (t.debtors < 0.4 * t.debtTold) t.debtTold = 0;
+  if (t.debtors >= Math.max(MANY, 1.6 * t.debtTold)) {
+    t.debtTold = t.debtors;
+    chronicle.add(tick, `${t.debtors} personnes de la tribu ${t.name} servent maintenant pour une dette de grain : la colère monte contre ceux qui tiennent le grenier.`, t.id);
   }
   if (!t.debtors) return;
   // Voir les siens réduits à servir met en colère plus que l'impôt lui-même.

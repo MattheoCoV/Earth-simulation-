@@ -425,7 +425,7 @@ export class View3D {
     // Les territoires restent lisibles à tous les zooms : un voile plus fort de loin ; de près, on voit le vrai sol et une frontière fine.
     terrain.setVeil(this.veil);
     if (this.veil > 0) terrain.setLandLook(1.9, 1, Math.min(0.45, Math.max(0.05, 8 / cam.zoom)));
-    else terrain.setLandLook(cam.zoom < 20 ? 1 : cam.zoom < 80 ? 1 - (0.6 * (cam.zoom - 20)) / 60 : Math.max(0.08, 0.4 - (0.32 * (cam.zoom - 80)) / 160), 1, Math.min(0.45, Math.max(0.03, 6 / cam.zoom)));
+    else terrain.setLandLook(Math.min(1, Math.max(0.06, 1 - (0.94 * (cam.zoom - 20)) / 85)), 1, Math.min(0.45, Math.max(0.03, 6 / cam.zoom)));
 
     // Le jour et la nuit apparaissent et disparaissent en douceur.
     this.showNight += ((f.daylight ? 1 : 0) - this.showNight) * Math.min(1, f.dt / 400);

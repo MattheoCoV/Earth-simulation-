@@ -338,8 +338,6 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (resumed) {
       chronicle.restore(resumed.chronicle);
       history.restore(resumed.history);
-      send({ type: 'setSpeed', speed: resumed.speed });
-      send({ type: 'setPaused', paused: resumed.paused });
     }
     dirty = true;
   } else if (msg.type === 'climate') {

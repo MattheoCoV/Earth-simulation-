@@ -242,7 +242,7 @@ export function sendHelp(p: People, A: Tribe, B: Tribe, rng: Rng, chronicle: Chr
   A.sentAt = tick;
   remember(B, A, 'aide', 0.5, 'ils nous ont aidés pendant la guerre', tick, 1.2);
   remember(A, B, 'donne', 0.1, 'nous les avons aidés', tick, 0.4);
-  chronicle.add(tick, `La tribu ${B.name} est en guerre. Son alliée, la tribu ${A.name}, lui envoie ${parts.join(', et ')}.`, A.id);
+  chronicle.add(tick, `La tribu ${A.name} envoie ${parts.join(', et ')} à son alliée, la tribu ${B.name}, qui est en guerre.`, A.id);
 }
 
 // --- Demander à un ami commun de trancher ---

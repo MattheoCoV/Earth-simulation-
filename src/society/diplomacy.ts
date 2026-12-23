@@ -561,6 +561,7 @@ function applyAnswers(p: People, alive: Tribe[], chronicle: Chronicle, tick: num
 
 /** A entre en guerre contre B : ses alliés suivent… ou non. */
 function callAllies(p: People, A: Tribe, B: Tribe, alive: Tribe[], chronicle: Chronicle, tick: number) {
+  const joined: Tribe[] = [], absent: Tribe[] = [];
   for (const id of [...A.allies]) {
     const C = p.tribes[id];
     if (C.population <= 0 || C === B || atWar(C, B)) continue;
@@ -571,13 +572,18 @@ function callAllies(p: People, A: Tribe, B: Tribe, alive: Tribe[], chronicle: Ch
     const join = (loyalty + dislike) * (0.4 + (1 - will(p, C).caution)) - (allied(C, B) ? 1 : 0);
     if (join > 0.5) {
       startWar(C, B, tick);
-      chronicle.add(tick, `Fidèle à son alliance avec la tribu ${A.name}, la tribu ${C.name} entre elle aussi en guerre contre la tribu ${B.name}.`, C.id);
+      joined.push(C);
     } else {
       remember(A, C, 'lache', -0.3, 'ils ne nous ont pas suivis à la guerre', tick, 0.6);
       breakWord(C, 0.08);
-      chronicle.add(tick, `La tribu ${C.name}, pourtant alliée, refuse de suivre la tribu ${A.name} dans sa guerre.`, C.id);
+      absent.push(C);
     }
   }
+  const names = (list: Tribe[]) => list.map((C) => C.name).join(', ').replace(/, ([^,]*)$/, ' et $1');
+  if (joined.length === 1) chronicle.add(tick, `Fidèle à son alliance avec la tribu ${A.name}, la tribu ${joined[0].name} entre elle aussi en guerre contre la tribu ${B.name}.`, joined[0].id);
+  else if (joined.length) chronicle.add(tick, `Fidèles à leur alliance avec la tribu ${A.name}, les tribus ${names(joined)} entrent elles aussi en guerre contre la tribu ${B.name}.`, joined[0].id);
+  if (absent.length === 1) chronicle.add(tick, `La tribu ${absent[0].name}, pourtant alliée, refuse de suivre la tribu ${A.name} dans sa guerre.`, absent[0].id);
+  else if (absent.length) chronicle.add(tick, `Les tribus ${names(absent)}, pourtant alliées, refusent de suivre la tribu ${A.name} dans sa guerre.`, absent[0].id);
   // Ceux qui s'allient à nos ennemis…
   for (const C of alive) {
     if (C !== A && C !== B && allied(B, C) && !atWar(A, C)) remember(A, C, 'allie-ennemi', -0.25, `ils sont les alliés de la tribu ${B.name}`, tick, 0.5);

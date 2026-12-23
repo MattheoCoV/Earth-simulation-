@@ -6,7 +6,7 @@ import { packFire } from '../climate/fire';
 import { Simulation } from '../core/simulation';
 import { loadSim, saveSim } from '../core/save';
 import { renderTerrain } from '../render/terrain';
-import { DAYLIGHT_MAX_TPS, DEFAULT_TPS, TICKS_PER_DAY } from '../core/time';
+import { DAYLIGHT_MAX_TPS, DEFAULT_TPS, SPEEDS, TICKS_PER_DAY } from '../core/time';
 import { BattleWatch } from './battle-watch';
 import { Clock } from './clock';
 import type { FromWorker, Page, ToWorker } from './protocol';
@@ -169,6 +169,11 @@ function begin(s: Simulation, page?: Page) {
   aiCouncil.reset();
   askedAt.clear();
   lastEventId = page?.told ?? -1;
+  // Réglé ici et non par la page : le temps qu'elle réponde, la planète aurait déjà avancé.
+  if (page) {
+    paused = page.paused === true;
+    speed = pace = page.speed > 0 ? Math.min(page.speed, SPEEDS[SPEEDS.length - 1].tps) : DEFAULT_TPS;
+  }
   sendWorld(s, page);
   sendClimate(s);
   clock.reset();
