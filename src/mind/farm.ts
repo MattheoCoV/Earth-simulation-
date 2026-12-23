@@ -7,6 +7,7 @@ import { KNOWS, learn, teach } from './learning';
 import { describeTraits } from './personality';
 import type { Invention } from './invention-ids';
 import { isBound } from '../society/bondage';
+import { haul } from '../society/mills';
 import { grainLoss, takeLevy } from '../society/trades';
 import { villagePlan } from '../render/village';
 import { waterways } from '../world/waterways';
@@ -39,8 +40,8 @@ export function tillage(t: Tribe): number {
   return 0.2 + (has('polish') ? 0.25 : 0) + (t.herd >= 4 ? 0.2 : 0) + (has('iron') ? 0.3 : has('copper') || has('bronze') ? 0.2 : 0) + (has('count') ? 0.15 : 0);
 }
 
-/** Ce que la tribu peut semer en tout : un village bien équipé cultive bien plus grand. */
-export const fieldMax = (t: Tribe) => FIELD_PER_PERSON * Math.max(1, t.population) * (t.fireFirsts & FireFirst.Village ? 1 + 1.5 * tillage(t) : 1);
+/** Ce que la tribu peut semer en tout : un village bien équipé cultive bien plus grand, et plus loin s'il a des charrettes pour rentrer la récolte. */
+export const fieldMax = (t: Tribe) => FIELD_PER_PERSON * Math.max(1, t.population) * (t.fireFirsts & FireFirst.Village ? 1 + 1.5 * tillage(t) + 0.3 * haul(t) : 1);
 
 /** La belle saison : assez chaud et des plantes qui poussent autour. */
 export const growingSeason = (climate: Climate, tile: number) => climate.temperature[tile] > 9 && climate.plants[tile] > 0.25;

@@ -1,6 +1,7 @@
 import { FireFirst, tileAt, type People, type Tribe } from '../agents/people';
 import { KNOWS } from '../mind/learning';
 import { nearestStone, stoneAt } from '../mind/tools';
+import { LOADS_PER_HOME, homesNeeded } from './homes';
 import type { World } from '../world/world';
 
 /**
@@ -38,6 +39,9 @@ export function siteCost(world: World, t: Tribe): Cost {
     case 'grenier':
     case 'port':
       return { wood: 0.03 };
+    case 'moulin':
+      // Une charpente, une roue, et des meules de bonne pierre.
+      return { wood: 0.025, stone: 0.005 };
     case 'rempart':
       return stony ? { wood: 0.01, stone: 0.02 } : { wood: 0.02, clay: 0.01 };
     case 'monument':
@@ -65,12 +69,29 @@ export function supply(t: Tribe, world: World, cost: Cost): boolean {
   return true;
 }
 
+/** Une charge de bois, ou d'argile pour qui sait la travailler : de quoi avancer une maison. */
+const building = (t: Tribe): Material | null => (t.wood >= 1 ? 'wood' : t.found.includes('pottery') && t.clay >= 1 ? 'clay' : null);
+export const hasTimber = (t: Tribe) => building(t) !== null;
+
+/** Prend une charge pour une maison ; sinon l'heure passe à en chercher (false). */
+export function takeTimber(t: Tribe, world: World): boolean {
+  const what = building(t);
+  if (what) t[what] -= 1;
+  // Là où le bois manque, on monte des murs de terre ; sans argile, on tend des peaux sur quelques perches.
+  else if (around(world, t, 'wood') < 0.3 && t.found.includes('pottery')) haul(t, world, 'clay');
+  else t.wood += LOAD_PER_HOUR * Math.max(around(world, t, 'wood'), t.fireFirsts & FireFirst.Clothes ? 0.3 : 0);
+  return what !== null;
+}
+
+/** Bois d'avance pour les maisons à bâtir : pas plus de quelques chantiers à la fois. */
+const forHomes = (t: Tribe) => (t.fireFirsts & FireFirst.Shelter ? LOADS_PER_HOME * Math.min(5, Math.max(0, homesNeeded(t) - t.homes)) : 0);
+
 /** Le tas que l'on aime avoir d'avance, selon ce que l'on sait en faire. */
 export function wanted(t: Tribe, what: Material): number {
   const n = t.population, village = (t.fireFirsts & FireFirst.Village) !== 0;
   switch (what) {
     case 'wood':
-      return (t.campFire > 0 ? 0.1 * n : 0) + (t.fireFirsts & FireFirst.Shelter ? 0.1 * n : 0) + (village ? 0.2 * n : 0) + (t.site ? 10 : 0);
+      return (t.campFire > 0 ? 0.1 * n : 0) + (t.fireFirsts & FireFirst.Shelter ? 0.1 * n : 0) + (village ? 0.2 * n : 0) + (t.site ? 10 : 0) + forHomes(t);
     case 'stone':
       return (t.fireFirsts & FireFirst.Tool ? 0.1 * n : 0) + (village ? 0.1 * n : 0) + (t.site && t.site !== 'grenier' && t.site !== 'port' ? 10 : 0);
     case 'clay':

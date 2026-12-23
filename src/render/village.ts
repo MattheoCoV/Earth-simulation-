@@ -1,6 +1,7 @@
 import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
+import { farmHomes } from '../society/homes';
 import type { Waterways } from '../world/waterways';
 
 /**
@@ -28,6 +29,8 @@ export interface Home {
 export interface VillagePlan {
   /** Les maisons du bourg lui-même, à l'intérieur du rempart. */
   homes: Home[];
+  /** Où l'on bâtira la prochaine maison (null dans un camp). */
+  next: Home | null;
   /** Rayon du village (d'est en ouest) : le rempart passe là, le champ commence juste après. */
   radius: number;
   /** Le rempart entier (voir wallSpots) : il s'interrompt là où passe une rivière. */
@@ -44,9 +47,8 @@ export interface Lane {
 
 /** Les villages sont un peu aplatis du nord au sud, comme leur rempart. */
 export const FLAT = 0.86;
-/** Une maison pour cinq personnes, et de la place pour en loger un millier. */
-const PER_HOME = 5;
-const MAX_HOMES = 200;
+/** De la place, dans les murs, pour les maisons d'une cité de 2 000 habitants (il y en a d'autres dehors). */
+const MAX_HOMES = 340;
 /** Rayon d'un village ordinaire. */
 const RADIUS = 0.4;
 
@@ -113,10 +115,10 @@ function seats(tradition: Tradition, seed: number): Home[] {
   if (tradition === 'pilotis') {
     // Des ruelles qui serpentent, bordées de façades ; par endroits, un jardin au lieu d'une maison.
     const lean = give(0.6), bend = give(0.35), wave = 0.03 + 0.03 * rnd(), phase = rnd() * 6.28;
-    const rows = [-0.99, -0.86, -0.715, -0.585, -0.44, -0.31, -0.165, 0, 0.15, 0.31, 0.44, 0.585, 0.715, 0.86, 0.99];
+    const rows = [-1.27, -1.13, -0.99, -0.86, -0.715, -0.585, -0.44, -0.31, -0.165, 0, 0.15, 0.31, 0.44, 0.585, 0.715, 0.86, 0.99, 1.13, 1.27];
     const all: Home[] = [];
     rows.forEach((row, r) => {
-      for (let u = -1.1 + rnd() * 0.1; u < 1.1; u += 0.112 + 0.03 * rnd()) {
+      for (let u = -1.4 + rnd() * 0.1; u < 1.4; u += 0.112 + 0.03 * rnd()) {
         if (rnd() < 0.1) continue;
         const v = row + bend * u * u * 0.5 + wave * Math.sin(u * 5 + phase + row * 2) + give(0.012), slope = bend * u + wave * 5 * Math.cos(u * 5 + phase + row * 2);
         const x = u * Math.cos(lean) - v * Math.sin(lean), y = u * Math.sin(lean) + v * Math.cos(lean);
@@ -129,10 +131,10 @@ function seats(tradition: Tradition, seed: number): Home[] {
     // Chaque longue maison a sa cour. Elles ont presque la même orientation, mais chaque génération la reproduit à l'œil
     // et dévie un peu vers la gauche, comme on l'a mesuré dans les villages néolithiques d'Europe centrale.
     const lean = rnd() * Math.PI;
-    for (let k = 0; k < 2600 && out.length < SEATS; k++) put(...spot(k, 0.135), lean + Math.min(0.5, out.length * 0.005) + give(0.13) + (rnd() < 0.5 ? Math.PI : 0), 0.018);
+    for (let k = 0; k < 4200 && out.length < SEATS; k++) put(...spot(k, 0.135), lean + Math.min(0.5, out.length * 0.005) + give(0.13) + (rnd() < 0.5 ? Math.PI : 0), 0.018);
   } else if (tradition === 'feutre') {
     // Les tentes s'éparpillent ; toutes tournent le dos au vent du nord, chacune à peu près.
-    for (let k = 0; k < 2600 && out.length < SEATS; k++) put(...spot(k, 0.12), 0.35 + give(0.45), 0.014);
+    for (let k = 0; k < 4200 && out.length < SEATS; k++) put(...spot(k, 0.12), 0.35 + give(0.45), 0.014);
   } else if (tradition === 'terrasse') {
     // Des pâtés de maisons mitoyennes, chacun posé de travers par rapport au suivant, avec des ruelles tordues.
     const lean = give(0.5);
@@ -178,12 +180,12 @@ function seats(tradition: Tradition, seed: number): Home[] {
 }
 const places = new Map<string, Home[]>();
 
-/** Combien de maisons compte la tribu en tout. */
-const homesOf = (t: Pick<Plannable, 'population' | 'shelter'>) => (t.shelter < 0.12 ? 0 : Math.max(1, Math.ceil(t.population / PER_HOME)));
+/** Combien de maisons la tribu a au village et tout près ; les autres sont dans ses fermes (voir society/homes.ts et farms.ts). */
+const homesOf = (t: Pick<Plannable, 'homes' | 'farms'>) => Math.max(0, Math.floor(t.homes + 1e-6) - farmHomes(t));
 /** Celles qui sont hors les murs, près des champs et des bois : personne dans un hameau, plus d'une sur quatre dans un bourg. */
-export const outerHomes = (t: Plannable) => (t.village ? Math.min(40, Math.max(0, Math.floor((homesOf(t) - 8) * 0.3))) : 0);
+export const outerHomes = (t: Plannable) => (t.village ? Math.min(60, Math.max(0, Math.floor((homesOf(t) - 8) * 0.3))) : 0);
 
-type Plannable = Pick<TribeView, 'id' | 'population' | 'shelter' | 'village' | 'culture' | 'campX' | 'campY'>;
+type Plannable = Pick<TribeView, 'id' | 'homes' | 'farms' | 'village' | 'culture' | 'campX' | 'campY'>;
 /** Vrai si un point, donné par rapport au centre du camp, est au sec. */
 type Dry = (x: number, y: number, margin: number) => boolean;
 
@@ -196,10 +198,11 @@ export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
   let plan = known.get(key);
   if (!plan) {
     const dry: Dry = (x, y, margin) => !waters.isWet(t.campX + x, t.campY + y, margin);
-    const homes = !n ? [] : t.village ? village(t.culture.tradition, t.id, n, dry) : camp(t.id, n, dry);
+    const all = t.village ? village(t.culture.tradition, t.id, n + 1, dry) : camp(t.id, n, dry);
+    const homes = all.slice(0, n), next = (t.village && all[n]) || null;
     const reach = t.village ? homes.reduce((m, h) => Math.max(m, Math.hypot(h.x, h.y / FLAT)), 0) : 0;
     const radius = Math.max(RADIUS, reach + 0.075);
-    known.set(key, (plan = { homes, radius, wall: wallSpots(1, radius, t.id + 1).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius, FOOTPRINT[t.culture.tradition][1]) : [] }));
+    known.set(key, (plan = { homes, next, radius, wall: wallSpots(1, radius, t.id + 1).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius, FOOTPRINT[t.culture.tradition][1]) : [] }));
   }
   return plan;
 }
@@ -225,10 +228,11 @@ function camp(id: number, n: number, dry: Dry): Home[] {
     const r = 0.17 + hash(id * 31 + k, 4) * 0.04;
     add(Math.cos(a) * r, Math.sin(a) * r * 0.85);
   }
-  // Un camp bondé déborde en un second arc, au nord.
-  for (let k = 0; k < Math.min(10, n - 8); k++) {
-    const a = -Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.36;
-    add(Math.cos(a) * 0.3, Math.sin(a) * 0.3 * 0.85);
+  // Un camp bondé déborde en d'autres arcs, au nord.
+  for (let k = 0; k < Math.min(40, n - 8); k++) {
+    const arc = Math.floor(k / 10), j = k % 10, r = 0.3 + arc * 0.11;
+    const a = -Math.PI / 2 + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * 0.36 + arc * 0.12;
+    add(Math.cos(a) * r, Math.sin(a) * r * 0.85);
   }
   return homes.filter((h) => dry(h.x, h.y, 0.03));
 }

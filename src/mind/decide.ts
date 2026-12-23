@@ -2,13 +2,14 @@ import { Action, CAMP_RADIUS, FireFirst, NEAR, WATER_MIN, countNear, dist, findN
 import type { Climate } from '../climate/climate';
 import type { Fire } from '../climate/fire';
 import { KNOWS, fireValue } from './learning';
+import { homesNeeded, roofless } from '../society/homes';
 import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
 import { isBound, isCaptive } from '../society/bondage';
 import { called, seat } from '../society/polity';
 import { localHour } from '../climate/sun';
 import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
-import { HAUL_REASONS, hauls, shortest } from '../society/materials';
+import { HAUL_REASONS, hasTimber, hauls, shortest } from '../society/materials';
 import { isVillage } from '../society/cohesion';
 import { nearestStone } from './tools';
 import { STORE_PER_PERSON, storePerPerson } from './store';
@@ -306,8 +307,8 @@ export function decide(i: number, ctx: DecideContext): Choice {
     // Une fois les huttes debout, le grenier, puis le temple ou la grande maison.
     if (tribe.site && tribe.shelter >= 0.5 && p.kBuild[i] >= KNOWS && canBuild)
       add(0.22 + 0.3 * dr - hungry * 0.5 + 0.5 * toil, Action.Build, SITE_TEXT[tribe.site][0]);
-    if (p.kBuild[i] >= KNOWS && tribe.shelter < 0.7 && canBuild)
-      add((0.7 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.6) + 0.05 - hungry * 0.3, Action.Build, coldSeason ? 'renforce l’abri avant le froid' : "répare l'abri du camp");
+    if (p.kBuild[i] >= KNOWS && tribe.homes < homesNeeded(tribe) && canBuild)
+      add((1 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.7) + 0.06 - hungry * 0.3, Action.Build, !hasTimber(tribe) ? 'rapporte de quoi bâtir une maison' : roofless(tribe) >= 5 ? 'bâtit une maison pour ceux qui n’ont pas de toit' : 'répare une maison');
     else if (p.kBuild[i] < KNOWS && p.cold[i] > 0.25 && world.wood[tile] > 60)
       add(p.cold[i] * cu * 0.5, Action.Build, 'a froid, appuie des branches contre le vent');
   }

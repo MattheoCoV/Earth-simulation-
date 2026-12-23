@@ -1,3 +1,4 @@
+import { addHomes, homesNeeded, roofless } from './homes';
 import { FireFirst, WATER_MIN, dist, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
@@ -10,8 +11,10 @@ import type { World } from '../world/world';
 import { isCaptive } from './bondage';
 import { isVillage } from './cohesion';
 import { allied, atWar, avgHunger, balance, remember, strength, traded } from './diplomacy';
+import type { Farm } from './farms';
 import { title, will } from './polity';
 import { sameRealm } from './realm';
+import { holdLand } from './territory';
 import { wayTo } from './seafaring';
 import { metalOf } from './war';
 
@@ -67,6 +70,9 @@ export function freshNeeds() {
     /** Ce que l'expérience a appris : confiance dans chaque réponse (1 au départ). */
     lessons: { étendre: 1, échanger: 1, conquérir: 1 } as Record<Way, number>,
     hamlets: [] as Hamlet[],
+    /** Les fermes loin du village (voir farms.ts), et si la chronique a raconté la première. */
+    farms: [] as Farm[],
+    farmTold: false,
     /** On boit l'eau apportée d'ailleurs (`carried`) jusqu'à ce tick. */
     waterUntil: -1e9,
     carried: false,
@@ -124,9 +130,9 @@ export function lacks(p: People, t: Tribe, world: World, climate: Climate): Reco
     // La faim d'aujourd'hui, ou celle qu'on voit venir quand la terre porte déjà trop de monde.
     nourriture: Math.max(clamp01((avgHunger(p, t) - 0.3) / 0.35), 0.7 * clamp01((t.population / Math.max(1, t.capacity) - 0.85) / 0.4) * (t.capacity > 0 ? 1 : 0)),
     eau: Math.max(clamp01((thirst - 0.35) / 0.3), climate.water[here] < WATER_MIN && !t.well ? (t.carried ? 0.2 : 0.6) : 0),
-    // Là où le bois ne manque pas, il suffit de bâtir.
+    // Le manque suit le nombre de gens sans toit. Là où le bois ne manque pas, il suffit de bâtir (voir decide.ts).
     // Qui ne sait pas bâtir regarde comment font les voisins, surtout s'il ne bouge plus.
-    toit: builds ? clamp01(1 - t.shelter / 0.5) * clamp01((0.4 - timber) / 0.3) : isVillage(t) ? 0.7 : 0.4,
+    toit: builds ? clamp01((1.6 * roofless(t)) / n) * clamp01((0.4 - timber) / 0.3) : isVillage(t) ? 0.7 : 0.4,
     // Qui ne sait pas encore se couvrir d'une peau ne pense pas à en chercher.
     vêtements: !(t.fireFirsts & FireFirst.Clothes) ? 0 : Math.max(clamp01((cold - 0.2) / 0.3), climate.temperature[here] < 6 ? 0.8 * clamp01(bare * 1.4 - 0.4) : 0),
     outils: Math.max(
@@ -256,8 +262,8 @@ function receive(p: People, A: Tribe, need: Need, tick: number, strength = 1): v
   if (need === 'eau') (A.waterUntil = tick + (ROUND + 2) * TICKS_PER_DAY), (A.carried = true);
   else if (need === 'toit' && !knowsRoofs(A)) {
     const pupil = grown(p, A).reduce((a, b) => (a < 0 || p.drive[b] > p.drive[a] ? b : a), -1);
-    if (pupil >= 0) learn(p, pupil, 'build', 0.6), (A.fireFirsts |= FireFirst.Shelter), (A.shelter = Math.max(A.shelter, 0.2));
-  } else if (need === 'toit') A.shelter = Math.min(1, A.shelter + 0.1 * strength);
+    if (pupil >= 0) learn(p, pupil, 'build', 0.6), (A.fireFirsts |= FireFirst.Shelter), addHomes(A, Math.max(0, 1 - A.homes));
+  } else if (need === 'toit') A.wood += 0.3 * homesNeeded(A) * strength;
   else if (need === 'vêtements') {
     const bare = (p.members[A.id] ?? []).filter((i) => p.alive[i] && p.hides[i] < 1).sort((a, b) => p.clothes[a] - p.clothes[b]);
     for (const i of bare.slice(0, Math.round(2 * strength))) p.hides[i] += 1;
@@ -387,9 +393,10 @@ export function warOfNeed(A: Tribe, B: Tribe, bold: number): { weight: number; w
   return { weight, why };
 }
 
-/** Le camp est levé : les hameaux sont laissés derrière. */
+/** Le camp est levé : les hameaux et les fermes sont laissés derrière. */
 export function leaveHamlets(t: Tribe): void {
   t.hamlets = [];
+  t.farms = [];
   t.answers = {};
 }
 
@@ -467,18 +474,7 @@ function settle(p: People, t: Tribe, need: Need, a: Answer, world: World, climat
   if (tell(t, need, a, tick)) chronicle.add(tick, `Il manque ${what(t, need)} à la tribu ${t.name} : quelques familles partent fonder un hameau à l'écart du village, là où il y a ${place(t, need)}.`, t.id);
 }
 
-/** Ceux qui vivent là-bas tiennent la terre autour d'eux. */
-function hold(p: People, t: Tribe, tile: number, world: World, force = false): void {
-  if (!p.land) return;
-  const W = world.width, { owner, claim } = p.land;
-  for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const y = ((tile / W) | 0) + dy, i = y * W + (((tile % W) + dx + W) % W);
-    if (y < 0 || y >= world.height || world.elevation[i] < 0) continue;
-    if (owner[i] !== t.id && !force && p.land.holder(i) >= 0) continue;
-    owner[i] = t.id;
-    claim[i] = Math.max(owner[i] === t.id ? claim[i] : 0, dx || dy ? 0.4 : 0.7);
-  }
-}
+const hold = (p: People, t: Tribe, tile: number, world: World, force = false) => void (p.land && holdLand(p.land, world, t.id, tile, force));
 
 /** Ce que rapportent les hameaux ; on les perd si un voisin prend la terre, ou si plus personne ne peut y rester. */
 function keepHamlets(p: People, t: Tribe, world: World, climate: Climate, chronicle: Chronicle, tick: number): void {

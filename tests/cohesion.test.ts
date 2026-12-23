@@ -23,7 +23,7 @@ describe('vivre ensemble', () => {
     const band = tribeOf(60, false);
     expect(splitReason(band.p, band.t)).toBe('entente');
     const { p, t } = tribeOf(110, true);
-    expect(splitReason(p, t)).toBe('entente');
+    expect(cohesion(p, t).limit).toBeLessThan(110);
     t.found.push('music', 'burial', 'count');
     t.beliefs.push({ kind: 'ancetres', name: 'Oum', strength: 1 });
     t.grain = 1000;
@@ -46,21 +46,32 @@ describe('vivre ensemble', () => {
     expect(cohesion(p, t).limit).toBeLessThan(before - 30);
   });
 
+  it('aucun nombre n’oblige un village à se séparer, mais la colère peut le déchirer s’il est trop peu uni', () => {
+    const { p, t } = tribeOf(400, true);
+    expect(splitReason(p, t)).toBeNull();
+    t.grudge = 0.6;
+    expect(splitReason(p, t)).toBe('colère');
+  });
+
   it('on part aussi quand la terre ne nourrit plus tout le monde', () => {
     const { p, t } = tribeOf(50, true);
     expect(splitReason(p, t)).toBeNull();
     t.capacity = 30;
+    // Des réserves pleines retiennent encore tout le monde ; la faim, non.
+    expect(splitReason(p, t)).toBeNull();
+    t.wants.nourriture = 0.6;
     expect(splitReason(p, t)).toBe('terres');
   });
 
   it('un village qui se divise reste debout', () => {
     const { sim, p, t } = tribeOf(130, true);
+    t.grudge = 0.9;
     for (const i of p.members[t.id]) p.curiosity[i] = 0.9;
     const tribes = p.tribes.length;
     for (let k = 0; k < 24 && p.tribes.length === tribes; k++) sim.step();
     expect(p.tribes.length).toBe(tribes + 1);
     expect(t.population).toBeGreaterThan(80);
-    expect(sim.chronicle.events.some((e) => e.text.includes('trop nombreux pour s’entendre'))).toBe(true);
+    expect(sim.chronicle.events.some((e) => e.text.includes('ne supportaient plus ceux'))).toBe(true);
   });
 
   it('un village bien équipé sème plus grand, et ses huttes gagnent de nouveaux cercles', () => {
@@ -69,12 +80,12 @@ describe('vivre ensemble', () => {
     t.found.push('polish');
     expect(fieldMax(t)).toBeGreaterThan(before);
     // Une maison pour cinq personnes ; celles qui sont là ne bougent pas quand le village grandit.
-    const plan = (population: number) => villagePlan({ ...t, population, shelter: 1, village: true }, waterways(sim.world));
+    const plan = (population: number) => villagePlan({ ...t, homes: population / 5, village: true }, waterways(sim.world));
     const small = plan(40), big = plan(140);
     expect(small.homes).toHaveLength(8);
     // Dans un bourg, une partie des gens vit hors les murs, près des champs.
     expect(big.homes).toHaveLength(22);
-    expect(outerHomes({ ...t, population: 140, shelter: 1, village: true })).toBe(6);
+    expect(outerHomes({ ...t, homes: 28, village: true })).toBe(6);
     expect(big.homes.slice(0, 8)).toEqual(small.homes);
     expect(big.radius).toBeGreaterThan(small.radius);
   });

@@ -1,3 +1,4 @@
+import { farmHomes, roofless } from '../society/homes';
 import type { FireView } from '../climate/fire';
 import { ACTION_LABELS, type Action, type PeopleView } from '../agents/people';
 import type { ClimateView } from '../climate/climate';
@@ -7,6 +8,7 @@ import { icon } from './icons';
 import { stockBlock } from './stock';
 import { dateLabel, escapeHtml } from './chronicle';
 import { SITE_TEXT } from '../society/trades';
+import type { Grinding } from '../society/mills';
 import { AGE_STEPS } from '../mind/inventions';
 import { dwelling, homeWords } from '../render/buildings';
 import { MOTIF_NAMES, PIGMENT_NAMES } from '../render/materials';
@@ -18,6 +20,15 @@ import { LAWS, type LawKind } from '../society/laws';
 import { leaderTitle } from '../society/polity';
 import { elide } from '../core/french';
 import { tickToDate } from '../core/time';
+
+/** Comment une tribu moud son grain, pour sa fiche. */
+const GRIND_TEXT: Record<Grinding, string> = {
+  '': '',
+  main: 'À genoux, une pierre poussée sur une autre : des heures chaque jour',
+  tournante: 'Des meules tournantes, à la main',
+  bete: 'Une meule tournée par un âne',
+  eau: 'Un moulin à eau, qui laisse des bras libres pour les métiers',
+};
 
 /** Panneau d'informations sur la case touchée. */
 export function renderInspector(
@@ -189,7 +200,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (!t) return;
   const has: string[] = [];
   if (t.campFire > 0) has.push('un feu au camp');
-  if (t.shelter > 0.2) has.push('des abris');
+  if (t.homes >= 1) has.push('des abris');
   if (t.field > 0) has.push('un champ');
   if (t.granary >= 0.7) has.push('un grenier');
   if (t.well) has.push('un puits');
@@ -231,8 +242,20 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const bound = [g.captives ? `${g.captives} captif${g.captives > 1 ? 's' : ''} de guerre` : '', g.debtors ? `${g.debtors} personne${g.debtors > 1 ? 's' : ''} pour une dette` : ''].filter(Boolean);
   if (bound.length) rows.push(['Sans liberté', cap(listFr(bound))]);
   if (t.capacity > 0) rows.push(['Ses terres', `${t.land ? `${t.land} case${t.land > 1 ? 's' : ''} où ses gens vivent, chassent et cultivent, ` : ''}de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
-  if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ${t.bonds.length ? `, grâce à ${listFr(t.bonds)}` : ' : au-delà, elle se séparera'}`]);
-  if (t.population && t.shelter >= 0.12) {
+  if (t.village) {
+    // Un village n'a pas de taille limite : ses liens disent seulement s'il est solide ou fragile.
+    const frail = t.limit > 0 && t.population > t.limit;
+    if (t.bonds.length) rows.push(['Vivre ensemble', `Ce qui l’unit : ${listFr(t.bonds)}${frail ? '. C’est peu pour tant de monde : si la colère monte, des familles partiront' : ''}`]);
+  } else if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ : au-delà, la bande se séparera`]);
+  if (t.population && (t.homes >= 1 || t.village)) {
+    const n = Math.floor(t.homes + 1e-6), out = roofless(t);
+    rows.push(['Logement', `${n} maison${n > 1 ? 's' : ''} pour ${t.population} habitants${out >= 5 ? `, ${out} personnes n’ont pas encore de toit` : ''}`]);
+  }
+  if (t.farms.length) {
+    const n = farmHomes(t);
+    rows.push(['Ses fermes', `${t.farms.length} loin du village (${n} maison${n > 1 ? 's' : ''}), où des paysans cultivent d’autres terres`]);
+  }
+  if (t.population && t.homes >= 1) {
     const c = t.culture, from = v.tribes[c.from];
     const decor = t.village || t.city ? `, décorées de ${MOTIF_NAMES[c.motif]} ${PIGMENT_NAMES[c.pigment]}` : '';
     rows.push(['Ses maisons', `${cap(homeWords(c.tradition, dwelling(t)))}${decor}${from && from.id !== id ? `. Une façon de bâtir qui lui vient de la tribu ${from.name}` : ''}`]);
@@ -244,7 +267,10 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const great = v.monuments.filter((k) => k.tribe === id), site = great.find((k) => k.built < 1 && !k.ruin), stand = great.filter((k) => k.built >= 1);
   if (stand.length) rows.push([stand.length > 1 ? 'Ses monuments' : stand[0].wonder ? 'Sa merveille' : 'Son monument', cap(listFr(stand.map((k) => `${escapeHtml(k.name)} (an ${tickToDate(k.done).year}${k.wonder && stand.length > 1 ? ', une merveille' : ''})`)))]);
   if (site) rows.push(['Monument', `${cap(escapeHtml(site.name))}, bâti à ${pct(site.built)}`]);
-  if (t.site && t.site !== 'monument') rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall }[t.site])}`]);
+  if (t.site && t.site !== 'monument') rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall, moulin: t.mill.built }[t.site])}`]);
+  const grind = GRIND_TEXT[t.mill.grinding];
+  if (grind) rows.push(['Pour moudre', `${grind}${t.mill.built >= 0.7 && !t.mill.turning ? '. Son moulin à eau est arrêté : rivière trop basse, gel ou guerre' : ''}`]);
+  if (t.mill.carts) rows.push(['Pour porter', 'Des charrettes tirées par des bœufs : la récolte rentre de plus loin, et le grain voyage mieux']);
   if (t.granary >= 0.5 || t.levy > 0)
     rows.push(['Le grain', `${t.levy > 0 ? `${g.rule === 'chef' ? `Le chef garde ${pct(t.levy)} de chaque récolte pour lui et les métiers` : `La cité met de côté ${pct(t.levy)} de chaque récolte pour ses dépenses`}` : 'Partagé entre tous'}${t.grudge > 0.35 ? ', et la colère monte' : t.grudge > 0.15 ? ', et certains grondent' : ''}`]);
   const m = t.money;
@@ -429,6 +455,7 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('box', 16), 'Une cité : des maisons plus hautes, un rempart et sa porte, des scribes. Avec l’écriture, elle entre dans l’Antiquité.')}
       ${row(icon('scale', 16), 'Une pierre dressée devant le temple ou la grande maison : ses lois écrites, une ligne de signes par loi.')}
       ${row(icon('coins', 16), 'Devant la porte d’un village : les étals de son marché, plus nombreux quand on y commerce beaucoup. Sur les chemins, les marchands et leurs ânes chargés.')}
+      ${row(icon('wheat', 16), 'Au bord d’une rivière : un moulin à eau, dont la roue s’arrête quand l’eau est basse ou gelée. Près du grenier : une meule tournée par un âne. Sur les chemins, des charrettes tirées par des bœufs, une fois la roue inventée.')}
       ${row(icon('landmark', 16), 'Près d’une grande cité : un monument, bâti en plusieurs années. Tombeau, maison d’un dieu, phare, lieu d’assemblée ou gardien, selon ce qui compte pour elle ; sa forme vient du pays : pyramides et sphinx au désert, kourganes dans la steppe, temples de bois au nord… Il reste en ruine quand elle disparaît.')}
       ${row(icon('users', 16), 'Des gens assis en demi-cercle près du feu, le matin : un conseil, ou l’assemblée des citoyens.')}
       ${row(icon('sailboat', 16), 'Au bord de la mer : le ponton d’un port, ses pirogues, puis ses navires à voile, à la couleur de leur tribu.')}

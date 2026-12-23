@@ -48,8 +48,10 @@ export interface Pack {
   dx: number;
   dy: number;
   color: Rgb;
-  /** Le marchand marche devant, les bêtes chargées le suivent. */
-  lead: boolean;
+  /** Le marchand marche devant ; le suivent des ânes chargés, ou un bœuf et sa charrette si l'on sait faire des roues. */
+  what: 'marchand' | 'ane' | 'boeuf' | 'charrette';
+  /** Chemin parcouru, en cases : les roues tournent d'autant. */
+  gone: number;
 }
 
 /** Les caravanes sur les chemins entre deux villages qui commercent. `time` : heures écoulées, comme pour les navires. */
@@ -75,7 +77,7 @@ export function caravans(tribes: TribeView[], W: number, time: number): Pack[] {
           let j = 1;
           while (j < along.length - 1 && along[j] < d) j++;
           const [ax, ay] = path[j - 1], [bx, by] = path[j], len = along[j] - along[j - 1] || 1, f = (d - along[j - 1]) / len, sign = back ? -1 : 1;
-          out.push({ x: ax + (bx - ax) * f, y: ay + (by - ay) * f, dx: ((bx - ax) / len) * sign, dy: ((by - ay) / len) * sign, color: home.color, lead: k === 0 });
+          out.push({ x: ax + (bx - ax) * f, y: ay + (by - ay) * f, dx: ((bx - ax) / len) * sign, dy: ((by - ay) / len) * sign, color: home.color, what: k === 0 ? 'marchand' : home.mill.carts ? (k === 1 ? 'boeuf' : 'charrette') : 'ane', gone: s });
         }
       }
     }
@@ -97,15 +99,48 @@ export function drawCaravans(ctx: CanvasRenderingContext2D, cam: Camera, tribes:
   }
 }
 
+/** Une bête de somme ou de trait, vue de côté, de longueur L, pied en (x, y), tournée vers `dx`. */
+export function drawBeast(ctx: CanvasRenderingContext2D, x: number, y: number, L: number, dx: number, what: 'ane' | 'boeuf'): void {
+  const ox = what === 'boeuf';
+  ctx.save();
+  ctx.translate(x, y);
+  if (dx < 0) ctx.scale(-1, 1);
+  ctx.fillStyle = ox ? 'rgb(142,96,62)' : 'rgb(126,112,96)';
+  for (const f of [-0.27, -0.17, 0.17, 0.27]) ctx.fillRect(L * f - L * 0.035, -L * 0.3, L * 0.07, L * 0.3);
+  ctx.beginPath();
+  ctx.ellipse(0, -L * 0.4, L * 0.36, L * (ox ? 0.2 : 0.17), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  if (ox) {
+    // La tête basse et les cornes.
+    ctx.ellipse(L * 0.43, -L * 0.5, L * 0.15, L * 0.1, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgb(226,214,186)';
+    ctx.lineWidth = Math.max(0.6, L * 0.045);
+    ctx.beginPath();
+    ctx.arc(L * 0.42, -L * 0.7, L * 0.1, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+  } else {
+    // Le cou, la tête et les longues oreilles d'un âne.
+    ctx.moveTo(L * 0.22, -L * 0.46);
+    ctx.lineTo(L * 0.42, -L * 0.76);
+    ctx.lineTo(L * 0.6, -L * 0.62);
+    ctx.lineTo(L * 0.34, -L * 0.36);
+    ctx.fill();
+    ctx.fillRect(L * 0.36, -L * 0.94, L * 0.06, L * 0.2);
+  }
+  ctx.restore();
+}
+
 function drawPack(ctx: CanvasRenderingContext2D, x: number, y: number, L: number, p: Pack): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath();
-  ctx.ellipse(0, 0, L * (p.lead ? 0.2 : 0.42), L * 0.1, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, L * (p.what === 'marchand' ? 0.2 : 0.42), L * 0.1, 0, 0, Math.PI * 2);
   ctx.fill();
   const color = `rgb(${p.color.join(',')})`;
-  if (p.lead) {
+  if (p.what === 'marchand') {
     // Le marchand, son bâton à la main.
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -124,21 +159,42 @@ function drawPack(ctx: CanvasRenderingContext2D, x: number, y: number, L: number
     ctx.moveTo((p.dx < 0 ? -1 : 1) * L * 0.26, 0);
     ctx.lineTo((p.dx < 0 ? -1 : 1) * L * 0.2, -L * 0.75);
     ctx.stroke();
-  } else {
+  } else if (p.what === 'charrette') {
     if (p.dx < 0) ctx.scale(-1, 1);
-    ctx.fillStyle = 'rgb(126,112,96)';
-    for (const f of [-0.27, -0.17, 0.17, 0.27]) ctx.fillRect(L * f - L * 0.035, -L * 0.3, L * 0.07, L * 0.3);
+    // Le timon va jusqu'au bœuf ; la caisse porte des sacs ; la roue est pleine, en trois planches.
+    ctx.strokeStyle = 'rgb(92,66,40)';
+    ctx.lineWidth = Math.max(0.7, L * 0.06);
     ctx.beginPath();
-    ctx.ellipse(0, -L * 0.4, L * 0.36, L * 0.17, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Le cou, la tête et les longues oreilles d'un âne.
+    ctx.moveTo(0, -L * 0.3);
+    ctx.lineTo(L * 0.85, -L * 0.42);
+    ctx.stroke();
+    ctx.fillStyle = 'rgb(198,166,112)';
+    for (const u of [-0.24, 0, 0.22]) {
+      ctx.beginPath();
+      ctx.arc(L * u, -L * 0.6, L * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgb(134,98,60)';
+    ctx.fillRect(-L * 0.42, -L * 0.58, L * 0.84, L * 0.26);
+    ctx.fillStyle = color;
+    ctx.fillRect(-L * 0.42, -L * 0.5, L * 0.84, L * 0.07);
+    ctx.fillStyle = 'rgb(96,68,42)';
     ctx.beginPath();
-    ctx.moveTo(L * 0.22, -L * 0.46);
-    ctx.lineTo(L * 0.42, -L * 0.76);
-    ctx.lineTo(L * 0.6, -L * 0.62);
-    ctx.lineTo(L * 0.34, -L * 0.36);
+    ctx.arc(0, -L * 0.25, L * 0.25, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillRect(L * 0.36, -L * 0.94, L * 0.06, L * 0.2);
+    ctx.strokeStyle = 'rgb(58,40,24)';
+    ctx.lineWidth = Math.max(0.5, L * 0.035);
+    const a = p.gone / (PACK * 0.25), c = Math.cos(a) * L * 0.23, s = Math.sin(a) * L * 0.23;
+    for (const u of [-0.4, 0.4]) {
+      ctx.beginPath();
+      ctx.moveTo(-c - s * u, -L * 0.25 - s + c * u);
+      ctx.lineTo(c - s * u, -L * 0.25 + s + c * u);
+      ctx.stroke();
+    }
+  } else {
+    drawBeast(ctx, 0, 0, L, p.dx, p.what);
+    if (p.what === 'boeuf') return ctx.restore();
+    if (p.dx < 0) ctx.scale(-1, 1);
     // Deux ballots, à la couleur de la maison.
     ctx.fillStyle = 'rgb(198,166,112)';
     ctx.fillRect(-L * 0.24, -L * 0.62, L * 0.4, L * 0.3);

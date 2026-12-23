@@ -8,7 +8,7 @@ export function displayView() {
   const sim = new Simulation(5, 256, 128), waters = waterways(sim.world);
   const views = packPeople(sim.people, sim.tick).tribes;
   const tribe = (id: number, population: number, over: Partial<TribeView> = {}): TribeView => {
-    const t = { ...views[id], population, shelter: 1, village: true, field: population, tilled: population, ...over };
+    const t = { ...views[id], population, homes: Math.ceil(population / 5), village: true, field: population, tilled: population, ...over };
     t.reach = over.reach ?? villagePlan(t, waters).radius;
     return t;
   };

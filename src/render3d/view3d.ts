@@ -11,11 +11,12 @@ import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
-import { fieldPlan, type FieldPlan } from '../render/fields';
+import { farmstead, fieldPlan, type FieldPlan } from '../render/fields';
 import { villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
-import { HAMLET_RADIUS } from '../render/hamlets';
+import { FARM_YARD, HAMLET_RADIUS } from '../render/hamlets';
 import { Roads3D } from './roads3d';
+import { Mills3D } from './mills3d';
 import { Market3D } from './market3d';
 import { Ships3D } from './ships3d';
 import { Armies3D } from './armies3d';
@@ -121,6 +122,7 @@ export class View3D {
   private roads: Roads3D | null = null;
   private ships: Ships3D | null = null;
   private market: Market3D | null = null;
+  private mills: Mills3D | null = null;
   private armies: Armies3D | null = null;
   private world: World | null = null;
   private climate: ClimateView | null = null;
@@ -237,13 +239,14 @@ export class View3D {
     this.roads?.dispose();
     this.ships?.dispose();
     this.market?.dispose();
+    this.mills?.dispose();
     this.armies?.dispose();
     for (const o of [this.rain, this.snow, this.selection]) {
       o?.geometry.dispose();
       (o?.material as THREE.Material | undefined)?.dispose();
     }
     this.scene.clear();
-    this.terrain = this.sky = this.flora = this.people = this.camp = this.roads = this.ships = this.market = this.armies = null;
+    this.terrain = this.sky = this.flora = this.people = this.camp = this.roads = this.ships = this.market = this.mills = this.armies = null;
     this.rain = this.snow = this.selection = null;
     this.selectionKey = '';
   }
@@ -261,9 +264,10 @@ export class View3D {
     this.roads = new Roads3D(terrain.heights, (x, y) => terrain.isWet(x, y, 0));
     this.ships = new Ships3D(world, q.shadows);
     this.market = new Market3D(world, terrain.heights, q.shadows);
+    this.mills = new Mills3D(world.width, terrain.heights, q.shadows);
     this.armies = new Armies3D(this.terrain.heights, world.width, q.shadows);
     this.people.arms = this.armies;
-    this.scene.add(this.terrain.group, this.roads.group, this.ships.group, this.market.group, this.armies.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
+    this.scene.add(this.terrain.group, this.roads.group, this.ships.group, this.market.group, this.mills.group, this.armies.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
     this.scene.fog = this.sky.fog;
     if (this.iso) {
       // Sans perspective, pas de brume au loin : tout est à la même distance.
@@ -447,6 +451,13 @@ export class View3D {
     for (const t of tribes) {
       if (t.population <= 0) continue;
       for (const h of t.hamlets) clearings.push([h.x, h.y, HAMLET_RADIUS]);
+      t.farms.forEach((h, k) => {
+        clearings.push([h.x, h.y, FARM_YARD]);
+        if (dist < 34 && Math.hypot(h.x - cam.cx, h.y - cam.cy) < Math.max(4, dist * 5)) {
+          const site = farmstead(t, k);
+          farmed.push([site, fieldPlan(site, tribes, waters, f.people?.monuments, true)]);
+        }
+      });
       const { radius } = villagePlan(t, waters);
       clearings.push([t.campX, t.campY, t.village ? radius + 0.04 : radius - 0.04]);
       if (t.village && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < radius) around = [t.campX, t.campY, radius + 0.16];
@@ -466,6 +477,7 @@ export class View3D {
     if (cleared) flora.setRoads(cleared);
     this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, f.war?.ships(tribes, f.herdTime));
     this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime);
+    this.mills?.update(tribes, cam.cx, cam.cy, dist, f.time);
     this.armies?.begin();
     flora.update(cam.cx, cam.cy, dist, f.now);
     // Sur une carte à thème, les arbres cacheraient les territoires.

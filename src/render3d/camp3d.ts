@@ -1,4 +1,5 @@
-import { hamletHomes } from '../render/hamlets';
+import { raising } from '../society/homes';
+import { type HamletHome, farmHouses, hamletHomes } from '../render/hamlets';
 import * as THREE from 'three';
 import type { Monument } from '../society/monuments';
 import type { ClimateView } from '../climate/climate';
@@ -10,8 +11,9 @@ import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
 import { HEARTHS, type Kind, dwelling } from '../render/buildings';
 import { tribePalette } from '../render/materials';
-import { fieldPlan, isSown, plotColor } from '../render/fields';
+import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
 import { GRANARY, HALL, WELL, villagePlan, wallFacing } from '../render/village';
+import { MILL_SIZE } from '../render/mills';
 import { MONUMENT_SIZE, STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
 import { tileIndex, type World } from '../world/world';
@@ -279,31 +281,23 @@ export class Camp3D {
       this.buildings.add(m.culture.tradition, m.form, M, tribePalette({ culture: m.culture, color: o.tribes[m.tribe].color }, world.biome[tileIndex(world, m.x, m.y)] as Biome), m.culture.motif, m.ruin ? 0.72 : 1);
       if (m.kind === 'phare' && m.built >= 1 && !m.ruin && o.zoom >= 40) flameAt(x, y, 0.03, 900 + m.tribe, 1.42 * size, 3);
     }
-    // Les hameaux, loin de leur village.
-    for (const t of o.tribes)
-      for (const h of t.hamlets) {
-        const x = wrap(h.x), y = h.y;
-        if (!near || Math.hypot(x - cx, y - cy) > Math.max(4, o.dist * 5)) continue;
-        const colors = tribePalette(t, world.biome[tileIndex(world, h.x, h.y)] as Biome);
-        for (const b of hamletHomes(t, h)) {
-          const bx = x + b.x, by = y + b.y, half = b.size * 0.4;
-          p.set(bx, Math.max(0.003, Math.min(heights.at(bx, by), heights.at(bx - half, by - half), heights.at(bx + half, by - half), heights.at(bx - half, by + half), heights.at(bx + half, by + half))), by);
-          q.setFromAxisAngle(up, b.rot);
-          s.set(b.size, b.size, b.size);
-          M.compose(p, q, s);
-          this.buildings.add(t.culture.tradition, b.kind, M, colors, t.culture.motif, 1);
-        }
+    // Les hameaux et les fermes, loin de leur village.
+    const cluster = (t: TribeView, h: { x: number; y: number }, houses: HamletHome[]) => {
+      const x = wrap(h.x), y = h.y, colors = tribePalette(t, world.biome[tileIndex(world, h.x, h.y)] as Biome);
+      for (const b of houses) {
+        const bx = x + b.x, by = y + b.y, half = b.size * 0.4;
+        p.set(bx, Math.max(0.003, Math.min(heights.at(bx, by), heights.at(bx - half, by - half), heights.at(bx + half, by - half), heights.at(bx - half, by + half), heights.at(bx + half, by + half))), by);
+        q.setFromAxisAngle(up, b.rot);
+        s.set(b.size, b.size, b.size);
+        M.compose(p, q, s);
+        this.buildings.add(t.culture.tradition, b.kind, M, colors, t.culture.motif, 1);
       }
-    for (const t of o.tribes) {
-      if (t.population <= 0) continue;
-      const x = wrap(t.campX), y = t.campY;
-      const d = Math.hypot(x - cx, y - cy);
-      if (!near || d > Math.max(4, o.dist * 5)) continue;
-      const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
-      const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
-      this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)}`, () => drape(heights, x, y, ground, ground, true, [124, 106, 76], true));
-      if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)}`, () => drapeLanes(heights, x, y, plan.lanes, STREET));
-      const fields = fieldPlan(t, o.tribes, waters, o.monuments);
+    };
+    const seen = (h: { x: number; y: number }) => near && Math.hypot(wrap(h.x) - cx, h.y - cy) <= Math.max(4, o.dist * 5);
+    /** Les champs d'un village ou d'une ferme, et leurs sentiers. */
+    const farmland = (t: TribeView) => {
+      const x = wrap(t.campX), y = t.campY, pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
+      const fields = fieldPlan(t, o.tribes, waters, o.monuments, t.id < 0);
       if (fields.lanes.length) this.decal(`s${t.id}`, `${pos},${fields.key}`, () => drapeLanes(heights, x, y, fields.lanes, STREET));
       if (fields.plots.length) {
         const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length;
@@ -318,6 +312,25 @@ export class Camp3D {
           }
         }
       }
+    };
+    for (const t of o.tribes) {
+      for (const h of t.hamlets) if (seen(h)) cluster(t, h, hamletHomes(t, h));
+      t.farms.forEach((f, k) => {
+        if (!seen(f)) return;
+        farmland(farmstead(t, k));
+        cluster(t, f, farmHouses(t, f));
+      });
+    }
+    for (const t of o.tribes) {
+      if (t.population <= 0) continue;
+      const x = wrap(t.campX), y = t.campY;
+      const d = Math.hypot(x - cx, y - cy);
+      if (!near || d > Math.max(4, o.dist * 5)) continue;
+      const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
+      const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
+      this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)}`, () => drape(heights, x, y, ground, ground, true, [124, 106, 76], true));
+      if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)}`, () => drapeLanes(heights, x, y, plan.lanes, STREET));
+      farmland(t);
       // Plantes nées des graines jetées autour du camp.
       if (o.zoom >= 60 && t.volunteer > 0.03)
         for (let k = 0; k < Math.round(t.volunteer * 40); k++) {
@@ -338,16 +351,17 @@ export class Camp3D {
         M.compose(p, q, s);
         this.buildings.add(tradition, kind, M, colors, motif, light);
       };
-      const home = dwelling(t), size = HOME_SIZE[home] * (0.6 + 0.4 * Math.min(1, t.shelter));
+      const home = dwelling(t), size = HOME_SIZE[home];
+      if (plan.next && raising(t)) place(this.frameWork, x + plan.next.x, y + plan.next.y, size, size, size, plan.next.rot);
       plan.homes.forEach((h, n) => {
         // Pas deux maisons tout à fait pareilles : un peu plus haute ou plus claire.
         const v = hash(t.id * 13 + n, 1), v2 = hash(t.id * 13 + n, 2);
         build(home, x + h.x, y + h.y, size * h.size, h.rot, 0.94 + 0.16 * v2, 0.88 + 0.22 * v);
       });
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
-      fields.outskirts.forEach((h, n) => {
-        const v = hash(t.id * 13 + n, 4), big = size * h.size, fire = HEARTHS[h.kind];
-        build(h.kind, x + h.x, y + h.y, big, h.rot, 0.96 + 0.1 * v, 0.88 + 0.2 * v);
+      fieldPlan(t, o.tribes, waters, o.monuments).outskirts.forEach((h, n) => {
+        const v = hash(t.id * 13 + n, 4), big = (h.kind === 'moulin' ? MILL_SIZE : size) * h.size, fire = HEARTHS[h.kind];
+        build(h.kind, x + h.x, y + h.y, big, h.rot, (h.kind === 'moulin' ? 1 : 0.96 + 0.1 * v) * (h.built ?? 1), 0.88 + 0.2 * v);
         if (!fire || o.zoom < 30) return;
         // Le feu de l'atelier, et sa fumée : la raison pour laquelle il est à l'écart.
         const [fx, fy, fz, fs] = fire, c = Math.cos(h.rot), sn = Math.sin(h.rot);
