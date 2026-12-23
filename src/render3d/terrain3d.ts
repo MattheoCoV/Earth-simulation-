@@ -99,7 +99,10 @@ const TERRAIN_COLOR = /* glsl */ `
   // Taches de terre et d'herbe plus sèche.
   col = mix(col, col * vec3(1.22, 1.06, 0.78), smoothstep(0.45, 0.8, vnoise(vWPos.xz * 1.3 + 40.0)) * 0.5);
   // Forêts : le sol se couvre de houppiers sombres serrés les uns contre les autres.
-  float cover = texture2D(tCover, tuv).r;
+  vec4 cv = texture2D(tCover, tuv);
+  float cover = cv.r;
+  // Là où l'on a coupé : souches, broussailles, terre battue par la pluie.
+  col = mix(col, srgb(142.0, 118.0, 76.0) * (0.8 + 0.4 * vnoise(vWPos.xz * 6.0)), cv.g * smoothstep(0.25, 0.7, vnoise(vWPos.xz * 4.0 + 9.0)) * 0.6);
   float crowns = vnoise(vWPos.xz * 13.0 + 3.0) * 0.6 + vnoise(vWPos.xz * 29.0) * 0.4;
   float canopy = cover * smoothstep(0.62 - 0.45 * cover, 0.8 - 0.45 * cover, crowns) * (1.0 - smoothstep(60.0, 220.0, dist) * 0.6);
   col = mix(col, col * vec3(0.62, 0.7, 0.6), canopy);
@@ -174,6 +177,7 @@ export class Terrain3D {
   private readonly landTex: THREE.DataTexture;
   /** Incendies : flammes (rouge) et braises (vert) par case ; lissé entre les cases, il éclaire le sol en douceur. */
   private readonly fireTex: THREE.DataTexture;
+  private readonly cover: THREE.DataTexture;
   private fireSet: number[] = [];
   private readonly uLand = { value: 0 };
   private readonly uEdge = { value: 0 };
@@ -196,9 +200,9 @@ export class Terrain3D {
     this.data = new THREE.DataTexture(new Uint8Array(W * H * 4), W, H, THREE.RGBAFormat);
     this.landTex = new THREE.DataTexture(new Uint8Array(W * H * 4), W, H, THREE.RGBAFormat);
     this.landTex.colorSpace = THREE.SRGBColorSpace;
-    const cover = new THREE.DataTexture(coverPixels(world), W, H, THREE.RGBAFormat);
+    this.cover = new THREE.DataTexture(coverPixels(world), W, H, THREE.RGBAFormat);
     this.fireTex = new THREE.DataTexture(new Uint8Array(W * H * 4), W, H, THREE.RGBAFormat);
-    for (const t of [this.albedo, this.data, this.landTex, cover, this.fireTex]) {
+    for (const t of [this.albedo, this.data, this.landTex, this.cover, this.fireTex]) {
       t.wrapS = THREE.RepeatWrapping;
       t.wrapT = THREE.ClampToEdgeWrapping;
       // Les territoires se lisent case par case (les frontières sont calculées dans le shader).
@@ -208,7 +212,7 @@ export class Terrain3D {
     }
 
     const ground = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 });
-    patch(ground, { tAlbedo: { value: this.albedo }, tData: { value: this.data }, tLand: { value: this.landTex }, tCover: { value: cover }, tFire: { value: this.fireTex }, uLand: this.uLand, uEdge: this.uEdge, uEdgeW: this.uEdgeW, uVeil: this.uVeil }, (src) =>
+    patch(ground, { tAlbedo: { value: this.albedo }, tData: { value: this.data }, tLand: { value: this.landTex }, tCover: { value: this.cover }, tFire: { value: this.fireTex }, uLand: this.uLand, uEdge: this.uEdge, uEdgeW: this.uEdgeW, uVeil: this.uVeil }, (src) =>
       src
         .replace('#include <common>', '#include <common>\nuniform sampler2D tAlbedo, tData, tLand, tCover, tFire;\nuniform float uLand, uEdge, uEdgeW, uVeil;')
         .replace('#include <map_fragment>', TERRAIN_COLOR)
@@ -342,6 +346,12 @@ export class Terrain3D {
       d[o + 3] = world.elevation[i] < 0 ? c.seaIce[i] : 0;
     }
     this.data.needsUpdate = true;
+  }
+
+  /** Les forêts reculent ou reviennent. */
+  setWood(): void {
+    (this.cover.image.data as Uint8Array).set(coverPixels(this.world));
+    this.cover.needsUpdate = true;
   }
 
   /** Lueur des incendies : liste (case, flammes, braises). */
@@ -575,6 +585,7 @@ function coverPixels(world: World): Uint8Array {
     const b = world.biome[i] as Biome;
     const jitter = world.wood[i] / 255 / Math.max(0.02, BIOMES[b].wood);
     out[i * 4] = Math.min(1, (COVER[b] ?? 0) * jitter * (0.8 + 0.4 * world.moisture[i])) * 255;
+    if (world.forest) out[i * 4 + 1] = Math.max(0, world.forest[i] - world.wood[i]);
   }
   return out;
 }

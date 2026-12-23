@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FireFirst } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
 import { cohesion } from '../src/society/cohesion';
-import { Job, abandonTrades, countJob, dailyTrades, digWell, grainFor, grainLoss, jobSlots, performRaise } from '../src/society/trades';
+import { Job, abandonTrades, countJob, dailyTrades, digWell, grainFor, grainLoss, jobSlots, performRaise, performWork } from '../src/society/trades';
 
 /** Un village de n personnes qui sait bâtir, faire des pots et polir la pierre. */
 function village(n: number, grainEach: number) {
@@ -36,6 +36,20 @@ describe('greniers et métiers', () => {
     expect(countJob(rich.p, rich.t, Job.Potter)).toBeGreaterThan(0);
     expect(rich.m.filter((i) => rich.p.job[i]).length).toBeLessThanOrEqual(jobSlots(rich.t));
     expect(rich.told('premier')).toBe(true);
+  });
+
+  it('l’écriture ne se perd pas, mais elle reste l’affaire de peu de gens', () => {
+    const { sim, p, t, m } = village(120, 30);
+    const scribe = m.find((i) => p.age[i] === 25)!;
+    p.job[scribe] = Job.Scribe;
+    p.know.writing[scribe] = p.know.seal[scribe] = 0.9;
+    const readers = () => m.filter((i) => p.know.writing[i] >= 0.3).length;
+    for (let k = 0; k < 4000; k++) performWork(p, scribe, t, sim.world, sim.rng);
+    expect(readers()).toBeGreaterThan(1);
+    // Même quand tous ceux qui savent écrire ont un métier et des apprentis.
+    for (const i of m) if (p.know.writing[i] >= 0.3) p.job[i] = Job.Potter;
+    for (let k = 0; k < 4000; k++) for (const i of m) if (p.job[i]) performWork(p, i, t, sim.world, sim.rng);
+    expect(readers()).toBeLessThan(0.12 * t.population);
   });
 
   it('quand le grain manque, les métiers retournent aux champs', () => {

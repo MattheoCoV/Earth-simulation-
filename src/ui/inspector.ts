@@ -216,6 +216,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const trials: string[] = [];
   if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
   if (t.hardship.includes('froid')) trials.push(`<li>${icon('thermometer-snowflake', 18)}<span>Un hiver terrible s'est abattu sur elle.</span></li>`);
+  if (t.blaze > 0) trials.push(`<li>${icon('flame', 18)}<span>Le feu court d’un toit à l’autre${t.blaze > 0.5 ? ', et rien ne l’arrête' : ''}.</span></li>`);
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
   for (const w of t.pacts.wars) {
     const lead = w.score >= 0.75 ? 'Elle a l’avantage' : w.score <= -0.75 ? 'Elle est en train de perdre' : 'Personne n’a encore l’avantage';
@@ -275,6 +276,8 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const great = v.monuments.filter((k) => k.tribe === id), site = great.find((k) => k.built < 1 && !k.ruin), stand = great.filter((k) => k.built >= 1);
   if (stand.length) rows.push([stand.length > 1 ? 'Ses monuments' : stand[0].wonder ? 'Sa merveille' : 'Son monument', cap(listFr(stand.map((k) => `${escapeHtml(k.name)} (an ${tickToDate(k.done).year}${k.wonder && stand.length > 1 ? ', une merveille' : ''})`)))]);
   if (site) rows.push(['Monument', `${cap(escapeHtml(site.name))}, bâti à ${pct(site.built)}`]);
+  if (t.nearWood >= 0 && t.bare > 0.12) rows.push(['Ses forêts', `${t.nearWood < 0.15 ? 'Il n’en reste presque rien, et chaque fagot vient de très loin' : t.nearWood < 0.4 ? 'Elles ont reculé : une journée pour rapporter un fagot' : 'On commence à voir des souches tout autour'}${t.bare > 0.45 ? '. Les pentes nues perdent leur terre, et la rivière monte plus vite' : ''}`]);
+  if (t.tiles >= 0.1) rows.push(['Ses toits', t.tiles > 0.85 ? 'De tuiles presque partout : le feu n’y saute plus d’une maison à l’autre' : t.tiles > 0.45 ? 'Une bonne moitié de tuiles, le reste de paille' : 'De paille pour la plupart, et les premières tuiles']);
   if (t.site && t.site !== 'monument') rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall, moulin: t.mill.built, canal: t.water.canal, égouts: t.water.drains, aqueduc: t.water.aqueduct }[t.site])}`]);
   const wa = t.water;
   if (wa.canal >= 0.3)
@@ -311,6 +314,16 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (learnt.length) rows.push(['Ses livres', `<ul class="laws">${learnt.map((x) => `<li>${cap(ARTS[x.art].about)} : ${ARTS[x.art].steps.slice(0, x.steps).map(([s]) => s).join(', ')}${x.art === 'terre' && le.girth ? ` <span class="sub">(${le.girth.toLocaleString('fr-FR')} jours de marche pour en faire le tour)</span>` : ''}</li>`).join('')}</ul>`]);
   const fe = t.festival;
   if (fe.games) rows.push(['Ses jeux', `<ul class="laws"><li>Tous les quatre ans : ${fe.games.held > 1 ? `${fe.games.held} fois` : 'une seule fois'} jusqu’ici, avec ${fe.games.villages} villages${fe.games.held > 1 ? ' la dernière' : ''}</li>${fe.games.winners.map((w) => `<li>${cap(w.event)} : <button class="person-link" data-person="${w.who}">${w.name}</button> <span class="sub">(${v.tribes[w.tribe].name})</span></li>`).join('')}</ul>`]);
+  if (t.songs.length)
+    rows.push([
+      t.songs.length > 1 ? 'Ce qu’on y chante' : 'Son chant',
+      `<ul class="laws">${t.songs
+        .map((s) => {
+          const tale = s.hostile ? `où ${escapeHtml(s.hero)}, de la tribu ${escapeHtml(s.from)}, est le méchant de l’histoire` : `${escapeHtml(s.hero)}${s.own ? '' : `, de la tribu ${escapeHtml(s.from)}`}, ${escapeHtml(s.deed)}`;
+          return `<li>« ${cap(escapeHtml(s.title))} » : ${tale}${s.twist ? `. Aujourd’hui, ${s.twist}` : ''}${s.written ? '. Mis par écrit' : ''}${s.peoples > 1 ? ` <span class="sub">(${s.peoples} peuples le chantent)</span>` : ''}</li>`;
+        })
+        .join('')}</ul>`,
+    ]);
   if (fe.wins) rows.push(['Ses champions', `${fe.wins} victoire${fe.wins > 1 ? 's' : ''} aux grands jeux`]);
   const mv = t.moving, folk = (list: [number, number][]) => `${list.slice(0, 4).map(([k, n]) => `${n} de la tribu ${nameOf(k)}`).join(', ')}${list.length > 4 ? '…' : ''}`;
   const many = mv.from.reduce((s, [, n]) => s + n, 0), gone = mv.gone.reduce((s, [, n]) => s + n, 0);
@@ -433,8 +446,8 @@ function hamletList(hamlets: PeopleView['tribes'][number]['hamlets']): string {
   return cap(listFr([...kinds].map(([what, n]) => (n === 1 ? `${what.startsWith('mine') ? 'une' : 'un'} ${what}` : `${COUNT[n] ?? n} ${what.replace(/^mine/, 'mines')}`))));
 }
 
-const NEED_TEXT: Record<Need, string> = { nourriture: 'la nourriture', eau: 'l’eau', toit: 'de quoi bâtir des maisons', vêtements: 'les peaux contre le froid', outils: 'de quoi faire des outils', sel: 'le sel', métal: 'le métal pour ses forges' };
-const HAMLET_TEXT: Record<Need, string> = { nourriture: 'pour chasser et cueillir', eau: 'près de l’eau', toit: 'pour couper du bois', vêtements: 'pour les peaux', outils: 'pour la pierre', sel: 'pour le sel', métal: 'pour le métal' };
+const NEED_TEXT: Record<Need, string> = { nourriture: 'la nourriture', eau: 'l’eau', toit: 'de quoi bâtir des maisons', vêtements: 'les peaux contre le froid', outils: 'de quoi faire des outils', bois: 'le bois', sel: 'le sel', métal: 'le métal pour ses forges' };
+const HAMLET_TEXT: Record<Need, string> = { nourriture: 'pour chasser et cueillir', eau: 'près de l’eau', toit: 'pour couper du bois', vêtements: 'pour les peaux', outils: 'pour la pierre', bois: 'de bûcherons', sel: 'pour le sel', métal: 'pour le métal' };
 const MINE_TEXT: Record<Ore, string> = { copper: 'mine de cuivre', tin: 'mine d’étain', iron: 'mine de fer', salt: 'où l’on récolte le sel' };
 
 const days = (n: number) => `${Math.max(1, n)} jour${n > 1 ? 's' : ''}`;
@@ -479,6 +492,7 @@ export function renderLegend(slowForBattles = true): string {
     <h3>Ce qu'elle traverse</h3>
     <ul class="legend warn">
       ${row(icon('swords', 16), 'En guerre.')}
+      ${row(icon('flame', 16), 'Un incendie court dans ses rues.')}
       ${row(icon('biohazard', 16), 'Une fièvre court dans le camp.')}
       ${row(icon('thermometer-sun', 16), 'Une grande sécheresse.')}
       ${row(icon('thermometer-snowflake', 16), 'Un hiver terrible.')}
@@ -502,6 +516,8 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('wheat', 16), 'Au bord d’une rivière : un moulin à eau, dont la roue s’arrête quand l’eau est basse ou gelée. Près du grenier : une meule tournée par un âne. Sur les chemins, des charrettes tirées par des bœufs, une fois la roue inventée.')}
       ${row(line('rgb(74,132,158)', false), 'Autour des champs, les canaux qui partent de la rivière, bruns quand ils sont à sec. Une terre trop arrosée blanchit de sel. Sur des arches de pierre : un aqueduc, d’une source à la cité.')}
       ${row(icon('landmark', 16), 'Près d’une grande cité : un monument, bâti en plusieurs années. Tombeau, maison d’un dieu, phare, lieu d’assemblée ou gardien, selon ce qui compte pour elle ; sa forme vient du pays : pyramides et sphinx au désert, kourganes dans la steppe, temples de bois au nord… Il reste en ruine quand elle disparaît.')}
+      ${row(line('rgb(158,138,84)', false), 'Autour d’une grande ville, une clairière et des souches : on a coupé plus vite que la forêt ne repousse. Elle revient si on la laisse tranquille.')}
+      ${row(icon('house', 16), 'Des toits rouges parmi les toits de paille : des tuiles, que l’on apprend à cuire après un grand incendie.')}
       ${row(icon('landmark', 16), 'Un stade, un hippodrome ou un cercle de lutte : là où se tiennent de grands jeux, tous les quatre ans.')}
       ${row(icon('flame', 16), 'Des gens qui tournent autour du feu, le soir : la fête des moissons, une fois le grain rentré.')}
       ${row(icon('users', 16), 'Des gens assis en demi-cercle près du feu, le matin : un conseil, ou l’assemblée des citoyens.')}

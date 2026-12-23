@@ -37,6 +37,7 @@ export const INVENTION_IDS = [
   'aqueduct',
   'weave',
   'brew',
+  'tile',
 ] as const;
 
 /** Les savoirs de métier : ils ne s'apprennent ni en regardant ni au coin du feu, mais d'un maître à son apprenti (voir society/trades.ts). */

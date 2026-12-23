@@ -61,6 +61,7 @@ export function burnCamps(p: People, fire: Fire, chronicle: Chronicle, tick: num
     if (village) flame *= 0.85 - 0.3 * tillage(t) - Math.min(0.2, t.population / 500);
     if (flame < 0.4) continue;
     t.lastBurn = tick;
+    if (village) t.lastBlaze = tick;
     const lost: string[] = [];
     if (t.shelter > 0.1) lost.push('les abris');
     if (t.granary > 0.5) lost.push('le grenier');

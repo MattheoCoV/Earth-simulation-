@@ -23,8 +23,8 @@ import { pipedWater } from './water';
 /**
  * Ce qui manque à une communauté, et ce qu'elle décide d'y faire.
  *
- * Une bande, un village ou une cité ressent sept besoins : manger, boire, se loger, se couvrir, s'outiller, et, une fois
- * installée, trouver du sel et du métal pour ses forges.
+ * Une bande, un village ou une cité ressent huit besoins : manger, boire, se loger, se couvrir, s'outiller, et, une fois
+ * installée, trouver du bois quand la forêt a trop reculé, du sel, et du métal pour ses forges.
  * Quand l'un d'eux n'est plus couvert, la même question se pose toujours, et chacun y répond selon ce qu'il a
  * autour de lui et selon le caractère de ceux qui décident :
  * - s'étendre : un village fonde un hameau là où se trouve ce qui lui manque, sur une terre libre ;
@@ -37,9 +37,9 @@ import { pipedWater } from './water';
  * chose ; si elle a marché, on y reviendra plus volontiers, et les tribus nées de celle-ci aussi.
  */
 
-export type Need = 'nourriture' | 'eau' | 'toit' | 'vêtements' | 'outils' | 'sel' | 'métal';
+export type Need = 'nourriture' | 'eau' | 'toit' | 'vêtements' | 'outils' | 'bois' | 'sel' | 'métal';
 export type Way = 'étendre' | 'échanger' | 'conquérir';
-export const NEEDS: Need[] = ['nourriture', 'eau', 'toit', 'vêtements', 'outils', 'sel', 'métal'];
+export const NEEDS: Need[] = ['nourriture', 'eau', 'toit', 'vêtements', 'outils', 'bois', 'sel', 'métal'];
 
 export interface Answer {
   way: Way;
@@ -70,7 +70,7 @@ export interface Hamlet {
 export function freshNeeds() {
   return {
     /** Force de chaque manque, 0 (rien ne manque) .. 1 (c'est grave), lissée sur quelques semaines. */
-    wants: { nourriture: 0, eau: 0, toit: 0, vêtements: 0, outils: 0, sel: 0, métal: 0 } as Record<Need, number>,
+    wants: { nourriture: 0, eau: 0, toit: 0, vêtements: 0, outils: 0, bois: 0, sel: 0, métal: 0 } as Record<Need, number>,
     answers: {} as Partial<Record<Need, Answer>>,
     /** Ce que l'expérience a appris : confiance dans chaque réponse (1 au départ). */
     lessons: { étendre: 1, échanger: 1, conquérir: 1 } as Record<Way, number>,
@@ -119,6 +119,9 @@ const knowsRoofs = (t: Tribe) => (t.fireFirsts & FireFirst.Shelter) !== 0;
 const lacksSalt = (t: Tribe) => (isVillage(t) && !t.lodes.includes('salt') ? 0.5 * clamp01(1 - t.ores.salt / (SALT_GOAL * Math.max(1, t.population))) : 0);
 const lacksMetal = (t: Tribe) => (isVillage(t) && missingOre(t) && needsArms(t) ? (t.atWar.length ? 0.75 : 0.5) : 0);
 
+/** Plus un arbre à portée, et le tas du village est bas. Un hameau se débrouille avec des branches ; une ville, non. */
+const lacksWood = (t: Tribe) => (isVillage(t) && t.nearWood >= 0 ? 0.65 * clamp01((0.32 - t.nearWood) / 0.22) * clamp01((t.population - 40) / 80) * clamp01(1.3 - t.wood / (WOOD_GOAL * Math.max(1, t.population))) : 0);
+
 /** Force de chaque manque aujourd'hui. */
 export function lacks(p: People, t: Tribe, world: World, climate: Climate): Record<Need, number> {
   const m = (p.members[t.id] ?? []).filter((i) => p.alive[i]);
@@ -132,7 +135,7 @@ export function lacks(p: People, t: Tribe, world: World, climate: Climate): Reco
   }
   const here = tileAt(world, t.campX, t.campY);
   // Le bois des environs, ou la terre à bâtir pour qui connaît l'argile.
-  const timber = Math.max(world.wood[here] / 255, t.found.includes('pottery') ? 0.3 : 0);
+  const timber = Math.max(t.nearWood >= 0 ? t.nearWood : world.wood[here] / 255, t.found.includes('pottery') ? 0.3 : 0);
   const builds = knowsRoofs(t);
   return {
     // La faim d'aujourd'hui, ou celle qu'on voit venir quand la terre porte déjà trop de monde.
@@ -144,6 +147,7 @@ export function lacks(p: People, t: Tribe, world: World, climate: Climate): Reco
     // Qui ne sait pas encore se couvrir d'une peau ne pense pas à en chercher.
     vêtements: !(t.fireFirsts & FireFirst.Clothes) ? 0 : Math.max(clamp01((cold - 0.2) / 0.3), climate.temperature[here] < 6 ? 0.8 * clamp01(bare * 1.4 - 0.4) : 0),
     outils: t.fireFirsts & FireFirst.Tool && !nearestStone(world, here) ? 0.8 * clamp01((unarmed / Math.max(1, adults) - t.tools / Math.max(1, adults)) * 1.3 - 0.3) : 0,
+    bois: lacksWood(t),
     sel: lacksSalt(t),
     métal: lacksMetal(t),
   };
@@ -161,6 +165,7 @@ export function richness(need: Need, t: Tribe, tile: number, world: World, clima
     case 'eau':
       return climate.water[tile] >= WATER_MIN ? 0.4 + 0.6 * (climate.water[tile] / 255) : 0;
     case 'toit':
+    case 'bois':
       return world.wood[tile] / 255;
     case 'vêtements':
       return clamp01(climate.game[tile]);
@@ -218,7 +223,7 @@ export function spare(p: People, t: Tribe, need: Need, world: World, climate: Cl
       return climate.water[here] >= 80 ? 1 : 0;
     case 'toit':
       if (seeker && !knowsRoofs(seeker)) return knowsRoofs(t) ? 1 : 0;
-      return t.shelter > 0.3 ? clamp01((world.wood[here] - 90) / 80) : 0;
+      return t.shelter > 0.3 ? clamp01(((t.nearWood >= 0 ? 255 * t.nearWood : world.wood[here]) - 90) / 80) : 0;
     case 'vêtements': {
       let hides = 0;
       for (const i of p.members[t.id] ?? []) if (p.alive[i] && p.clothes[i] > 0.3) hides += p.hides[i];
@@ -226,6 +231,8 @@ export function spare(p: People, t: Tribe, need: Need, world: World, climate: Cl
     }
     case 'outils':
       return clamp01(Math.max((t.tools / n - 0.12) * 5, t.fireFirsts & FireFirst.Tool && nearestStone(world, here) ? 0.6 : 0));
+    case 'bois':
+      return clamp01(((t.nearWood >= 0 ? t.nearWood : world.wood[here] / 255) - 0.45) / 0.25);
     case 'sel':
       return t.lodes.includes('salt') ? 1 : clamp01(t.ores.salt / n - 0.4);
     case 'métal': {
@@ -273,12 +280,14 @@ const SMALL = 0.25;
 
 /** Ce qu'il faut pour dix jours, et ce que cela vaut en nourriture. */
 function lot(A: Tribe, need: Need): number {
-  return { nourriture: RATION * ROUND * A.population * 0.6, eau: 0.1 * A.population, toit: 0.15 * A.population, vêtements: 4, outils: 4, sel: 0.03 * A.population, métal: METAL_LOT * 1.5 }[need];
+  return { nourriture: RATION * ROUND * A.population * 0.6, eau: 0.1 * A.population, toit: 0.15 * A.population, vêtements: 4, outils: 4, bois: 0.12 * A.population, sel: 0.03 * A.population, métal: METAL_LOT * 1.5 }[need];
 }
 
 /** Ce qu'un convoi apporte de métal, en armes à forger ; et ce qu'un village aime avoir de sel par personne. */
 const METAL_LOT = 5;
 const SALT_GOAL = 0.3;
+/** Le bois qu'un village aime avoir au tas, par personne, en charges ; ce qu'un convoi ou un hameau lui en apporte ; et au-delà de quoi on n'abat plus. */
+const WOOD_GOAL = 0.35, WOOD_LOT = 0.15, WOOD_ROOM = 1.2;
 const oreLoad = (t: Tribe, ore: Ore) => METAL_LOT * (recipeOf(t)[ore] ?? 0);
 
 /** Ce que l'on reçoit arrive chez ceux qui en manquent le plus. */
@@ -294,7 +303,8 @@ function receive(p: People, A: Tribe, need: Need, tick: number, strength = 1): v
   } else if (need === 'outils') {
     const empty = grown(p, A).sort((a, b) => p.tool[a] - p.tool[b]);
     for (const i of empty.slice(0, Math.round(2 * strength))) p.tool[i] = 1;
-  } else if (need === 'sel') A.ores.salt += 0.12 * A.population * strength;
+  } else if (need === 'bois') A.wood = Math.max(A.wood, Math.min(WOOD_ROOM * A.population, A.wood + WOOD_LOT * A.population * strength));
+  else if (need === 'sel') A.ores.salt += 0.12 * A.population * strength;
   else if (need === 'métal') {
     const ore = missingOre(A);
     if (ore) A.ores[ore] += oreLoad(A, ore) * strength;
@@ -400,6 +410,7 @@ const LACK: Record<Need, { why: string; what: string; place: string }> = {
   toit: { why: 'nous n’avons plus de bois pour nos maisons alors qu’ils ont des forêts', what: 'du bois pour ses maisons', place: 'une forêt' },
   vêtements: { why: 'nous avons froid alors que leur pays est plein de bêtes à fourrure', what: 'des peaux contre le froid', place: 'un pays de gibier' },
   outils: { why: 'nous n’avons plus de quoi faire nos outils alors qu’ils en ont', what: 'de quoi faire ses outils', place: 'un affleurement de bonne pierre' },
+  bois: { why: 'il ne nous reste que des souches alors qu’ils ont encore des forêts', what: 'du bois', place: 'une forêt' },
   sel: { why: 'nous manquons de sel alors qu’ils ont une source salée', what: 'du sel', place: 'du sel' },
   métal: { why: 'nos forges s’éteignent alors qu’ils ont une mine', what: 'du métal pour ses forges', place: 'un filon' },
 };
@@ -567,6 +578,8 @@ function trade(p: People, A: Tribe, need: Need, a: Answer, world: World, climate
   } else {
     if (need === 'vêtements') takeHides(p, B);
     if (need === 'outils') B.tools = Math.max(0, B.tools - 1);
+    // Les arbres sont abattus chez celui qui les vend.
+    if (need === 'bois') B.felling += WOOD_LOT * A.population * Math.max(0.5, share);
     // Qui a la mine en tire de nouveau ; les autres donnent ce qu'ils ont en réserve.
     const ore = need === 'sel' ? 'salt' : need === 'métal' ? missingOre(A) : '';
     if (ore && !B.lodes.includes(ore)) B.ores[ore] = Math.max(0, B.ores[ore] - share * (ore === 'salt' ? 0.12 * A.population : oreLoad(A, ore)));

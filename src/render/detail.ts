@@ -53,6 +53,8 @@ const FLORA: Partial<Record<Biome, Flora>> = {
   [Biome.Beach]: { rocks: 1 },
 };
 
+/** En dessous de cette différence de bois (sur 255), on ne redessine pas. */
+const WOOD_STEP = 18;
 const KINDS: SpriteKind[] = ['broadleaf', 'rainforest', 'dryforest', 'conifer', 'acacia', 'bush', 'tundra', 'grass', 'drygrass', 'rock'];
 
 export class DetailLayer {
@@ -70,6 +72,9 @@ export class DetailLayer {
   // Par case : couverture d'arbres (et maximum autour), type d'arbre, rayon, herbe, rochers, désert.
   private cover = new Float32Array(0);
   private coverMax = new Float32Array(0);
+  /** La couverture d'avant les haches, et le bois debout quand on a dessiné chaque case. */
+  private coverOld = new Float32Array(0);
+  private drawnWood = new Uint8Array(0);
   private treeKind = new Int8Array(0);
   private treeR = new Float32Array(0);
   private grassN = new Float32Array(0);
@@ -86,6 +91,8 @@ export class DetailLayer {
     const n = W * H;
     this.cover = new Float32Array(n);
     this.coverMax = new Float32Array(n);
+    this.coverOld = new Float32Array(n);
+    this.drawnWood = world.wood.slice();
     this.treeKind = new Int8Array(n).fill(-1);
     this.treeR = new Float32Array(n);
     this.grassN = new Float32Array(n);
@@ -98,9 +105,8 @@ export class DetailLayer {
       const f = FLORA[world.biome[i] as Biome];
       if (!f) continue;
       if (f.tree) {
-        // Plus de bois = forêt plus dense ; un peu plus dense là où il pleut plus.
-        const jitter = world.wood[i] / 255 / Math.max(0.02, BIOMES[world.biome[i] as Biome].wood);
-        this.cover[i] = Math.min(1, (f.cover ?? 0) * jitter * (0.8 + 0.4 * world.moisture[i]));
+        this.coverOld[i] = this.coverOf(i, (world.forest ?? world.wood)[i]);
+        this.cover[i] = this.coverOf(i, world.wood[i]);
         this.treeKind[i] = KINDS.indexOf(f.tree);
         this.treeR[i] = f.r ?? 0.04;
       }
@@ -117,10 +123,37 @@ export class DetailLayer {
         for (let dy = -1; dy <= 1; dy++) {
           const yy = y + dy;
           if (yy < 0 || yy >= H) continue;
-          for (let dx = -1; dx <= 1; dx++) m = Math.max(m, this.cover[yy * W + ((x + dx + W) % W)]);
+          for (let dx = -1; dx <= 1; dx++) m = Math.max(m, this.coverOld[yy * W + ((x + dx + W) % W)]);
         }
         this.coverMax[y * W + x] = m;
       }
+  }
+
+  /** Plus de bois = forêt plus dense ; un peu plus dense là où il pleut plus. */
+  private coverOf(i: number, wood: number): number {
+    const world = this.world!, biome = world.biome[i] as Biome;
+    return Math.min(1, ((FLORA[biome]?.cover ?? 0) * (wood / 255 / Math.max(0.02, BIOMES[biome].wood))) * (0.8 + 0.4 * world.moisture[i]));
+  }
+
+  /** On a coupé des arbres, ou ils ont repoussé : les morceaux de carte où cela se voit sont à redessiner. Répond s'il y en a. */
+  setWood(): boolean {
+    const world = this.world;
+    if (!world) return false;
+    const W = world.width, stale: [number, number][] = [];
+    for (let i = 0; i < world.wood.length; i++) {
+      if (Math.abs(world.wood[i] - this.drawnWood[i]) < WOOD_STEP) continue;
+      this.drawnWood[i] = world.wood[i];
+      this.cover[i] = this.coverOf(i, world.wood[i]);
+      stale.push([i % W, (i / W) | 0]);
+    }
+    if (!stale.length) return false;
+    for (const [key, e] of this.cache) {
+      const wcx = key % 65536, rest = (key - wcx) / 65536, cy = rest % 4096, cs = CHUNK / LODS[(rest - cy) / 4096];
+      // Une case déborde sur ses voisines, dont les arbres se clairsement aussi.
+      const near = stale.some(([x, y]) => y + 1.7 > cy * cs && y - 0.7 < (cy + 1) * cs && [-W, 0, W].some((s) => x + s + 1.7 > wcx * cs && x + s - 0.7 < (wcx + 1) * cs));
+      if (near) this.spare.push(e.c), this.cache.delete(key);
+    }
+    return true;
   }
 
   /** Recopie (et prépare au besoin) les morceaux visibles. */
@@ -310,7 +343,13 @@ export class DetailLayer {
         const r = R * (0.75 + hash(i, 25000 + k) * 0.5);
         if (!inside(x, y, r * 1.7)) continue;
         const want = this.coverAt(x, y) * (0.45 + 1.1 * this.noise(x * 2.5, y * 2.5));
-        if (hash(i, 35000 + k) * cmax >= want || this.elevAt(x, y) < 16 || water.isWet(x, y, r * 0.4)) continue;
+        const draw = hash(i, 35000 + k) * cmax;
+        if (draw >= want) {
+          // Un arbre se dressait ici : il n'en reste parfois que la souche.
+          if (lod >= 96 && draw < this.sample(this.coverOld, x, y) * (0.45 + 1.1 * this.noise(x * 2.5, y * 2.5)) && hash(i, 55000 + k) < 0.4 && this.elevAt(x, y) >= 16 && !water.isWet(x, y, r * 0.4)) stump(g, x, y, r * 0.2);
+          continue;
+        }
+        if (this.elevAt(x, y) < 16 || water.isWet(x, y, r * 0.4)) continue;
         stamp(set[(hash(i, 45000 + k) * set.length) | 0], x, y, r);
       }
     });
@@ -367,7 +406,7 @@ export class DetailLayer {
       if (yy < 0 || yy >= H) continue;
       for (let dx = -1; dx <= 1; dx++) {
         const j = yy * W + ((x + dx + W) % W);
-        if (this.treeKind[j] >= 0 && this.cover[j] > bc) (bc = this.cover[j]), (best = j);
+        if (this.treeKind[j] >= 0 && this.coverOld[j] > bc) (bc = this.coverOld[j]), (best = j);
       }
     }
     return best;
@@ -399,6 +438,16 @@ export class DetailLayer {
     const tx = smooth(x - x0), ty = smooth(y - y0);
     const h = (a: number, b: number) => hash((((a % P) + P) % P) + 1, b + 99991);
     return (h(x0, y0) * (1 - tx) + h(x0 + 1, y0) * tx) * (1 - ty) + (h(x0, y0 + 1) * (1 - tx) + h(x0 + 1, y0 + 1) * tx) * ty;
+  }
+}
+
+/** Une souche : le bois clair de la coupe, l'écorce autour, un peu d'ombre. */
+function stump(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  for (const [dx, k, color] of [[0.35, 1.25, 'rgba(24,20,12,0.35)'], [0, 1.1, 'rgb(92,70,46)'], [0, 0.72, 'rgb(186,150,102)']] as const) {
+    g.fillStyle = color;
+    g.beginPath();
+    g.ellipse(x + dx * r, y + dx * r, r * k, r * k * 0.85, 0, 0, Math.PI * 2);
+    g.fill();
   }
 }
 

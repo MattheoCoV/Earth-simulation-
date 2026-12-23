@@ -10,6 +10,7 @@ import { GUILD, INVENTION_IDS, type Invention } from './invention-ids';
 import { trafficOf } from '../society/seafaring';
 import { meadow } from '../society/war';
 import { dryness } from '../society/water';
+import { singed } from '../society/cityfire';
 import { KNOWS, learn, skill, teach, type Skill } from './learning';
 import { describeTraits } from './personality';
 
@@ -36,6 +37,7 @@ interface Ctx {
   world: World;
   climate: Climate;
   tile: number;
+  tick: number;
   W: number;
 }
 
@@ -507,6 +509,19 @@ export const INVENTIONS: Def[] = [
     first: (w, t) => `Il a plu dans une jarre de grain oubliée, et cela mousse. ${w} goûte, rit, et appelle les autres : la tribu ${t} connaît la bière.`,
     lost: 'faire de la bière',
   },
+  {
+    id: 'tile',
+    verb: 'cuire des tuiles',
+    thing: 'des toits de tuiles',
+    needs: ['pottery', 'build'],
+    during: ['Build', 'Work', 'Idle'],
+    // Il faut avoir vu la paille brûler et l'argile cuite rester debout ; on y pense dans les années qui suivent un grand feu.
+    where: (c) => (atCamp(c) && atKiln(c) && c.tribe.population >= 60 && isVillage(c.tribe) ? (singed(c.tribe, c.tick) ? 1 : 0) : 0),
+    rate: 2e-06,
+    deed: 'a posé le premier toit de tuiles',
+    first: (w, t) => `Après le feu, dans les cendres, il ne reste debout que le four du potier. ${w} aplatit de l'argile, la cuit, et en couvre un toit : la tribu ${t} sait faire des tuiles.`,
+    lost: 'cuire des tuiles',
+  },
 ];
 
 const BY_ID = new Map(INVENTIONS.map((d) => [d.id, d]));
@@ -564,7 +579,7 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
       continue;
     }
     if (!d.rate || !needs.every((n) => n[i] >= KNOWS)) continue;
-    c ??= { p, i, tribe, world, climate, tile, W: world.width };
+    c ??= { p, i, tribe, world, climate, tile, tick, W: world.width };
     const w = d.where(c);
     if (w <= 0) continue;
     if (rng.chance(d.rate * w * (0.3 + p.curiosity[i]))) discover(p, i, tribe, d, chronicle, tick, rng);

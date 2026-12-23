@@ -56,7 +56,8 @@ function sendClimate(s: Simulation) {
   const range = s.people.land ? packRange(s.people.land) : new Int16Array(s.world.width * s.world.height).fill(-1);
   const day = s.tick / 24;
   const anomalies = s.anomalies.list.map((a) => ({ kind: a.kind, x: a.x, y: a.y, radius: a.radius, s: s.anomalies.strengthAt(a, a.x, a.y, day) }));
-  post({ type: 'climate', seed: s.seed, tick: s.tick, climate, burnt, land, range, anomalies }, [...Object.values(climate).map((a) => a.buffer), burnt.buffer, land.buffer, range.buffer]);
+  const wood = s.world.wood.slice();
+  post({ type: 'climate', seed: s.seed, tick: s.tick, climate, burnt, wood, land, range, anomalies }, [...Object.values(climate).map((a) => a.buffer), burnt.buffer, wood.buffer, land.buffer, range.buffer]);
 }
 
 function sendWorld(s: Simulation, page?: Page) {
@@ -75,6 +76,7 @@ function sendWorld(s: Simulation, page?: Page) {
     wood: w.wood.slice(),
     stone: w.stone.slice(),
     freshwater: w.freshwater.slice(),
+    forest: w.forest?.slice(),
   };
   const transfer = [terrain.data.buffer, ...Object.values(world).filter((v) => ArrayBuffer.isView(v)).map((v) => (v as Uint8Array).buffer)];
   post({ type: 'world', seed: s.seed, world, terrain, terrainScale: TERRAIN_SCALE, page }, transfer);

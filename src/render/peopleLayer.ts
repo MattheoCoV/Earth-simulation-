@@ -5,6 +5,7 @@ import type { Biome } from '../world/biomes';
 import type { Waterways } from '../world/waterways';
 import { type Kind, dwelling } from './buildings';
 import { drawBuilding } from './building-sprites';
+import { blazeOf, blazing, burningHomes, hasTiles } from './cityfire';
 import { tribePalette } from './materials';
 import { drawAqueduct, drawDitches, salted } from './canals';
 import { farmstead, fieldPlan, isSown, plotColor } from './fields';
@@ -50,6 +51,8 @@ export interface PeopleScene {
   time: number;
   /** Tentes, feux et béliers des armées qui campent. */
   things?: CampThing[];
+  /** L'heure de la machine : un feu de ville reste visible un moment (voir cityfire.ts). */
+  now?: number;
 }
 
 const rgb = (c: [number, number, number], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -324,10 +327,10 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
     if (offscreen(cam, sx, sy, (t.reach + 1.3) * z)) continue;
     if (z >= CAMP_ZOOM) {
-      const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), home = dwelling(t);
-      const stand = (kind: Kind, bx: number, by: number, size: number, rot: number, built = 1) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, colors, sx + bx * z, sy + by * z, size * z, rot, built) });
+      const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), home = dwelling(t), tiles = t.tiles > 0 ? tribePalette(t, s.biomeAt(t.campX, t.campY), true) : colors;
+      const stand = (kind: Kind, bx: number, by: number, size: number, rot: number, built = 1, look = colors) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, look, sx + bx * z, sy + by * z, size * z, rot, built) });
       const size = HOME_SIZE;
-      plan.homes.forEach((h) => stand(home, h.x, h.y, size * h.size, h.rot));
+      plan.homes.forEach((h, n) => stand(home, h.x, h.y, size * h.size, h.rot, 1, hasTiles(t, n) ? tiles : colors));
       // La maison en chantier : sa charpente.
       const site = plan.next;
       if (site && raising(t)) items.push({ y: sy + site.y * z, draw: () => framework(ctx, sx + site.x * z, sy + site.y * z, size * site.size * z) });
@@ -343,7 +346,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       else if (t.food > 0.05) items.push({ y: sy + PILE[1] * z, draw: () => pile(ctx, sx + PILE[0] * z, sy + PILE[1] * z, z, t) });
       if (t.grain > 0.05) items.push({ y: sy + BASKETS[1] * z, draw: () => baskets(ctx, sx + BASKETS[0] * z, sy + BASKETS[1] * z, z, t) });
       if (t.well) items.push({ y: sy + WELL[1] * z, draw: () => well(ctx, sx + WELL[0] * z, sy + WELL[1] * z, z) });
-      if (t.hall >= 0.7) stand(t.hallKind === 'temple' ? 'temple' : 'palais', HALL[0], HALL[1], 0.15, -0.7);
+      if (t.hall >= 0.7) stand(t.hallKind === 'temple' ? 'temple' : 'palais', HALL[0], HALL[1], 0.15, -0.7, 1, t.tiles > 0.2 ? tiles : colors);
       else if (t.hall > 0.02) items.push({ y: sy + HALL[1] * z, draw: () => framework(ctx, sx + HALL[0] * z, sy + HALL[1] * z, 0.15 * z) });
       if (t.polity.laws.length) items.push({ y: sy + STELE[1] * z, draw: () => drawStele(ctx, sx + STELE[0] * z, sy + STELE[1] * z, z, t) });
       for (const m of stalls(t, s.waters)) items.push({ y: sy + m.y * z, draw: () => drawStall(ctx, sx + m.x * z, sy + m.y * z, z, m) });
@@ -846,6 +849,44 @@ export function drawGlows(ctx: CanvasRenderingContext2D, s: PeopleScene, torches
     else drawFlame(ctx, sx, sy - 0.02 * z, 0.035 * z, t.campFire, s.time);
   }
   for (const g of torches) drawFlame(ctx, g.x, g.y, g.size, 0.8, s.time);
+  drawBlazes(ctx, s);
+}
+
+/** Une ville qui brûle : une lueur de loin, des flammes sur chaque toit de près. */
+function drawBlazes(ctx: CanvasRenderingContext2D, s: PeopleScene): void {
+  if (s.now === undefined || !blazing()) return;
+  const { cam, v, worldW } = s, z = cam.zoom;
+  for (const t of v.tribes) {
+    const f = blazeOf(t, s.now);
+    if (f <= 0 || t.population <= 0) continue;
+    const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
+    if (offscreen(cam, sx, sy, (t.reach + 1) * z)) continue;
+    if (z < CAMP_ZOOM) {
+      drawFlame(ctx, sx, sy, Math.max(9, 0.4 * z) * (0.7 + 0.5 * f), 1, s.time);
+      continue;
+    }
+    burningHomes(t, villagePlan(t, s.waters), f).forEach((h, n) => {
+      for (let k = 0; k < 3; k++) {
+        const x = sx + (h.x + (hash(n * 5 + k, 31) - 0.5) * 0.05) * z, y = sy + (h.y - 0.02 - 0.03 * hash(n * 5 + k, 32)) * z;
+        const flick = 0.7 + 0.3 * Math.sin(s.time * 0.018 + n * 2.1 + k * 1.9);
+        tongue(ctx, x, y, (0.03 + 0.03 * hash(n * 5 + k, 33)) * z * flick * (0.7 + 0.4 * f));
+      }
+      if (n % 3 === 0) drawFlame(ctx, sx + h.x * z, sy + (h.y - 0.02) * z, 0.07 * z, 0.6, s.time + n * 97);
+    });
+  }
+}
+
+/** Une langue de feu, claire au cœur. */
+function tongue(ctx: CanvasRenderingContext2D, x: number, y: number, h: number): void {
+  for (const [k, color] of [[1, 'rgba(236,92,22,0.85)'], [0.6, 'rgba(255,190,70,0.9)'], [0.3, 'rgba(255,240,190,0.95)']] as const) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x - 0.32 * h * k, y);
+    ctx.quadraticCurveTo(x - 0.34 * h * k, y - 0.45 * h * k, x, y - h * k);
+    ctx.quadraticCurveTo(x + 0.34 * h * k, y - 0.45 * h * k, x + 0.32 * h * k, y);
+    ctx.quadraticCurveTo(x, y + 0.16 * h * k, x - 0.32 * h * k, y);
+    ctx.fill();
+  }
 }
 
 /** Une petite flamme lumineuse (feu de camp, branche portée). */
@@ -868,6 +909,23 @@ export function drawSmoke(ctx: CanvasRenderingContext2D, s: PeopleScene): void {
   const { cam, v, worldW } = s;
   const z = cam.zoom;
   if (z < CAMP_ZOOM) return;
+  if (s.now !== undefined && blazing())
+    for (const t of v.tribes) {
+      const f = blazeOf(t, s.now);
+      if (f <= 0 || t.population <= 0) continue;
+      const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
+      // La fumée d'une ville se voit à des jours de marche.
+      burningHomes(t, villagePlan(t, s.waters), f).forEach((h, n) => {
+        if (n % 2) return;
+        for (let k = 0; k < 6; k++) {
+          const p = (s.time / 4200 + k / 6 + hash(n, 41)) % 1, r = (0.03 + 0.13 * p) * z;
+          ctx.fillStyle = `rgba(58,52,50,${0.3 * (1 - p) * Math.min(1, p * 6) * (0.4 + 0.6 * f)})`;
+          ctx.beginPath();
+          ctx.arc(sx + (h.x + p * p * 0.35 + 0.02 * Math.sin(n + k)) * z, sy + (h.y - 0.05 - 0.5 * p) * z, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    }
   for (const t of v.tribes) {
     if (t.population <= 0 || t.campFire <= 0) continue;
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
@@ -935,7 +993,10 @@ export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (
 export function peopleLights(s: PeopleScene, out: Light[]): void {
   const { v } = s;
   for (const t of v.tribes) {
-    if (t.population <= 0 || t.campFire <= 0) continue;
+    if (t.population <= 0) continue;
+    const f = s.now === undefined ? 0 : blazeOf(t, s.now);
+    if (f > 0) out.push({ x: t.campX, y: t.campY, r: t.reach + 0.5 + 0.4 * f, minPx: 11, strength: 0.7 + 0.3 * f });
+    if (t.campFire <= 0) continue;
     out.push({ x: t.campX, y: t.campY, r: 0.3 * (0.6 + 0.4 * t.campFire), minPx: 7, strength: 0.65 + 0.35 * t.campFire });
   }
   for (let k = 0; k < v.id.length; k++) if (v.torch[k]) out.push({ x: s.x[k], y: s.y[k], r: 0.07, minPx: 4, strength: 0.75 });

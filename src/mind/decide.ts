@@ -8,7 +8,7 @@ import { believes } from '../society/beliefs';
 import { isBound, isCaptive } from '../society/bondage';
 import { called, seat } from '../society/polity';
 import { dancer, feasting } from '../society/festival';
-import { AT_VILLAGE, countryHome, farmWork, hamletWork, roadReason } from '../society/country';
+import { AT_VILLAGE, countryHome, farmWork, hamletWork, motherAway, roadReason } from '../society/country';
 import { localHour } from '../climate/sun';
 import { pipedWater } from '../society/water';
 import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
@@ -86,9 +86,16 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   const seen = ctx.fire.active.length && ctx.fire.maybeNear(x, y) ? senseFire(ctx.fire, world, x, y) : null;
 
-  // --- Petits enfants : ils suivent leur mère ---
+  // --- Petits enfants : ils suivent leur mère ; si elle est loin, les siens les gardent ---
   const mother = p.mother[i];
-  if (p.age[i] < 6 && mother >= 0 && p.alive[mother]) {
+  const small = p.age[i] < 6 && mother >= 0 && p.alive[mother] === 1;
+  if (small && motherAway(p, i, W) && !(seen && seen.flameD < 1.2)) {
+    if (!atCamp) add(1, Action.GoCamp, 'on le ramène à la maison, sa mère est loin', [homeX, homeY]);
+    else if (night) add(0.9, Action.Sleep, 'dort chez sa grand-mère, sa mère est loin');
+    add(0.3, Action.Idle, 'sa mère est loin, une voisine le garde');
+    return pick(options, rng, current, arrived);
+  }
+  if (small) {
     if (seen && seen.flameD < 1.2) {
       // Avec le feu tout près, on reste collé à sa mère (qui porte les plus petits) ; seul, on se sauve.
       if (p.action[mother] === Action.Flee && p.age[i] < 3) add(1.6, Action.Flee, 'sa mère l’emporte loin du feu', [p.x[mother], p.y[mother]]);

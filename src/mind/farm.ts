@@ -12,6 +12,7 @@ import { haul } from '../society/mills';
 import { grainLoss, takeLevy } from '../society/trades';
 import { villagePlan } from '../render/village';
 import { waterways } from '../world/waterways';
+import { soilLoss } from '../society/forest';
 import { saltLoss, watered } from '../society/water';
 
 /**
@@ -73,7 +74,7 @@ export function performHarvest(p: People, i: number, tribe: Tribe): void {
   const take = Math.min(0.08, tribe.field);
   tribe.field -= take;
   // Ce qu'on sait du champ (choisir les bonnes graines, désherber) multiplie la récolte.
-  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill)) * saltLoss(tribe) * (tribe.flowing ? 1 + 0.3 * tribe.canal : 1) * calendar(tribe);
+  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill)) * saltLoss(tribe) * soilLoss(tribe) * (tribe.flowing ? 1 + 0.3 * tribe.canal : 1) * calendar(tribe);
   // Moudre le grain le rend plus nourrissant ; compter les lunes aide à semer au bon moment.
   if (p.know.grind[i] >= KNOWS) food *= 1.3;
   if (tribe.found.includes('count')) food *= 1.15;

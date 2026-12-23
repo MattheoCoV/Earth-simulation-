@@ -95,4 +95,22 @@ describe('La campagne', () => {
     expect(chronicle.events).toHaveLength(1);
     expect(ravage(A, t, W, rng, chronicle, 3000)).toBe(0);
   });
+
+  it('quand leur mère part à la guerre, les tout-petits restent au village, gardés et nourris', () => {
+    const { sim, p, t } = village();
+    const small = p.members[t.id].filter((i) => p.age[i] < 5 && p.mother[i] >= 0);
+    expect(small.length).toBeGreaterThan(5);
+    const mums = new Set(small.map((i) => p.mother[i]));
+    t.store = t.grain = 400;
+    const away = () => {
+      for (const m of mums) if (p.alive[m]) (p.army[m] = 999), (p.x[m] = t.campX + 6), (p.y[m] = t.campY);
+    };
+    for (let h = 0; h < 24 * 12; h++) away(), sim.step();
+    const alive = small.filter((i) => p.alive[i]);
+    expect(alive.length).toBeGreaterThanOrEqual(small.length - 1);
+    for (const i of alive) {
+      expect(atHome(p, i, t, sim.world.width, 1)).toBe(true);
+      expect(p.thirst[i]).toBeLessThan(0.8);
+    }
+  });
 });

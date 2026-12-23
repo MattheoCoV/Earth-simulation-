@@ -320,6 +320,12 @@ export class View3D {
     this.flora?.setClimate(c, burnt);
   }
 
+  /** Les forêts ont reculé ou repoussé. */
+  setWood(): void {
+    this.terrain?.setWood();
+    this.flora?.setWood();
+  }
+
   setTerritory(owner: Int16Array, tribes: { id: number; color: [number, number, number] }[], range?: Int16Array | null): void {
     this.land = { owner, tribes, range };
     this.terrain?.setTerritory(owner, tribes, range);

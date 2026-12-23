@@ -15,11 +15,11 @@ import { SEA_LANE } from './seafaring';
  * Loi du monde : les mêmes torts reviennent toujours. Tant qu'on se connaît tous, on les règle à la voix et de mémoire ;
  * dans une cité, chacun a sa version. Un jour, quelqu'un fait écrire la règle, et on la dresse là où tout le monde passe.
  * Chaque sorte de tort s'accumule à son rythme (vengeances, dettes, impôts trop lourds, captifs, mesures truquées, héritages
- * disputés, digues mal tenues, étrangers sans droits), et la loi qui vient d'abord est celle dont le village a le plus besoin : deux cités n'ont pas les mêmes lois.
+ * disputés, digues mal tenues, étrangers sans droits, bois coupés trop vite, rues qui brûlent), et la loi qui vient d'abord est celle dont le village a le plus besoin : deux cités n'ont pas les mêmes lois.
  * Certaines coûtent à ceux qui gouvernent. Un chef avide les refuse jusqu'à ce que la colère l'y force ;
  * une assemblée de citoyens les vote presque tout de suite.
  */
-export type LawKind = 'sang' | 'dette' | 'impot' | 'captifs' | 'mesures' | 'heritage' | 'eau' | 'etrangers';
+export type LawKind = 'sang' | 'dette' | 'impot' | 'captifs' | 'mesures' | 'heritage' | 'eau' | 'etrangers' | 'foret' | 'feu';
 
 export interface Law {
   kind: LawKind;
@@ -46,6 +46,8 @@ export const LAWS: Record<LawKind, Text> = {
   mesures: { says: 'Une seule mesure pour le grain, un seul poids pour le métal.', short: 'mêmes poids et mêmes mesures pour tous', why: 'chaque marchand apportait sa propre mesure', costly: false },
   heritage: { says: 'La place du chef va à son aîné, et nul ne la dispute.', short: 'l’aîné succède, et nul ne le conteste', why: 'chaque succession divisait les siens', costly: false },
   eau: { says: 'Chacun cure son bout de canal. Qui laisse sa digue céder rend au voisin le grain perdu.', short: 'chacun entretient son bout de canal et paie les dégâts', why: 'une digue mal tenue noyait le champ d’à côté', costly: false },
+  foret: { says: 'Qui coupe un arbre épargne la souche. Le bois autour du sanctuaire n’est à personne : qui y touche paie.', short: 'on épargne la souche des arbres, et nul ne touche au bois sacré', why: 'il ne restait plus un arbre à une matinée de marche', costly: false },
+  feu: { says: 'Nul ne bâtit contre le mur du voisin. Chaque rue garde de l’eau, et qui entend crier au feu accourt.', short: 'de l’espace entre les maisons, et de l’eau dans chaque rue', why: 'la cité avait brûlé d’un bout à l’autre', costly: false },
   etrangers: { says: 'Qui vit ici depuis dix ans, y travaille et y paie sa part, est d’ici.', short: 'au bout de dix ans, qui vient d’ailleurs devient d’ici', why: 'des gens nés ailleurs faisaient vivre le village sans y avoir de voix', costly: true },
 };
 

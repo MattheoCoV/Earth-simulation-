@@ -10,6 +10,7 @@ import { landPath } from '../world/paths';
 import type { World } from '../world/world';
 import { isVillage } from './cohesion';
 import { allied, atWar, avgHunger, balance, covet, remember } from './diplomacy';
+import { stirring } from './epics';
 import { addKit, dropKit, guardOf, kitPower, kitWords, noKit, takeKit, TEAM, volley, type Kit } from './arms';
 import { metalOf, smelt } from './ores';
 import { adopt, gain } from './pacts';
@@ -339,16 +340,19 @@ function routeTo(p: People, world: World, A: Tribe, B: Tribe): { path: Step[]; d
   return { path: steps, days };
 }
 
-/** Ceux qui peuvent partir à la guerre : les hommes valides et ceux dont c'est le métier, s'ils sont au village. */
-const ableMen = (p: People, t: Tribe, W: number) =>
-  (p.members[t.id] ?? []).filter(
+/** Ceux qui peuvent partir à la guerre : les hommes valides et ceux dont c'est le métier, s'ils sont au village. Une mère reste auprès d'un tout-petit. */
+const ableMen = (p: People, t: Tribe, W: number) => {
+  const members = p.members[t.id] ?? [], nursing = new Set<number>();
+  for (const i of members) if (p.alive[i] && p.age[i] < 3 && p.mother[i] >= 0) nursing.add(p.mother[i]);
+  return members.filter(
     (i) =>
-      p.alive[i] && p.army[i] < 0 && !isCaptive(p, i) && p.health[i] >= 0.6 && p.sick[i] <= 0 && p.age[i] >= 16 && p.age[i] <= 48 && p.pregnantSince[i] < 0 &&
+      p.alive[i] && p.army[i] < 0 && !isCaptive(p, i) && p.health[i] >= 0.6 && p.sick[i] <= 0 && p.age[i] >= 16 && p.age[i] <= 48 && p.pregnantSince[i] < 0 && !nursing.has(i) &&
       (p.sex[i] === 1 || p.job[i] === Job.Guard || p.job[i] === Job.Soldier) &&
       p.job[i] !== Job.Scribe && p.job[i] !== Job.Keeper && p.job[i] !== Job.Priest &&
       // Le paysan qu'on appelle quitte sa ferme et rattrape la colonne en route.
       (dist(p.x[i], p.y[i], t.campX, t.campY, W) < 1.5 || p.post[i] >= 0),
   );
+};
 
 /** Ce que vaudrait l'armée qu'une tribu peut envoyer. */
 function sortie(p: People, t: Tribe, share: number, W: number): number {
@@ -679,7 +683,8 @@ function confront(p: People, a: Army, B: Tribe, world: World, rng: Rng, chronicl
   const cb = leaderOf(p, B);
   const careful = will(p, B).caution;
   // Des secours en route donnent du courage à ceux qui attendent derrière leurs murs.
-  const hope = p.armies.some((o) => o.aid && o.target === B.id) ? 1.4 : 1;
+  // Et qui a grandi avec le chant d'un héros de chez soi n'ouvre pas si vite.
+  const hope = (p.armies.some((o) => o.aid && o.target === B.id) ? 1.4 : 1) * (stirring(p, B) ? 1.15 : 1);
   const ratio = sa / Math.max(1, sb * (1 + wall) * hope);
   if (canRule(A) && (ratio - 1) * (0.3 + careful) - 0.25 * balance(B, A).grief > 0.45) {
     submit(p, B, A, 'conquête', tick);

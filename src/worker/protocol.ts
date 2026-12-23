@@ -92,6 +92,8 @@ export interface ClimateMessage {
   climate: ClimateView;
   /** Brûlis (0..255 par case). */
   burnt: Uint8Array;
+  /** Le bois encore debout. */
+  wood: Uint8Array;
   /** Tribu qui tient chaque case (-1 : personne). */
   land: Int16Array;
   /** Pays parcouru par chaque tribu, même rarement (-1 : personne). */

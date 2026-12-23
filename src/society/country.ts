@@ -67,6 +67,13 @@ export function atHome(p: People, i: number, t: Tribe, W: number, radius = CAMP_
   return !!place && dist(p.x[i], p.y[i], place.x, place.y, W) < radius;
 }
 
+/** Sa mère est-elle trop loin pour qu'un tout-petit la suive : à la guerre, en voyage, ou partie vivre ailleurs ? On le garde alors à la maison. */
+const APART = 1.2;
+export function motherAway(p: People, i: number, W: number): boolean {
+  const m = p.mother[i];
+  return p.army[m] >= 0 || p.tribe[m] !== p.tribe[i] || dist(p.x[i], p.y[i], p.x[m], p.y[m], W) > APART;
+}
+
 /** Pourquoi il est en route. */
 export function roadReason(p: People, i: number, t: Tribe, home: Place | null, day: number): string {
   if (t.refuge) return 'l’ennemi approche, court se mettre à l’abri au village';
@@ -79,7 +86,7 @@ export function hamletWork(h: Hamlet): string {
   if (h.ore === 'salt') return 'fait bouillir l’eau salée pour en tirer le sel';
   if (h.ore) return 'casse la roche au fond de la mine';
   if (h.need === 'eau') return 'remplit des jarres pour le village';
-  if (h.need === 'toit') return 'abat des arbres pour le village';
+  if (h.need === 'toit' || h.need === 'bois') return 'abat des arbres pour le village';
   if (h.need === 'vêtements') return 'gratte et assouplit des peaux';
   if (h.need === 'outils') return 'détache des blocs de bonne pierre';
   return 'fume de la viande et du poisson pour le village';

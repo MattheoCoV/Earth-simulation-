@@ -6,6 +6,7 @@ import { localTick } from './climate/sun';
 import { Camera } from './render/camera';
 import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
+import { blazing, forgetBlazes, noteBlazes } from './render/cityfire';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
 import { WeatherLayer } from './render/weather';
@@ -315,8 +316,11 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     currentSeed = msg.seed;
     climate = null;
     burnt = undefined;
+    forgetBlazes();
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
     detail.setWorld(world);
+    // Même numéro ne veut pas dire même planète : sur celle que l'on reprend, des forêts ont été coupées.
+    seed3d = -1;
     if (mode3d) sync3d();
     if (!camera) {
       camera = new Camera(world.width, world.height);
@@ -348,6 +352,10 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     land = msg.land;
     range = msg.range;
     anomalies = msg.anomalies;
+    // Le bois encore debout ; la forêt d'avant les haches est gardée pour dessiner les souches.
+    if (!world.forest && msg.wood.some((w, i) => w < world!.wood[i])) world.forest = world.wood.slice();
+    world.wood.set(msg.wood);
+    if (detail.setWood() && seed3d === currentSeed) view3d?.setWood();
     mapView.setClimate(world, climate, burnt);
     lastLand = msg.land;
     lastRange = msg.range;
@@ -362,6 +370,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     // Les habitants glissent jusqu'à leur nouvelle place pendant le temps qui sépare deux états.
     const tps = msg.measuredTps > 0 ? Math.max(Math.min(msg.pace, msg.measuredTps), msg.pace * 0.25) : msg.pace;
     const now = performance.now();
+    noteBlazes(msg.people.tribes, now);
     motion.update(msg.seed, msg.tick, msg.people.id, msg.people.x, msg.people.y, world.width, now, ((msg.tick - prevTick) * 1000) / Math.max(0.01, tps));
     mapView.setFire(msg.fire, now);
     if (seed3d === currentSeed) view3d?.setFire(msg.fire, now);
@@ -694,7 +703,7 @@ function showLand(id: number) {
 }
 
 /** Ce que la tribu possède, en petites icônes au trait (avec leur nom pour qui survole). */
-function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; hardship: string[] }): string {
+function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; blaze: number; hardship: string[] }): string {
   if (!t.population) return '';
   const has: [string, string][] = [];
   if (t.campFire > 0) has.push(['flame', 'Feu au camp']);
@@ -704,6 +713,7 @@ function tribeHas(t: { population: number; campFire: number; store: number; fiel
   // Ce qu'elle traverse : guerre, fièvre, sécheresse, grand froid (en couleur d'alerte).
   const trials: [string, string][] = [];
   if (t.atWar.length) trials.push(['swords', 'En guerre']);
+  if (t.blaze > 0.2) trials.push(['flame', 'Incendie dans la ville']);
   if (t.sick) trials.push(['biohazard', 'Épidémie']);
   if (t.hardship.includes('secheresse')) trials.push(['thermometer-sun', 'Sécheresse']);
   if (t.hardship.includes('froid')) trials.push(['thermometer-snowflake', 'Hiver terrible']);
@@ -718,7 +728,7 @@ let tribesKey = '';
 const chipHtml = new WeakMap<Element, string>();
 function renderTribes() {
   if (!latest || pressing) return;
-  const key = latest.people.tribes.map((t) => `${t.name}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.hardship.join()}`).join('|');
+  const key = latest.people.tribes.map((t) => `${t.name}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.blaze > 0.2}${t.hardship.join()}`).join('|');
   if (key === tribesKey) return;
   tribesKey = key;
   // Bouton par bouton, sans les remplacer : un bouton qui reste en place garde son clic.
@@ -1285,7 +1295,7 @@ function draw(now: number) {
   const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
-    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes) };
+    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes), now };
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
       drawCampGrounds(ctx, scene);
@@ -1366,7 +1376,7 @@ function frame(now: number) {
     if (date !== lastDate) dateEl.textContent = lastDate = date;
   }
   // On ne redessine que si quelque chose bouge (économise la batterie).
-  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || weather.active || (mode3d && view3d?.animating))) {
+  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
   }

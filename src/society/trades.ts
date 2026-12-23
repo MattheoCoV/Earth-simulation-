@@ -97,6 +97,8 @@ const CITY_LOST = 90;
 
 /** Les savoirs qu'un maître transmet à un apprenti. */
 const GUILD_SKILLS = ['seal', 'writing'] as const;
+/** Part des gens qu'un maître finit par former, au plus : dans l'Antiquité, à peu près une personne sur dix savait lire. */
+const GUILD_SHARE = 0.06;
 
 /** Grain qu'une personne peut garder dans de simples paniers sans perte de plus, puis avec un grenier plein. */
 const LOOSE_PER_PERSON = 10;
@@ -224,12 +226,14 @@ export function performWork(p: People, i: number, t: Tribe, world: World, rng: R
   for (const s of GUILD_SKILLS) {
     const k = p.know[s];
     if (k[i] < KNOWS || !rng.chance(0.004)) continue;
-    let best = -1;
+    let best = -1, known = 0;
     for (const j of p.members[t.id] ?? []) {
+      if (p.alive[j] && k[j] >= KNOWS) known++;
       if (!p.alive[j] || p.age[j] < 12 || p.age[j] > 35 || k[j] >= 0.6) continue;
       if (best < 0 || p.curiosity[j] + k[j] > p.curiosity[best] + k[best]) best = j;
     }
-    if (best >= 0) k[best] = Math.min(k[i], k[best] + 0.35);
+    // Un maître ne forme pas tout le village : juste assez de gens pour que le métier ne se perde pas.
+    if (best >= 0 && (k[best] >= KNOWS || known < Math.max(4, GUILD_SHARE * t.population))) k[best] = Math.min(k[i], k[best] + 0.35);
   }
 }
 

@@ -5,7 +5,7 @@ import { BIOMES, Biome } from '../world/biomes';
 import type { World } from '../world/world';
 import { Heights, hash } from './heights';
 
-type Shape = 'broadleaf' | 'conifer' | 'acacia' | 'bush' | 'rock' | 'grass' | 'shadow';
+type Shape = 'broadleaf' | 'conifer' | 'acacia' | 'bush' | 'rock' | 'grass' | 'shadow' | 'stump';
 interface Flora {
   shape: Shape;
   /** Rayon de la couronne (cases), part du sol couverte, couleur du feuillage, hauteur par rapport au rayon. */
@@ -40,8 +40,8 @@ const ROCKS: Partial<Record<Biome, number>> = {
   [Biome.Grassland]: 2,
 };
 
-const SHAPES: Shape[] = ['broadleaf', 'conifer', 'acacia', 'bush', 'rock', 'grass', 'shadow'];
-const GRASS = 5, SHADOW = 6;
+const SHAPES: Shape[] = ['broadleaf', 'conifer', 'acacia', 'bush', 'rock', 'grass', 'shadow', 'stump'];
+const GRASS = 5, SHADOW = 6, STUMP = 7;
 /** Herbe : densité (0..1) et couleur selon le milieu. */
 const TURF: Partial<Record<Biome, [number, [number, number, number]]>> = {
   [Biome.Grassland]: [1, [132, 160, 84]],
@@ -121,6 +121,10 @@ function makeShape(shape: Shape, detail: number): THREE.BufferGeometry {
     const r = blob(6, 0, 0.5).scale(1, 0.6, 1).translate(0, 0.3, 0);
     r.computeVertexNormals();
     parts.push(paint(r, 1, 1, 1, 0.3, false));
+  } else if (shape === 'stump') {
+    // L'écorce, puis la coupe claire.
+    parts.push(paint(new THREE.CylinderGeometry(0.2, 0.27, 0.34, sides).translate(0, 0.17, 0), ...TRUNK));
+    parts.push(paint(new THREE.CylinderGeometry(0.17, 0.17, 0.02, sides).translate(0, 0.35, 0), 0.5, 0.36, 0.22));
   } else if (shape === 'grass') {
     // Une touffe : quelques brins fins, éclairés comme le sol (normales vers le haut).
     const pos: number[] = [], nrm: number[] = [], col: number[] = [];
@@ -253,6 +257,11 @@ export class Flora3D {
     this.stale = true;
   }
 
+  /** Des arbres sont tombés, ou ont repoussé. */
+  setWood(): void {
+    this.stale = true;
+  }
+
   /** Les chemins restent dégagés : ni arbre ni herbe haute sur leurs points (en cases). */
   setRoads(points: [number, number][]): void {
     this.roadCells.clear();
@@ -332,9 +341,9 @@ export class Flora3D {
   }
 
   /** Combien d'arbres voudrait-on dans une case ? */
-  private want(i: number, f: Flora): number {
+  private want(i: number, f: Flora, wood = this.world.wood): number {
     const { world } = this;
-    const jitter = world.wood[i] / 255 / Math.max(0.02, BIOMES[world.biome[i] as Biome].wood);
+    const jitter = wood[i] / 255 / Math.max(0.02, BIOMES[world.biome[i] as Biome].wood);
     const cover = Math.min(1, f.cover * jitter * (0.8 + 0.4 * world.moisture[i]));
     return (cover * 0.62) / (Math.PI * f.r * f.r);
   }
@@ -447,6 +456,15 @@ export class Flora3D {
             g += (34 - g) * ak;
             b += (30 - b) * ak;
             put(SHAPES.indexOf(f.shape), tx + hx, ty + hy, size, f.tall * (0.85 + 0.3 * hy), r, g, b, hv);
+          }
+        }
+        // Les souches de ceux que l'on a coupés.
+        if (f && world.forest && world.wood[i] < world.forest[i] && f.shape !== 'bush') {
+          const from = Math.floor(want(i, f) * thin + hash(i, 11)), to = Math.floor(this.want(i, f, world.forest) * thin + hash(i, 11));
+          for (let k = from; k < to; k++) {
+            if (hash(i, 7001 + k) > 0.45) continue;
+            const hv = hash(i, 102 + k * 3);
+            put(STUMP, tx + hash(i, 100 + k * 3), ty + hash(i, 101 + k * 3), f.r * (0.65 + 0.4 * hv), 1, 210, 190, 170, hv);
           }
         }
         // Touffes d'herbe, tout près seulement.

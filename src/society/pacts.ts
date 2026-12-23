@@ -75,7 +75,7 @@ const BLEND_YEARS = 35;
 /** Pourquoi A en veut à B : le manque d'abord, puis le souvenir le plus lourd. */
 export function aimOf(A: Tribe, B: Tribe, given?: Aim): Aim {
   if (given) return given;
-  for (const need of ['métal', 'sel', 'outils', 'nourriture', 'eau', 'toit', 'vêtements'] as const) {
+  for (const need of ['métal', 'sel', 'bois', 'outils', 'nourriture', 'eau', 'toit', 'vêtements'] as const) {
     const a = A.answers[need];
     if (a?.way === 'conquérir' && a.target === B.id) return need === 'métal' || need === 'sel' || need === 'outils' ? 'gisement' : isVillage(A) ? 'terres' : 'butin';
   }

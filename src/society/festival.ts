@@ -5,6 +5,7 @@ import type { Chronicle } from '../events/chronicle';
 import { isFree } from './bondage';
 import { isVillage } from './cohesion';
 import { atWar, endWar, remember } from './diplomacy';
+import { recite } from './epics';
 import { followers, mainFaith, sameFaith } from './faith';
 import { markets } from './money';
 import { title, will } from './polity';
@@ -231,8 +232,8 @@ function hold(p: People, g: Games, rng: Rng, chronicle: Chronicle, tick: number,
       for (const m of t.memory[o.id] ?? []) if (m.w < 0) m.w *= 0.9;
     }
   }
-  const peace = truce(p, all, rng, tick);
-  tell(p, g, home, here, all, peace, chronicle, tick);
+  const peace = truce(p, all, rng, tick), bard = g.winners.find((w) => w.event === 'chant');
+  tell(p, g, home, here, all, peace, bard ? recite(p, bard.who, all, rng, chronicle, tick) : '', chronicle, tick);
 }
 
 /** Des ennemis dorment sous la même tente. Il arrive qu'ils se parlent. */
@@ -250,7 +251,7 @@ const COUNT = ['', '', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit',
 const NTH = ['', 'Premiers', 'Deuxièmes', 'Troisièmes', 'Quatrièmes', 'Cinquièmes', 'Sixièmes', 'Septièmes', 'Huitièmes', 'Neuvièmes', 'Dixièmes'];
 
 /** On retient le vainqueur de la course, comme en Grèce où il donnait son nom à l'année, puis ce qui sort de l'ordinaire. */
-function tell(p: People, g: Games, home: Tribe, here: string, all: Tribe[], peace: [Tribe, Tribe] | null, chronicle: Chronicle, tick: number): void {
+function tell(p: People, g: Games, home: Tribe, here: string, all: Tribe[], peace: [Tribe, Tribe] | null, song: string, chronicle: Chronicle, tick: number): void {
   const honour = g.faith >= 0 && followers(p, p.faiths[g.faith]).length ? ` en l'honneur ${p.faiths[g.faith].form === 'dieu' ? `du dieu ${p.faiths[g.faith].name}` : `de ${p.faiths[g.faith].name}`}` : '';
   const race = g.winners.find((w) => w.event === 'course'), what: string[] = [];
   if (race) what.push(`${p.names[race.who]}, de la tribu ${p.tribes[race.tribe].name}, gagne la course${g.crowns[race.who] > 1 ? ' une fois de plus' : ''}.`);
@@ -261,6 +262,7 @@ function tell(p: People, g: Games, home: Tribe, here: string, all: Tribe[], peac
   for (const w of g.winners) by.set(w.tribe, (by.get(w.tribe) ?? 0) + 1);
   const [top, n] = [...by].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0];
   if (!star && n >= 3) what.push(`${top === race?.tribe ? 'Les siens repartent' : `La tribu ${p.tribes[top].name} repart`} avec ${COUNT[n] ?? n} couronnes sur ${COUNT[g.winners.length] ?? g.winners.length}.`);
+  if (song) what.push(song);
   if (peace) what.push(`Le soir, des gens des tribus ${peace[0].name} et ${peace[1].name}, en guerre, se retrouvent autour du même feu. Ils rentrent chez eux avec la paix.`);
   const how = COUNT[all.length] ?? String(all.length);
   chronicle.add(
