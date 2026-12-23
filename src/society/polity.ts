@@ -8,7 +8,7 @@ import { freshBondage, isCaptive, isFree } from './bondage';
 import { isVillage } from './cohesion';
 import { avgHunger } from './diplomacy';
 import { freshLaws, hasLaw, monthlyLaws, partners } from './laws';
-import { honor } from './prestige';
+import { famed, honor } from './prestige';
 import { Job, countJob } from './trades';
 import { metalOf } from './war';
 
@@ -229,7 +229,7 @@ function tyranny(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: numb
   if (breaks) t.laws = t.laws.filter((l) => l.kind !== 'impot');
   chronicle.add(
     tick,
-    `${p.names[who]}${p.fame[who] ? `, ${p.fame[who]},` : ''} fait occuper la place par des gens en armes et renvoie ${before === 'citoyens' ? 'l’assemblée' : 'le conseil'} : ${nameOf(t)} obéit de nouveau à une seule personne.${breaks ? ' La pierre qui limitait l’impôt est brisée.' : ''}`,
+    `${p.names[who]}${p.fame[who] ? `, ${famed(p.fame[who])},` : ''} fait occuper la place par des gens en armes et renvoie ${before === 'citoyens' ? 'l’assemblée' : 'le conseil'} : ${nameOf(t)} obéit de nouveau à une seule personne.${breaks ? ' La pierre qui limitait l’impôt est brisée.' : ''}`,
     t.id,
   );
   return true;
