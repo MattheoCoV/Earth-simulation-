@@ -1,3 +1,5 @@
+import { plantWords, plantingSeason, plantsToday } from '../society/planting';
+import { barricade, brawls } from '../society/factions';
 import { Action, CAMP_RADIUS, FireFirst, NEAR, WATER_MIN, countNear, dist, findNear, hungriestNear, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import type { Fire } from '../climate/fire';
@@ -289,6 +291,12 @@ export function decide(i: number, ctx: DecideContext): Choice {
     if (feasting(tribe, Math.floor(ctx.day), hour)) add(1.1 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, p.age[i] >= 60 ? 'regarde danser les autres' : 'danse autour du grand feu', () => dancer(tribe, i, hour));
   }
 
+  // --- Deux camps dans la rue ---
+  if (tribe.riot && !child && atCamp && !away) {
+    const why = brawls(p, tribe, i, localHour(ctx.day * 24, x, W));
+    if (why) add(2.2, Action.Fight, why, () => barricade(tribe, i));
+  }
+
   // --- Décider ensemble ---
   if (!night && !child && atCamp && !away && tribe.rule !== 'chef') {
     const why = called(p, tribe, i, ctx.day, localHour(ctx.day * 24, x, W));
@@ -345,6 +353,14 @@ export function decide(i: number, ctx: DecideContext): Choice {
   if (!night && atCamp && p.age[i] >= 10 && hauls(p, i)) {
     const low = shortest(tribe);
     if (low) add(0.05 + (0.06 + 0.14 * dr + (isVillage(tribe) ? 0.12 : 0)) * low.lack - hungry * 0.5 - thirsty * 0.5 + 0.5 * toil, Action.Haul, HAUL_REASONS[low.what]);
+  }
+
+  // --- Replanter ---
+  if (!night && tribe.planting > 0 && tribe.grove && p.age[i] >= 7 && !country && plantingSeason(climate.temperature[tile])) {
+    const [gx, gy] = tribe.grove, going = current === Action.Plant && dist(p.targetX[i], p.targetY[i], gx, gy, W) < 0.3;
+    // Les vieux et les généreux y vont les premiers ; les autres quand le champ ne demande rien.
+    if (going || (atCamp && plantsToday(tribe, i, ctx.day)))
+      add(0.2 + 0.3 * tribe.planting + 0.18 * ge + (p.age[i] >= 50 ? 0.12 : 0) + 0.08 * dr - hungry * 0.7 - thirsty * 0.6 + (going ? 0.15 : 0), Action.Plant, plantWords(p, i), () => (going ? [p.targetX[i], p.targetY[i]] : jitter(rng, gx, gy, 0.2)));
   }
 
   // --- Partager ---

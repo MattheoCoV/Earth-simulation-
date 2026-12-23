@@ -1,4 +1,6 @@
 import type { TribeView } from '../agents/people';
+import { roadPath } from '../world/roads';
+import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
 import { iconPath } from '../ui/icons';
 import { STATUS_COLOR, tiePairs, type MapMode, type Status } from './mapModes';
@@ -104,7 +106,7 @@ export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: C
 }
 
 /** Les chemins entre villages : une ligne de terre battue qui ondule un peu, plus large quand c'est une route. */
-export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: TribeView[], W: number): void {
+export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: TribeView[], W: number, water: Waterways): void {
   const z = cam.zoom;
   if (z < 6) return;
   ctx.save();
@@ -114,7 +116,7 @@ export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: Tr
     for (const [id, state] of A.realm.roads) {
       const B = tribes[id];
       if (!B?.population) continue;
-      const path = roadPath(A, B, W);
+      const path = roadPath(A, B, W, water);
       const ox = screenX(cam, A.campX, W) - A.campX * z, oy = cam.viewH / 2 - cam.cy * z;
       const wide = roadWidths(A, B, state, path.length);
       // Un ruban, dont la largeur change en route.
@@ -147,36 +149,6 @@ export function roadWidths(A: TribeView, B: TribeView, state: number, n: number)
   });
 }
 
-/** De la porte d'un village (au sud) jusqu'au départ vers `toward`, en longeant le rempart du côté le plus court. */
-function leave(t: TribeView, toward: number, len: number): [number, number][] {
-  const r = Math.min(t.reach + 0.06, len * 0.4);
-  const at = (a: number): [number, number] => [t.campX + Math.cos(a) * r, t.campY + Math.sin(a) * r * 0.9];
-  let turn = toward - Math.PI / 2;
-  turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
-  const n = Math.ceil(Math.abs(turn) / 0.2), out: [number, number][] = [[t.campX, t.campY + Math.min(t.reach * 0.86, r * 0.8)]];
-  for (let k = 0; k <= n; k++) out.push(at(Math.PI / 2 + (turn * k) / Math.max(1, n)));
-  return out;
-}
-
-/** Le tracé d'un chemin, d'une porte à l'autre, en cases. Le même en 2D et en relief. */
-export function roadPath(A: TribeView, B: TribeView, W: number): [number, number][] {
-  let dx = B.campX - A.campX;
-  dx -= Math.round(dx / W) * W;
-  const dy = B.campY - A.campY;
-  const len = Math.max(0.01, Math.hypot(dx, dy));
-  const n = Math.max(2, Math.ceil(len * 12));
-  const toward = Math.atan2(dy, dx);
-  const start = leave(A, toward, len), end = leave({ ...B, campX: A.campX + dx }, toward + Math.PI, len).reverse();
-  const [ax, ay] = start[start.length - 1], [bx, by] = end[0];
-  const out = start;
-  for (let k = 1; k < n; k++) {
-    const f = k / n;
-    const sway = Math.sin(Math.PI * f) * (0.12 * Math.sin(f * len * 2.1 + A.id) + 0.06 * Math.sin(f * len * 5.3 + B.id));
-    out.push([ax + (bx - ax) * f - (dy / len) * sway, ay + (by - ay) * f + (dx / len) * sway]);
-  }
-  out.push(...end);
-  return out;
-}
 const strengthOf = (s: Status) => (s === 'en guerre' ? 3 : s === 'vassale' || s === 'suzeraine' ? 2 : s === 'alliée' || s === 'liguée' ? 1 : 0);
 
 /**

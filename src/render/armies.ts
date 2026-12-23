@@ -1,5 +1,6 @@
 import type { PeopleView, TribeView } from '../agents/people';
 import { hash } from '../core/hash';
+import { streets } from '../society/factions';
 import { Gear, facingOf, type ArmyView, type BattleView } from '../society/war';
 import { iconPath } from '../ui/icons';
 import type { Camera } from './camera';
@@ -44,7 +45,7 @@ export interface ShownBattle {
 
 /** Une tente, un feu ou un bélier d'un camp de siège. */
 export interface CampThing {
-  kind: 'tente' | 'feu' | 'bélier';
+  kind: 'tente' | 'feu' | 'bélier' | 'barricade';
   x: number;
   y: number;
   /** Où il est tourné (angle sur la carte). */
@@ -135,6 +136,15 @@ export class ArmyTracker {
       const assault = a.state === 'bataille' && [...this.battles.values()].some((b) => b.live && b.view.kind === 'assaut' && b.view.a === a.tribe);
       if (a.ram && (a.state === 'siège' || assault)) out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * (T.reach + 0.1), y: T.campY - Math.sin(toward) * (T.reach + 0.1), angle: toward, tribe: a.tribe, seed: a.id });
     }
+    // Une ville où l'on se bat entre soi : des charrettes renversées en travers de trois rues.
+    for (const t of tribes)
+      if (t.population && t.factions.riot)
+        streets(t).forEach(({ ang, out: r }, g) => {
+          for (const k of [-1, 0, 1]) {
+            const side = k * 0.06 + 0.014 * (hash(t.id + g, k + 7) - 0.5), deep = 0.012 * (hash(t.id + g, k + 11) - 0.5);
+            out.push({ kind: 'barricade', x: t.campX + Math.cos(ang) * (r + deep) - Math.sin(ang) * side, y: t.campY + Math.sin(ang) * (r * 0.9 + deep) + Math.cos(ang) * side, angle: ang + Math.PI / 2 + 0.7 * (hash(t.id + g, k + 3) - 0.5), tribe: t.id, seed: t.id * 13 + g * 3 + k });
+          }
+        });
     return out;
   }
 }
@@ -320,6 +330,43 @@ export function drawCampThing(ctx: CanvasRenderingContext2D, x: number, y: numbe
       ctx.quadraticCurveTo(x + s * 0.4 * k, y - s * k, x + s * 0.6 * k, y);
       ctx.fill();
     }
+  } else if (t.kind === 'barricade') {
+    // Une charrette couchée sur le flanc, une roue en l'air, des planches et des sacs contre elle.
+    const L = 0.08 * z, h = 0.038 * z, lean = 0.35 * Math.sin(t.angle);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, L * 0.6, L * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.transform(Math.max(0.45, Math.abs(Math.cos(t.angle))), lean * 0.4, 0, 1, 0, 0);
+    ctx.fillStyle = 'rgb(112,80,48)';
+    ctx.fillRect(-L / 2, -h, L, h);
+    ctx.strokeStyle = 'rgb(66,46,28)';
+    ctx.lineWidth = Math.max(0.6, L * 0.035);
+    ctx.beginPath();
+    for (const k of [0.33, 0.66]) ctx.moveTo(-L / 2, -h * k), ctx.lineTo(L / 2, -h * k);
+    // Le timon et des planches dressées.
+    ctx.moveTo(L * 0.42, -h * 0.4);
+    ctx.lineTo(L * 0.72, -h * 1.5);
+    ctx.moveTo(-L * 0.3, 0);
+    ctx.lineTo(-L * 0.46, -h * 1.45);
+    ctx.stroke();
+    const w = h * 0.62, wx = (t.seed % 2 ? 1 : -1) * L * 0.16;
+    ctx.strokeStyle = 'rgb(58,40,26)';
+    ctx.fillStyle = 'rgb(142,106,66)';
+    ctx.lineWidth = Math.max(0.8, w * 0.2);
+    ctx.beginPath();
+    ctx.arc(wx, -h * 1.02, w, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.moveTo(wx - w, -h * 1.02);
+    ctx.lineTo(wx + w, -h * 1.02);
+    ctx.stroke();
+    ctx.fillStyle = 'rgb(188,164,118)';
+    ctx.beginPath();
+    ctx.ellipse(-wx * 1.3, -h * 0.18, L * 0.13, h * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   } else {
     // Le bélier : un tronc ferré, pendu sous un toit de peaux.
     const L = 0.11 * z, h = 0.05 * z, d = Math.cos(t.angle) < 0 ? -1 : 1;

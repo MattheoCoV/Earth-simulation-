@@ -19,7 +19,7 @@ export const freshMaterials = () => ({ wood: 0, stone: 0, clay: 0 });
 /** Charges rapportées en une heure là où le pays en regorge. */
 const LOAD_PER_HOUR = 0.25;
 /** À partir de quelle richesse on bâtit en pierre plutôt qu'en terre. */
-const STONY = 0.3;
+export const STONY = 0.3;
 
 /** Ce que les environs du camp offrent (0..1). On trouve toujours quelques branches et des galets. */
 export function around(world: World, t: Pick<Tribe, 'campX' | 'campY'> & { nearWood?: number }, what: Material): number {
@@ -104,7 +104,7 @@ export function wanted(t: Tribe, what: Material): number {
   const n = t.population, village = (t.fireFirsts & FireFirst.Village) !== 0;
   switch (what) {
     case 'wood':
-      return (t.campFire > 0 ? 0.1 * n : 0) + (t.fireFirsts & FireFirst.Shelter ? 0.1 * n : 0) + (village ? 0.2 * n : 0) + (t.site ? 10 : 0) + forHomes(t);
+      return (t.campFire > 0 ? 0.1 * n : 0) + (t.fireFirsts & FireFirst.Shelter ? 0.1 * n : 0) + (village ? 0.2 * n : 0) + (t.site ? 10 : 0) + forHomes(t) + (t.preyed > 0.15 || (t.atWar.length && t.ships >= 1) ? 8 : 0);
     case 'stone':
       return (t.fireFirsts & FireFirst.Tool ? 0.1 * n : 0) + (village ? 0.1 * n : 0) + (t.site && t.site !== 'grenier' && t.site !== 'port' ? 10 : 0);
     case 'clay':

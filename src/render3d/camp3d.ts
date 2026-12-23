@@ -12,6 +12,7 @@ import { Heights, hash } from './heights';
 import { HEARTHS, type Kind, dwelling } from '../render/buildings';
 import { tribePalette } from '../render/materials';
 import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
+import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
 import { GRANARY, HALL, WELL, villagePlan, wallFacing } from '../render/village';
@@ -45,6 +46,18 @@ const SPECIES: Partial<Record<Biome, Species>> = {
   [Biome.Rainforest]: { body: [96, 70, 50], size: 0.9 },
   [Biome.Beach]: { body: [150, 120, 90], size: 0.8 },
 };
+
+/** Un chien ou un chat, debout ou couché, tourné vers +x, longueur 1. */
+function petShape(cat: boolean, lying: boolean): THREE.BufferGeometry {
+  const up = lying ? 0.12 : 0.42, parts: THREE.BufferGeometry[] = [new THREE.IcosahedronGeometry(0.5, 1).scale(0.9, lying ? 0.3 : 0.36, 0.34).translate(0, up + 0.06, 0)];
+  if (!lying) for (const [lx, lz] of [[-0.3, -0.09], [-0.3, 0.09], [0.3, -0.09], [0.3, 0.09]]) parts.push(new THREE.CylinderGeometry(0.05, 0.04, 0.4, 4).translate(lx, 0.2, lz));
+  const hy = up + (lying ? 0.12 : 0.34), hx = 0.52;
+  parts.push(new THREE.IcosahedronGeometry(0.17, 1).translate(hx, hy, 0));
+  if (!cat) parts.push(new THREE.BoxGeometry(0.2, 0.11, 0.13).translate(hx + 0.2, hy - 0.04, 0));
+  for (const z of [-0.1, 0.1]) parts.push(cat ? new THREE.ConeGeometry(0.06, 0.16, 4).translate(hx, hy + 0.2, z) : new THREE.BoxGeometry(0.08, 0.16, 0.04).translate(hx - 0.05, hy + 0.02, z * 1.6));
+  parts.push(new THREE.CylinderGeometry(0.035, 0.03, cat ? 0.55 : 0.36, 4).translate(0, 0.2, 0).rotateZ(cat ? 1.1 : 0.7).translate(-0.42, up + 0.06, 0));
+  return merge(parts);
+}
 
 /** Une bête de longueur 1, tête levée ou en train de brouter. */
 function beastShape(grazing: boolean): THREE.BufferGeometry {
@@ -80,6 +93,8 @@ export class Camp3D {
   private readonly sprout: Batch;
   private readonly beastUp: Batch;
   private readonly beastDown: Batch;
+  /** Chien debout, chien couché, chat debout, chat couché. */
+  private readonly pets: Batch[];
   private readonly flame: Batch;
   private readonly smoke: Batch;
   private readonly batches: Batch[];
@@ -138,10 +153,11 @@ export class Camp3D {
     this.sprout = new Batch(tint(new THREE.ConeGeometry(0.28, 1, 4).translate(0, 0.5, 0), 255, 255, 255), solid, 16000);
     this.beastUp = new Batch(tint(beastShape(false), 255, 255, 255), solid, 1500, shadows);
     this.beastDown = new Batch(tint(beastShape(true), 255, 255, 255), solid, 1500, shadows);
+    this.pets = [false, true].flatMap((cat) => [false, true].map((lying) => new Batch(tint(petShape(cat, lying), 255, 255, 255), solid, 300, shadows)));
     this.flame = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0), tongueMat, 3000);
     fireMat.dispose();
     this.smoke = new Batch(new THREE.PlaneGeometry(1, 1), smokeMat, 800);
-    this.batches = [this.pit, this.rack, this.pile, this.basket, this.well, this.stele, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
+    this.batches = [this.pit, this.rack, this.pile, this.basket, this.well, this.stele, this.frameWork, this.sprout, this.beastUp, this.beastDown, ...this.pets, this.flame, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
     this.buildings = new Buildings3D(shadows);
     this.group.add(this.buildings.group);
@@ -219,6 +235,7 @@ export class Camp3D {
     herdTime: number;
     now: number;
     night: number;
+    pets: Pet[];
     torches: THREE.Vector3[];
     /** Orientation de la caméra : flammes et fumée lui font face. */
     facing: THREE.Quaternion;
@@ -434,6 +451,12 @@ export class Camp3D {
     }
     for (const [, d] of this.decals) if (d.used !== this.frame) d.mesh.visible = false;
     for (const [, g] of this.glows) if (g.used !== this.frame) g.mesh.visible = false;
+
+    // --- Chiens et chats ---
+    for (const a of o.pets) {
+      const L = a.cat ? CAT : DOG, beat = a.pose === 'marche' ? 0.0012 * Math.abs(Math.sin(time * 0.012 + a.phase)) : 0;
+      place(this.pets[(a.cat ? 2 : 0) + (a.pose === 'couché' ? 1 : 0)], wrap(a.x), a.y, L, L, L, -a.look, ...a.coat, beat);
+    }
 
     // --- Le gibier : de petits troupeaux qui tournent lentement dans leur case ---
     if (o.climate && o.zoom >= 60) {

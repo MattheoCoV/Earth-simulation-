@@ -19,6 +19,7 @@ import { farmMouths } from './farms';
 import { hamletMouths } from './needs';
 import { BAND_SIZE, BIG_VILLAGE, type SplitReason, isVillage, splitReason } from './cohesion';
 import { childCulture } from './culture';
+import { shareCompanions } from './companions';
 import { carrySongs } from './epics';
 import { soilLoss } from './forest';
 import { irrigation, saltLoss } from './water';
@@ -287,6 +288,7 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
 
   const newTribe = branchOff(people, tribe, tribe.language, campX, campY, day, tick, rng, !!colony);
   carrySongs(people, tribe, newTribe);
+  shareCompanions(tribe, newTribe, Math.min(0.5, followers.size / Math.max(1, tribe.population)));
   const name = newTribe.name;
   // Les plus fâchés sont partis.
   if (why === 'colère') tribe.grudge *= 0.5;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FireFirst, tileAt } from '../src/agents/people';
+import { Action, FireFirst, dist, tileAt } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
 import { dailyForest, fell, soilLoss, woodAbout } from '../src/society/forest';
 import { enact } from '../src/society/laws';
@@ -59,6 +59,54 @@ describe('la forêt', () => {
     other.months(12 * 8);
     expect(woodAbout(other.p, other.A, other.world)).toBeGreaterThan(woodAbout(p, A, sim.world) - 1);
     expect(other.at(101, 60)).toBeGreaterThan(cut);
+  });
+
+  it('qui a vu reculer la forêt et a du pain finit par replanter, et les arbres reviennent plus vite', () => {
+    const grow = (hours: number) => {
+      const { p, A, months, world, told } = woods();
+      months(12 * 14);
+      expect(A.planting).toBe(0);
+      // Des anciens qui savent semer, et des greniers pleins.
+      const old = p.members[A.id][0];
+      Object.assign(p.age, { [old]: 60 });
+      p.kSow[old] = p.curiosity[old] = p.generosity[old] = 1;
+      for (let k = 0; k < 600 && !A.planting && hours; k++) (A.population = 900), (A.grain = 9000), months(1);
+      expect(told('ne verra jamais ces arbres')).toBe(hours ? 1 : 0);
+      A.population = 60;
+      const about = () => { let s = 0; for (let y = 57; y <= 63; y++) for (let x = 97; x <= 103; x++) s += world.wood[y * 256 + x]; return s; };
+      const before = about();
+      for (let k = 0; k < 24; k++) (A.grain = 9000), (A.saplings = hours), months(1);
+      return about() - before;
+    };
+    const wild = grow(0), helped = grow(900);
+    expect(helped).toBeGreaterThan(wild + 40);
+  });
+
+  it('ceux qui partent planter arrivent jusqu’aux jeunes arbres, et rentrent le soir', () => {
+    const { sim, p, climate } = woods();
+    const A = p.tribes[0], W = 256;
+    while (p.members[A.id].length < 60) p.add(A, A.campX, A.campY, 30, sim.rng.int(2), 'Nou', sim.rng), p.refreshMembers();
+    for (const i of p.members[A.id]) (p.x[i] = p.targetX[i] = A.campX), (p.y[i] = p.targetY[i] = A.campY), (p.waterX[i] = A.campX), (p.waterY[i] = A.campY);
+    Object.assign(A, { planting: 0.9, grove: [A.campX + 1.1, A.campY], store: 900, grain: 900, reach: 0.6 });
+    let most = 0;
+    for (let k = 0; k < 72; k++) {
+      climate.temperature.fill(12);
+      for (const i of p.members[A.id]) p.hunger[i] = Math.min(p.hunger[i], 0.1), p.thirst[i] = Math.min(p.thirst[i], 0.1);
+      sim.step();
+      most = Math.max(most, p.members[A.id].filter((i) => p.action[i] === Action.Plant && dist(p.x[i], p.y[i], A.grove![0], A.grove![1], W) < 0.3).length);
+    }
+    expect(most).toBeGreaterThan(0);
+    expect(A.saplings).toBeGreaterThan(5);
+    expect(p.members[A.id].filter((i) => p.action[i] === Action.Plant).length).toBeLessThan(20);
+  });
+
+  it('sans pain, personne ne pense à planter', () => {
+    const { p, A, months } = woods();
+    const old = p.members[A.id][0];
+    p.age[old] = 60;
+    p.kSow[old] = p.curiosity[old] = p.generosity[old] = 1;
+    for (let k = 0; k < 300; k++) (A.grain = A.store = 0), months(1);
+    expect(A.planting).toBe(0);
   });
 
   it('on ne coupe pas chez les autres', () => {

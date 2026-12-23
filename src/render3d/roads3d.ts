@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
-import { roadPath, roadWidths } from '../render/politics';
+import { roadWidths } from '../render/politics';
+import { roadPath } from '../world/roads';
+import type { Waterways } from '../world/waterways';
 import type { Heights } from './heights';
 
 /** Les chemins entre villages, posés sur le relief. Une forme n'est refaite que si le chemin change nettement. */
@@ -12,6 +14,7 @@ export class Roads3D {
   constructor(
     private readonly heights: Heights,
     private readonly isWet: (x: number, y: number) => boolean,
+    private readonly water: Waterways,
   ) {}
 
   /** Renvoie les points des chemins quand ils ont changé (pour les dégager), sinon null. */
@@ -29,7 +32,7 @@ export class Roads3D {
         if (!t.population) continue;
         for (const [id, s] of t.realm.roads) {
           if (!tribes[id]?.population) continue;
-          const path = roadPath(t, tribes[id], W);
+          const path = roadPath(t, tribes[id], W, this.water);
           this.group.add(new THREE.Mesh(this.ribbon(path, roadWidths(t, tribes[id], s, path.length)), this.mat));
           if (s > 0.3) changed.push(...path);
         }

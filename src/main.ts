@@ -15,6 +15,9 @@ import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawSta
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
 import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/inspector';
+import { drawBridges } from './render/bridges';
+import { drawGroves } from './render/groves';
+import { fleets } from './render/seafight';
 import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
@@ -1287,15 +1290,17 @@ function draw(now: number) {
     drawTerritory(ctx, camera, rangeOutlines, colors, world.width, strong, true, boost);
     drawTerritory(ctx, camera, outlines, colors, world.width, strong, false, boost);
   }
-  if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'produits' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width);
-  if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime);
-  if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : war.ships(tribes, herdTime));
+  if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'produits' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width, waterways(world));
+  if (latest && !themed && world) drawGroves(ctx, camera, latest.people.tribes, world.width);
+  if (latest && world && !themed) drawBridges(ctx, camera, latest.people.bridges, world.width);
+  if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime, waterways(world));
+  if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : [...war.ships(tribes, herdTime), ...fleets(latest.people.seaFights, tribes, motion.tick, herdTime)]);
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
   const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
-    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes), now };
+    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes), now, tick: motion.tick };
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
       drawCampGrounds(ctx, scene);

@@ -22,6 +22,7 @@ export class Armies3D {
   private readonly horseLeg: Batch;
   private readonly tent: Batch;
   private readonly ram: Batch;
+  private readonly block: Batch;
   private readonly hearth: Batch;
   private readonly flame: Batch;
   private readonly batches: Batch[];
@@ -62,9 +63,10 @@ export class Armies3D {
     for (const x of [-0.22, 0.22]) for (const z of [-0.4, 0.4]) ram.push(box(0.05, 0.62, 0.05, x, 0.31, z, [92, 66, 40]));
     ram.push(tint(new THREE.CylinderGeometry(0.02, 0.36, 0.22, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.9).translate(0, 0.72, 0), 142, 112, 78));
     this.ram = part(merge(ram), 32);
+    this.block = part(cartShape(), 60);
     this.hearth = part(merge([0, 1, 2, 3, 4, 5].map((k) => tint(new THREE.IcosahedronGeometry(0.05, 0).translate(Math.cos(k * 1.05) * 0.16, 0.02, Math.sin(k * 1.05) * 0.16), 128, 122, 114))), 100);
     this.flame = new Batch(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 200);
-    this.batches = [this.spear, this.shield, this.helmet, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.hearth, this.flame];
+    this.batches = [this.spear, this.shield, this.helmet, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.block, this.hearth, this.flame];
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
@@ -133,6 +135,7 @@ export class Armies3D {
         const c = tribes[o.tribe].color;
         this.tent.add(this.m.compose(p, q, s), 205 + c[0] * 0.2, 190 + c[1] * 0.2, 155 + c[2] * 0.2);
       } else if (o.kind === 'bélier') this.ram.add(this.m.compose(p, q, s.setScalar(0.11)));
+      else if (o.kind === 'barricade') this.block.add(this.m.compose(p, q, s.setScalar(0.07)));
       else {
         this.hearth.add(this.m.compose(p, q, s.setScalar(0.07)));
         const f = 0.85 + 0.15 * Math.sin(time * 0.02 + o.seed);
@@ -146,6 +149,21 @@ export class Armies3D {
     for (const b of this.batches) b.dispose();
     this.mat.dispose();
   }
+}
+
+/** Une charrette couchée sur le flanc, une roue en l'air, des planches et un sac contre elle : une rue barrée (longueur 1, le long de z). */
+function cartShape(): THREE.BufferGeometry {
+  const wood = (g: THREE.BufferGeometry, k: number) => tint(g, 128 * k, 92 * k, 56 * k), wheel = (z: number) => new THREE.CylinderGeometry(0.27, 0.27, 0.06, 10).rotateZ(Math.PI / 2 - 0.25).translate(-0.12, 0.5, z);
+  return merge([
+    wood(new THREE.BoxGeometry(0.08, 0.5, 0.95).rotateZ(0.12).translate(0, 0.25, 0), 1),
+    wood(new THREE.BoxGeometry(0.26, 0.06, 0.95).translate(0.13, 0.5, 0), 0.85),
+    wood(new THREE.BoxGeometry(0.05, 0.05, 0.7).rotateX(-0.6).translate(0, 0.55, 0.62), 0.7),
+    wood(new THREE.BoxGeometry(0.05, 0.85, 0.09).rotateZ(-0.5).translate(0.24, 0.36, -0.3), 0.75),
+    wood(new THREE.BoxGeometry(0.05, 0.8, 0.09).rotateZ(-0.62).translate(0.26, 0.32, -0.12), 1.1),
+    wood(wheel(0.2), 0.62),
+    tint(new THREE.IcosahedronGeometry(0.17, 0).scale(1, 0.7, 1.3).translate(-0.2, 0.1, -0.26), 194, 168, 122),
+    tint(new THREE.IcosahedronGeometry(0.15, 0).scale(1, 0.7, 1.2).translate(-0.22, 0.09, 0.08), 180, 154, 108),
+  ]);
 }
 
 /** Une toile tendue sur une perche : deux pans, un fond, et l'entrée sombre du côté +z. */

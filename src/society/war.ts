@@ -7,6 +7,8 @@ import type { Chronicle } from '../events/chronicle';
 import { learn, KNOWS } from '../mind/learning';
 import { Biome } from '../world/biomes';
 import { landPath } from '../world/paths';
+import { roadPath } from '../world/roads';
+import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
 import { isVillage } from './cohesion';
 import { allied, atWar, avgHunger, balance, covet, remember } from './diplomacy';
@@ -17,6 +19,9 @@ import { adopt, gain } from './pacts';
 import { firstCaptives, isCaptive, keepWounded, release, takeCaptives } from './bondage';
 import { type GoodsState, GOODS, GOOD_LIST, enjoys, plunder, unload } from './goods';
 import { ravage, watchRoads } from './country';
+import { stoppedAtRiver } from './bridges';
+import { opensGate, putBack } from './factions';
+import { burnLair, heldAtSea, meetAtSea, navalBattles, sinkShips } from './piracy';
 import { shake, will } from './polity';
 import { honor } from './prestige';
 import { canRule, conquers, followers, roadBetween, submit } from './realm';
@@ -83,11 +88,16 @@ export interface Army {
   patience: number;
   /** Quand elle a perdu une bataille et pris la fuite (-1 : jamais). */
   routed: number;
+  /** On est déjà venu à sa rencontre sur l'eau. */
+  metAtSea?: boolean;
+  /** Elle cherche un gué jusqu'à cette heure ; les ponts qu'elle a déjà passés (voir bridges.ts). */
+  wading?: number;
+  passed?: number[];
 }
 
 export interface Battle {
   id: number;
-  kind: 'plaine' | 'assaut' | 'secours';
+  kind: 'plaine' | 'assaut' | 'secours' | 'mer';
   x: number;
   y: number;
   /** Direction des assaillants vers les défenseurs. */
@@ -304,6 +314,9 @@ function supporters(p: People, X: Tribe, enemy: Tribe): [Tribe, number][] {
   return out;
 }
 
+/** Un chemin assez marqué pour qu'une armée le prenne. */
+const MARCHED = 0.3;
+
 /** Le chemin d'un village à l'autre, à pied ou par la mer, et le temps qu'il demande (en jours). */
 function routeTo(p: People, world: World, A: Tribe, B: Tribe): { path: Step[]; days: number } | null {
   const W = world.width;
@@ -317,7 +330,9 @@ function routeTo(p: People, world: World, A: Tribe, B: Tribe): { path: Step[]; d
       if (!last || at > last.at) steps.push({ x, y, at, sea });
     }
   };
-  const near = landPath(world, A.campX, A.campY, B.campX, B.campY);
+  // S'il y a une route, elle la suit, et passe donc par ses ponts.
+  const [lo, hi] = A.id < B.id ? [A, B] : [B, A], road = roadBetween(A, B) >= MARCHED ? roadPath(lo, hi, W, waterways(world)) : [];
+  const near = road.length ? (lo === A ? road : [...road].reverse()) : landPath(world, A.campX, A.campY, B.campX, B.campY);
   if (sails(A) && p.sea && B.harbour >= 0 && (goesBySea(p, A, B, W) || !near.length)) {
     const lane = p.sea.path(A.harbour, B.harbour, A.found.includes('sail'));
     if (lane.length) {
@@ -521,6 +536,7 @@ function runHome(p: People, W: number): void {
 
 export function updateArmies(p: People, world: World, climate: Climate, rng: Rng, chronicle: Chronicle, tick: number): void {
   const W = world.width;
+  sinkShips(p, chronicle, tick);
   runHome(p, W);
   if (p.armies.length || p.tribes.some((t) => t.refuge))
     watchRoads(p, (id, cells) => p.armies.some((a) => a.target === id && !a.aid && a.state !== 'garnison' && a.state !== 'retour' && (a.state !== 'marche' || remaining(a) < cells)), chronicle, tick);
@@ -581,6 +597,7 @@ function step(p: People, a: Army, world: World, climate: Climate, rng: Rng, chro
     return recall(p, a.id, tick);
   }
   if (a.state === 'marche') {
+    if (stoppedAtSea(p, a, A, T, rng, tick) || (!a.aid && stoppedAtRiver(p, a, T, world.width, rng, chronicle, tick))) return;
     if (!a.aid && a.lead === a.id && remaining(a) < 2.2) alarm(p, T, A, world, chronicle, tick);
     if (!advance(a, A, E, hour, world.width)) return;
     setState(a, 'attente', tick);
@@ -603,6 +620,31 @@ function step(p: People, a: Army, world: World, climate: Climate, rng: Rng, chro
   }
   if (morning) siegeDay(p, a, T, world, climate, rng, chronicle, tick);
 }
+
+/** Sur l'eau, devant la côte : l'ennemi vient-il à sa rencontre ? Tant qu'on se bat, elle n'avance plus ; battue, elle rentre. */
+function stoppedAtSea(p: People, a: Army, A: Tribe, T: Tribe, rng: Rng, tick: number): boolean {
+  if (a.metAtSea) {
+    const f = p.seaFights.find((o) => o.army === a.id);
+    if (!f || (f.won && tick > f.end)) return false;
+    if (tick > f.end) {
+      if (a.lead === a.id) recall(p, a.id, tick);
+      else turnBack(a, tick);
+    }
+    return true;
+  }
+  if (a.aid) return false;
+  const [x, y, sea] = along(a, a.gone);
+  if (!sea) return false;
+  const shore = a.path.reduce((s, o) => (o.sea ? Math.max(s, o.at) : s), 0);
+  if (shore - a.gone > OFFSHORE) return false;
+  a.metAtSea = true;
+  const [fx, fy] = along(a, Math.min(shore, a.gone + 0.4)), len = Math.hypot(fx - x, fy - y) || 1;
+  return !!meetAtSea(p, A, T, { id: a.id, men: a.men, might: might(p, [a]), ships: shipsFor(a.men.length), x: a.x, y: a.y, dx: (fx - x) / len, dy: (fy - y) / len }, rng, tick);
+}
+/** On va à la rencontre d'une flotte quand elle est en vue. */
+const OFFSHORE = 1.6;
+/** Une douzaine de personnes par navire. */
+const shipsFor = (men: number) => Math.min(8, Math.ceil(men / 12));
 
 const remaining = (a: Army) => (a.path.length ? a.path[a.path.length - 1].at - a.gone : 0);
 /** La bataille où cette armée est déjà rangée en ligne. */
@@ -736,6 +778,8 @@ function siegeDay(p: People, a: Army, B: Tribe, world: World, climate: Climate, 
   if (!home || sb < 0.15 * sa) return capture(p, a, B, sa, sb, 'faute de défenseurs', rng, chronicle, tick);
 
   // --- Ceux du dedans : plus de grain, plus d'eau. ---
+  const back = days > 2 ? opensGate(p, A, B, rng) : null;
+  if (back) return capture(p, a, B, sa, sb, `par trahison : au milieu de la nuit, quelqu'un ouvre une porte à ${p.names[back.who]}, qui avait été chassé${p.sex[back.who] ? '' : 'e'} et marche avec l'ennemi`, rng, chronicle, tick);
   const left = (B.grain + B.store) / Math.max(1, B.population);
   if (days > 4 && rng.chance(0.3)) cutAqueduct(A, B, chronicle, tick);
   const dry = !B.well && !pipedWater(B) && climate.water[tile] < 45 && days > 6;
@@ -1001,6 +1045,8 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
     burnBooks(B, A, 0.15);
     if (captives.length) remember(B, A, 'chaines', -0.4, 'ils ont emmené des nôtres', tick, 1);
     chronicle.add(tick, `${fell}La tribu ${A.name} prend ${homeOf(B)}. Au lieu de le vider, elle lui laisse ses champs contre ${price(B)}.${led(A, captives.length)}`, A.id);
+    burnLair(p, A, B, chronicle, tick);
+    putBack(p, A, B, chronicle, tick);
     return recall(p, a.id, tick);
   }
   // Le butin : ce que des bras, des chevaux et des navires peuvent rapporter.
@@ -1040,6 +1086,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   const parts = [taken > 5 ? 'le grain' : '', herd ? `${herd} bête${herd > 1 ? 's' : ''}` : '', horses ? `${horses} ${horses > 1 ? 'chevaux' : 'cheval'}` : '', arms >= 2 ? `${Math.floor(arms)} armes de métal` : '', silver > 20 ? 'l’argent' : '', ...fine.slice(0, 2).map((g) => GOODS[g].the)].filter(Boolean);
   chronicle.add(tick, `${fell}La tribu ${A.name} pille ${homeOf(B)}${parts.length ? ` et emporte ${list(parts)}` : ''}. ${B.wall > 0.2 ? 'Elle abat un pan du rempart et brûle le grenier' : 'Elle brûle le grenier'}${books >= STEPS[0] ? ', et des années de tablettes finissent en morceaux' : ''}.${led(A, captives.length)}`, A.id);
   A.wonOver = B.id;
+  burnLair(p, A, B, chronicle, tick);
   recall(p, a.id, tick);
 }
 
@@ -1249,8 +1296,8 @@ export function armyViews(p: People, tick: number): ArmyView[] {
     const moving = a.state === 'marche' || a.state === 'retour';
     const aboard = moving && along(a, a.gone)[2];
     const fleet: number[] = [];
-    // Une douzaine de personnes par navire, l'un derrière l'autre.
-    for (let s = 0; aboard && s < Math.min(8, Math.ceil(a.men.length / 12)); s++) {
+    // L'un derrière l'autre. Pendant une bataille en mer, c'est elle que l'on dessine.
+    for (let s = 0; aboard && !heldAtSea(p, a.id, tick) && s < shipsFor(a.men.length); s++) {
       const at = Math.max(0, a.gone - s * 0.16);
       const [x, y] = along(a, at), [fx, fy] = along(a, at + 0.05), [bx, by] = along(a, Math.max(0, at - 0.05));
       const len = Math.hypot(fx - bx, fy - by) || 1;
@@ -1278,7 +1325,16 @@ export function armyViews(p: People, tick: number): ArmyView[] {
   });
 }
 
-export const battleViews = (p: People): BattleView[] => p.battles.map((b) => ({ id: b.id, kind: b.kind, x: b.x, y: b.y, a: b.a, b: b.b, start: b.start, end: b.end, won: b.won, men: [b.startA, b.startB], dead: [b.deadA, b.deadB] }));
+/** Les batailles sur terre et en mer (pour celles-ci, on compte des navires, et les noyés). */
+export const battleViews = (p: People, tick: number): BattleView[] => p.battles.map((b): BattleView => ({ id: b.id, kind: b.kind, x: b.x, y: b.y, a: b.a, b: b.b, start: b.start, end: b.end, won: b.won, men: [b.startA, b.startB], dead: [b.deadA, b.deadB] })).concat(
+  navalBattles(p, tick).map(({ id, start, end, fight: f }): BattleView => {
+    const lost = (side: number) => f.sunk.filter((s) => s.side === side && s.at <= tick);
+    return { id, kind: 'mer', x: f.x, y: f.y, a: f.a, b: f.b, start, end, won: f.won, men: [f.shipsA, f.shipsB], dead: [lost(0).length, lost(1).length] };
+  }),
+);
+
+/** Tout ce qui se regarde au ralenti. */
+export const fightsToWatch = (p: People, tick: number): readonly { id: number; start: number; end: number }[] => (p.seaFights.length ? [...p.battles, ...navalBattles(p, tick)] : p.battles);
 
 /** Ce que porte un soldat, en bits. Au-delà de 8 bits : la direction où il regarde (voir facingOf). */
 export const Gear = { Armed: 1, Mounted: 2, Aboard: 4, Helmet: 8, Captain: 16, Shield: 32, Bow: 64, Chariot: 128 } as const;

@@ -6,6 +6,7 @@ import type { Waterways } from '../world/waterways';
 import { type Kind, dwelling } from './buildings';
 import { drawBuilding } from './building-sprites';
 import { blazeOf, blazing, burningHomes, hasTiles } from './cityfire';
+import { PET_ZOOM, drawPet, pets } from './companions';
 import { tribePalette } from './materials';
 import { drawAqueduct, drawDitches, salted } from './canals';
 import { farmstead, fieldPlan, isSown, plotColor } from './fields';
@@ -53,6 +54,8 @@ export interface PeopleScene {
   things?: CampThing[];
   /** L'heure de la machine : un feu de ville reste visible un moment (voir cityfire.ts). */
   now?: number;
+  /** L'heure du monde (ticks). */
+  tick?: number;
 }
 
 const rgb = (c: [number, number, number], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -369,6 +372,12 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       if (!offscreen(cam, sx, sy, 0.1 * z)) items.push({ y: sy, draw: () => drawCampThing(ctx, sx, sy, z, q, v.tribes, s.time) });
     }
 
+  if (z >= PET_ZOOM)
+    for (const a of pets({ ...s, tick: s.tick ?? 0 }, (x, y) => !offscreen(cam, screenX(cam, x, worldW), screenY(cam, y), z))) {
+      const sx = screenX(cam, a.x, worldW), sy = screenY(cam, a.y);
+      items.push({ y: sy, draw: () => drawPet(ctx, sx, sy, z, a, s.time) });
+    }
+
   const figures = z >= FIGURE_ZOOM;
   const r = Math.max(2.5, Math.min(5, z * 0.08));
   for (let k = 0; k < v.id.length; k++) {
@@ -601,6 +610,7 @@ function poseOf(action: Action, speed: number): Pose {
     case Action.Drink:
     case Action.Sow:
     case Action.Toil:
+    case Action.Plant:
     case Action.Harvest:
     case Action.Scavenge:
     case Action.Store:

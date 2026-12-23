@@ -6,6 +6,7 @@ import type { Chronicle } from '../events/chronicle';
 import { KNOWS, learn, teach } from '../mind/learning';
 import { honor } from './prestige';
 import { BAND_SIZE, isVillage } from './cohesion';
+import { gnawed } from './companions';
 import { makes } from './goods';
 import { wantsScholars } from './scholars';
 import { isCaptive, isFree, isHired } from './bondage';
@@ -170,7 +171,7 @@ export function grainLoss(p: People, t: Tribe): number {
   // Un gardien surveille, des sceaux disent qui a pris quoi.
   const kept = (countJob(p, t, Job.Keeper) ? 0.0012 : 0.002) * (t.found.includes('seal') ? 0.7 : 1);
   const exposed = Math.max(0, 1 - safe / t.grain);
-  return kept + 0.006 * exposed;
+  return (kept + 0.006 * exposed) * gnawed(t);
 }
 
 /** Une récolte rentre : le chef en met une part de côté, et bien plus quand ce sont des captifs ou des serviteurs qui moissonnent. */

@@ -4,6 +4,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { isFree } from './bondage';
 import { isVillage } from './cohesion';
+import { pack } from './companions';
 import { allied, atWar, balance, remember, strength } from './diplomacy';
 import { hasLaw } from './laws';
 import { title, will } from './polity';
@@ -108,8 +109,8 @@ function prowl(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chronic
   else rustle(p, A, prey, band.slice(0, 3 + rng.int(4)), rng, chronicle, tick);
 }
 
-/** Surpris, ou pas ? Des gardes veillent, un rempart arrête, des chevaux emmènent vite. */
-const caught = (p: People, A: Tribe, B: Tribe, rng: Rng) => rng.chance(Math.max(0.1, 0.3 + 0.06 * Math.min(5, countJob(p, B, Job.Guard)) + 0.2 * B.wall - (A.horses > 3 ? 0.12 : 0)));
+/** Surpris, ou pas ? Des gardes veillent, des chiens aboient, un rempart arrête, des chevaux emmènent vite. */
+const caught = (p: People, A: Tribe, B: Tribe, rng: Rng) => rng.chance(Math.max(0.1, 0.3 + 0.06 * Math.min(5, countJob(p, B, Job.Guard)) + 0.2 * B.wall + 0.2 * pack(B) - (A.horses > 3 ? 0.12 : 0)));
 
 function rustle(p: People, A: Tribe, B: Tribe, band: number[], rng: Rng, chronicle: Chronicle, tick: number): void {
   const names = band.slice(0, 2).map((i) => p.names[i]).join(', ');
@@ -127,7 +128,7 @@ function rustle(p: People, A: Tribe, B: Tribe, band: number[], rng: Rng, chronic
       tick,
       n
         ? `De nuit, ${names} et quelques jeunes de la tribu ${A.name} emmènent ${beasts(n)} de la tribu ${B.name}.${hurt ? ` On les poursuit : ${hurt}.` : ' On les fête à leur retour.'}`
-        : `Des jeunes de la tribu ${A.name} se glissent parmi les bêtes de la tribu ${B.name}. Les chiens aboient, on se bat dans le noir : ${hurt}.`,
+        : `Des jeunes de la tribu ${A.name} se glissent parmi les bêtes de la tribu ${B.name}. ${B.dogs >= 1 ? 'Les chiens aboient' : 'Une branche craque'}, on se bat dans le noir : ${hurt}.`,
       A.id,
     );
 }

@@ -2,7 +2,7 @@ import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
-import { roadPath } from './politics';
+import { roadPath } from '../world/roads';
 import { villagePlan } from './village';
 
 /**
@@ -55,14 +55,14 @@ export interface Pack {
 }
 
 /** Les caravanes sur les chemins entre deux villages qui commercent. `time` : heures écoulées, comme pour les navires. */
-export function caravans(tribes: TribeView[], W: number, time: number): Pack[] {
+export function caravans(tribes: TribeView[], W: number, time: number, water: Waterways): Pack[] {
   const out: Pack[] = [];
   for (const A of tribes) {
     if (!A.population) continue;
     for (const [id, use] of A.realm.roads) {
       const B = tribes[id];
       if (!B?.population || use < LINK || Math.max(A.money.market, B.money.market) < 0.08 || A.atWar.includes(id)) continue;
-      const path = roadPath(A, B, W), along = [0];
+      const path = roadPath(A, B, W, water), along = [0];
       for (let k = 1; k < path.length; k++) along.push(along[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
       const total = along[along.length - 1];
       const n = Math.min(3, 1 + Math.floor(use * 1.5 + total / 6));
@@ -90,10 +90,10 @@ export function caravans(tribes: TribeView[], W: number, time: number): Pack[] {
 /** À partir de ce zoom, on distingue une caravane sur son chemin. */
 const PACK_ZOOM = 40;
 
-export function drawCaravans(ctx: CanvasRenderingContext2D, cam: Camera, tribes: TribeView[], W: number, time: number): void {
+export function drawCaravans(ctx: CanvasRenderingContext2D, cam: Camera, tribes: TribeView[], W: number, time: number, water: Waterways): void {
   const z = cam.zoom;
   if (z < PACK_ZOOM) return;
-  for (const p of caravans(tribes, W, time).sort((a, b) => a.y - b.y)) {
+  for (const p of caravans(tribes, W, time, water).sort((a, b) => a.y - b.y)) {
     const x = cam.viewW / 2 + (p.x - cam.cx - Math.round((p.x - cam.cx) / W) * W) * z, y = cam.viewH / 2 + (p.y - cam.cy) * z;
     if (x > -20 && y > -20 && x < cam.viewW + 20 && y < cam.viewH + 20) drawPack(ctx, x, y, Math.max(5, PACK * z), p);
   }

@@ -8,6 +8,7 @@ import { witness } from './beliefs';
 import { isVillage } from './cohesion';
 import { addHomes } from './homes';
 import { hasLaw, wrong } from './laws';
+import { monthlyPlanting } from './planting';
 
 /**
  * La forêt recule, et elle revient.
@@ -19,7 +20,7 @@ import { hasLaw, wrong } from './laws';
  * - sur une pente nue, la pluie emporte la terre et court droit à la rivière. Les champs s'appauvrissent, les crues montent.
  *   Platon disait de l'Attique qu'il n'en restait que les os d'un corps malade ;
  * - qui n'a plus de bois va en chercher chez les autres : l'Égypte faisait venir ses cèdres de Byblos ;
- * - on peut aussi apprendre à se retenir : couper sans tuer la souche, et ne pas toucher au bois des dieux ;
+ * - on peut aussi apprendre à se retenir : couper sans tuer la souche, et ne pas toucher au bois des dieux. On peut même replanter (planting.ts) ;
  * - quand un village disparaît, les arbres reviennent.
  */
 
@@ -128,6 +129,7 @@ export function dailyForest(p: People, world: World, climate: Climate, rng: Rng,
     // Le tas du village sert aussi à se chauffer, quand il faut aller loin pour un fagot.
     if (t.nearWood < 0.3) t.wood -= Math.min(0.3 * t.wood, 0.25 * burnt * (1 - t.nearWood / 0.3));
     t.bare = barren(world, t);
+    monthlyPlanting(p, t, world, climate.temperature[here], rng, chronicle, tick);
     tell(t, world, before, chronicle, tick);
     if (t.nearWood < 0.5 && t.bare > 0.2) wrong(t, 'foret', 0.03 * (1 - t.nearWood));
     flood(t, climate, here, rng, chronicle, tick);
@@ -142,7 +144,8 @@ function regrow(p: People, world: World, climate: Climate, rng: Rng): void {
   for (let i = 0; i < full.length; i++) {
     if (world.wood[i] >= full[i] || trodden.has(i)) continue;
     const holder = p.land ? p.land.holder(i) : -1, t = holder >= 0 ? p.tribes[holder] : null;
-    const goats = t && t.population > 0 ? Math.min(1, t.herd / Math.max(20, t.population)) : 0;
+    // Les chèvres mangent les jeunes pousses, sauf là où on les a entourées d'épines.
+    const goats = t && t.population > 0 ? Math.min(1, t.herd / Math.max(20, t.population)) * (1 - 0.7 * t.planting) : 0;
     const rate = REGROW * (0.5 + climate.rain[i]) * (t && spares(t) ? 1.8 : 1) * (1 - 0.6 * goats);
     world.wood[i] = Math.min(full[i], world.wood[i] + Math.floor(rate * full[i] + rng.next()));
   }
@@ -191,5 +194,5 @@ function flood(t: Tribe, climate: Climate, here: number, rng: Rng, chronicle: Ch
   addHomes(t, -Math.min(6, 0.07 * t.homes));
   witness(t, 'nourriture', 0.8);
   wrong(t, 'foret', 0.35);
-  chronicle.add(tick, again ? `La rivière déborde encore chez la tribu ${t.name}, et personne n'a replanté les collines.` : `Trois jours de pluie sur des collines sans arbres, et la rivière sort de son lit chez la tribu ${t.name}. ${drowned ? 'La récolte est sous la boue' : 'La boue couvre les champs'}, des maisons s'écroulent${t.canal > 0.1 ? ', les canaux sont à recreuser' : ''}.`, t.id);
+  chronicle.add(tick, again ? `La rivière déborde encore chez la tribu ${t.name}, et ${t.planting > 0.1 ? 'les jeunes arbres des collines ne retiennent encore rien' : 'personne n\'a replanté les collines'}.` : `Trois jours de pluie sur des collines sans arbres, et la rivière sort de son lit chez la tribu ${t.name}. ${drowned ? 'La récolte est sous la boue' : 'La boue couvre les champs'}, des maisons s'écroulent${t.canal > 0.1 ? ', les canaux sont à recreuser' : ''}.`, t.id);
 }

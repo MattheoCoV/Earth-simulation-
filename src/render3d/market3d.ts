@@ -92,7 +92,7 @@ export class Market3D {
           this.goods.add(m, ...s.goods);
         }
       }
-      for (const p of caravans(tribes, W, time)) {
+      for (const p of caravans(tribes, W, time, waters)) {
         if (!seen(p.x, p.y)) continue;
         const m = this.at(near(p.x), p.y, Math.atan2(-p.dy, p.dx), PACK);
         if (p.what === 'marchand') this.robe.add(m, ...p.color), this.head.add(m);

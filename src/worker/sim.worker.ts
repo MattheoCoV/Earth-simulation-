@@ -7,6 +7,7 @@ import { Simulation } from '../core/simulation';
 import { loadSim, saveSim } from '../core/save';
 import { renderTerrain } from '../render/terrain';
 import { DAYLIGHT_MAX_TPS, DEFAULT_TPS, SPEEDS, TICKS_PER_DAY } from '../core/time';
+import { fightsToWatch } from '../society/war';
 import { BattleWatch } from './battle-watch';
 import { Clock } from './clock';
 import type { FromWorker, Page, ToWorker } from './protocol';
@@ -121,7 +122,7 @@ function frame() {
 
   if (sim && !paused && !waiting) {
     const before = pace;
-    pace = watch.pace(speed, sim.people.battles, now);
+    pace = watch.pace(speed, fightsToWatch(sim.people, sim.tick), now);
     if (pace !== before) clock.reset();
     sim.people.closeUp = pace <= DAYLIGHT_MAX_TPS;
     const n = clock.ticksFor(elapsed, pace);
@@ -132,8 +133,8 @@ function frame() {
       sim.step();
       done++;
       // Une bataille va s'engager : le temps ralentit tout de suite, au milieu de la tranche.
-      if (watch.spot(sim.people.battles, sim.tick, now, speed)) {
-        pace = watch.pace(speed, sim.people.battles, now);
+      if (watch.spot(fightsToWatch(sim.people, sim.tick), sim.tick, now, speed)) {
+        pace = watch.pace(speed, fightsToWatch(sim.people, sim.tick), now);
         snapshotForced = true;
         break;
       }

@@ -29,8 +29,13 @@ import { type GoodsState, type GoodsView, NO_GOODS, dailyGoods, freshGoods, good
 import { type MovingState, type MovingView, NO_MOVING, dailyMoving, freshMoving, movingView } from '../society/moving';
 import { type ScholarState, type ScholarView, NO_SCHOLARS, cure, dailyScholars, engineering, freshScholars, scholarView } from '../society/scholars';
 import { dailySky } from '../society/eclipse';
+import { type CompanionState, type PetsView, NO_PETS, buryWithDog, dailyCompanions, freshCompanions, pack, petsView } from '../society/companions';
+import { type Bridge, type BridgeState, type BridgeView, bridgeViews, dailyBridges, freshBridges } from '../society/bridges';
+import { type Exile, type FactionState, type FactionView, NO_FACTION, dailyFactions, factionView, freshFactions } from '../society/factions';
+import { type PiracyState, type PiracyView, type Ransom, type SeaFight, type SeaFightView, NO_PIRACY, dailyPiracy, freshPiracy, piracyView, seaFightViews } from '../society/piracy';
 import { type CityFireState, dailyCityFire, freshCityFire, tiled } from '../society/cityfire';
 import { type Epic, type EpicState, type SongView, dailyEpics, freshEpics, mournHero, songsView } from '../society/epics';
+import { type PlantingState, freshPlanting, groveView } from '../society/planting';
 import { type ForestState, dailyForest, freshForest } from '../society/forest';
 import { type FestivalState, type FestivalView, type Games, NO_FESTIVAL, dailyFestival, festivalView, freshFestival } from '../society/festival';
 import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, infantToll, pipedWater, waterView } from '../society/water';
@@ -105,6 +110,8 @@ export enum Action {
   Haul,
   /** Le travail d'une ferme ou d'un hameau : désherber, creuser la mine, abattre des arbres… */
   Toil,
+  /** Replanter des arbres (voir society/planting.ts). */
+  Plant,
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -147,6 +154,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   [Action.Fallen]: 'est à terre, blessé au combat',
   [Action.Haul]: 'rapporte des matériaux au camp',
   [Action.Toil]: 'travaille loin du village',
+  [Action.Plant]: 'plante des arbres',
 };
 
 export enum Cause {
@@ -173,7 +181,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Sea]: 'en mer',
 };
 
-export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState {
+export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
   id: number;
   name: string;
   color: [number, number, number];
@@ -428,6 +436,8 @@ const FATIGUE_PER_HOUR = 1 / 17;
 const REST_PER_HOUR = 1 / 7;
 /** Vitesse de marche, en cases par heure (une case fait plusieurs dizaines de km). */
 const WALK_SPEED = 0.02;
+/** Combien de fois plus vite on traverse son propre village. */
+const ACROSS = 20;
 /** Ce que mange en une heure un petit que l'on garde pendant que sa mère est loin. */
 const MEAL = 0.006;
 /** Entre la ferme et le village, on part avec une outre pleine : on a soif deux fois moins vite. */
@@ -456,6 +466,13 @@ export class People {
   /** Armées en campagne, batailles en cours ou récentes (voir society/war.ts), et le numéro de la prochaine. */
   armies: Army[] = [];
   battles: Battle[] = [];
+  /** Combats en mer, et prisonniers à rendre contre rançon (voir society/piracy.ts). */
+  seaFights: SeaFight[] = [];
+  ransoms: Ransom[] = [];
+  /** Les ponts, sur les routes entre villages (voir society/bridges.ts). */
+  bridges: Bridge[] = [];
+  /** Ceux que leur cité a chassés, et où ils vivent (voir society/factions.ts). */
+  exiles: Exile[] = [];
   /** Ceux qui rentrent en courant d'une bataille (voir society/war.ts). */
   readonly homeward = new Set<number>();
   nextArmy = 1;
@@ -1011,6 +1028,7 @@ export function updatePeople(
       // Ceux que la mer garde n'ont pas de tombe.
       if (cause !== Cause.Sea) mourn(people, i, tribe, rng, chronicle, tick, W);
       mournHero(people, i, tribe, tick);
+      if (cause !== Cause.Sea) buryWithDog(people, i, tribe, chronicle, tick);
       const partner = people.partner[i];
       if (partner >= 0) people.partner[partner] = -1;
       tribe.population--;
@@ -1103,6 +1121,7 @@ export function updatePeople(
           // En se serrant contre le froid, on peut avoir l'idée d'appuyer des branches pour couper le vent.
           performBuild(people, i, tribe, world, here, rng, chronicle, tick);
         else if (people.action[i] === Action.Haul) performHaul(tribe, world);
+        else if (people.action[i] === Action.Plant) arrivedAt(people, i) ? tribe.saplings++ : step();
         else if (people.action[i] === Action.Store) performStore(people, i, tribe, rng, chronicle, tick);
         else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
         else if (people.action[i] === Action.Sow) performSow(people, i, tribe, rng);
@@ -1140,6 +1159,7 @@ export function updatePeople(
     dailyTrades(people, rng, chronicle, tick, Math.floor(day));
     dailyBondage(people, rng, chronicle, tick, world);
     dailyPolity(people, rng, chronicle, tick, Math.floor(day));
+    dailyFactions(people, rng, chronicle, tick, Math.floor(day), W);
     dailySpeech(people, rng, chronicle, tick);
     dailyLand(people, land, chronicle, tick);
     growLand(people, land, world, Math.floor(day));
@@ -1149,6 +1169,8 @@ export function updatePeople(
     dailyDiplomacy(people, rng, chronicle, tick, W);
     dailyWar(people, world, climate, rng, chronicle, tick);
     dailySea(people, rng, chronicle, tick, Math.floor(day), W, H);
+    dailyPiracy(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyBridges(people, world, rng, chronicle, tick, Math.floor(day));
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
     dailyLords(people, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
@@ -1160,6 +1182,7 @@ export function updatePeople(
     dailyFaith(people, rng, chronicle, tick, Math.floor(day));
     dailyFestival(people, rng, chronicle, tick, Math.floor(day), W);
     dailyEpics(people, rng, chronicle, tick, Math.floor(day));
+    dailyCompanions(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyMonuments(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
@@ -1249,7 +1272,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       // Un épieu durci au feu, puis l'arc, qui tue de loin ; encore faut-il avoir le sien (voir society/arms.ts).
       const band = people.tribes[people.tribe[i]];
       const weapon = (people.know.spear[i] >= KNOWS ? 1 + 0.25 * band.speared : 1) * (people.know.bow[i] >= KNOWS ? 1 + 0.4 * band.bowed : 1) * (people.know.bronze[i] >= KNOWS ? 1.25 : people.know.copper[i] >= KNOWS ? 1.1 : 1);
-      const chance = climate.game[tile] * 0.25 * (1 + 0.5 * (hunters - 1)) * (0.7 + 0.6 * (1 - people.caution[i])) * (1 + 0.5 * tool) * weapon;
+      const chance = climate.game[tile] * 0.25 * (1 + 0.5 * (hunters - 1)) * (0.7 + 0.6 * (1 - people.caution[i])) * (1 + 0.5 * tool) * weapon * (1 + 0.25 * pack(band));
       if (rng.chance(chance)) {
         let food = 1.2 * (1 + 0.3 * tool);
         // La pierre polie s'émousse moins, le métal encore moins.
@@ -1277,6 +1300,8 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       }
       break;
     }
+    // Dans une bataille, c'est war.ts qui place chacun ; ici, on se bat entre les maisons.
+    case Action.Fight:
     case Action.Assemble:
       // La place est à deux pas : on y est vite.
       for (let k = 0; k < 6; k++) walk(people, i, world, W, H);
@@ -1524,9 +1549,14 @@ export function freshTribeState() {
     ...freshScholars(),
     ...freshFestival(),
     ...freshForest(),
+    ...freshPlanting(),
     ...freshCityFire(),
     ...freshEpics(),
+    ...freshCompanions(),
     ...freshSeafaring(),
+    ...freshPiracy(),
+    ...freshBridges(),
+    ...freshFactions(),
     ...freshWar(),
     ...freshPolity(),
     ...freshNeeds(),
@@ -1559,7 +1589,10 @@ function walk(people: People, i: number, world: World, W: number, H: number) {
   // Entre sa ferme et le village, on suit un chemin que l'on connaît ; et l'on court si l'ennemi arrive. Les petits sont portés.
   const small = people.age[i] < 6 && people.mother[i] >= 0;
   const onRoad = people.post[i] !== AT_VILLAGE && d > (small ? 0.05 : 0.3) && (small || people.action[i] === Action.GoCamp || people.action[i] === Action.GoDrink);
-  const road = onRoad ? (small || people.tribes[people.tribe[i]].refuge ? 5 : 3) : 1;
+  let road = onRoad ? (small || people.tribes[people.tribe[i]].refuge ? 5 : 3) : 1;
+  // Un village est dessiné bien plus grand que nature : on le traverse, avec ses champs, en deux ou trois heures. Compté pour ceux qui vont planter, et pour rentrer.
+  const own = people.tribes[people.tribe[i]], back = (people.action[i] === Action.GoCamp || people.action[i] === Action.GoDrink) && d > 0.3 && own.planting > 0;
+  if (people.action[i] === Action.Plant || (back && dist(people.x[i], people.y[i], own.campX, own.campY, W) < own.reach + 1.2)) road = Math.max(road, ACROSS);
   const speed = Math.min(d, road * WALK_SPEED * (1 - 0.3 * people.fatigue[i]));
   // On essaie d'aller tout droit ; si la mer barre le chemin, on la contourne (±45°, ±90°).
   const angle = Math.atan2(dy, dx);
@@ -1701,6 +1734,8 @@ export interface PeopleView {
   tribes: TribeView[];
   armies: ArmyView[];
   battles: BattleView[];
+  seaFights: SeaFightView[];
+  bridges: BridgeView[];
 }
 
 const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, lord: '', lineage: 0, kin: 0, franchise: false, lords: false, unions: [], vassals: [], kingdom: false, league: '', roads: [] };
@@ -1805,11 +1840,20 @@ export interface TribeView {
   /** Ce que valent encore les bois d'alentour (-1 : ce n'est pas un village), et ses pentes nues, 0..1 (voir society/forest.ts). */
   nearWood: number;
   bare: number;
+  /** L'habitude de replanter (0..1), et les jeunes arbres en ce moment (voir society/planting.ts). */
+  planting: number;
+  grove: { x: number; y: number; n: number } | null;
   /** Le feu qui court dans ses rues, 0..1, et la part des toits en tuiles (voir society/cityfire.ts). */
   blaze: number;
   tiles: number;
   /** Les chants qu'elle sait (voir society/epics.ts). */
   songs: SongView[];
+  /** Ses chiens, ses chats, et les souris de son grenier (voir society/companions.ts). */
+  pets: PetsView;
+  /** Pirates, navires de guerre et prisonniers à racheter (voir society/piracy.ts). */
+  piracy: PiracyView;
+  /** Le rival de celui qui gouverne, les combats de rue et les bannis (voir society/factions.ts). */
+  factions: FactionView;
   goods: GoodsView;
   moving: MovingView;
   learning: ScholarView;
@@ -1854,12 +1898,16 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     tool: new Uint8Array(n),
     gear: new Uint16Array(n),
     armies: armyViews(p, tick),
-    battles: battleViews(p),
+    battles: battleViews(p, tick),
+    seaFights: seaFightViews(p),
+    bridges: bridgeViews(p),
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
     tribes: p.tribes.map(({ id, name, color, culture, campX, campY, population, campFire, store, grain, field, crop, tilled, reach, volunteer, shelter, homes, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city, arms, horses, besieged, nearWood, bare, blaze, tileRoofs }) => ({
       nearWood,
       bare,
+      planting: 0,
+      grove: null,
       blaze,
       tiles: tiled({ homes, tileRoofs }),
       herd,
@@ -1926,6 +1974,9 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       mill: NO_MILL,
       water: NO_WATER,
       songs: [],
+      pets: NO_PETS,
+      piracy: NO_PIRACY,
+      factions: NO_FACTION,
       goods: NO_GOODS,
       moving: NO_MOVING,
       learning: NO_SCHOLARS,
@@ -1957,6 +2008,11 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.learning = scholarView(p, t);
     v2.festival = festivalView(p, t);
     v2.songs = songsView(p, t);
+    v2.pets = petsView(t);
+    v2.piracy = piracyView(p, t);
+    v2.factions = factionView(p, t);
+    v2.planting = t.planting;
+    v2.grove = groveView(t);
     v2.hamlets = t.hamlets.map(({ x, y, need, ore }) => ({ x, y, need, ore }));
     v2.farms = t.farms.map(({ x, y, homes }) => ({ x, y, homes }));
     v2.found = foundLine(t);

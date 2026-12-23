@@ -5,6 +5,7 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { isVillage } from './cohesion';
+import { pack } from './companions';
 import { kitPower } from './arms';
 import { type Aim, adopt, aimOf, breakWord, dailyPacts, distrust, gain, giants, holdsHostage, sendHelp, sharedGiant, terms } from './pacts';
 import { warOfNeed } from './needs';
@@ -648,8 +649,8 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
   A.lastRaid = tick;
   B.attackedAt = tick;
   const place = isVillage(B) ? 'le village' : 'le camp';
-  // Les défenseurs se battent chez eux : un léger avantage.
-  const win = rng.chance(sa / (sa + sb * 1.2));
+  // Les défenseurs se battent chez eux : un léger avantage, et plus encore si des chiens les ont réveillés.
+  const win = rng.chance(sa / (sa + sb * (1.2 + 0.15 * pack(B))));
   const [winner, loser] = win ? [A, B] : [B, A];
   const enemy = (t: Tribe) => (t === A ? B : A);
   // Des blessés des deux côtés, plus chez les perdants.

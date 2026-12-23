@@ -10,6 +10,7 @@ import { isVillage } from './cohesion';
 import { allied, atWar, avgHunger, balance, endWar, remember, strength } from './diplomacy';
 import { feudLine } from './feuds';
 import { missingOre, recipeOf, type Ore } from './ores';
+import { isPirate, strikeSails } from './piracy';
 import { title, will } from './polity';
 import { honor } from './prestige';
 import { canRule, moveHome, sameRealm, submit, vassalsOf } from './realm';
@@ -30,7 +31,7 @@ import { needsArms } from './war';
  * - deux ennemis qui ont le même ami peuvent lui demander de trancher ;
  * - à force de vivre sous la même autorité, vainqueurs et vaincus parlent la même langue et ne sont plus qu'un peuple.
  */
-export type Aim = 'terres' | 'gisement' | 'tribut' | 'serment' | 'vengeance' | 'butin' | 'aide' | 'défense';
+export type Aim = 'terres' | 'gisement' | 'tribut' | 'serment' | 'vengeance' | 'pirates' | 'butin' | 'aide' | 'défense';
 
 /** Ce que veut chacun, en mots, pour la fiche. */
 const AIM_TEXT: Record<Aim, string> = {
@@ -39,6 +40,7 @@ const AIM_TEXT: Record<Aim, string> = {
   tribut: 'pour la soumettre',
   serment: 'parce qu’elle a rompu son serment',
   vengeance: 'pour se venger',
+  pirates: 'pour en finir avec ses pirates',
   butin: 'pour ce qu’elle possède',
   aide: 'pour aider une alliée',
   défense: 'pour se défendre',
@@ -81,6 +83,7 @@ export function aimOf(A: Tribe, B: Tribe, given?: Aim): Aim {
   }
   const worst = (A.memory[B.id] ?? []).filter((m) => m.w < -0.15).sort((x, y) => x.w - y.w)[0]?.key;
   if (worst && ['champs', 'hameau', 'terres'].includes(worst)) return 'terres';
+  if (worst === 'pirates') return 'pirates';
   return worst && ['tue', 'pille', 'chaines', 'attaque', 'exige', 'guerre'].includes(worst) ? 'vengeance' : canRule(A) ? 'tribut' : 'butin';
 }
 
@@ -154,6 +157,7 @@ export function terms(p: People, W: Tribe, L: Tribe, aim: Aim, s: number, width:
     const ore = aim === 'gisement' && missingOre(W);
     if (n) out.push(`cède ${n > 1 ? `${n} cases de son pays` : 'un coin de son pays'}${ore ? ', avec le droit d’y creuser' : ''}`);
   }
+  if (isPirate(L) && strikeSails(p, W, L, tick)) out.push('livre ses navires et jure de laisser passer les marchands');
   if (!out.length || aim === 'vengeance') {
     const paid = indemnity(W, L, part);
     if (paid) out.push(`paie ${paid}`);

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
+import type { TribeView } from '../agents/people';
+import { type Sapling, saplings } from '../render/groves';
 import type { World } from '../world/world';
 import { Heights, hash } from './heights';
 
@@ -185,6 +187,8 @@ export class Flora3D {
   private readonly fieldCells = new Set<number>();
   private fieldKey = '';
   private campKey = '';
+  private groveKey = '';
+  private groves: Sapling[] = [];
 
   constructor(
     private readonly world: World,
@@ -263,6 +267,15 @@ export class Flora3D {
   }
 
   /** Les chemins restent dégagés : ni arbre ni herbe haute sur leurs points (en cases). */
+  /** Les jeunes arbres plantés par les villages. */
+  setGroves(tribes: TribeView[]): void {
+    const key = tribes.map((t) => (t.population && t.grove ? `${t.grove.x.toFixed(2)},${t.grove.y.toFixed(2)},${t.grove.n >> 2}` : '')).join('|');
+    if (key === this.groveKey) return;
+    this.groveKey = key;
+    this.groves = saplings(tribes);
+    this.stale = true;
+  }
+
   setRoads(points: [number, number][]): void {
     this.roadCells.clear();
     for (const [x, y] of points) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.roadCells.add(roadCell(x + dx / ROAD_GRID, y + dy / ROAD_GRID, this.world.width));
@@ -498,6 +511,12 @@ export class Flora3D {
           const shade = 96 + 50 * hv + 110 * Math.min(1, snow) * 0.6;
           put(4, tx + hx, ty + hy, 0.008 + 0.022 * hv * hv, 0.7 + 0.6 * hx, shade, shade * 0.95, shade * 0.9, hv);
         }
+      }
+    if (radius < 40)
+      for (const s of this.groves) {
+        const x = s.x - Math.round((s.x - cx) / W) * W;
+        if (Math.abs(x - cx) > radius || Math.abs(s.y - cy) > radius) continue;
+        put(0, x, s.y, 0.03 * s.size + 0.008, 1.4, 96 + 30 * hash(s.seed, 4), 146 + 30 * hash(s.seed, 3), 66, hash(s.seed, 5));
       }
     this.meshes.forEach((m, k) => {
       m.count = counts[k];

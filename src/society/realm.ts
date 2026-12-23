@@ -3,6 +3,7 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
+import { riverEase } from './bridges';
 import { isVillage, scribes } from './cohesion';
 import { allied, atWar, avgHunger, balance, declareWar, endWar, remember, startWar, strength, traded } from './diplomacy';
 import { isFree } from './bondage';
@@ -279,7 +280,7 @@ export function dailyRealm(p: People, world: World, rng: Rng, chronicle: Chronic
   if (day % 10 === 0) {
     leagues(alive, rng, chronicle, tick);
     visits(p, alive, rng, chronicle, tick, W);
-    roads(alive, world, chronicle, tick);
+    roads(p, alive, world, chronicle, tick);
   }
 }
 
@@ -632,7 +633,7 @@ export function hegemony(p: People, A: Tribe, B: Tribe, d: number, rng: Rng, chr
 }
 
 /** Des gens qui vont et viennent tracent un chemin ; s'ils y passent longtemps, il devient une route. */
-function roads(alive: Tribe[], world: World, chronicle: Chronicle, tick: number): void {
+function roads(p: People, alive: Tribe[], world: World, chronicle: Chronicle, tick: number): void {
   for (const A of alive)
     for (const key in A.relations) {
       const B = alive.find((t) => t.id === Number(key));
@@ -643,10 +644,10 @@ function roads(alive: Tribe[], world: World, chronicle: Chronicle, tick: number)
         continue;
       }
       const bound = A.overlord === B.id || B.overlord === A.id;
-      const use = atWar(A, B) ? 0 : Math.min(1, (bound ? 0.7 : 0) + (allied(A, B) ? 0.45 : 0) + (A.league && A.league === B.league ? 0.25 : 0) + 0.4 * Math.min(1, (A.trades[B.id] ?? 0) / 12));
+      const use = atWar(A, B) ? 0 : Math.min(1, (bound ? 0.7 : 0) + (allied(A, B) ? 0.45 : 0) + (A.league && A.league === B.league ? 0.25 : 0) + 0.4 * Math.min(1, (A.trades[B.id] ?? 0) / 12) + riverEase(p, A, B, tick, world.height));
       if (!now && (use < 0.2 || !dryPath(world, A, B))) continue;
-      const next = now + (use - now) * 0.012;
-      if (next < 0.02 && use === 0) delete A.roads[B.id];
+      const next = now + (Math.max(0, use) - now) * 0.012;
+      if (next < 0.02 && use <= 0) delete A.roads[B.id];
       else A.roads[B.id] = next;
       if (now < ROAD && next >= ROAD) chronicle.add(tick, `À force d'allées et venues, une vraie route relie les villages des tribus ${A.name} et ${B.name}.`, A.id);
     }
