@@ -142,10 +142,13 @@ export function jobSlots(t: Tribe): number {
   return Math.floor(t.population * (0.12 * Math.min(1, each / 25) + 0.35 * t.levy + 0.05 * t.market) + 0.35 * t.captives);
 }
 
+/** Le grain qu'elle peut garder à l'abri : paniers, grenier et jarres. */
+export const grainRoom = (t: Tribe) => (LOOSE_PER_PERSON + GRANARY_PER_PERSON * t.granary) * t.population + GRAIN_PER_JAR * t.jars;
+
 /** Part du grain perdue chaque jour : à l'abri il se garde, en trop dans des paniers il moisit et les rongeurs s'y mettent. */
 export function grainLoss(p: People, t: Tribe): number {
   if (t.grain <= 0) return 0;
-  const safe = (LOOSE_PER_PERSON + GRANARY_PER_PERSON * t.granary) * t.population + GRAIN_PER_JAR * t.jars;
+  const safe = grainRoom(t);
   // Un gardien surveille, des sceaux disent qui a pris quoi.
   const kept = (countJob(p, t, Job.Keeper) ? 0.0012 : 0.002) * (t.found.includes('seal') ? 0.7 : 1);
   const exposed = Math.max(0, 1 - safe / t.grain);

@@ -1,0 +1,83 @@
+import type { People, Tribe } from '../agents/people';
+import { KNOWS } from '../mind/learning';
+import { STORE_PER_PERSON } from '../mind/store';
+import { grainRoom } from './trades';
+
+/**
+ * L'inventaire d'une tribu, pour sa fiche : ce qu'elle garde et les armes qu'elle a.
+ * On ne fait que compter ce que la simulation suit déjà : rien n'est décidé ici.
+ */
+
+/** Nourriture qu'une personne mange par jour, dans la même mesure que les réserves. */
+const RATION = 0.16;
+/** L'âge où l'on porte un outil et une arme. */
+const GROWN = 12;
+
+export interface StockView {
+  /** Viande et cueillette au camp, grain, provisions portées par chacun (en mesures). */
+  food: number;
+  grain: number;
+  carried: number;
+  /** Combien de jours toute la tribu mangerait dessus. */
+  foodDays: number;
+  grainDays: number;
+  /** Part de la place occupée (0..1 ; au-delà de 1 pour le grain, le surplus est mal abrité). */
+  foodFull: number;
+  grainFull: number;
+  jars: number;
+  /** Peaux mises de côté, gens vêtus. */
+  hides: number;
+  clothed: number;
+  /** Outils d'avance chez les artisans, adultes qui en ont un en main. */
+  spareTools: number;
+  equipped: number;
+  adults: number;
+  /** Adultes qui chassent à la lance, à l'arc : chacun fabrique et porte la sienne. */
+  spears: number;
+  bows: number;
+  /** Armes de métal au village, et celles que ses armées ont emportées ; de même pour les chevaux. */
+  armsHome: number;
+  armsAway: number;
+  horsesHome: number;
+  horsesAway: number;
+  rams: boolean;
+  /** Ses artisans trouvent-ils de l'étain ? */
+  tin: boolean;
+}
+
+export const NO_STOCK: StockView = {
+  food: 0, grain: 0, carried: 0, foodDays: 0, grainDays: 0, foodFull: 0, grainFull: 0, jars: 0, hides: 0, clothed: 0, spareTools: 0, equipped: 0, adults: 0,
+  spears: 0, bows: 0, armsHome: 0, armsAway: 0, horsesHome: 0, horsesAway: 0, rams: false, tin: false,
+};
+
+export function stockView(p: People, t: Tribe): StockView {
+  const v: StockView = { ...NO_STOCK, food: t.store, grain: t.grain, jars: Math.floor(t.jars), spareTools: Math.floor(t.tools), rams: t.found.includes('ram'), tin: t.tin };
+  for (const i of p.members[t.id] ?? []) {
+    if (!p.alive[i]) continue;
+    v.carried += p.provisions[i];
+    v.hides += Math.floor(p.hides[i]);
+    if (p.clothes[i] > 0.05) v.clothed++;
+    if (p.age[i] < GROWN) continue;
+    v.adults++;
+    if (p.tool[i] > 0.05) v.equipped++;
+    if (p.know.spear[i] >= KNOWS) v.spears++;
+    if (p.know.bow[i] >= KNOWS) v.bows++;
+  }
+  // Une armée prend ses armes et ses chevaux dans ceux du village : une garnison est restée chez elle.
+  let armsHome = t.arms, armsAway = 0, horsesHome = t.horses, horsesAway = 0;
+  for (const a of p.armies) {
+    if (a.tribe !== t.id) continue;
+    if (a.state === 'garnison') (armsHome += a.armed), (horsesHome += a.mounted);
+    else (armsAway += a.armed), (horsesAway += a.mounted);
+  }
+  v.armsHome = Math.floor(armsHome);
+  v.armsAway = Math.floor(armsAway);
+  v.horsesHome = Math.floor(horsesHome);
+  v.horsesAway = Math.floor(horsesAway);
+  const n = Math.max(1, t.population);
+  v.foodDays = v.food / (RATION * n);
+  v.grainDays = v.grain / (RATION * n);
+  v.foodFull = v.food / (STORE_PER_PERSON * 0.3 * n);
+  v.grainFull = v.grain / Math.max(1, grainRoom(t));
+  return v;
+}

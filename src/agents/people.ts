@@ -27,6 +27,7 @@ import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '.
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
 import { type Union, dailyLords, freshLords } from '../society/lords';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
+import { NO_STOCK, stockView, type StockView } from '../society/stock';
 import { type PolityView, type Rule, type Temper, NO_POLITY, dailyPolity, freshPolity, polityView } from '../society/polity';
 import type { Law, LawKind } from '../society/laws';
 import { type SeaView, dailySea, freshSeafaring, seaView } from '../society/seafaring';
@@ -1625,6 +1626,8 @@ export interface TribeView {
   /** Le métal que ses forges travaillent le mieux, en français. */
   metal: string;
   horses: number;
+  /** Ses réserves et ses armes, comptées pour sa fiche. */
+  stock: StockView;
   besieged: number;
   /** Le chef et son caractère. */
   chief: string;
@@ -1737,6 +1740,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       arms,
       metal: { '': 'métal', copper: 'cuivre', bronze: 'bronze', iron: 'fer' }[metalOf(p.tribes[id])],
       horses,
+      stock: NO_STOCK,
       besieged,
       chief: '',
       sick: 0,
@@ -1773,6 +1777,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.sea = seaView(p, t);
     v2.polity = polityView(p, t);
     v2.money = moneyView(p, t);
+    v2.stock = stockView(p, t);
     v2.faiths = faithView(p, t);
     const c = v.leaders[t.id];
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;

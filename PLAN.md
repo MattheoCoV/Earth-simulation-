@@ -291,6 +291,12 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
   - les chasseurs, plus loin que les fermes (choix du jeu, pas une source précise).
 - C'est du décor : les habitants ne vont pas encore travailler dans ces maisons.
 
+### Les réserves et les armes d'une tribu (Mat, 23/12)
+
+- La fiche de tribu montre ce qu'elle garde (viande, grain, bêtes, chevaux, peaux, outils, jarres, argent), en quantité et en jours de nourriture, puis ses armes, au village ou parties avec l'armée. On ne fait que compter ce que la simulation suit déjà (`society/stock.ts`, affiché par `ui/stock.ts`).
+- Le bois et la pierre ne sont pas gardés en réserve : la fiche dit ce qu'on en trouve autour du camp.
+- Lances et arcs : un par adulte qui sait le faire, comme à la chasse. Seules les armes de métal sont fabriquées, emportées et perdues une par une.
+
 ---
 
 ## 6. Décisions prises (20/12/2026)
