@@ -253,7 +253,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.village) {
     // Un village n'a pas de taille limite : ses liens disent seulement s'il est solide ou fragile.
     const frail = t.limit > 0 && t.population > t.limit;
-    if (t.bonds.length) rows.push(['Vivre ensemble', `Ce qui l’unit : ${listFr(t.bonds)}${frail ? '. C’est peu pour tant de monde : si la colère monte, des familles partiront' : ''}`]);
+    if (t.bonds.length) rows.push(['Vivre ensemble', `Ce qui l’unit : ${listFr(t.bonds.length > 6 ? [...t.bonds.slice(0, 5), `${t.bonds.length - 5} autres liens`] : t.bonds)}${frail ? '. C’est peu pour tant de monde : si la colère monte, des familles partiront' : ''}`]);
   } else if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ : au-delà, la bande se séparera`]);
   if (t.population && (t.homes >= 1 || t.village)) {
     const n = Math.floor(t.homes + 1e-6), out = roofless(t);
@@ -310,7 +310,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const learnt = le.arts.filter((x) => x.steps);
   if (learnt.length) rows.push(['Ses livres', `<ul class="laws">${learnt.map((x) => `<li>${cap(ARTS[x.art].about)} : ${ARTS[x.art].steps.slice(0, x.steps).map(([s]) => s).join(', ')}${x.art === 'terre' && le.girth ? ` <span class="sub">(${le.girth.toLocaleString('fr-FR')} jours de marche pour en faire le tour)</span>` : ''}</li>`).join('')}</ul>`]);
   const fe = t.festival;
-  if (fe.games) rows.push(['Ses jeux', `Tous les quatre ans, tenus ${fe.games.held} fois. La dernière fois, ${fe.games.villages} villages : ${listFr(fe.games.winners.map((w) => `<button class="person-link" data-person="${w.who}">${w.name}</button> (${v.tribes[w.tribe].name}) a remporté ${w.event}`))}`]);
+  if (fe.games) rows.push(['Ses jeux', `<ul class="laws"><li>Tous les quatre ans : ${fe.games.held > 1 ? `${fe.games.held} fois` : 'une seule fois'} jusqu’ici, avec ${fe.games.villages} villages${fe.games.held > 1 ? ' la dernière' : ''}</li>${fe.games.winners.map((w) => `<li>${cap(w.event)} : <button class="person-link" data-person="${w.who}">${w.name}</button> <span class="sub">(${v.tribes[w.tribe].name})</span></li>`).join('')}</ul>`]);
   if (fe.wins) rows.push(['Ses champions', `${fe.wins} victoire${fe.wins > 1 ? 's' : ''} aux grands jeux`]);
   const mv = t.moving, folk = (list: [number, number][]) => `${list.slice(0, 4).map(([k, n]) => `${n} de la tribu ${nameOf(k)}`).join(', ')}${list.length > 4 ? '…' : ''}`;
   const many = mv.from.reduce((s, [, n]) => s + n, 0), gone = mv.gone.reduce((s, [, n]) => s + n, 0);

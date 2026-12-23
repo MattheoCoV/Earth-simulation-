@@ -136,12 +136,13 @@ function school(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: numbe
     const known = p.tribes.some((o) => o !== t && o.artsTold.includes('ecole'));
     chronicle.add(tick, known ? `${t.city || `La tribu ${t.name}`} a son école : ${w} y apprend à écrire à une poignée d'enfants.` : `Dans la cour de sa maison, ${w} fait recopier des signes à une poignée d'enfants. Qui se trompe écrase l'argile et recommence. Personne n'avait encore tenu école.`, t.id);
   }
-  // Peu d'enfants y vont : il faut pouvoir se passer d'eux aux champs. Les curieux restent.
-  const k = p.know.writing, seats = 5 * masters.length;
+  // Peu d'enfants y vont, et pour des années : il faut pouvoir se passer d'eux aux champs. Même dans les grandes cités
+  // antiques, une personne sur dix à peine savait lire. Les curieux restent.
+  const k = p.know.writing, seats = Math.ceil(Math.min(2 * masters.length, 0.03 * t.population));
   const kids = members.filter((i) => p.alive[i] && isFree(p, i) && p.age[i] >= 7 && p.age[i] < 17 && k[i] < 0.6).sort((a, b) => k[b] + 0.5 * p.curiosity[b] - k[a] - 0.5 * p.curiosity[a]);
   for (const i of kids.slice(0, seats)) {
     t.pupils++;
-    k[i] = Math.min(0.6, k[i] + 0.012 * (0.5 + p.curiosity[i]));
+    k[i] = Math.min(0.6, k[i] + 0.006 * (0.5 + p.curiosity[i]));
     if (rng.chance(0.1) && t.found.includes('seal')) p.know.seal[i] = Math.max(p.know.seal[i], KNOWS);
   }
 }
