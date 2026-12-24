@@ -1,27 +1,25 @@
 import { tickToDate } from '../core/time';
 import type { ChronicleEvent } from '../events/chronicle';
 import { icon } from './icons';
+import { momentKind } from './moments';
 
 /** Les petits faits de tous les jours (naissances, morts ordinaires, couples, bagarres, allées et venues des armées) : à part des grands moments. */
-const EVERYDAY = /^Naissance de|est morte? de (maladie|vieillesse) |forme un couple|pour vivre avec|^Affrontement entre|fait demi-tour|^L'armée de la tribu \S+ rentre avec|et appelle à l'aide|s'échappe de nuit|rend sa liberté à|, perd sa liberté pour|a fini de rendre le grain|^La récolte manque : .+ achète|: ses éclaireurs cherchent |^Les citoyens de .+ élisent|^Le conseil de .+ choisit|et les siens quittent la tribu|quitte la tribu .+ et s'installe|^La tribu .+ a son école|: .+ y apprend à écrire|des tablettes que l'on recopie|^Pour la première fois, la tribu .+ fête|^(\S+ièmes|\d+es) jeux de|^La rivière déborde encore|^(En plein midi, il fait nuit|Une ombre arrive par|Quelque chose mord)(?!.*on murmure)/;
+const EVERYDAY = /^Naissance de|est morte? (de (maladie|vieillesse)|en donnant la vie) |forme un couple|pour vivre avec|^Affrontement entre|fait demi-tour|^L'armée de la tribu \S+ rentre avec|et appelle à l'aide|s'échappe de nuit|rend sa liberté à|, perd sa liberté pour|a fini de rendre le grain|^La récolte manque : .+ achète|: ses éclaireurs cherchent |^Les citoyens de .+ élisent|^Le conseil de .+ choisit|et les siens quittent la tribu|quitte la tribu .+ et s'installe|^La tribu .+ a son école|: .+ y apprend à écrire|des tablettes que l'on recopie|^Pour la première fois, la tribu .+ fête|^(\S+ièmes|\d+es) jeux de|^La rivière déborde encore|^(En plein midi, il fait nuit|Une ombre arrive par|Quelque chose mord)(?!.*on murmure)/;
 
 export const isMajor = (text: string) => !EVERYDAY.test(text);
 
 /**
- * Chronique à l'écran : le dernier grand moment s'affiche quelques secondes sous la date,
- * et le bouton « Chronique » ouvre l'histoire : les grands moments, ou tout.
+ * La chronique, ouverte par son bouton : les grands moments, ou tout, année par année.
  */
 export class ChronicleView {
   private readonly all: ChronicleEvent[] = [];
   private readonly major: ChronicleEvent[] = [];
-  private tickerTimer = 0;
   private everything = false;
   /** Toucher un événement : aller voir la tribu concernée. */
   onPick: ((tribe: number) => void) | null = null;
 
   constructor(
     private readonly panel: HTMLElement,
-    private readonly ticker: HTMLElement,
     button: HTMLButtonElement,
   ) {
     button.addEventListener('click', () => {
@@ -48,7 +46,6 @@ export class ChronicleView {
   clear(): void {
     this.all.length = 0;
     this.major.length = 0;
-    this.ticker.hidden = true;
     if (!this.panel.hidden) this.renderPanel();
   }
 
@@ -64,22 +61,16 @@ export class ChronicleView {
     if (!this.panel.hidden) this.renderPanel();
   }
 
-  add(events: ChronicleEvent[]): void {
-    if (!events.length) return;
+  /** Range les nouvelles, et renvoie celles qui comptent (les naissances défileraient sans arrêt). */
+  add(events: ChronicleEvent[]): ChronicleEvent[] {
+    if (!events.length) return [];
     this.all.push(...events);
     if (this.all.length > 500) this.all.splice(0, this.all.length - 500);
     const big = events.filter((e) => isMajor(e.text));
     this.major.push(...big);
     if (this.major.length > 1500) this.major.splice(0, this.major.length - 1500);
-    // Le bandeau ne montre que les grands moments : les naissances défileraient sans arrêt.
-    const last = big[big.length - 1];
-    if (last) {
-      this.ticker.innerHTML = `<time>${dateLabel(last.tick)}</time>${escapeHtml(last.text)}`;
-      this.ticker.hidden = false;
-      clearTimeout(this.tickerTimer);
-      this.tickerTimer = window.setTimeout(() => (this.ticker.hidden = true), 7000);
-    }
     if (!this.panel.hidden) this.renderPanel();
+    return big;
   }
 
   /** Les derniers grands moments d'une tribu (ceux qui la concernent ou qui la nomment). */
@@ -95,10 +86,16 @@ export class ChronicleView {
 
   private renderPanel(): void {
     const list = this.everything ? this.all : this.major;
+    let year = 0;
     const items = [...list]
       .reverse()
       .slice(0, 400)
-      .map((e) => (e.tribe >= 0 ? `<li data-tribe="${e.tribe}" tabindex="0" title="Aller voir cette tribu">` : '<li>') + `<time>${dateLabel(e.tick)}</time>${escapeHtml(e.text)}</li>`)
+      .map((e) => {
+        const d = tickToDate(e.tick), kind = momentKind(e.text);
+        const head = d.year !== year ? `<li class="year">An ${(year = d.year)}</li>` : '';
+        const row = e.tribe >= 0 ? `<li class="${kind.tone}" data-tribe="${e.tribe}" tabindex="0" title="Aller voir cette tribu">` : `<li class="${kind.tone}">`;
+        return `${head}${row}${icon(kind.icon, 17)}<div><time>${d.season}</time>${escapeHtml(e.text)}</div></li>`;
+      })
       .join('');
     const tab = (key: string, label: string, on: boolean) => `<button data-filter="${key}" aria-pressed="${on}">${label}</button>`;
     this.panel.innerHTML = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Chronique</h2>

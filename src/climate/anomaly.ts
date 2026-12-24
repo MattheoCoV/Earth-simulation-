@@ -92,6 +92,25 @@ export class Anomalies {
     this.apply(day);
   }
 
+  /** Une mauvaise année voulue par la personne qui joue (voir society/powers.ts) : sans toucher au hasard. */
+  summon(kind: AnomalyKind, x: number, y: number, day: number): void {
+    const a: Anomaly = { id: this.nextId++, kind, x: Math.floor(x), y: Math.floor(y), radius: 14, start: day, end: day + (kind === 'secheresse' ? 150 : 70), power: 0.9 };
+    this.list.push(a);
+    this.started.push(a);
+  }
+
+  /** Abrège celles qui touchent cet endroit ; vrai s'il y en avait. */
+  calm(x: number, y: number, r: number, day: number): boolean {
+    const near = this.list.filter((a) => this.strengthAt(a, x, y, day) > 0.05 || this.gap(a, x, y) < r);
+    for (const a of near) a.end = Math.min(a.end, day);
+    return near.length > 0;
+  }
+
+  private gap(a: Anomaly, x: number, y: number): number {
+    const W = this.world.width, dx = Math.abs(x - a.x);
+    return Math.hypot(Math.min(dx, W - dx), y - a.y);
+  }
+
   /** Force d'une anomalie sur une case : pleine au centre, nulle au bord ; monte et redescend dans le temps. */
   strengthAt(a: Anomaly, x: number, y: number, day: number): number {
     const W = this.world.width;

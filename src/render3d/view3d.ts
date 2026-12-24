@@ -446,6 +446,7 @@ export class View3D {
     // Le jour et la nuit apparaissent et disparaissent en douceur.
     this.showNight += ((f.daylight ? 1 : 0) - this.showNight) * Math.min(1, f.dt / 400);
     this.updateWeather(f, dist);
+    sky.veil = this.veil > 0 ? 1 : 0;
     sky.update(this.camera, f.tick, cam.cx, cam.cy, this.targetY, dist, this.showNight, this.rainLevel * (this.snowy ? 0.5 : 1));
     if (this.look === '32' || this.look === '64') {
       // Des ombres plus claires, pour lire les façades et les textures.
@@ -457,6 +458,7 @@ export class View3D {
       sky.fog.far = dist * 18 + 30;
     }
     dayUniforms.uTime.value = f.time / 1000;
+    dayUniforms.uDist.value = this.iso ? dist : 0;
     const night = 1 - smooth(NIGHT_FLOOR, 0.5, sky.day);
 
     const tribes = f.people?.tribes ?? [];
@@ -545,7 +547,9 @@ export class View3D {
     if (!world || !rain || !snow) return;
     const cam = f.cam;
     let target = 0;
-    if (f.climate && cam.zoom >= 14) {
+    // Vue de haut, la pluie ne se lit pas : elle s'installe en descendant.
+    const near = smooth(22, 60, cam.zoom);
+    if (f.climate && near > 0 && this.veil === 0) {
       const W = world.width;
       const i = Math.max(0, Math.min(world.height - 1, Math.floor(cam.cy))) * W + (((Math.floor(cam.cx) % W) + W) % W);
       if (world.elevation[i] >= 0) {
@@ -553,7 +557,7 @@ export class View3D {
         this.snowy = f.climate.temperature[i] - 64 < 1;
         const hour = f.tick + i * 7.3;
         const phase = 0.5 + 0.25 * Math.sin(hour * 0.21) + 0.25 * Math.sin(hour * 0.057 + 1.3);
-        if (r > 0.2 && phase < r * 0.9) target = Math.min(1, (r - 0.1) * 1.4);
+        if (r > 0.2 && phase < r * 0.9) target = Math.min(1, (r - 0.1) * 1.4) * near * (f.daylight ? 1 : 0.45); // en accéléré, dix averses par seconde ne sont plus qu'une bruine
       }
     }
     this.rainLevel += (target - this.rainLevel) * Math.min(1, f.dt / 900);

@@ -586,6 +586,28 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
   }
 }
 
+/**
+ * Un rêve (voir society/powers.ts) : quelqu'un comprend d'un coup ce que sa tribu était prête à trouver.
+ * Rien n'est donné avant l'heure : il faut savoir ce qui précède, et vivre au bon endroit. Renvoie la chose trouvée, ou ''.
+ */
+export function dreamOf(p: People, tribe: Tribe, world: World, climate: Climate, rng: Rng, chronicle: Chronicle, tick: number): string {
+  const W = world.width, tile = Math.floor(tribe.campY) * W + ((Math.floor(tribe.campX) + W) % W);
+  const ideas: { d: Def; i: number; w: number }[] = [];
+  const grown = (p.members[tribe.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 12);
+  for (const d of INVENTIONS) {
+    if (!d.rate || tribe.found.includes(d.id)) continue;
+    const ready = grown.filter((i) => d.needs.every((n) => skill(p, n as Skill)[i] >= KNOWS)).sort((a, b) => p.curiosity[b] - p.curiosity[a]);
+    const i = ready.find((k) => d.where({ p, i: k, tribe, world, climate, tile, tick, W }) > 0);
+    if (i !== undefined) ideas.push({ d, i, w: 0.5 + p.curiosity[i] });
+  }
+  if (!ideas.length) return '';
+  let r = rng.next() * ideas.reduce((s, x) => s + x.w, 0);
+  const pick = ideas.find((x) => (r -= x.w) <= 0) ?? ideas[ideas.length - 1];
+  chronicle.add(tick, `${p.names[pick.i]} se réveille avant l'aube dans la tribu ${tribe.name}, avec un rêve si net qu'il faut l'essayer tout de suite.`, tribe.id);
+  discover(p, pick.i, tribe, pick.d, chronicle, tick, rng);
+  return pick.d.thing;
+}
+
 /** À la mort de quelqu'un, un proche peut avoir l'idée de l'enterrer ; ceux qui savent l'enterrent. */
 export function mourn(p: People, dead: number, tribe: Tribe, rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
   for (const j of p.members[tribe.id] ?? []) {
@@ -628,10 +650,10 @@ export const AGE_STEPS: AgeStep[] = [
   {
     name: 'Paléolithique moyen',
     needs: [
-      ['le feu gardé au camp', (t) => first('Kept')(t) || first('Made')(t)],
+      ['le feu gardé au camp, ou quatre savoirs', (t) => first('Kept')(t) || first('Made')(t) || t.found.length >= 4],
       ['des outils de pierre taillée', first('Tool')],
     ],
-    text: (t) => `Le feu gardé au camp et les outils de pierre taillée : la tribu ${t} entre dans le Paléolithique moyen.`,
+    text: (t) => `Des outils de pierre taillée, et des savoirs que l'on garde : la tribu ${t} entre dans le Paléolithique moyen.`,
   },
   {
     name: 'Paléolithique supérieur',
@@ -655,11 +677,10 @@ export const AGE_STEPS: AgeStep[] = [
     needs: [
       ['des champs semés', first('Sown')],
       ['des maisons', first('Shelter')],
-      ['des poteries', has('pottery')],
-      ['la pierre polie', has('polish')],
-      ['des meules', has('grind')],
+      // Bien des villages du Proche-Orient ont semé et bâti avant de connaître la poterie.
+      ['deux savoirs parmi la poterie, la pierre polie, les meules et le tissage', (t) => countOf(['pottery', 'polish', 'grind', 'weave'])(t) >= 2],
     ],
-    text: (t) => `Champs, poteries et haches polies : la tribu ${t} entre dans le Néolithique. Elle ne vit plus seulement de ce qu'elle trouve, elle produit.`,
+    text: (t) => `Des champs et des maisons où l'on reste : la tribu ${t} entre dans le Néolithique. Elle ne vit plus seulement de ce qu'elle trouve, elle produit.`,
   },
   {
     name: 'Chalcolithique',

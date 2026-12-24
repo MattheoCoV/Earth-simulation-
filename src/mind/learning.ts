@@ -7,6 +7,7 @@ import type { Chronicle } from '../events/chronicle';
 import { describeTraits } from './personality';
 import { GUILD, INVENTION_IDS } from './invention-ids';
 import type { World } from '../world/world';
+import { ELDER } from '../society/lifespan';
 
 /**
  * Ce que chacun sait du feu, appris par l'expérience, l'observation ou les récits.
@@ -108,7 +109,7 @@ export function learn(p: People, i: number, s: Skill, amount: number): void {
 
 /**
  * Imitation : ceux qui sont tout près voient ce que fait i et peuvent l'apprendre.
- * Les sociables observent mieux, et les enfants apprennent beaucoup en regardant.
+ * Les sociables observent mieux, les enfants apprennent beaucoup en regardant, et les anciens prennent le temps de montrer.
  */
 export function teach(p: People, i: number, s: Skill, rng: Rng): number {
   const k = skill(p, s);
@@ -117,7 +118,7 @@ export function teach(p: People, i: number, s: Skill, rng: Rng): number {
     // Les tout-petits regardent, mais ne retiennent pas encore les gestes.
     if (j === i || !p.alive[j] || k[j] >= k[i] || p.age[j] < 4) continue;
     if (Math.abs(p.x[j] - p.x[i]) > NEAR || Math.abs(p.y[j] - p.y[i]) > NEAR) continue;
-    const attention = 0.2 + 0.35 * p.sociability[j] + 0.2 * p.curiosity[j] + (p.age[j] < 14 ? 0.3 : 0);
+    const attention = 0.2 + 0.35 * p.sociability[j] + 0.2 * p.curiosity[j] + (p.age[j] < 14 ? 0.3 : 0) + (p.age[i] >= ELDER ? 0.2 : 0);
     if (!rng.chance(attention)) continue;
     k[j] += (k[i] - k[j]) * 0.35;
     learners++;
@@ -128,6 +129,8 @@ export function teach(p: People, i: number, s: Skill, rng: Rng): number {
 /** Le soir, autour du camp, on raconte ce qu'on sait du feu (moins efficace que de le voir faire). */
 export function tellStories(p: People, i: number, j: number, eloquence = 1): void {
   if (p.age[j] < 4) return;
+  // Un ancien a tout vu, et on l'écoute jusqu'au bout.
+  if (p.age[i] >= ELDER) eloquence *= 1.5;
   for (const k of skillTables(p).told) {
     const gap = k[i] - k[j];
     if (gap > 0.1) k[j] += gap * 0.08 * (0.5 + p.sociability[i]) * eloquence;

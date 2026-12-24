@@ -26,6 +26,8 @@ export class Sky {
   readonly fog = new THREE.Fog(0x8fbbe6, 10, 100);
   /** Direction vers le soleil (ou la lune). */
   readonly dir = new THREE.Vector3(0.4, 0.8, 0.3);
+  /** Cartes à thème : le ciel se dégage (1) pour laisser lire la carte. */
+  veil = 0;
   /** Lumière du jour à l'endroit regardé, de NIGHT_FLOOR à 1. */
   day = 1;
   private readonly dome: THREE.Mesh;
@@ -118,8 +120,8 @@ export class Sky {
               for (int k = 0; k < ${opts.octaves + 2}; k++) { f += a * vnoise(p); p = p * 2.07 + 7.1; a *= 0.52; }
               float lat = abs(vW.z / uSize.y - 0.5) * 2.0;
               // Plus de nuages près de l'équateur et vers 55° ; moins sous les tropiques.
-              float cover = 0.56 + 0.07 * cos(lat * 9.0) - 0.04 * lat;
-              float alpha = smoothstep(cover, cover + 0.2, f) * 0.8 * uFade;
+              float cover = 0.6 + 0.07 * cos(lat * 9.0) - 0.04 * lat;
+              float alpha = smoothstep(cover, cover + 0.24, f) * 0.6 * uFade;
               alpha *= smoothstep(0.0, 0.06, vW.z / uSize.y) * smoothstep(1.0, 0.94, vW.z / uSize.y);
               float la = (0.5 - vW.z / uSize.y) * 3.14159265;
               float ha = (uHour + vW.x / uSize.x - 0.5) * 6.2831853;
@@ -210,7 +212,7 @@ export class Sky {
     this.stars.visible = night > 0.02;
     if (this.clouds) {
       // Les nuages ne gênent pas la vue de près.
-      this.cloudU.uFade.value = smooth(22, 70, dist);
+      this.cloudU.uFade.value = smooth(22, 70, dist) * (1 - this.veil);
       this.clouds.visible = this.cloudU.uFade.value > 0.01;
       this.clouds.position.x = cx;
     }

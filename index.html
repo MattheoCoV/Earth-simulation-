@@ -13,29 +13,42 @@
     <header class="top">
       <div class="when">
         <div id="date" title="Date et heure du lieu au centre de l’écran">An 1 · Printemps, jour 1 · 00h</div>
-        <div id="info"><span id="info-text"></span><button id="share" class="link-btn"></button><button id="legend-btn" class="link-btn"></button><button id="ai-btn" class="link-btn"></button><button id="mode-btn" class="link-btn" hidden></button><button id="style-btn" class="link-btn" aria-haspopup="menu" aria-expanded="false" hidden></button><button id="quality-btn" class="link-btn" hidden></button><button id="north-btn" class="link-btn" hidden></button></div>
+        <div id="year" aria-hidden="true"><i></i></div>
+        <div id="info"><span id="info-text"></span><button id="north-btn" class="link-btn" hidden></button></div>
       </div>
       <nav id="tribes" aria-label="Tribus"></nav>
     </header>
-    <div id="style-menu" class="menu" role="menu" aria-label="Style de la vue" hidden></div>
     <section id="map-tools" aria-label="Cartes">
       <div id="map-key" hidden></div>
-      <div id="map-modes" role="group" aria-label="Choisir la carte"></div>
+      <div id="map-modes" role="group" aria-label="Choisir la carte" hidden></div>
+      <button id="map-btn" aria-expanded="false" aria-controls="map-modes"></button>
     </section>
     <aside id="chronicle" class="panel" hidden></aside>
+    <aside id="carnet" class="panel" hidden></aside>
     <aside id="history" class="panel" hidden></aside>
     <aside id="planets" class="panel" hidden></aside>
+    <aside id="settings" class="panel" hidden></aside>
     <aside id="inspector" class="panel" hidden></aside>
+    <div id="moment" class="moment" role="status" hidden></div>
     <div id="battle" role="status" hidden></div>
-    <p id="ticker" hidden></p>
-    <nav class="controls" aria-label="Contrôle du temps">
+    <section id="powers" aria-label="Agir sur la nature" hidden></section>
+    <nav class="controls" aria-label="Commandes">
       <button id="play" class="icon-btn" aria-label="Pause"></button>
-      <button id="next-moment" class="tool" aria-label="Jusqu'au prochain grand moment"></button>
       <div id="speeds" role="group" aria-label="Vitesse"></div>
-      <button id="chronicle-btn" class="tool" aria-label="Chronique"></button>
-      <button id="history-btn" class="tool" aria-label="Histoire"></button>
-      <button id="new-world" class="tool" aria-label="Planètes"></button>
+      <button id="cinema-btn" class="tool"></button>
+      <button id="powers-btn" class="tool" aria-expanded="false" aria-controls="powers"></button>
+      <button id="menu-btn" class="tool" aria-expanded="false" aria-controls="tools"></button>
+      <div id="tools">
+        <button id="next-moment" class="tool" aria-label="Jusqu'au prochain grand moment"></button>
+        <button id="chronicle-btn" class="tool" aria-label="Chronique"></button>
+        <button id="carnet-btn" class="tool" aria-label="Carnet"></button>
+        <button id="history-btn" class="tool" aria-label="Histoire"></button>
+        <button id="new-world" class="tool" aria-label="Planètes"></button>
+        <button id="settings-btn" class="tool" aria-label="Réglages"></button>
+      </div>
     </nav>
+    <div id="caption" hidden><p class="d"></p><h2></h2><p class="l"></p></div>
+    <button id="cinema-exit" hidden>Quitter le cinéma</button>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

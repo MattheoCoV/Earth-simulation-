@@ -1,0 +1,126 @@
+import type { ChronicleEvent } from '../events/chronicle';
+import type { TribeView } from '../agents/people';
+import { dateLabel, escapeHtml } from './chronicle';
+import { icon } from './icons';
+
+/** Ce qu'un événement raconte : son icône, son ton, et combien il compte (pour choisir quand il en arrive dix à la fois). */
+export interface MomentKind {
+  icon: string;
+  tone: '' | 'rude' | 'doux';
+  weight: number;
+}
+const KINDS: [RegExp, MomentKind][] = [
+  [/c'est l'empire|s'est effondré|c'est un royaume|achève .+(merveille|bâti de tel)/, { icon: 'crown', tone: '', weight: 9 }],
+  [/est devenu une cité|invente l'écriture/, { icon: 'landmark', tone: '', weight: 9 }],
+  [/entre dans (un nouvel âge|le (Paléo|Méso|Néo|Chalco)|l'âge du bronze|l'Antiquité)/, { icon: 'milestone', tone: '', weight: 8 }],
+  [/a disparu\./, { icon: 'skull', tone: 'rude', weight: 8 }],
+  [/à la guerre contre|^Bataille |assaut|siège|pille/, { icon: 'swords', tone: 'rude', weight: 7 }],
+  [/incendie|en fumée|Le feu s'éteint enfin/, { icon: 'flame', tone: 'rude', weight: 6 }],
+  [/fièvre/, { icon: 'biohazard', tone: 'rude', weight: 5 }],
+  [/sécheresse|La pluie revient/, { icon: 'thermometer-sun', tone: 'rude', weight: 4 }],
+  [/hiver terrible|grand froid/, { icon: 'thermometer-snowflake', tone: 'rude', weight: 4 }],
+  [/foudre|orage/, { icon: 'zap', tone: 'rude', weight: 2 }],
+  [/fonde la tribu|fondent? /, { icon: 'flag', tone: '', weight: 6 }],
+  [/alliées|font la paix|baissent les armes|s'entend avec|troc/, { icon: 'handshake', tone: 'doux', weight: 4 }],
+  [/premier village|grand village|monument|achève|temple|rempart|port|pont/, { icon: 'house', tone: 'doux', weight: 5 }],
+  [/découvre|remarque|invente|premi(er|ère)|Pour la première fois|sait maintenant/, { icon: 'lightbulb', tone: 'doux', weight: 5 }],
+  [/ne connaît|ne sait|savoir est perdu/, { icon: 'leaf', tone: 'rude', weight: 3 }],
+  [/devient (son|sa|chef|cheffe)|hérite/, { icon: 'users', tone: '', weight: 2 }],
+  [/manque/, { icon: 'wheat', tone: 'rude', weight: 1 }],
+];
+const PLAIN: MomentKind = { icon: 'book-open', tone: '', weight: 2 };
+
+export const momentKind = (text: string): MomentKind => KINDS.find(([re]) => re.test(text))?.[1] ?? PLAIN;
+
+interface Card {
+  icon: string;
+  tone: string;
+  head: string;
+  text: string;
+  tribe: number;
+  weight: number;
+}
+
+const SHOWN_MS = 8000;
+/** Pas plus d'une carte toutes les deux secondes et demie : en accéléré, on n'aurait le temps d'en lire aucune. */
+const EVERY_MS = 2500;
+
+/**
+ * Les cartes des grands moments : la plus importante de l'instant, avec un bouton pour aller voir.
+ * On peut la garder sous les yeux en posant le doigt ou la souris dessus.
+ */
+export class Moments {
+  /** Aller voir la tribu concernée. */
+  onSee: ((tribe: number) => void) | null = null;
+  onCarnet: (() => void) | null = null;
+  private next: Card | null = null;
+  private current: Card | null = null;
+  private shownAt = -1e9;
+  private held = false;
+
+  constructor(private readonly el: HTMLElement) {
+    el.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.shut')) return this.hide();
+      if (!this.current) return;
+      const { tribe } = this.current;
+      this.hide();
+      if (tribe >= 0) this.onSee?.(tribe);
+      else this.onCarnet?.();
+    });
+    el.addEventListener('pointerenter', () => (this.held = true));
+    el.addEventListener('pointerleave', () => ((this.held = false), (this.shownAt = Math.max(this.shownAt, performance.now() - SHOWN_MS / 2))));
+    setInterval(() => this.tick(), 250);
+  }
+
+  add(events: ChronicleEvent[], tribes: TribeView[]): void {
+    for (const e of events) {
+      const kind = momentKind(e.text);
+      const t = tribes[e.tribe];
+      this.offer({
+        icon: kind.icon,
+        tone: kind.tone,
+        head: `${dateLabel(e.tick)}${t ? ` · <span class="mark" style="background:rgb(${t.color.join(',')})"></span>${escapeHtml(t.name)}` : ''}`,
+        text: escapeHtml(e.text),
+        tribe: t && t.population > 0 ? e.tribe : -1,
+        weight: kind.weight,
+      });
+    }
+  }
+
+  /** Une page du carnet vient de se remplir. */
+  deed(title: string, name: string, sign: string, breath: number): void {
+    this.offer({ icon: sign, tone: 'page', head: `Nouvelle page du carnet${breath ? ` · +${breath} souffle` : ''}`, text: `<b>${title}</b>${name ? ` Tribu ${escapeHtml(name)}.` : ''}`, tribe: -1, weight: 20 });
+  }
+
+  private offer(c: Card): void {
+    if (!this.next || c.weight >= this.next.weight) this.next = c;
+  }
+
+  private tick(): void {
+    const now = performance.now();
+    if (this.held) return;
+    if (this.next && now - this.shownAt > EVERY_MS * (this.current?.tone === 'page' ? 2 : 1)) {
+      const c = (this.current = this.next);
+      this.next = null;
+      this.shownAt = now;
+      this.el.className = `moment ${c.tone}`;
+      this.el.innerHTML = `<span class="sign">${icon(c.icon, 20)}</span><div><p class="head">${c.head}</p><p>${c.text}</p>${c.tribe >= 0 || c.tone === 'page' ? `<button class="see">${c.tribe >= 0 ? 'Aller voir' : 'Ouvrir le carnet'}</button>` : ''}</div><button class="shut" aria-label="Fermer">${icon('x', 16)}</button>`;
+      this.el.hidden = false;
+      // Redémarre l'entrée en scène.
+      this.el.style.animation = 'none';
+      void this.el.offsetWidth;
+      this.el.style.animation = '';
+    } else if (this.current && now - this.shownAt > SHOWN_MS) this.hide();
+  }
+
+  private hide(): void {
+    this.current = null;
+    this.held = false;
+    this.el.hidden = true;
+  }
+
+  clear(): void {
+    this.next = null;
+    this.hide();
+  }
+}

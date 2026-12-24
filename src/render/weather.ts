@@ -16,7 +16,7 @@ export class WeatherLayer {
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, world: World, climate: ClimateView | null, gameTick: number, now: number, dt: number): void {
     let target = 0;
-    if (climate && cam.zoom >= 14) {
+    if (climate && cam.zoom > 22) {
       const W = world.width;
       const x = ((Math.floor(cam.cx) % W) + W) % W;
       const y = Math.max(0, Math.min(world.height - 1, Math.floor(cam.cy)));
@@ -27,7 +27,7 @@ export class WeatherLayer {
         // Les averses vont et viennent : plus la semaine est humide, plus elles durent.
         const hour = gameTick + i * 7.3;
         const phase = 0.5 + 0.25 * Math.sin(hour * 0.21) + 0.25 * Math.sin(hour * 0.057 + 1.3);
-        if (rain > 0.2 && phase < rain * 0.9) target = Math.min(1, (rain - 0.1) * 1.4);
+        if (rain > 0.2 && phase < rain * 0.9) target = Math.min(1, (rain - 0.1) * 1.4) * Math.min(1, (cam.zoom - 22) / 38);
       }
     }
     // On entre et on sort de l'averse en une seconde environ.

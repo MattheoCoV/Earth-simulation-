@@ -10,6 +10,7 @@ import { DAYLIGHT_MAX_TPS, DEFAULT_TPS, SPEEDS, TICKS_PER_DAY } from '../core/ti
 import { fightsToWatch } from '../society/war';
 import { BattleWatch } from './battle-watch';
 import { Clock } from './clock';
+import { usePower } from '../society/powers';
 import type { FromWorker, Page, ToWorker } from './protocol';
 import { put, squeeze, take, unsqueeze } from './shelf';
 import { aiCouncil, COUNCIL_WAIT_MS } from '../society/council-ai';
@@ -96,7 +97,7 @@ function snapshot() {
   if (events.length) lastEventId = events[events.length - 1].id;
   const fire = packFire(sim.fire);
   post(
-    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a) },
+    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath },
     [fire.tiles.buffer, fire.flame.buffer, fire.ember.buffer],
   );
 }
@@ -267,6 +268,10 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       break;
     case 'councilDrop':
       aiCouncil.drop(msg.id);
+      break;
+    case 'power':
+      if (sim) post({ ...usePower(sim, msg.power, msg.x, msg.y), type: 'power' });
+      if (sim) sentClimateVersion = -1; // la carte montre tout de suite ce qui a changé
       break;
   }
   snapshotForced = true;

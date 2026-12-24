@@ -11,7 +11,7 @@ npm test        # tests
 npm run build   # version de production dans dist/
 ```
 
-Raccourcis clavier : `Espace` pause/reprise, `1` `2` `3` vitesses.
+Raccourcis clavier : `Espace` pause/reprise, `1` à `4` vitesses, `+` et `-` zoom, `Échap` quitter le cinéma ou les pouvoirs.
 
 ## Organisation
 

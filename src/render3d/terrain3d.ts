@@ -21,6 +21,8 @@ export const dayUniforms = {
   uShowNight: { value: 1 },
   uTime: { value: 0 },
   uSky: { value: new THREE.Color(0x9fc4e8) },
+  /** Vue isométrique : la hauteur d'où l'on regarde (0 : en perspective, on mesure depuis la caméra). */
+  uDist: { value: 0 },
 };
 
 /** Lumière qui reste au cœur de la nuit (clair de lune). */
@@ -30,6 +32,8 @@ const DAY_GLSL = /* glsl */ `
 uniform vec2 uSize;
 uniform float uHour, uSinDec, uCosDec, uGlobalDay, uShowNight, uTime;
 uniform vec3 uSky;
+uniform float uDist;
+float eyeDist(vec3 p) { return uDist > 0.0 ? uDist : length(cameraPosition - p); }
 float dayAt(vec2 xz) {
   float lat = (0.5 - xz.y / uSize.y) * 3.14159265;
   float ha = (uHour + xz.x / uSize.x - 0.5) * 6.2831853;
@@ -58,16 +62,17 @@ vec2 waveSlope(vec2 q, float t) {
   return vec2(vnoise(q + vec2(t, t * 0.7)) - vnoise(q + vec2(0.31, 0.0) + vec2(t, t * 0.7)), vnoise(q * 1.7 - vec2(t * 0.8, t)) - vnoise(q * 1.7 + vec2(0.0, 0.31) - vec2(t * 0.8, t)));
 }
 vec3 waves(vec3 p, float strength) {
-  float dist = length(cameraPosition - p);
+  float dist = eyeDist(p);
   float t = uTime * 0.6;
   vec2 w = waveSlope(p.xz * 60.0, t * 1.3) * (1.0 - smoothstep(0.6, 2.5, dist))
          + waveSlope(p.xz * 9.0, t) * smoothstep(0.3, 1.5, dist) * (1.0 - smoothstep(10.0, 30.0, dist))
          + waveSlope(p.xz * 1.5, t * 0.5) * smoothstep(6.0, 20.0, dist);
-  float calm = strength * (1.0 - smoothstep(30.0, 120.0, dist));
+  float calm = strength * (1.0 - smoothstep(9.0, 38.0, dist));
   return normalize(vec3(w.x, 0.0, w.y) * calm * 0.9 + vec3(0.0, 1.0, 0.0));
 }
 // Reflet du ciel, d'autant plus fort que l'on regarde l'eau de biais.
 float fresnel(vec3 p) {
+  if (uDist > 0.0) return 0.06;
   vec3 vdir = normalize(cameraPosition - p);
   return pow(1.0 - clamp(vdir.y, 0.0, 1.0), 4.0);
 }
@@ -243,7 +248,7 @@ export class Terrain3D {
           '#include <map_fragment>',
           /* glsl */ `#include <map_fragment>
           gIce = smoothstep(0.45, 0.8, texture2D(tData, vWPos.xz / uSize).r);
-          diffuseColor.rgb = mix(srgb(34.0, 70.0, 80.0), srgb(214.0, 224.0, 234.0), gIce);`,
+          diffuseColor.rgb = mix(srgb(48.0, 102.0, 122.0), srgb(214.0, 224.0, 234.0), gIce);`,
         )
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.8, gIce);')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(waves(vWPos * 2.0, 0.5 * (1.0 - gIce)), 0.0)).xyz);')
@@ -280,12 +285,16 @@ export class Terrain3D {
             vec2 tuv = vWPos.xz / uSize;
             float depth = texture2D(tAlbedo, tuv).a;
             gIce = smoothstep(0.25, 0.6, texture2D(tData, tuv).a + (vnoise(vWPos.xz * 6.0) - 0.5) * 0.3);
-            vec3 c = mix(srgb(64.0, 150.0, 160.0), srgb(14.0, 52.0, 96.0), smoothstep(0.0, 0.5, depth));
+            // Des hauts-fonds verts, puis un bleu qui s'assombrit ; de grandes taches lentes, comme des courants.
+            float drift = vnoise(vWPos.xz * 0.09 + uTime * 0.004) * 0.6 + vnoise(vWPos.xz * 0.27 - uTime * 0.006) * 0.4;
+            vec3 c = mix(srgb(78.0, 142.0, 138.0), srgb(34.0, 92.0, 118.0), smoothstep(0.0, 0.16, depth));
+            c = mix(c, srgb(17.0, 52.0, 84.0), smoothstep(0.1, 0.6, depth));
+            c *= 0.84 + 0.32 * drift;
             diffuseColor.rgb = mix(c, srgb(232.0, 238.0, 244.0), gIce);
             diffuseColor.a = mix(mix(0.62, 0.93, smoothstep(0.0, 0.35, depth)), 1.0, gIce);
           }`,
         )
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.9, gIce);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.62, smoothstep(12.0, 50.0, eyeDist(vWPos))), 0.9, gIce);')
         .replace(
           '#include <normal_fragment_begin>',
           /* glsl */ `#include <normal_fragment_begin>
