@@ -22,7 +22,7 @@ import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
 import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
-import { MONK_LOOK, dailyBondage, statusLine } from '../society/bondage';
+import { MONK_LOOK, PENITENT_LOOK, dailyBondage, statusLine } from '../society/bondage';
 import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '../society/faith';
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
 import { type GoodsState, type GoodsView, NO_GOODS, dailyGoods, freshGoods, goodsView } from '../society/goods';
@@ -46,6 +46,7 @@ import { dailyPlough, freshPlough } from '../society/plough';
 import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
 import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
 import { type EstatesView, NO_ESTATES, dailyEstates, estatesView, freshEstates } from '../society/estates';
+import { type PlagueView, NO_PLAGUE, dailyPlague, freshPlague, isPenitent, plagueView } from '../society/plague';
 import { type CloisterView, NO_CLOISTER, cloisterView, dailyCloister, freshCloister } from '../society/cloister';
 import { dailyWorks, freshWorks } from '../society/works';
 import { type HeldKnight, dailyCastles, freshCastles, heldForRansom, squireOf } from '../society/castles';
@@ -177,6 +178,7 @@ export enum Cause {
   Fever,
   Sea,
   Birth,
+  Pest,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -190,6 +192,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Fight]: 'de ses blessures après un affrontement',
   [Cause.Fever]: "de la fièvre qui frappe la tribu",
   [Cause.Sea]: 'en mer',
+  [Cause.Pest]: 'de la peste',
 };
 
 export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
@@ -407,6 +410,19 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   relic: string;
   serfs: number;
   serfTold: number;
+  pest: number;
+  pestFolk: number;
+  pestDead: number;
+  pestSafe: number;
+  pests: number;
+  shut: number;
+  gated: boolean;
+  penance: number;
+  scarce: number;
+  statute: boolean;
+  famine: number;
+  famineDead: number;
+  revoltAt: number;
   joust: number;
   jousters: number[];
   joustAt: number;
@@ -637,6 +653,8 @@ export class People {
   readonly woundedAt: Float32Array;
   /** Malade de l'épidémie (0 = non, 1 = au plus fort). */
   readonly sick: Float32Array;
+  /** La peste : 0 jamais eue, jours depuis qu'elle est là, -1 guéri pour toujours (voir society/plague.ts). */
+  readonly pest: Int16Array;
   /** Tribu de celui qui a blessé (−1 = personne). */
   readonly woundedBy: Int16Array;
   /** Branche enflammée portée à la main (0 = rien, 1 = flamme vive). */
@@ -744,6 +762,7 @@ export class People {
     this.woundedAt = new Float32Array(capacity).fill(-1e9);
     this.woundedBy = new Int16Array(capacity).fill(-1);
     this.sick = new Float32Array(capacity);
+    this.pest = new Int16Array(capacity);
     this.torch = f();
     this.action = new Uint8Array(capacity);
     this.livedAt = new Int32Array(capacity);
@@ -1067,7 +1086,7 @@ export function updatePeople(
     else if (people.lostInFire.size && people.lostInFire.delete(i)) cause = Cause.Fire;
     else if (people.lostInBirth.size && people.lostInBirth.delete(i)) cause = Cause.Birth;
     else if (people.health[i] <= 0) {
-      cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
+      cause = people.pest[i] > 0 ? Cause.Pest : tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else {
       // Avant 100 ans le risque ne dépasse jamais 4 par an : le plus souvent, inutile de le calculer.
       const luck = (rng.next() * TICKS_PER_YEAR) / hours;
@@ -1091,7 +1110,8 @@ export function updatePeople(
       if (partner >= 0) people.partner[partner] = -1;
       tribe.population--;
       // Les morts d'une bataille sont comptés avec elle (voir society/war.ts) ; un chef a droit à sa ligne.
-      if (cause !== Cause.Fight || people.army[i] < 0 || tribe.ruler === i) chronicle.add(
+      // Ceux de la peste aussi : il y en a trop (voir society/plague.ts).
+      if ((cause !== Cause.Fight && cause !== Cause.Pest) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
         tick,
         `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} à ${Math.floor(people.age[i])} ans.`,
         tribe.id,
@@ -1208,6 +1228,7 @@ export function updatePeople(
     updateFamilies(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyFire(people, chronicle, tick);
     dailyDisease(people, rng, chronicle, tick);
+    dailyPlague(people, world, rng, chronicle, tick, Math.floor(day));
     dailyMedicine(people, chronicle, tick, W);
     dailyPrestige(people, chronicle, tick);
     dailyTools(people, chronicle, tick);
@@ -1621,6 +1642,7 @@ export function freshTribeState() {
     ...freshCloister(),
     ...freshEstates(),
     ...freshChivalry(),
+    ...freshPlague(),
     ...freshFaith(),
     ...freshMonuments(),
     ...freshMills(),
@@ -1907,7 +1929,7 @@ export interface TribeView {
   /** Rempart (0..1) ; nom de la cité, ou ''. */
   wall: number;
   city: string;
-  /** Catastrophes en cours sur le camp ('secheresse', 'froid'). */
+  /** Catastrophes en cours sur le camp ('secheresse', 'froid', 'pluie'). */
   hardship: string[];
   /** Ce qui lui manque et ce qu'elle y fait ; ses hameaux, loin du village. */
   needs: NeedView[];
@@ -1922,6 +1944,8 @@ export interface TribeView {
   cloister: CloisterView;
   /** Ses serfs, ceux qui prient, ceux qui se battent, son tournoi. */
   estates: EstatesView;
+  /** La peste, la quarantaine, la famine, et les bras qui manquent. */
+  plague: PlagueView;
   /** Ses canaux, ses égouts, son aqueduc, et ce que l'eau lui coûte. */
   water: WaterView;
   /** Ce que valent encore les bois d'alentour (-1 : ce n'est pas un village), et ses pentes nues, 0..1 (voir society/forest.ts). */
@@ -2062,6 +2086,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       town: NO_TOWN,
       cloister: NO_CLOISTER,
       estates: NO_ESTATES,
+      plague: NO_PLAGUE,
       water: NO_WATER,
       songs: [],
       pets: NO_PETS,
@@ -2095,6 +2120,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.town = townView(p, t);
     v2.cloister = cloisterView(p, t);
     v2.estates = estatesView(p, t);
+    v2.plague = plagueView(p, t);
     v2.water = waterView(t);
     v2.goods = goodsView(p, t);
     v2.moving = movingView(p, t, tick);
@@ -2152,7 +2178,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.fame.push(full ? p.fame[i] ?? '' : '');
     v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
     v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
-    v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : p.status[i];
+    v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : !p.status[i] && isPenitent(p, p.tribes[p.tribe[i]], i) ? PENITENT_LOOK : p.status[i];
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
     v.tool[k] = p.tool[i] > 0 ? 1 : 0;

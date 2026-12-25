@@ -725,7 +725,7 @@ function showLand(id: number) {
 }
 
 /** Ce que la tribu possède, en petites icônes au trait (avec leur nom pour qui survole). */
-function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; blaze: number; hardship: string[] }): string {
+function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; blaze: number; hardship: string[]; plague: { ill: number; famine: boolean } }): string {
   if (!t.population) return '';
   const has: [string, string][] = [];
   if (t.campFire > 0) has.push(['flame', 'Feu au camp']);
@@ -738,6 +738,9 @@ function tribeHas(t: { population: number; campFire: number; store: number; fiel
   if (t.blaze > 0.2) trials.push(['flame', 'Incendie dans la ville']);
   if (t.sick) trials.push(['biohazard', 'Épidémie']);
   if (t.hardship.includes('secheresse')) trials.push(['thermometer-sun', 'Sécheresse']);
+  if (t.hardship.includes('pluie')) trials.push(['cloud-rain', 'Pluies sans fin']);
+  if (t.plague.ill) trials.push(['biohazard', `Peste : ${t.plague.ill}`]);
+  if (t.plague.famine) trials.push(['wheat', 'Famine']);
   if (t.hardship.includes('froid')) trials.push(['thermometer-snowflake', 'Hiver terrible']);
   return (
     (has.length ? `<span class="has">${has.map(([n, l]) => icon(n, 14, l)).join('')}</span>` : '') +

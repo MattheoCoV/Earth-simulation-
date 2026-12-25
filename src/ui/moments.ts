@@ -10,6 +10,9 @@ export interface MomentKind {
   weight: number;
 }
 const KINDS: [RegExp, MomentKind][] = [
+  [/\bpeste\b|quarantaine|des morts qui dansent/, { icon: 'biohazard', tone: 'rude', weight: 9 }],
+  [/famine|Il pleut chez|Le soleil revient/, { icon: 'wheat', tone: 'rude', weight: 7 }],
+  [/faux et leurs fourches|plus de terre que de bras|demandent le double/, { icon: 'users', tone: 'rude', weight: 8 }],
   [/c'est l'empire|s'est effondré|c'est un royaume|se partagent le royaume|achève .+(merveille|bâti de tel)/, { icon: 'crown', tone: '', weight: 9 }],
   [/est devenu une cité|invente l'écriture/, { icon: 'landmark', tone: '', weight: 9 }],
   [/entre dans (un nouvel âge|le (Paléo|Méso|Néo|Chalco)|l'âge du bronze|l'Antiquité|le Moyen Âge)/, { icon: 'milestone', tone: '', weight: 8 }],

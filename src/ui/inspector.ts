@@ -218,7 +218,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
   apercu: /^(Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Les bras manquent|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
   gens: /^(Guidée par|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
@@ -260,6 +260,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const trials: string[] = [];
   if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
   if (t.hardship.includes('froid')) trials.push(`<li>${icon('thermometer-snowflake', 18)}<span>Un hiver terrible s'est abattu sur elle.</span></li>`);
+  if (t.hardship.includes('pluie')) trials.push(`<li>${icon('cloud-rain', 18)}<span>Il pleut depuis des mois, et le grain pourrit debout.</span></li>`);
+  const pl = t.plague;
+  if (pl.ill) trials.push(`<li>${icon('biohazard', 18)}<span>La peste est là : ${pl.ill} malade${pl.ill > 1 ? 's' : ''}${pl.dead ? `, déjà ${pl.dead} mort${pl.dead > 1 ? 's' : ''}` : ''}${pl.penance ? '. Des gens marchent pieds nus autour des maisons en se frappant le dos' : ''}.</span></li>`);
+  if (pl.shut) trials.push(`<li>${icon('shield', 18)}<span>En quarantaine : personne n’entre avant ${days(pl.shut)}.</span></li>`);
+  if (pl.famine) trials.push(`<li>${icon('wheat', 18)}<span>C’est la famine : on mange le grain des semailles.</span></li>`);
   if (t.blaze > 0) trials.push(`<li>${icon('flame', 18)}<span>Le feu court d’un toit à l’autre${t.blaze > 0.5 ? ', et rien ne l’arrête' : ''}.</span></li>`);
   if (t.factions.riot) trials.push(`<li>${icon('swords', 18)}<span>On se bat dans les rues : ${t.factions.riot[0]} pour ceux qui gouvernent, ${t.factions.riot[1]} pour ${escapeHtml(t.factions.rival) || 'l’autre camp'}.</span></li>`);
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
@@ -330,6 +335,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (tw.guilds.length) rows.push([tw.guilds.length > 1 ? 'Ses guildes' : 'Sa guilde', `Celle${tw.guilds.length > 1 ? 's' : ''} des ${listFr(tw.guilds)}${tw.apprentices ? `, avec ${tw.apprentices} apprenti${tw.apprentices > 1 ? 's' : ''}` : ''}`]);
   const es = t.estates;
   if (es.serfs || (t.realm.rank && es.fight + es.pray > 0)) rows.push(['Les trois ordres', `${es.pray} ${es.pray > 1 ? 'prient' : 'prie'}, ${es.fight} se ${es.fight > 1 ? 'battent' : 'bat'}, ${Math.max(0, t.population - es.pray - es.fight)} travaillent${es.serfs ? `, dont ${es.serfs} serf${es.serfs > 1 ? 's' : ''} attaché${es.serfs > 1 ? 's' : ''} à la terre` : ''}`]);
+  if (pl.scarce > 0.2) rows.push(['Les bras manquent', pl.statute ? 'Depuis la peste, il y a trop de terre et trop peu de monde. Une loi interdit aux paysans de demander plus, et ils ne l’ont pas oubliée' : 'Depuis la peste, il y a trop de terre et trop peu de monde : qui travaille peut choisir son maître et son prix']);
   if (es.joust) rows.push(['Un tournoi', `${es.jousters} chevaliers joutent dans le pré clos, encore ${es.joust} jour${es.joust > 1 ? 's' : ''}`]);
   const cl = t.cloister;
   if (cl.monks) rows.push([cl.monks > 1 ? 'Ses moines' : 'Son moine', `${cl.monks > 1 ? `Ils sont ${cl.monks} au monastère` : 'Il est seul au monastère'} : on y recopie des livres, on y soigne, et l’on y garde du grain pour les affamés`]);

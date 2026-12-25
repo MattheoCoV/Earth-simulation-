@@ -47,6 +47,8 @@ const SERVICE = 7 * YEAR;
 
 /** À l'affichage seulement : un moine se voit de loin, comme un captif (voir render/civic.ts). */
 export const MONK_LOOK = 9;
+/** Ceux qui marchent pieds nus pendant la peste (voir plague.ts). */
+export const PENITENT_LOOK = 10;
 
 export function freshBondage() {
   return {
@@ -354,6 +356,7 @@ export function statusLine(p: People, i: number, tick: number): string {
     return `${male ? 'captif' : 'captive'} ${ago}${from ? `, ${p.mother[i] >= 0 && p.age[i] <= since + 1 ? 'né' + (male ? '' : 'e') + ' de parents pris' : male ? 'pris' : 'prise'} à la tribu ${from}` : ''}`;
   }
   if (p.status[i] === Status.Debtor) return `${male ? 'serviteur' : 'servante'} pour une dette de grain, ${ago}`;
+  if (p.pest[i] > 0) return `a la peste depuis ${p.pest[i]} jour${p.pest[i] > 1 ? 's' : ''}`;
   if (p.serf[i]) return `${male ? 'serf' : 'serve'}, ${male ? 'attaché' : 'attachée'} à la terre du seigneur : ${male ? 'il' : 'elle'} a sa maison et son champ, mais ne peut pas partir`;
   if (isHired(p, i)) return `${male ? 'soldat payé, venu' : 'soldate payée, venue'} de la tribu ${p.tribes[p.origin[i]].name} ${ago}`;
   if (p.origin[i] >= 0 && p.movedAt[i] >= 0) return `${male ? 'venu' : 'venue'} vivre ici de la tribu ${p.tribes[p.origin[i]].name}, ${ago}`;

@@ -103,6 +103,9 @@ export const DEEDS: DeedDef[] = [
   { id: 'universite', group: 'savoir', title: 'Du bruit la nuit', hint: 'Une ville a son université.', icon: 'feather', test: some((t) => t.university) },
   { id: 'serf', group: 'monde', title: 'Les mains entre les siennes', hint: 'Un paysan donne son champ contre la protection d’un château.', icon: 'handshake', test: some((t) => t.serfs > 0) },
   { id: 'tournoi', group: 'monde', title: 'Des lances sans fer', hint: 'Des chevaliers joutent devant toute une ville.', icon: 'flag', test: some((t) => t.joust > 0) },
+  { id: 'peste', group: 'monde', title: 'Des rats morts', hint: 'Une maladie inconnue suit les marchands.', icon: 'biohazard', test: some((t) => t.pest > 0) },
+  { id: 'quarantaine', group: 'monde', title: 'Quarante jours', hint: 'Une ville ferme ses portes à la peste.', icon: 'shield', test: some((t) => t.shut > 0) },
+  { id: 'fourches', group: 'monde', title: 'Où était le seigneur ?', hint: 'Des serfs montent au château.', icon: 'users', test: some((t) => t.revoltAt > 0) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

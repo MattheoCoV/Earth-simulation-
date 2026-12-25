@@ -101,8 +101,10 @@ export function silverAt(world: World, t: Pick<Tribe, 'campX' | 'campY'>): boole
 /** Les villages avec qui l'on commerce vraiment, et la force de chaque lien (0..1). */
 export function markets(p: People, t: Tribe): [Tribe, number][] {
   const out: [Tribe, number][] = [];
+  // Une ville en quarantaine n'a plus de marché avec personne.
+  if (t.shut) return out;
   for (const o of p.tribes) {
-    if (o === t || o.population <= 0 || !isVillage(o) || atWar(t, o)) continue;
+    if (o === t || o.shut || o.population <= 0 || !isVillage(o) || atWar(t, o)) continue;
     const use = Math.max(roadBetween(t, o), laneBetween(t, o));
     if (use >= LINK) out.push([o, use]);
   }

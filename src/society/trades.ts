@@ -534,7 +534,7 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
     const can = t.population >= 50 && t.granary > 0.5 && tick > t.levyBan;
     // Un conseil et des citoyens prélèvent aussi, moins, et pour tous : des murs, des navires, du grain pour les mauvais jours.
     const share = t.rule === 'citoyens' ? 0.1 : greed > 0.5 ? Math.min(0.3, 0.05 + 0.5 * (greed - 0.5)) : t.rule === 'conseil' ? 0.08 : 0;
-    t.levy = can ? Math.min(share, hasLaw(t, 'impot') ? LEVY_CAP : 1) : 0;
+    t.levy = can ? Math.min(share, hasLaw(t, 'impot') ? LEVY_CAP : 1) * (1 - 0.5 * t.scarce) : 0; // quand les bras manquent, on ne prend plus ce que l'on veut
     if (!before && t.levy > 0) {
       const again = t.told & TOLD_LEVY;
       t.told |= TOLD_LEVY;

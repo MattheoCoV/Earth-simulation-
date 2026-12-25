@@ -7,6 +7,7 @@ import { KNOWS, fireValue } from './learning';
 import { homesNeeded, roofless } from '../society/homes';
 import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
+import { hasPest, isPenitent, procession } from '../society/plague';
 import { gallery } from '../society/chivalry';
 import { boonDay } from '../society/estates';
 import { isBound, isCaptive } from '../society/bondage';
@@ -285,6 +286,13 @@ export function decide(i: number, ctx: DecideContext): Choice {
       // Les curieux désœuvrés cassent des pierres pour voir.
       add(cu * (0.12 + 0.2 * p.boredom[i]), Action.Knap, `curieu${male ? 'x' : 'se'}, casse des pierres pour voir`);
     }
+  }
+
+  // --- La peste --- (on se couche, ou l'on marche pour que cela s'arrête)
+  if (hasPest(p, i)) add(2.4 - thirsty, Action.Sleep, 'a la peste, ne peut plus se lever', [tribe.campX + (x - tribe.campX) * 0.5, tribe.campY + (y - tribe.campY) * 0.5]);
+  else if (tribe.penance > 0 && !away && atCamp && isPenitent(p, tribe, i)) {
+    const hour = localHour(ctx.day * 24, x, W);
+    if (hour >= 9 && hour < 17) add(1.3 - hungry * 0.6 - thirsty * 0.7, Action.Assemble, 'marche pieds nus en se frappant le dos', () => procession(tribe, i, Math.floor(ctx.day * 24), W));
   }
 
   // --- La fête ---

@@ -6,12 +6,13 @@ import { latitude, type World } from '../world/world';
  * Les mauvaises années : de temps en temps, une région entière subit une grande sécheresse
  * (presque plus de pluie pendant une à deux saisons, la végétation se fane, le gibier part,
  * tout devient bon à brûler) ou un hiver terrible (une vague de froid de plusieurs semaines
- * qui gèle les champs et les plantes).
+ * qui gèle les champs et les plantes). Plus rarement, la pluie ne s'arrête plus pendant deux ans : l'herbe est belle,
+ * mais le grain pourrit debout (la grande famine de 1315 a commencé comme cela).
  *
  * Ce sont des lois du monde, pas des punitions : ce que les tribus en font dépend d'elles
  * (réserves, feu, vêtements, entraide entre voisins, départ vers d'autres terres).
  */
-export type AnomalyKind = 'secheresse' | 'froid';
+export type AnomalyKind = 'secheresse' | 'froid' | 'pluie';
 
 export interface Anomaly {
   id: number;
@@ -29,6 +30,8 @@ export interface Anomaly {
 /** Chaque endroit connaît en moyenne une grande sécheresse tous les ~12 ans et un hiver terrible tous les ~18 ans. */
 const DROUGHT_EVERY_YEARS = 12;
 const COLD_EVERY_YEARS = 18;
+/** Et des années de pluie sans fin, une fois par siècle à peu près. */
+const RAIN_EVERY_YEARS = 90;
 
 export class Anomalies {
   list: Anomaly[] = [];
@@ -40,6 +43,7 @@ export class Anomalies {
   private nextId = 1;
   private readonly rng: Rng;
   private readonly land: Int32Array;
+  private readonly salt: number;
 
   constructor(
     private readonly world: World,
@@ -49,6 +53,7 @@ export class Anomalies {
     this.rainMul = new Float32Array(n).fill(1);
     this.tempAdd = new Float32Array(n);
     this.rng = new Rng(seed ^ 0x3c6ef372);
+    this.salt = seed;
     const land: number[] = [];
     for (let i = 0; i < n; i++) if (world.elevation[i] >= 0) land.push(i);
     this.land = Int32Array.from(land);
@@ -89,7 +94,18 @@ export class Anomalies {
         this.started.push(a);
       }
     }
+    this.rains(day, weekDays);
     this.apply(day);
+  }
+
+  /** Des étés sans soleil. Leur hasard est à part, pour ne pas déranger celui des sécheresses. */
+  private rains(day: number, weekDays: number): void {
+    const rng = new Rng((this.salt ^ Math.imul(day + 1, 0x9e3779b1)) | 0), radius = 20, n = this.land.length;
+    if (!rng.chance(((weekDays / (RAIN_EVERY_YEARS * DAYS_PER_YEAR)) * n) / (Math.PI * radius * radius * 0.6))) return;
+    const i = this.land[(rng.next() * n) | 0];
+    const a: Anomaly = { id: this.nextId++, kind: 'pluie', x: i % this.world.width, y: (i / this.world.width) | 0, radius: radius * (0.7 + 0.6 * rng.next()), start: day, end: day + 620 * (0.7 + 0.6 * rng.next()), power: 0.7 + 0.3 * rng.next() };
+    this.list.push(a);
+    this.started.push(a);
   }
 
   /** Une mauvaise année voulue par la personne qui joue (voir society/powers.ts) : sans toucher au hasard. */
@@ -140,6 +156,9 @@ export class Anomalies {
           if (a.kind === 'secheresse') {
             rainMul[i] *= 1 - 0.9 * s;
             tempAdd[i] += 2.5 * s;
+          } else if (a.kind === 'pluie') {
+            rainMul[i] *= 1 + 0.9 * s;
+            tempAdd[i] -= 2 * s;
           } else {
             tempAdd[i] -= 14 * s;
             rainMul[i] *= 1 - 0.3 * s;
@@ -147,6 +166,13 @@ export class Anomalies {
         }
       }
     }
+  }
+
+  /** À quel point les champs d'ici sont noyés, 0..1. */
+  soaked(x: number, y: number, day: number): number {
+    let s = 0;
+    for (const a of this.list) if (a.kind === 'pluie') s = Math.max(s, this.strengthAt(a, x, y, day));
+    return s;
   }
 
   /** L'anomalie la plus forte en ce moment sur une case (ou null). */

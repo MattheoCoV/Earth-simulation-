@@ -25,7 +25,7 @@ export function tellAnomalies(p: People, anomalies: Anomalies, chronicle: Chroni
       if (anomalies.list.some((a) => a.kind === h.kind && anomalies.strengthAt(a, t.campX, t.campY, day) > 0.08)) return true;
       const lost = t.deaths - h.deaths;
       const toll = lost > 0 ? ` Elle a coûté la vie à ${lost} ${lost > 1 ? 'personnes' : 'personne'}.` : ' Tout le monde a tenu bon.';
-      chronicle.add(tick, h.kind === 'secheresse' ? `La pluie revient enfin chez la tribu ${t.name} : la sécheresse est finie.${toll}` : `Le grand froid lâche enfin la tribu ${t.name}.${toll.replace('Elle a', 'Il a')}`, t.id);
+      chronicle.add(tick, h.kind === 'pluie' ? `Le soleil revient chez la tribu ${t.name}. On avait fini par oublier la couleur du ciel.${toll.replace('Elle a', 'Cette pluie a')}` : h.kind === 'secheresse' ? `La pluie revient enfin chez la tribu ${t.name} : la sécheresse est finie.${toll}` : `Le grand froid lâche enfin la tribu ${t.name}.${toll.replace('Elle a', 'Il a')}`, t.id);
       return false;
     });
     if (!now || t.hardship.some((h) => h.kind === now.a.kind)) continue;
@@ -33,6 +33,9 @@ export function tellAnomalies(p: People, anomalies: Anomalies, chronicle: Chroni
     if (now.a.kind === 'secheresse') {
       witness(t, 'nourriture', 0.8);
       chronicle.add(tick, `Une grande sécheresse frappe la région de la tribu ${t.name} : la pluie ne vient plus, l'herbe jaunit et le gibier s'en va.`, t.id);
+    } else if (now.a.kind === 'pluie') {
+      witness(t, 'nourriture', 0.6);
+      chronicle.add(tick, `Il pleut chez la tribu ${t.name}, et cela ne s’arrête plus. ${t.field > 0 || t.tilled > 0 ? 'Les blés se couchent dans la boue, le sel ne sèche pas, et le foin moisit.' : 'Le bois ne prend plus, et rien ne sèche.'}`, t.id);
     } else {
       witness(t, 'feu', 0.5);
       chronicle.add(tick, `Un hiver terrible s'abat sur la tribu ${t.name} : un froid comme personne n'en a connu.`, t.id);

@@ -109,6 +109,9 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
     if (tribe.field > 0) {
       if (frost && tribe.crop < 1) tribe.crop = Math.max(0, tribe.crop - 0.05);
       else if (grow && tribe.crop < 1) tribe.crop = Math.min(1, tribe.crop + 0.012 * (0.5 + plants));
+      // Trop de pluie : les épis pourrissent debout, et la terre glisse des champs.
+      const soaked = climate.anomalies?.soaked(tribe.campX, tribe.campY, day) ?? 0;
+      if (soaked > 0.15) (tribe.field *= 1 - 0.009 * soaked), (tribe.grain *= 1 - 0.0015 * soaked);
       // Mûr et pas récolté : les grains tombent, les bêtes mangent.
       if (tribe.crop >= 1) tribe.field *= 0.985;
       if (tribe.field < 0.01) (tribe.field = 0), (tribe.crop = 0);

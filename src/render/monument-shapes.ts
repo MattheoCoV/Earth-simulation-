@@ -873,4 +873,32 @@ export const MONUMENTS: Record<MonumentForm, () => Shape> = {
     for (const x of [-0.42, 0.42]) s.banner(x, 0, -0.46, 0.5, 0.12, 0.1);
     return s;
   },
+  fosse: () => {
+    // Trois longues buttes blanches de chaux, un piquet pour chacun, une pelle, une charrette vide.
+    const s = S(), lime = O, soil = B;
+    for (const [k, z] of [-0.42, 0, 0.42].entries()) {
+      s.box(0, 0, z, 1.5, 0.05, 0.27, soil, Mat.Plain).box(0, 0.05, z, 1.36, 0.05, 0.17, k === 2 ? soil : lime, Mat.Plain);
+      for (let j = 0; j < 6; j++) {
+        const x = -0.6 + j * 0.24, lean = 0.05 * (((j * 7 + k * 3) % 5) - 2) * 0.5;
+        s.pole([x, 0.06, z], [x + lean, 0.34, z], 0.014);
+      }
+    }
+    s.box(-0.95, 0.12, 0.3, 0.3, 0.05, 0.2, B, Mat.Planks).box(-0.95, 0.17, 0.4, 0.3, 0.07, 0.02, B, Mat.Planks).box(-0.95, 0.17, 0.2, 0.3, 0.07, 0.02, B, Mat.Planks);
+    for (const z of [0.18, 0.42]) s.drum(-0.95, 0, z, 0.1, 0.02, 9, D, Mat.Plain);
+    return s.pole([-0.8, 0.13, 0.24], [-0.55, 0.02, 0.24], 0.012).pole([-0.8, 0.13, 0.36], [-0.55, 0.02, 0.36], 0.012).pole([0.88, 0, 0.2], [0.94, 0.36, 0.24], 0.013);
+  },
+  cendres: () => {
+    // Une plate-forme de pierre noircie, un tas de cendre et des bûches, des jarres tout autour.
+    const s = S(), ash = P, burnt = D;
+    s.box(0, 0, 0, 1.3, 0.09, 1.0, P, Mat.Stone).box(0, 0.09, 0, 0.94, 0.03, 0.66, burnt, Mat.Plain).cone(0, 0.12, 0, 0.34, 0.12, 9, ash, Mat.Plain, 0.02);
+    for (let k = 0; k < 7; k++) {
+      const a = k * 0.9;
+      s.pole([Math.cos(a) * 0.36, 0.12, Math.sin(a) * 0.26], [Math.cos(a) * 0.08, 0.3, Math.sin(a) * 0.06], 0.022);
+    }
+    for (let k = 0; k < 14; k++) {
+      const x = -0.78 + (k % 7) * 0.26, z = k < 7 ? -0.64 : 0.64;
+      s.drum(x, 0, z, 0.05, 0.1, 7, k % 3 ? O : T, Mat.Plain).cone(x, 0.1, z, 0.045, 0.05, 7, D, Mat.Plain);
+    }
+    return s;
+  },
 };
