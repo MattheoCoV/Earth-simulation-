@@ -444,6 +444,18 @@ Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan]
     - **Ce qui n'arrivait jamais** : loin des prairies, aucun royaume n'avait de chevaux, donc ni chevaliers ni tournois. On s'y bat maintenant à pied, en armure, et le tournoi devient une mêlée. Un relais n'a plus besoin de la roue : les [tambos](https://en.wikipedia.org/wiki/Tambo_(Incan_structure)) des Incas servaient des porteurs. La peste peut naître dès cinq peuples reliés, au lieu de sept.
     - **Défaut corrigé** : une personne frappée à mort pouvait se remettre dans l'heure en mangeant, ou grâce à un guérisseur. La peste annonçait donc des centaines de morts alors que la ville restait pleine.
     - **Vitesse** : la recherche des voisins, des élèves et des rencontres coûte moins, et au-delà de 1 800 habitants chacun vit six heures d'un coup au lieu de quatre. Comparé sur un an et demi depuis la même planète : même population, mêmes besoins.
+77. **Hors la loi, ligues et inventions** (`society/outlaws.ts`, `society/hansa.ts`, `society/friars.ts`). Demande de Mat du 25/12 : « Il faudrait en rajouter encore plus ».
+    - **Bandes de la forêt** : qui fuit le juge, l'impôt ou une dette part la nuit avec quelques autres ([les Folville](https://en.wikipedia.org/wiki/Folville_gang), [les Coterel](https://en.wikipedia.org/wiki/Coterel_gang)). On les craint ou on les nourrit ; on les pend, ou on leur pardonne contre une guerre.
+    - **Seigneurs brigands et ligues de villes** : un [péage forcé](https://en.wikipedia.org/wiki/Robber_baron_(feudalism)) sous un château, et des villes qui se jurent aide, comme la [ligue du Rhin](https://en.wikipedia.org/wiki/Rhine_league).
+    - **Pieds nus sur la place** : un prêcheur pauvre devient un ordre mendiant si le pouvoir le laisse faire, une hérésie si on le fait taire ([Pierre Valdo](https://www.wikipedia.org/wiki/Peter_Waldo), [les Pauvres catholiques](https://en.wikipedia.org/wiki/Poor_Catholics)).
+    - **Boussole, lunettes, horloge, imprimerie** : chacune change la mer, l'étude ou l'école. La tour à eau vient de [Su Song](https://www.wikipedia.org/wiki/Su_Song), les planches gravées de [l'Asie de l'Est](https://www.wikipedia.org/wiki/History_of_printing_in_East_Asia).
+78. **Pas de métier sans son atelier** (`society/workshops.ts`). Demande de Mat du 25/12 : à partir d'une époque, il faut le bon bâtiment pour produire.
+    - Avant cette époque, rien ne change : on polit la pierre, on cuit les pots dans un feu de branches, on tisse le soir.
+    - **Forge** (dès le cuivre) : sans elle, ni outils ni armes de métal, le forgeron retourne à la pierre. **Tannerie** (dès le bronze) : pas de cuirasses sans elle. **Armurerie** : mailles et arbalètes. **Fonderie** : canons et bâtons à feu ; les fondeurs de cloches faisaient souvent [d'autres métiers du métal, dont les armes à feu](https://en.wikipedia.org/wiki/Bellfounding), et moulaient dans une fosse.
+    - **Four de potier** (dès le tour), **tissage** et **brasserie** (dans une cité qui a le fer) : sans eux, il reste 35 à 40 % de la production. À la fin du Moyen Âge, la bière passe [de la maison à des ateliers de huit à dix personnes](https://en.wikipedia.org/wiki/History_of_beer).
+    - Un incendie ou un pillage peut arrêter un atelier jusqu'à ce qu'on le rebâtisse. Durées et parts sont des choix du jeu.
+    - La forge, le four et la tannerie n'étaient que des dessins, présents d'un coup. On les voit maintenant monter, et chaque façon de bâtir a les siens. Une petite ville serrée peut manquer de place pour les montrer tous.
+    - Une planète d'avant ces règles garde les ateliers des métiers qu'elle connaissait déjà.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 
@@ -468,8 +480,8 @@ Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan]
 - **Dans les murs** (`render/village.ts`) : chaque tribu a son propre plan, et chaque maison sa taille et son orientation. Cours de famille pour les maisons rondes, pâtés mitoyens posés de travers pour les terrasses, ruelles courbes pour les pilotis, tentes éparpillées dos au vent, longues maisons presque parallèles qui dévient peu à peu vers la gauche (mesuré au Néolithique, [Müller-Scheeßel et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC6953813/)). Le rempart n'est plus un ovale parfait.
 - **Hors les murs** (`outskirts` dans `render/fields.ts`), à partir d'une cinquantaine d'habitants, jusqu'à 3 maisons sur 10 :
   - les fermes, au milieu des champs (Thucydide, II, 14 et 16 : la plupart des Athéniens vivaient à la campagne) ;
-  - la forge, si la tribu connaît un métal, au bord du chemin près de la porte : feu, fumée et clients de passage ([forge du XIIe siècle](https://the-past.com/feature/iron-in-the-time-of-anarchy-investigating-a-smithy-site-forged-in-12th-century-civil-war/)) ;
-  - la tannerie, si elle sait coudre le cuir, près de l'eau et loin des maisons, à cause de l'odeur : on y fait vêtements et chaussures ;
+  - la forge, dès qu'elle est bâtie (étape 78), au bord du chemin près de la porte : feu, fumée et clients de passage ([forge du XIIe siècle](https://the-past.com/feature/iron-in-the-time-of-anarchy-investigating-a-smithy-site-forged-in-12th-century-civil-war/)) ;
+  - la tannerie, dès qu'elle est bâtie, près de l'eau et loin des maisons, à cause de l'odeur : on y fait vêtements et chaussures ;
   - le four du potier, à l'écart et près de l'eau, comme au Céramique d'Athènes ;
   - les chasseurs, plus loin que les fermes (choix du jeu, pas une source précise).
 - Ces maisons toutes proches restent un dessin : ceux qui y vivent sont comptés au village. Les fermes lointaines, elles, sont vraiment habitées depuis l'étape 46.

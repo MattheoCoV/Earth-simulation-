@@ -19,7 +19,8 @@ import { beginWork, hasWork, workForm, worksOf, type SuburbKind } from './works'
  * - des élèves venus de loin dorment dans les greniers : un **collège** (Oxford, les madrasas, Tombouctou, Nalanda) ;
  * - un marchand marche huit heures par jour, puis il lui faut un mur et de l'eau : un **relais** (auberge, caravansérail) ;
  * - seul le seigneur a le droit d'élever des pigeons : un **colombier**. Ils mangent les semailles des autres, et leur fiente engraisse ses champs ;
- * - des maîtres qui s'entendent veulent une salle pour s'entendre : la **maison des guildes**.
+ * - des maîtres qui s'entendent veulent une salle pour s'entendre : la **maison des guildes** ;
+ * - une ville qui sait faire une **horloge** veut que tout le monde l'entende, et un livre gravé une fois se vend cent fois : l'**imprimerie**.
  */
 export function freshSuburb() {
   return {
@@ -58,6 +59,10 @@ function wishes(p: People, t: Tribe): Wish[] {
     out.push({ kind: 'colombier', want: 0.5, first: `Le seigneur de ${place} fait bâtir une tour pour ses pigeons. Lui seul en a le droit. Ils se nourrissent dans les champs de tout le monde.`, then: `Le seigneur de ${place} a maintenant son colombier, et les paysans surveillent leurs semis.` });
   if (t.guilds.length >= 2 && (t.chartered || t.rule !== 'chef'))
     out.push({ kind: 'maisonguilde', want: 0.8, first: `Les guildes de ${place} ont leur maison, avec leurs outils sculptés sur la façade. On y goûte la bière, on y juge les mauvais ouvrages.`, then: `Les guildes de ${place} ont maintenant leur maison.` });
+  if (t.found.includes('clock') && n >= 130)
+    out.push({ kind: 'horloge', want: 0.7, first: `${place} fait bâtir une tour pour son horloge. Le travail commençait au soleil et finissait à la nuit ; il commence maintenant quand elle sonne.`, then: `${place} a maintenant son horloge, qui n’est jamais tout à fait d’accord avec les autres.` });
+  if (t.found.includes('press') && n >= 130 && t.school >= 0.3)
+    out.push({ kind: 'imprimerie', want: 0.9, first: `Un livre coûtait le prix d’une maison. À l’imprimerie de ${place}, il coûte celui d’un bon manteau, et des gens qui n’en avaient jamais touché en achètent un.`, then: `${place} a maintenant son imprimerie, et l’on y lit de tout, même ce qu’il ne faudrait pas.` });
   return out;
 }
 
@@ -80,7 +85,7 @@ export function dailySuburb(p: People, world: World, rng: Rng, chronicle: Chroni
     beginWork(p, world, t, pick.kind, (what) => `${what} de ${nameOf(t)}`, upper(before ? pick.then : `${pick.first} ${FIRST[form] ?? ''}`.trim()), chronicle, tick);
   }
 }
-const KINDS: ReadonlySet<SuburbKind> = new Set(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde']);
+const KINDS: ReadonlySet<SuburbKind> = new Set(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie']);
 /** Ce que l'on voit, la première fois. */
 const FIRST: Partial<Record<MonumentForm, string>> = {
   caravanserail: 'Une seule porte, assez haute pour un chameau chargé, et on la ferme le soir.',
@@ -107,6 +112,13 @@ function use(p: People, t: Tribe, kind: SuburbKind): void {
       // Pour le seigneur, de la viande et de l'engrais ; pour les autres, des semis picorés.
       t.grain += 0.12 * t.population;
       t.grudge = Math.min(1, t.grudge + 0.003);
+      break;
+    case 'horloge':
+      // Des journées réglées : on se retrouve, on finit ensemble (voir engineering dans scholars.ts).
+      for (const i of folk) p.loneliness[i] *= 0.9;
+      break;
+    case 'imprimerie':
+      t.silver += 0.008 * t.population;
       break;
     case 'maisonguilde':
       t.grudge *= 0.98;

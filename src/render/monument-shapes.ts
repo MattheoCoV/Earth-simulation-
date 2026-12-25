@@ -680,6 +680,31 @@ export const MONUMENTS: Partial<Record<MonumentForm, () => Shape>> = {
     s.box(0, 1.21, 0, 0.5, 0.04, 0.5, P, Mat.Plain).frustum(0, 1.25, 0, 0.5, 0.4, 0.5, 0.02, 0.02, R, Mat.Planks);
     return s.pole([0, 1.6, 0], [0, 1.7, 0], 0.014, O);
   },
+  repaire: () => {
+    // Trois abris de branches autour d'un feu, un cerf pendu à une perche, des arcs contre un tronc.
+    const s = S();
+    for (const [a, w] of [[2.6, 0.5], [0.5, 0.44], [4.5, 0.4]] as const) {
+      const x = Math.cos(a) * 0.62, z = Math.sin(a) * 0.62, ux = -Math.sin(a), uz = Math.cos(a);
+      for (const e of [-1, 1]) s.pole([x + ux * e * w * 0.6, 0, z + uz * e * w * 0.6], [x * 0.86 + ux * e * w * 0.6, 0.42, z * 0.86 + uz * e * w * 0.6], 0.026);
+      for (let k = -3; k <= 3; k++) s.pole([x * 0.84 + (ux * k * w) / 5, 0.44, z * 0.84 + (uz * k * w) / 5], [x * 1.44 + (ux * k * w) / 5, 0, z * 1.44 + (uz * k * w) / 5], 0.052, k % 2 ? R : B, Mat.Leaf);
+      s.pole([x * 0.86 - ux * w * 0.72, 0.42, z * 0.86 - uz * w * 0.72], [x * 0.86 + ux * w * 0.72, 0.42, z * 0.86 + uz * w * 0.72], 0.028).box(x * 1.04, 0, z * 1.04, 0.26, 0.05, 0.26, O, Mat.Hide);
+    }
+    for (let k = 0; k < 7; k++) s.box(Math.cos(k * 0.9) * 0.14, 0, Math.sin(k * 0.9) * 0.14, 0.08, 0.06, 0.08, P, Mat.Stone);
+    for (const a of [0.3, 1.4, 2.5]) s.pole([Math.cos(a) * 0.1, 0.02, Math.sin(a) * 0.1], [-Math.cos(a) * 0.1, 0.08, -Math.sin(a) * 0.1], 0.024, D);
+    for (const x of [-0.14, 0.42]) s.pole([x, 0, 0.72], [x + 0.03, 0.44, 0.72], 0.022);
+    s.pole([-0.16, 0.42, 0.72], [0.46, 0.42, 0.72], 0.018).box(0.14, 0.14, 0.72, 0.13, 0.26, 0.09, B, Mat.Hide).pole([0.14, 0.14, 0.72], [0.14, 0.02, 0.76], 0.03, B, Mat.Hide);
+    return s;
+  },
+  grotte: () => {
+    // De gros rochers, une bouche noire, une peau tendue devant.
+    const s = S();
+    for (const [x, z, r, h] of [[-0.42, -0.3, 0.46, 0.6], [0.3, -0.38, 0.5, 0.74], [0.72, 0.02, 0.3, 0.36], [-0.78, 0.1, 0.26, 0.3], [0, -0.62, 0.44, 0.52]]) s.dome(x, 0, z, r, h, 7, P, Mat.Stone, 3);
+    s.box(-0.06, 0, 0.02, 0.34, 0.34, 0.16, D, Mat.Plain).box(-0.06, 0.34, 0.03, 0.5, 0.14, 0.2, P, Mat.Stone);
+    for (const x of [0.2, 0.62]) s.pole([x, 0, 0.62], [x, 0.38, 0.6], 0.022);
+    s.poly([[0.14, 0.5, 0.12], [0.7, 0.46, 0.14], [0.66, 0.37, 0.66], [0.16, 0.37, 0.66]], [0.4, 0, 0.4], O, Mat.Hide);
+    for (let k = 0; k < 7; k++) s.box(-0.3 + Math.cos(k * 0.9) * 0.13, 0, 0.52 + Math.sin(k * 0.9) * 0.13, 0.08, 0.06, 0.08, P, Mat.Stone);
+    return s.box(0.42, 0, 0.42, 0.16, 0.12, 0.12, B, Mat.Planks).box(0.56, 0, 0.36, 0.11, 0.09, 0.1, T, Mat.Plain);
+  },
   tourtambour: () => {
     const s = S().frustum(0, 0, 0, 1.0, 0.5, 0.86, 0.86, 0.72, P, Mat.Stone).box(0, 0, 0.42, 0.24, 0.32, 0.06, D, Mat.Plain);
     let y = 0.5, w = 0.66;

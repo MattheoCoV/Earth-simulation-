@@ -73,7 +73,7 @@ const coast = (c: Ctx) => {
 };
 
 /** Job.Potter, Job.Smith et Job.Sailor (voir trades.ts). */
-const POTTER = 2, SMITH = 3, SAILOR = 7, SCRIBE = 4, KNIGHT = 12;
+const POTTER = 2, SMITH = 3, SAILOR = 7, SCRIBE = 6, SCHOLAR = 11, KNIGHT = 12, MONK = 13;
 const metal = (c: Ctx) => c.tribe.found.includes('copper') || c.tribe.found.includes('bronze') || c.tribe.found.includes('iron');
 const knownHere = (c: Ctx, s: Invention) => c.tribe.found.includes(s);
 /** Une cité, ou des gens qui écrivent : assez de monde et de loisir pour changer une façon de labourer vieille de mille ans. */
@@ -639,6 +639,58 @@ export const INVENTIONS: Def[] = [
     deed: 'a fait parler la poudre',
     first: (w, t) => `Du salpêtre gratté sur un vieux mur, du soufre, du charbon. ${w} approche une braise : on retrouve ses sourcils, mais pas le mortier. La tribu ${t} connaît la poudre.`,
     lost: 'faire de la poudre',
+  },
+  {
+    id: 'compass',
+    verb: 'suivre une aiguille aimantée',
+    thing: 'la boussole',
+    needs: ['iron', 'boat'],
+    during: ['Work', 'Idle'],
+    // Une pierre qui attire le fer, un forgeron qui y a frotté une aiguille, et des marins qui se perdent dès qu'il y a de la brume.
+    where: (c) => (c.tribe.port >= 0.5 && isVillage(c.tribe) ? Math.min(1, 0.3 + 0.2 * c.tribe.ships) : 0) * (knownHere(c, 'sail') ? 1 : 0.3) * learned(c),
+    rate: 1e-06,
+    deed: 'a trouvé le nord dans un bol d’eau',
+    first: (w, t) => `${w} frotte une aiguille contre la pierre qui attire le fer, la pose sur un brin de paille et le brin dans un bol. Elle tourne, s'arrête, et montre toujours le même côté du ciel. Les marins de la tribu ${t} peuvent sortir par temps de brume : c'est la boussole.`,
+    lost: 'se servir d’une boussole',
+  },
+  {
+    id: 'glasses',
+    verb: 'tailler des lunettes',
+    thing: 'des lunettes',
+    needs: ['writing', 'polish'],
+    during: ['Work'],
+    // Il faut des gens qui lisent encore quand leurs yeux ne veulent plus, et du cristal que l'on sait déjà polir.
+    where: (c) => (c.p.age[c.i] >= 38 && (c.p.job[c.i] === SCRIBE || c.p.job[c.i] === SCHOLAR || c.p.job[c.i] === MONK) ? 1 : 0) * (c.tribe.city && c.tribe.age >= 8 ? 1 : 0) * (c.tribe.school >= 0.5 ? 1 : 0.2),
+    rate: 5e-06,
+    deed: 'a rendu les livres à ceux qui ne les voyaient plus',
+    first: (w, t) => `Depuis deux ans, ${w} ne lit plus qu'à bout de bras. Une boule de cristal posée sur la page grossit les lettres ; il suffit d'en couper deux tranches et de les tenir devant ses yeux. Dans la tribu ${t}, les vieux savants se remettent au travail avec des lunettes sur le nez.`,
+    lost: 'tailler des lunettes',
+  },
+  {
+    id: 'clock',
+    verb: 'monter une horloge',
+    thing: 'des horloges',
+    needs: ['iron', 'count'],
+    during: ['Work'],
+    // Des gens qui doivent se lever à la même heure toutes les nuits, un forgeron patient, et des roues dentées déjà vues au moulin.
+    where: (c) => (c.p.job[c.i] === SMITH || c.p.job[c.i] === SCHOLAR || c.p.job[c.i] === MONK ? 1 : 0) * (c.tribe.city && c.tribe.age >= 8 && c.tribe.population >= 130 ? 1 : 0) * (knownHere(c, 'watermill') || knownHere(c, 'windmill') ? 1 : 0.25) * (c.p.monuments.some((m) => m.tribe === c.tribe.id && (m.kind === 'monastere' || m.kind === 'beffroi') && m.built >= 1) ? 1 : 0.3),
+    rate: 1.5e-06,
+    deed: 'a mis le temps dans une boîte',
+    first: (w, t) => `Un poids descend, une roue veut tourner, et une petite pièce de fer la retient puis la lâche, encore et encore. ${w} écoute : on dirait un cœur. La tribu ${t} a sa première horloge, et une heure d'hiver y dure autant qu'une heure d'été.`,
+    lost: 'monter des horloges',
+  },
+  {
+    id: 'press',
+    verb: 'imprimer',
+    thing: 'des livres imprimés',
+    needs: ['writing', 'seal'],
+    during: ['Work'],
+    // Un sceau laisse deux fois la même marque. Il faut des gens qui veulent plus de livres que l'on ne peut en recopier.
+    where: (c) => (c.p.job[c.i] === SCRIBE || c.p.job[c.i] === SMITH || c.p.job[c.i] === MONK ? 1 : 0) * (c.tribe.city && c.tribe.age >= 8 && c.tribe.population >= 150 ? 1 : 0) * (c.tribe.university ? 1 : c.tribe.school >= 0.8 ? 0.4 : 0),
+    rate: 2e-06,
+    deed: 'a fait le même livre cent fois',
+    first: (w, t) => `Un sceau laisse toujours la même marque. ${w} grave une page entière à l'envers, l'encre, y pose une feuille et appuie. Puis une autre feuille, et une autre. Avant la nuit, la tribu ${t} a cent fois la même page, et les copistes se regardent sans rien dire.`,
+    lost: 'imprimer',
   },
 ];
 

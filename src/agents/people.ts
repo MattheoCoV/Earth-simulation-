@@ -45,6 +45,9 @@ import { type Union, dailyLords, freshLords } from '../society/lords';
 import { dailyPlough, freshPlough } from '../society/plough';
 import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
 import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
+import { dailyFriars, freshFriars } from '../society/friars';
+import { type HansaView, NO_HANSA, dailyHansa, freshHansa, hansaView } from '../society/hansa';
+import { NO_OUTLAWS, type OutlawView, dailyOutlaws, freshOutlaws, isOutlaw, outlawHour, outlawView } from '../society/outlaws';
 import { type CourtView, type Crest, NO_COURT, courtView, dailyCourt, freshCourt, huntHour, inHunt, WATCHING } from '../society/court';
 import { type EstatesView, NO_ESTATES, dailyEstates, estatesView, freshEstates } from '../society/estates';
 import { type PlagueView, NO_PLAGUE, dailyPlague, freshPlague, isPenitent, plagueView } from '../society/plague';
@@ -52,6 +55,7 @@ import { type DietView, NO_DIET, dailyDiet, dietView, freshDiet } from '../socie
 import { type CloisterView, NO_CLOISTER, cloisterView, dailyCloister, freshCloister } from '../society/cloister';
 import { dailyWorks, freshWorks } from '../society/works';
 import { dailySuburb, freshSuburb } from '../society/suburb';
+import { type Shop, type ShopView, NO_SHOPS, dailyWorkshops, freshWorkshops, shopView } from '../society/workshops';
 import { type Better, type BetterView, NO_BETTER, betterView, dailyUpgrades, freshUpgrades } from '../society/upgrades';
 import { type HeldKnight, dailyCastles, freshCastles, heldForRansom, squireOf } from '../society/castles';
 import { type Custom, type Rank, dailyCrown, freshCrown, monthlyCustom } from '../society/crown';
@@ -414,6 +418,10 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   hammers: number;
   better: Better;
   betterTold: number;
+  /** Les ateliers sans lesquels on ne produit plus, à partir d'une certaine époque (workshops.ts). */
+  shops: Record<Shop, number>;
+  shop: Shop | '';
+  shopTold: number;
   windmills: number;
   chartered: boolean;
   charterAt: number;
@@ -450,6 +458,20 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   joust: number;
   jousters: number[];
   joustAt: number;
+  // Hors-la-loi (voir society/outlaws.ts), seigneurs brigands et ligues de villes (hansa.ts), frères mendiants (friars.ts).
+  outlaws: number[];
+  outlawAt: number;
+  den: number;
+  denWork: number;
+  kindly: boolean;
+  robbed: number;
+  robber: boolean;
+  robberAt: number;
+  tolls: number;
+  hansa: number;
+  hansaAt: number;
+  friars: boolean;
+  preachedAt: number;
   // Blason, chasse, guet et carnaval (voir society/court.ts).
   crest: Crest | null;
   hunting: number;
@@ -1187,6 +1209,11 @@ export function updatePeople(
       continue;
     }
 
+    if (tribe.outlaws.length && isOutlaw(tribe, i)) {
+      outlawHour(people, i, tribe, W, tick, hours);
+      continue;
+    }
+
     if (tribe.hunting && inHunt(tribe, i)) {
       huntHour(people, i, tribe, W, tick, hours);
       continue;
@@ -1283,6 +1310,7 @@ export function updatePeople(
     dailyWater(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyForest(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyCityFire(people, world, climate, rng, chronicle, tick, Math.floor(day));
+    dailyWorkshops(people);
     dailyTrades(people, rng, chronicle, tick, Math.floor(day));
     dailyBondage(people, rng, chronicle, tick, world);
     dailyPolity(people, rng, chronicle, tick, Math.floor(day));
@@ -1307,7 +1335,9 @@ export function updatePeople(
     dailyEstates(people, rng, chronicle, tick, Math.floor(day));
     dailyChivalry(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyCourt(people, world, climate, rng, chronicle, tick, Math.floor(day));
+    dailyOutlaws(people, world, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyHansa(people, W, rng, chronicle, tick, Math.floor(day));
     dailyCharter(people, world, rng, chronicle, tick, Math.floor(day));
     dailyWorks(people, world, rng, chronicle, tick, Math.floor(day));
     dailySuburb(people, world, rng, chronicle, tick, Math.floor(day));
@@ -1319,6 +1349,7 @@ export function updatePeople(
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyFaith(people, rng, chronicle, tick, Math.floor(day));
     dailyCloister(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyFriars(people, rng, chronicle, tick, Math.floor(day));
     dailyFestival(people, rng, chronicle, tick, Math.floor(day), W);
     dailyEpics(people, rng, chronicle, tick, Math.floor(day));
     dailyCompanions(people, world, climate, rng, chronicle, tick, Math.floor(day));
@@ -1685,11 +1716,15 @@ export function freshTribeState() {
     ...freshWorks(),
     ...freshSuburb(),
     ...freshUpgrades(),
+    ...freshWorkshops(),
     ...freshCharter(),
     ...freshCloister(),
     ...freshEstates(),
     ...freshChivalry(),
     ...freshCourt(),
+    ...freshOutlaws(),
+    ...freshHansa(),
+    ...freshFriars(),
     ...freshPlague(),
     ...freshDiet(),
     ...freshFaith(),
@@ -1999,7 +2034,11 @@ export interface TribeView {
   town: TownView;
   /** Ses maisons à étages, sa muraille, ses pavés, sa grange ; et combien de gens de plus logent ces étages. */
   better: BetterView;
+  shops: ShopView;
   court: CourtView;
+  bandits: OutlawView;
+  hanse: HansaView;
+  friars: boolean;
   rooms: number;
   /** Ses moines, ses reliques, ses pèlerins. */
   cloister: CloisterView;
@@ -2148,7 +2187,11 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       mill: NO_MILL,
       town: NO_TOWN,
       better: NO_BETTER,
+      shops: NO_SHOPS,
       court: NO_COURT,
+      bandits: NO_OUTLAWS,
+      hanse: NO_HANSA,
+      friars: false,
       rooms: 0,
       cloister: NO_CLOISTER,
       estates: NO_ESTATES,
@@ -2182,7 +2225,11 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
     v2.better = betterView(t);
+    v2.shops = shopView(t);
     v2.court = courtView(p, t);
+    v2.bandits = outlawView(p, t);
+    v2.hanse = hansaView(p, t);
+    v2.friars = t.friars;
     v2.rooms = t.rooms;
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);

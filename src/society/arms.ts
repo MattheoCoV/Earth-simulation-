@@ -5,6 +5,7 @@ import { KNOWS } from '../mind/learning';
 import { isVillage } from './cohesion';
 import { metalOf, smelt } from './ores';
 import { Job } from './trades';
+import { type Shop, shopWork } from './workshops';
 
 /**
  * Lances, arcs, frondes, boucliers, cuirasses et chars : de vrais objets, faits, usés, perdus et pris un par un.
@@ -80,6 +81,8 @@ const COST: Record<Piece, { wood: number; hides: number }> = {
 };
 /** Ce que la forge y met, en parts d'arme. */
 const IRON: Partial<Record<Piece, number>> = { crossbows: 0.3, mail: 3, guns: 0.8, cannons: 14 };
+/** L'atelier sans lequel on n'en fait pas (voir workshops.ts). */
+const MADE_IN: Partial<Record<Piece, Shop>> = { armour: 'tannerie', crossbows: 'armurerie', mail: 'armurerie', guns: 'fonderie', cannons: 'fonderie' };
 /** Ce que cent adultes peuvent en faire en dix jours, le soir. */
 const PACE: Kit = { spears: 25, bows: 15, slings: 20, shields: 5, armour: 1.5, chariots: 0.3, crossbows: 2.5, mail: 0.6, guns: 1.2, cannons: 0.08 };
 /** Ce que dix jours usent. */
@@ -148,7 +151,8 @@ export function dailyArms(p: People, rng: Rng, chronicle: Chronicle, tick: numbe
     for (const k of PIECES) {
       t.kit[k] *= 1 - WEAR;
       let n = Math.min(want[k] - t.kit[k] - out[k], PACE[k] * hands * (t.atWar.length ? 1.5 : 1));
-      if (n <= 0) continue;
+      const shop = MADE_IN[k];
+      if (n <= 0 || (shop && !shopWork(t, shop))) continue;
       const c = COST[k], iron = IRON[k];
       if (iron && !smelt(t, n * iron)) continue;
       // Une perche se coupe toujours quelque part, mais plus lentement quand le tas est vide.

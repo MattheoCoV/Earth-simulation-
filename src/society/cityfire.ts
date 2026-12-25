@@ -10,6 +10,7 @@ import { atHome } from './country';
 import { PER_HOME, addHomes, farmHomes } from './homes';
 import { hasWork } from './works';
 import { burnBetter, sturdy } from './upgrades';
+import { wreckShops } from './workshops';
 import { hasLaw, wrong } from './laws';
 import { haul } from './materials';
 import { title, will } from './polity';
@@ -104,6 +105,7 @@ function burn(p: People, t: Tribe, world: World, dry: number, water: number, rng
   const taken = Math.min(n, n * 0.18 * t.blaze * (1 - 0.75 * clay) * (0.6 + 0.8 * rng.next()));
   addHomes(t, -taken);
   burnBetter(t, taken / Math.max(1, n));
+  wreckShops(t, (1.2 * taken) / Math.max(1, n), 'feu', rng, chronicle, tick);
   t.tileRoofs = Math.max(0, t.tileRoofs - 0.25 * taken * clay);
   t.blazeHomes += taken;
   t.wood *= 1 - 0.2 * t.blaze;

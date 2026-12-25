@@ -1,3 +1,4 @@
+import { SHOPS } from './workshops';
 import { addHomes, farmHomes } from './homes';
 import type { People } from '../agents/people';
 import type { Anomalies } from '../climate/anomaly';
@@ -81,6 +82,7 @@ export function burnCamps(p: People, fire: Fire, chronicle: Chronicle, tick: num
     t.grain *= 0.3;
     t.reserved *= 0.3;
     t.granary *= 0.2;
+    for (const s of SHOPS) if (t.shops[s] >= 1) t.shops[s] = 0.35;
     t.hall *= 0.2;
     t.wall *= 0.7;
     t.wood *= 0.1;

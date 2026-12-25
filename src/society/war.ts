@@ -1,6 +1,7 @@
 import { Action, dist, leaderOf, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import { stout } from './upgrades';
+import { wreckShops } from './workshops';
 import { localHour } from '../climate/sun';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -32,6 +33,7 @@ import { hasWork } from './works';
 import { STEPS, burnBooks, knowsArt } from './scholars';
 import { Job } from './trades';
 import { inHunt } from './court';
+import { isOutlaw } from './outlaws';
 import { SERVICE_DUE, holdsOut, keepWorth, mounted, paysToStay, sackCastle, takeKnights } from './castles';
 import { cutAqueduct, pipedWater } from './water';
 
@@ -1152,6 +1154,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   if (hasWork(p, B, 'monastere') || hasWork(p, B, 'sanctuaire')) banish(p, A, `a laissé ses guerriers forcer le sanctuaire de ${B.city || `la tribu ${B.name}`}`, chronicle, tick, 0.5, rng);
   B.wall *= 0.6;
   B.granary *= 0.6;
+  wreckShops(B, 0.4, 'pillage', rng, chronicle, tick);
   for (const o of host) {
     const share = o.men.length / Math.max(1, host.reduce((s, x) => s + x.men.length, 0));
     o.loot = { ...o.loot, grain: o.loot.grain + taken * share, herd: o.loot.herd + herd * share, horses: o.loot.horses + horses * share };
@@ -1463,6 +1466,7 @@ export function gearOf(p: People, tick: number): Map<number, number> {
   }
   // En temps de paix, un chevalier s'exerce autour du village.
   for (const t of p.tribes) if (t.population > 0) for (const i of p.members[t.id] ?? []) if (p.job[i] === Job.Knight && p.alive[i] && p.army[i] < 0 && p.action[i] === Action.Work && (t.rank || p.joust[i])) out.set(i, Gear.Armed | (mounted(p.tribes[p.tribe[i]]) ? Gear.Mounted : 0) | Gear.Knight | Gear.Helmet | Gear.Shield);
+    else if (isOutlaw(t, i)) out.set(i, Gear.Armed | Gear.Bow);
     // À la chasse, on laisse le heaume et le bouclier à la maison.
     else if (inHunt(t, i) && p.action[i] === Action.Hunt) out.set(i, Gear.Armed | (mounted(t) ? Gear.Mounted : 0));
   return out;

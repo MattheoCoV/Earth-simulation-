@@ -24,10 +24,10 @@ import { Job, countJob } from './trades';
  * Il faut des années de travail, du grain pour nourrir ceux qui portent les pierres, et la patience de ceux qui paient.
  * Quand la cité meurt, le monument reste. Ceux qui passent plus tard se demandent qui l'a bâti.
  */
-export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde';
+export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie' | 'repaire';
 /** Ceux qu'une cité bâtit pour se montrer ; les châteaux et les ouvrages ont leurs propres règles (castles.ts, works.ts). */
-export type Grand = Exclude<MonumentKind, 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde'>;
-const APART: ReadonlySet<MonumentKind> = new Set(['chateau', 'vent', 'beffroi', 'sanctuaire', 'monastere', 'lices', 'fosse', 'halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde']);
+export type Grand = Exclude<MonumentKind, 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie' | 'repaire'>;
+const APART: ReadonlySet<MonumentKind> = new Set(['chateau', 'vent', 'beffroi', 'sanctuaire', 'monastere', 'lices', 'fosse', 'halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'repaire']);
 export const isGrand = (m: { kind: MonumentKind }) => !APART.has(m.kind);
 
 /**
@@ -123,6 +123,9 @@ const FORMS = {
   stoupas: ['le monastère', 'On tourne autour de sa grande cloche de pierre en pensant à autre chose qu’à soi.'],
   zaouia: ['le monastère', 'Sa coupole blanche garde un puits, une école et une table pour les voyageurs.', 'terrasse'],
   lices: ['le pré clos', 'Une barrière au milieu, des tentes au bout : on y brise des lances.', 'longue'],
+  // Dans les bois (voir outlaws.ts).
+  repaire: ['la cachette', 'Des branches, des peaux, et un sentier que l’on efface derrière soi.', 'tertre'],
+  grotte: ['la grotte', 'De loin, on ne voit qu’un peu de fumée entre les rochers.', 'tertre'],
   // Les faubourgs (voir suburb.ts).
   halle: ['la halle', 'Un seul grand toit posé sur une forêt de poteaux.', 'longue'],
   souk: ['le souk couvert', 'Sous ses petites coupoles, chaque métier a son allée.', 'terrasse'],
@@ -152,14 +155,19 @@ const FORMS = {
   assemblee: ['la maison des guildes', 'Des dragons courent sur son toit, un pour chaque métier.', 'pilotis'],
   // Ce que laisse la peste (voir plague.ts).
   fosse: ['la grande fosse', 'L’herbe y pousse plus verte qu’ailleurs.', 'longue'],
+  horloge: ['l’horloge', 'Une seule aiguille, et toute la ville marche à son pas.', 'longue'],
+  horlogeeau: ['l’horloge à eau', 'À chaque heure, une porte s’ouvre et un petit personnage en sort.', 'terrasse'],
+  tourciel: ['la tour de l’horloge', 'Une grande roue d’eau y fait tourner une image du ciel.', 'pilotis'],
+  imprimerie: ['l’imprimerie', 'Des feuilles y sèchent sur des cordes, comme du linge.', 'longue'],
+  planches: ['la maison des planches gravées', 'Des milliers de planches y dorment debout, une page sur chacune.', 'pilotis'],
   cendres: ['le bûcher des morts', 'Le vent a mis des années à emporter la cendre.', 'terrasse'],
   arene: ['le cercle de lutte', 'On s’assoit tout autour, sur la terre levée, et personne n’est mal placé.', 'ronde'],
 } satisfies Record<string, Look>;
 export type MonumentForm = keyof typeof FORMS;
 /** Les formes de château (voir castles.ts) et celles des autres monuments. */
 export const CASTLE_FORMS: MonumentForm[] = ['motte', 'ribat', 'tourguet', 'donjon', 'briques', 'courtines', 'kochk', 'tenshu', 'casbah', 'coupoles', 'nidaigle'];
-export const SUBURB_FORMS: MonumentForm[] = ['halle', 'souk', 'bazar', 'marchetoit', 'hoteldieu', 'bimaristan', 'maisonsoins', 'caseplantes', 'etuves', 'hammam', 'sauna', 'bassins', 'collegecour', 'madrasa', 'sankore', 'grandesalle', 'auberge', 'caravanserail', 'reposoir', 'colombier', 'tourpigeons', 'voliere', 'maisonguilde', 'loggia', 'confrerie', 'assemblee'];
-export const WORK_FORMS: MonumentForm[] = ['moulinpivot', 'moulintour', 'moulinperse', 'beffroi', 'tourtambour', 'tourcrieur', 'nefs', 'bardeaux', 'grandecoupole', 'colonnades', 'banco', 'pagode', 'iwans', 'monolithe', 'cloitre', 'lamaserie', 'stoupas', 'zaouia', 'lices', 'fosse', 'cendres', ...SUBURB_FORMS];
+export const SUBURB_FORMS: MonumentForm[] = ['halle', 'souk', 'bazar', 'marchetoit', 'hoteldieu', 'bimaristan', 'maisonsoins', 'caseplantes', 'etuves', 'hammam', 'sauna', 'bassins', 'collegecour', 'madrasa', 'sankore', 'grandesalle', 'auberge', 'caravanserail', 'reposoir', 'colombier', 'tourpigeons', 'voliere', 'maisonguilde', 'loggia', 'confrerie', 'assemblee', 'horloge', 'horlogeeau', 'tourciel', 'imprimerie', 'planches'];
+export const WORK_FORMS: MonumentForm[] = ['moulinpivot', 'moulintour', 'moulinperse', 'beffroi', 'tourtambour', 'tourcrieur', 'nefs', 'bardeaux', 'grandecoupole', 'colonnades', 'banco', 'pagode', 'iwans', 'monolithe', 'cloitre', 'lamaserie', 'stoupas', 'zaouia', 'lices', 'fosse', 'cendres', 'repaire', 'grotte', ...SUBURB_FORMS];
 export const MONUMENT_FORMS = (Object.keys(FORMS) as MonumentForm[]).filter((f) => !CASTLE_FORMS.includes(f) && !WORK_FORMS.includes(f));
 
 /** Ce que chaque pays bâtit pour chaque besoin ; quand il y a deux façons, chaque peuple a la sienne. */

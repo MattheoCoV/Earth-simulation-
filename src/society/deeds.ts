@@ -84,6 +84,8 @@ export const DEEDS: DeedDef[] = [
   { id: 'etages', group: 'batir', title: 'L’atelier en bas, le lit en haut', hint: 'Une famille refait sa maison en hauteur.', icon: 'house', test: some((t) => t.storeys >= 1) },
   { id: 'muraille', group: 'batir', title: 'On ferme la nuit', hint: 'Une ville remplace son rempart par une muraille à tours.', icon: 'shield', test: some((t) => t.masonry >= 1) },
   { id: 'pavage', group: 'batir', title: 'De la boue en moins', hint: 'Une ville pave ses rues.', icon: 'house', test: some((t) => t.paved >= 1) },
+  { id: 'forge', group: 'batir', title: 'Le bruit du marteau', hint: 'Un village bâtit sa forge.', icon: 'hammer', test: some((t) => t.shops.forge >= 1) },
+  { id: 'fonderie', group: 'batir', title: 'Une fosse profonde', hint: 'Une ville bâtit sa fonderie.', icon: 'flame', test: some((t) => t.shops.fonderie >= 1) },
   { id: 'marteaux', group: 'batir', title: 'Le moulin qui tape', hint: 'L’eau soulève des marteaux à la place des bras.', icon: 'hammer', test: some((t) => t.hammers >= 1) },
   { id: 'halle', group: 'batir', title: 'À l’abri de la pluie', hint: 'Des marchands ont leur halle.', icon: 'coins', test: (s) => s.people.monuments.find((m) => m.kind === 'halle' && m.built >= 1)?.tribe ?? null },
   { id: 'hospice', group: 'batir', title: 'Un lit pour qui n’a personne', hint: 'Une ville ouvre une maison pour ses malades.', icon: 'heart-pulse', test: (s) => s.people.monuments.find((m) => m.kind === 'hospice' && m.built >= 1)?.tribe ?? null },
@@ -121,6 +123,14 @@ export const DEEDS: DeedDef[] = [
   { id: 'chasse', group: 'monde', title: 'Les cors avant l’aube', hint: 'Un seigneur court le cerf dans sa forêt.', icon: 'target', test: some((t) => t.huntAt > 0) },
   { id: 'guet', group: 'monde', title: 'L’heure, criée dans le noir', hint: 'Une ville a son guet de nuit.', icon: 'lightbulb', test: some((t) => t.watch) },
   { id: 'carnaval', group: 'monde', title: 'Le roi des fous', hint: 'Une ville met le monde à l’envers.', icon: 'crown', test: some((t) => t.carnivals > 0) },
+  { id: 'brigands', group: 'monde', title: 'Trois fois son nom', hint: 'Une bande de hors-la-loi vit dans la forêt.', icon: 'target', test: some((t) => t.outlaws.length > 0) },
+  { id: 'peage', group: 'monde', title: 'La chaîne sous le château', hint: 'Un seigneur dépouille les marchands qui passent.', icon: 'link', test: some((t) => t.robber) },
+  { id: 'hanse', group: 'monde', title: 'Dans l’arrière-salle', hint: 'Des villes se jurent aide, sans demander à personne.', icon: 'handshake', test: some((t) => t.hansa >= 0) },
+  { id: 'mendiants', group: 'monde', title: 'Une porte sans clé', hint: 'Des frères mendiants s’installent dans une ville.', icon: 'heart-pulse', test: some((t) => t.friars) },
+  { id: 'boussole', group: 'savoir', title: 'Le nord dans un bol', hint: 'Des marins suivent une aiguille aimantée.', icon: 'compass', test: found('compass') },
+  { id: 'lunettes', group: 'savoir', title: 'Relire enfin', hint: 'Un vieux savant porte des lunettes.', icon: 'eye', test: found('glasses') },
+  { id: 'horloge', group: 'savoir', title: 'Un cœur de fer', hint: 'Quelqu’un monte une horloge.', icon: 'hourglass', test: found('clock') },
+  { id: 'imprimerie', group: 'savoir', title: 'Cent fois la même page', hint: 'Une ville imprime ses livres.', icon: 'book-open', test: found('press') },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

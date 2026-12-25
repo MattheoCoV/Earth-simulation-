@@ -292,6 +292,84 @@ export const SUBURB: Record<string, () => Shape> = {
     battlements(s, -0.62, 1.42, -0.1, 0.36, 0.36);
     return pane(s, -0.62, 1.0, 0.045, 0.1, 0.18).banner(0.3, 0.44, 0.58, 0.28, 0.14, 0.2).banner(-0.1, 0.44, 0.58, 0.28, 0.14, 0.2);
   },
+  // --- Le temps et les livres ---
+  horloge: () => {
+    // Une tour étroite, un grand cadran à une seule aiguille sur chaque face, la cloche au-dessus.
+    const s = S().box(0, 0, 0, 0.62, 0.1, 0.62, P, Mat.Stone).frustum(0, 0.1, 0, 0.5, 0.86, 0.5, 0.46, 0.46, P, Mat.Stone).door(0, 0.1, 0.25, 0.16, 0.26, T);
+    for (let k = 0; k < 4; k++) {
+      const face = S().box(0, 0.62, 0.24, 0.4, 0.4, 0.03, T, Mat.Plain);
+      for (let n = 0; n < 12; n++) face.box(Math.sin(n * 0.5236) * 0.155, 0.805 + Math.cos(n * 0.5236) * 0.155, 0.262, 0.03, 0.03, 0.012, O, Mat.Plain);
+      face.pole([0, 0.82, 0.275], [0.075, 0.93, 0.275], 0.014, O).box(0, 0.805, 0.27, 0.035, 0.035, 0.02, O, Mat.Plain);
+      s.add(k === 0 ? face : k === 1 ? face.turn() : k === 2 ? face.turn().turn() : face.turn().turn().turn());
+    }
+    s.box(0, 0.98, 0, 0.6, 0.05, 0.6, O, Mat.Plain);
+    for (const x of [-0.2, 0.2]) for (const z of [-0.2, 0.2]) s.pole([x, 1.03, z], [x, 1.26, z], 0.028, B);
+    return s.lathe(0, 1.05, 0, [[0.11, 0], [0.08, 0.08], [0.05, 0.14], [0, 0.16]], 9, O, Mat.Plain).frustum(0, 1.26, 0, 0.58, 0.36, 0.58, 0.02, 0.02, R, Mat.Planks).pole([0, 1.6, 0], [0, 1.7, 0], 0.014, O);
+  },
+  horlogeeau: () => {
+    // Une façade : douze petites portes, un arc de lampes, et deux oiseaux au-dessus de leurs vases.
+    const s = S().box(0, 0, -0.1, 1.1, 1.05, 0.5, W, Mat.Adobe);
+    battlements(s, 0, 1.05, -0.1, 1.1, 0.5, W, Mat.Daub);
+    for (let k = 0; k < 6; k++) for (const y of [0.62, 0.82]) pane(s, -0.4 + k * 0.16, y, 0.155, 0.09, 0.13).box(-0.4 + k * 0.16, y + 0.13, 0.165, 0.11, 0.025, 0.03, T, Mat.Plain);
+    s.band([-0.5, 0.52, 0.156], [0.5, 0.52, 0.156], 0.08, [0, 0, -1]);
+    pane(s, 0, 0, 0.155, 0.3, 0.38).frustum(0, 0.38, 0.155, 0.3, 0.12, 0.02, 0.02, 0.02, D, Mat.Plain);
+    for (const e of [-1, 1]) s.lathe(e * 0.36, 0, 0.3, [[0.06, 0], [0.11, 0.1], [0.05, 0.2], [0.07, 0.24]], 9, T, Mat.Plain).pole([e * 0.36, 0.42, 0.16], [e * 0.36, 0.42, 0.28], 0.014, O).dome(e * 0.36, 0.38, 0.3, 0.05, 0.08, 6, O, Mat.Plain, 2);
+    dome(s, 0, 1.05, -0.1, 0.2, T);
+    return s.box(0, 0, 0.5, 0.5, 0.06, 0.26, T, Mat.Plain);
+  },
+  tourciel: () => {
+    // Trois étages qui se resserrent, la roue à godets sur le côté, et la sphère du ciel tout en haut, à découvert.
+    const s = S().box(0, 0, 0, 1.0, 0.08, 1.0, P, Mat.Stone);
+    let y = 0.08, w = 0.7;
+    for (let k = 0; k < 3; k++) {
+      s.box(0, y, 0, w, 0.3, w, k % 2 ? O : T, Mat.Planks);
+      for (const x of [-1, 1]) for (const z of [-1, 1]) s.pole([(x * w) / 2, y, (z * w) / 2], [(x * w) / 2, y + 0.3, (z * w) / 2], 0.03, B);
+      pane(s, 0, y + 0.02, w / 2 + 0.01, w * 0.3, 0.22);
+      y += 0.3;
+      if (k < 2) s.frustum(0, y, 0, w * 1.34, 0.11, w * 1.34, w * 0.86, w * 0.86, R, Mat.Leaf), (y += 0.1);
+      w *= 0.82;
+    }
+    s.box(0, y, 0, w * 1.5, 0.05, w * 1.5, B, Mat.Planks);
+    y += 0.05;
+    ring(12, 0.15, (x, z) => s.pole([x, y + 0.18, z], [x * 0.98, y + 0.2, z * 0.98], 0.02, O));
+    ring(10, 0.15, (x, z) => s.box(x, y + 0.18 + z * 0.9, 0, 0.03, 0.03, 0.03, O, Mat.Plain));
+    s.dome(0, y + 0.13, 0, 0.06, 0.1, 8, T, Mat.Plain, 3).pole([0, y, 0], [0, y + 0.14, 0], 0.02, O);
+    // La roue.
+    for (let k = 0; k < 10; k++) {
+      const a = k * 0.6283;
+      s.pole([0.44, 0.4, 0], [0.44, 0.4 + Math.sin(a) * 0.3, Math.cos(a) * 0.3], 0.012, B).box(0.44, 0.38 + Math.sin(a) * 0.3, Math.cos(a) * 0.3, 0.09, 0.05, 0.07, B, Mat.Planks);
+    }
+    return s;
+  },
+  imprimerie: () => {
+    // Un atelier ouvert : la grande vis de la presse sous l'auvent, les pages qui sèchent sur des cordes.
+    const s = house(0.86, 0.6, 0.42, 0.44);
+    s.move(-0.22, 0, -0.16).door(-0.3, 0, 0.15, 0.15, 0.27, T);
+    for (const x of [-0.52, -0.08]) pane(s, x, 0.14, 0.145, 0.13, 0.16);
+    for (const x of [0.3, 0.78]) s.pole([x, 0, 0.12], [x, 0.44, 0.12], 0.026).pole([x, 0, 0.56], [x, 0.36, 0.56], 0.026);
+    s.frustum(0.54, 0.42, 0.34, 0.62, 0.07, 0.6, 0.5, 0.5, R, Mat.Planks);
+    // La presse : deux montants, une vis, un plateau, le marbre.
+    for (const x of [0.42, 0.66]) s.box(x, 0, 0.34, 0.05, 0.38, 0.08, B, Mat.Planks);
+    s.box(0.54, 0.33, 0.34, 0.3, 0.05, 0.1, B, Mat.Planks).pole([0.54, 0.2, 0.34], [0.54, 0.34, 0.34], 0.025, D).box(0.54, 0.16, 0.34, 0.18, 0.04, 0.16, B, Mat.Planks).box(0.54, 0.08, 0.38, 0.2, 0.04, 0.26, O, Mat.Plain).pole([0.46, 0.25, 0.4], [0.64, 0.25, 0.3], 0.012, B);
+    for (const z of [0.36, 0.52]) {
+      s.pole([-0.66, 0.34, z], [0.22, 0.34, z], 0.007, D).pole([-0.66, 0, z], [-0.66, 0.36, z], 0.016).pole([0.2, 0, z], [0.2, 0.36, z], 0.016);
+      for (let k = 0; k < 6; k++) s.box(-0.56 + k * 0.13, 0.21, z, 0.085, 0.13, 0.008, O, Mat.Plain);
+    }
+    return s;
+  },
+  planches: () => {
+    // Une longue salle à claire-voie : l'air passe, les planches ne pourrissent pas.
+    const s = S().box(0, 0, 0, 1.5, 0.14, 0.86, P, Mat.Stone).box(0, 0.14, 0, 1.24, 0.42, 0.58, W, Mat.Daub);
+    for (let k = 0; k < 6; k++) s.pole([-0.65 + k * 0.26, 0.14, 0.33], [-0.65 + k * 0.26, 0.58, 0.33], 0.03, T);
+    for (let k = 0; k < 5; k++) {
+      pane(s, -0.52 + k * 0.26, 0.2, 0.295, 0.18, 0.3);
+      for (let n = -2; n < 3; n++) s.box(-0.52 + k * 0.26 + n * 0.034, 0.2, 0.31, 0.012, 0.3, 0.012, B, Mat.Plain);
+    }
+    s.add(S().gable(0, 0.56, 0, 0.98, 1.5, 0.4, R, Mat.Leaf, { lift: 0.14, flare: 0.12, end: [T, Mat.Motif0] }).turn());
+    // Devant, les planches du jour et l'encre.
+    for (let k = 0; k < 4; k++) s.box(-0.36 + k * 0.17, 0, 0.6, 0.13, 0.1, 0.02, k % 2 ? D : B, Mat.Planks);
+    return s.drum(0.46, 0, 0.6, 0.05, 0.08, 8, D, Mat.Plain);
+  },
   confrerie: () => {
     const s = S().box(0, 0, -0.1, 1.24, 0.56, 0.84, W, Mat.Adobe);
     battlements(s, 0, 0.56, -0.1, 1.24, 0.84, W, Mat.Daub);

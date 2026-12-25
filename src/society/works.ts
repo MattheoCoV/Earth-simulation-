@@ -18,13 +18,13 @@ import { countryAt, dressOf, ground, lookOf, type Country, type Monument, type M
  * on n'a pas le droit de moudre ailleurs, et chaque sac lui laisse quelque chose.
  */
 /** Les bâtiments du faubourg, plus petits, ont leur propre chantier (voir suburb.ts). */
-export type SuburbKind = Extract<MonumentKind, 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde'>;
+export type SuburbKind = Extract<MonumentKind, 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie'>;
 export type WorkKind = Extract<MonumentKind, 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices'> | SuburbKind;
-const SUBURB: ReadonlySet<string> = new Set<SuburbKind>(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde']);
+const SUBURB: ReadonlySet<string> = new Set<SuburbKind>(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie']);
 
 /** Ce qu'une heure de travail ajoute à chacun, et ce qu'elle coûte en grain. */
-const HOURS: Record<WorkKind, number> = { vent: 1 / 1500, lices: 1 / 300, beffroi: 1 / 9000, monastere: 1 / 14000, sanctuaire: 1 / 1400000, halle: 1 / 70000, hospice: 1 / 80000, bains: 1 / 50000, college: 1 / 120000, relais: 1 / 30000, colombier: 1 / 15000, maisonguilde: 1 / 80000 };
-const GRAIN: Record<WorkKind, number> = { vent: 0.001, lices: 0.001, beffroi: 0.002, monastere: 0.002, sanctuaire: 0.0012, halle: 0.0004, hospice: 0.0004, bains: 0.0004, college: 0.0004, relais: 0.0004, colombier: 0.0004, maisonguilde: 0.0004 };
+const HOURS: Record<WorkKind, number> = { vent: 1 / 1500, lices: 1 / 300, beffroi: 1 / 9000, monastere: 1 / 14000, sanctuaire: 1 / 1400000, halle: 1 / 70000, hospice: 1 / 80000, bains: 1 / 50000, college: 1 / 120000, relais: 1 / 30000, colombier: 1 / 15000, maisonguilde: 1 / 80000, horloge: 1 / 45000, imprimerie: 1 / 40000 };
+const GRAIN: Record<WorkKind, number> = { vent: 0.001, lices: 0.001, beffroi: 0.002, monastere: 0.002, sanctuaire: 0.0012, halle: 0.0004, hospice: 0.0004, bains: 0.0004, college: 0.0004, relais: 0.0004, colombier: 0.0004, maisonguilde: 0.0004, horloge: 0.0004, imprimerie: 0.0004 };
 
 const FORM: Record<WorkKind, Record<Country, MonumentForm[]>> = {
   vent: { foret: ['moulinpivot'], froid: ['moulinpivot'], jungle: ['moulinpivot'], maquis: ['moulintour'], roche: ['moulintour'], savane: ['moulintour'], steppe: ['moulintour', 'moulinpivot'], desert: ['moulinperse'] },
@@ -38,6 +38,8 @@ const FORM: Record<WorkKind, Record<Country, MonumentForm[]>> = {
   relais: { foret: ['auberge'], froid: ['auberge'], maquis: ['caravanserail', 'auberge'], desert: ['caravanserail'], savane: ['caravanserail'], jungle: ['reposoir'], steppe: ['caravanserail'], roche: ['auberge'] },
   colombier: { foret: ['colombier'], froid: ['colombier'], maquis: ['colombier', 'tourpigeons'], desert: ['tourpigeons'], savane: ['tourpigeons'], jungle: ['voliere'], steppe: ['tourpigeons'], roche: ['colombier'] },
   maisonguilde: { foret: ['maisonguilde'], froid: ['maisonguilde'], maquis: ['loggia'], desert: ['confrerie'], savane: ['confrerie'], jungle: ['assemblee'], steppe: ['confrerie'], roche: ['maisonguilde', 'loggia'] },
+  horloge: { foret: ['horloge'], froid: ['horloge'], maquis: ['horloge', 'horlogeeau'], desert: ['horlogeeau'], savane: ['horlogeeau'], jungle: ['tourciel'], steppe: ['tourciel', 'horlogeeau'], roche: ['horloge'] },
+  imprimerie: { foret: ['imprimerie'], froid: ['imprimerie'], maquis: ['imprimerie'], desert: ['imprimerie'], savane: ['imprimerie'], jungle: ['planches'], steppe: ['planches', 'imprimerie'], roche: ['planches', 'imprimerie'] },
   monastere: { foret: ['cloitre'], froid: ['cloitre'], maquis: ['cloitre', 'zaouia'], desert: ['zaouia'], savane: ['zaouia'], jungle: ['stoupas'], steppe: ['lamaserie'], roche: ['lamaserie'] },
 };
 

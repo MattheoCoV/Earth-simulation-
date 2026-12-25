@@ -17,8 +17,8 @@ import { type Face, type V3, type Shape, B, C, D, O, P, R, S, T, W } from './sha
 /** Ce qu'on bâtit : abri d'un camp, maison d'un village, maison d'une cité, puis les bâtiments communs. */
 type Core = 'camp' | 'village' | 'cite' | 'grenier' | 'temple' | 'palais' | 'rempart';
 /** Puis ce qu'on bâtit hors les murs : la maison de chaque tradition, avec ce qu'il faut au métier de ses gens. */
-export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'moulin' | 'marteaux' | TownKind | MonumentForm;
-export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'moulin', 'marteaux', ...TOWN_KINDS];
+export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'marteaux' | TownKind | MonumentForm;
+export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'tissage', 'brasserie', 'armurerie', 'fonderie', 'moulin', 'marteaux', ...TOWN_KINDS];
 
 /** Des cornes ou des perches croisées au bout d'un faîte. */
 const horns = (s: Shape, x: number, y: number, z: number, size: number, tint = B) =>
@@ -420,7 +420,7 @@ const hide = (s: Shape, x: number, z: number, turn = 0.1) => {
   return s.poly([[x - dx * 0.8, 0.09, z + turn * 0.3], [x + dx * 0.72, 0.07, z + turn * 0.3], [x + dx * 0.82, y - 0.04, z + turn], [x - dx * 0.76, y - 0.04, z + turn]], [x, 0.2, z - 1], O, Mat.Hide);
 };
 /** Où brûle le feu d'un atelier (x, hauteur, z), et sa taille : la vue en relief y met une flamme et de la fumée. */
-export const HEARTHS: Partial<Record<Kind, [number, number, number, number]>> = { forge: [0.5, 0.3, -0.12, 0.16], potier: [0.5, 0.12, 0.27, 0.12] };
+export const HEARTHS: Partial<Record<Kind, [number, number, number, number]>> = { forge: [0.5, 0.3, -0.12, 0.16], potier: [0.5, 0.12, 0.27, 0.12], brasserie: [0.52, 0.06, 0.2, 0.1], fonderie: [0.42, 0.14, -0.06, 0.15] };
 
 const OUTER: Record<Exclude<Kind, Core | TownKind | MonumentForm>, (t: Tradition) => Shape> = {
   // La meule de paille, l'appentis des bêtes et des outils, la clôture de la cour.
@@ -470,6 +470,43 @@ const OUTER: Record<Exclude<Kind, Core | TownKind | MonumentForm>, (t: Tradition
     const s = homestead(t, 0.72);
     for (const [x, z, r] of [[0.32, 0.36, 0.14], [0.64, 0.42, 0.13], [0.5, 0.1, 0.13]]) s.drum(x, 0, z, r, 0.12, 10, P, Mat.Stone).lathe(x, 0.122, z, [[r * 0.76, 0], [0, 0.002]], 10, D, Mat.Plain);
     return hide(hide(hide(s, 0.3, -0.36), 0.7, -0.4), 0.9, 0.06, -0.1);
+  },
+  // Le métier sous l'auvent, son drap à moitié fait, et les pièces teintes qui sèchent sur des perches.
+  tissage: (t) => {
+    const s = lean(homestead(t, 0.8), t, 0.5, -0.16, 0.7, 0.56, 0.62);
+    for (const x of [0.28, 0.72]) for (const z of [-0.3, 0.02]) s.pole([x, 0, z], [x, 0.36, z], 0.022);
+    s.pole([0.26, 0.2, 0.02], [0.74, 0.2, 0.02], 0.034).pole([0.26, 0.2, -0.3], [0.74, 0.2, -0.3], 0.034).pole([0.26, 0.36, -0.14], [0.74, 0.36, -0.14], 0.018).box(0.5, 0.2, -0.14, 0.38, 0.015, 0.3, W, Mat.Plain).box(0.5, 0, 0.14, 0.4, 0.13, 0.1, B, Mat.Planks);
+    s.pole([0.12, 0, 0.56], [0.12, 0.5, 0.56], 0.02).pole([0.98, 0, 0.4], [0.98, 0.5, 0.4], 0.02).pole([0.1, 0.48, 0.565], [1, 0.48, 0.395], 0.013);
+    [T, O, W].forEach((tint, k) => {
+      const a = 0.17 + k * 0.27, b = a + 0.21, z = (x: number) => 0.56 - ((x - 0.12) / 0.86) * 0.16, low = 0.13 + 0.05 * hash(k, 77);
+      s.poly([[a, low, z(a) + 0.02], [b, low + 0.02, z(b) + 0.02], [b, 0.485, z(b)], [a, 0.485, z(a)]], [a, 0.2, -1], tint, Mat.Plain);
+    });
+    return s;
+  },
+  // La grande cuve sur son foyer, la cheminée, et les tonneaux qui attendent la charrette.
+  brasserie: (t) => {
+    const s = lean(homestead(t, 0.84), t, 0.52, -0.06, 0.66, 0.6, 0.72);
+    s.drum(0.52, 0, 0, 0.23, 0.16, 12, P, Mat.Stone).box(0.52, 0, 0.21, 0.14, 0.12, 0.05, D, Mat.Plain).lathe(0.52, 0.16, 0, [[0.2, 0], [0.24, 0.1], [0.22, 0.2], [0.17, 0.2]], 14, B, Mat.Plain).lathe(0.52, 0.33, 0, [[0.17, 0], [0, 0.004]], 14, W, Mat.Plain);
+    s.frustum(0.84, 0, -0.3, 0.2, 0.96, 0.2, 0.13, 0.13, P, Mat.Stone);
+    for (const [x, z, h, k] of [[0.1, 0.52, 0, 1], [0.27, 0.6, 0, 1.08], [0.19, 0.55, 0.21, 0.9], [0.92, 0.36, 0, 1.1]]) s.lathe(x, h, z, [[0.07 * k, 0], [0.09 * k, 0.1 * k], [0.07 * k, 0.2 * k], [0, 0.2 * k]], 10, B, Mat.Planks);
+    return s;
+  },
+  // L'enclume, la cotte de mailles sur sa croisée de bois, les boucliers et les épieux contre le mur.
+  armurerie: (t) => {
+    const s = lean(homestead(t, 0.82), t, 0.52, -0.16, 0.74, 0.56, 0.62);
+    s.drum(0.36, 0, 0, 0.075, 0.16, 8, B, Mat.Plain).box(0.36, 0.16, 0, 0.19, 0.07, 0.09, D, Mat.Plain).box(0.62, 0, -0.3, 0.42, 0.22, 0.14, B, Mat.Planks);
+    s.pole([0.66, 0, 0.42], [0.66, 0.52, 0.42], 0.02).lathe(0.66, 0.2, 0.42, [[0.12, 0], [0.09, 0.14], [0.115, 0.24], [0.045, 0.29], [0, 0.29]], 10, P, Mat.Plain).lathe(0.66, 0.49, 0.42, [[0.055, 0], [0.05, 0.05], [0, 0.1]], 9, D, Mat.Plain);
+    for (const [x, z, tint] of [[0.2, 0.5, T], [0.4, 0.55, R]] as const) s.pole([x, 0, z], [x, 0.3, z - 0.06], 0.016).box(x, 0.08, z + 0.01, 0.15, 0.2, 0.025, tint, Mat.Planks);
+    for (let k = 0; k < 4; k++) s.pole([0.82 + k * 0.05, 0, 0.16 - k * 0.03], [0.87 + k * 0.045, 0.66 + 0.05 * hash(k, 78), -0.1], 0.011);
+    return s;
+  },
+  // Le four haut comme une maison, la cloche pendue à sa chèvre au-dessus de la fosse, et un canon qui refroidit.
+  fonderie: (t) => {
+    const s = homestead(t, 0.74).lathe(0.42, 0, -0.3, [[0.28, 0], [0.27, 0.3], [0.17, 0.66], [0.13, 1.02], [0.1, 1.02]], 12, P, Mat.Stone).box(0.42, 0, -0.04, 0.22, 0.26, 0.08, D, Mat.Plain);
+    s.drum(0.74, 0, 0.3, 0.23, 0.05, 14, P, Mat.Stone).lathe(0.74, 0.052, 0.3, [[0.18, 0], [0, 0.002]], 14, D, Mat.Plain);
+    for (const [x, z] of [[0.52, 0.12], [0.98, 0.14], [0.76, 0.6]]) s.pole([x, 0, z], [0.74, 0.76, 0.3], 0.022);
+    s.pole([0.74, 0.5, 0.3], [0.74, 0.74, 0.3], 0.01).lathe(0.74, 0.24, 0.3, [[0.14, 0], [0.1, 0.08], [0.075, 0.2], [0.04, 0.26], [0, 0.27]], 12, R, Mat.Plain);
+    return s.pole([0.12, 0.08, 0.66], [0.44, 0.1, 0.56], 0.05, D).pole([0.16, 0, 0.6], [0.2, 0.05, 0.7], 0.03).pole([0.36, 0, 0.52], [0.4, 0.05, 0.62], 0.03);
   },
 };
 

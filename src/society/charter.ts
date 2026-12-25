@@ -10,6 +10,7 @@ import { squireOf } from './castles';
 import { isVillage } from './cohesion';
 import { freeSerfs } from './estates';
 import { remember } from './diplomacy';
+import { selfRuled } from './hansa';
 import { markets, usesCoin } from './money';
 import { commune, title, will } from './polity';
 import { vassalsOf } from './realm';
@@ -93,6 +94,8 @@ export function dailyCharter(p: People, world: World, rng: Rng, chronicle: Chron
       if (t.chartered || t.guilds.length) (t.chartered = false), (t.guilds = []), (t.fair = 0), (t.credit = false);
       continue;
     }
+    // Une cité qui n'a pas de maître n'a pas besoin de parchemin : ses métiers s'organisent quand ils veulent.
+    if (!t.chartered && selfRuled(t) && t.found.includes('iron') && t.population >= 100) guilds(p, t, rng, chronicle, tick);
     if (!t.chartered) askCharter(p, t, rng, chronicle, tick);
     else {
       if (torn(p, t, rng, chronicle, tick)) continue;
@@ -217,7 +220,7 @@ function freedom(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chronicle,
 
 /** Une fois l'an, à la belle saison. */
 function fairs(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
-  if (t.fair > 0 || !(t.chartered || t.rank !== '') || t.market < 0.25 || t.atWar.length || t.besieged >= 0) return;
+  if (t.fair > 0 || !(t.chartered || t.rank !== '' || (selfRuled(t) && t.guilds.length)) || t.market < 0.25 || t.atWar.length || t.besieged >= 0) return;
   const south = t.campY > world.height / 2, season = Math.floor((((day + (south ? 180 : 0)) % 360) + 360) / 30) % 12;
   if (season !== 4 + (t.id % 5)) return;
   const links = markets(p, t);
@@ -275,7 +278,7 @@ export interface TownView {
 }
 export const NO_TOWN: TownView = { chartered: false, guilds: [], apprentices: 0, fair: false, fairs: 0, credit: false, refuge: 0 };
 export function townView(p: People, t: Tribe): TownView {
-  if (!t.chartered && !t.fairs) return NO_TOWN;
+  if (!t.chartered && !t.fairs && !t.guilds.length) return NO_TOWN;
   return {
     chartered: t.chartered, guilds: t.guilds.map((j) => JOB_NAMES[j as Job][2]), fair: t.fair > 0, fairs: t.fairs, credit: t.credit, refuge: t.freed,
     apprentices: t.guilds.length ? (p.members[t.id] ?? []).filter((i) => p.alive[i] && i % 3 === 0 && masterOf(p, i) >= 0).length : 0,

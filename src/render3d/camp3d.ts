@@ -306,6 +306,7 @@ export class Camp3D {
       s.set(size, size * (m.ruin ? 0.8 : 1) * Math.max(0.05, m.built), size);
       M.compose(p, q, s);
       this.buildings.add(m.culture.tradition, m.form, M, tribePalette({ culture: m.culture, color: o.tribes[m.tribe].color }, world.biome[tileIndex(world, m.x, m.y)] as Biome), m.culture.motif, m.ruin ? 0.72 : 1);
+      if (m.kind === 'repaire' && !m.ruin && o.zoom >= 40) flameAt(x + (m.form === 'grotte' ? -0.3 * size : 0), y + (m.form === 'grotte' ? 0.52 * size : 0), 0.022, 700 + m.tribe, 0.05 * size, 3);
       if (m.kind === 'phare' && m.built >= 1 && !m.ruin && o.zoom >= 40) flameAt(x, y, 0.03, 900 + m.tribe, 1.42 * size, 3);
     }
     // Les hameaux et les fermes, loin de leur village.
@@ -405,7 +406,7 @@ export class Camp3D {
       fieldPlan(t, o.tribes, waters, o.monuments).outskirts.forEach((h, n) => {
         const v = hash(t.id * 13 + n, 4), big = (h.kind === 'moulin' ? MILL_SIZE : size) * h.size, fire = HEARTHS[h.kind];
         build(h.kind === 'moulin' && t.better.hammers ? 'marteaux' : h.kind, x + h.x, y + h.y, big, h.rot, (h.kind === 'moulin' ? 1 : 0.96 + 0.1 * v) * (h.built ?? 1), 0.88 + 0.2 * v);
-        if (!fire || o.zoom < 30) return;
+        if (!fire || o.zoom < 30 || (h.built ?? 1) < 1) return;
         // Le feu de l'atelier, et sa fumée : la raison pour laquelle il est à l'écart.
         const [fx, fy, fz, fs] = fire, c = Math.cos(h.rot), sn = Math.sin(h.rot);
         const hx = x + h.x + (fx * c + fz * sn) * big, hy = y + h.y + (fz * c - fx * sn) * big;
