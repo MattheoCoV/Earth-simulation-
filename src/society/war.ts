@@ -779,7 +779,7 @@ function confront(p: People, a: Army, B: Tribe, world: World, rng: Rng, chronicl
     return recall(p, a.id, tick);
   }
   if (wall >= 0.5 && sb < 1.15 * sa) {
-    besiege(a, B, host, world.width, tick);
+    besiege(a, B, host, world, tick);
     if (muddy(B, A)) tellMud(p, A, B, chronicle, tick);
     else chronicle.add(tick, `La tribu ${B.name} ferme ses portes. L'armée de la tribu ${A.name} plante ses tentes devant le rempart : le siège ${ofHome(B)} commence.`, A.id);
     return;
@@ -787,12 +787,29 @@ function confront(p: People, a: Army, B: Tribe, world: World, rng: Rng, chronicl
   engage(p, 'plaine', A, B, host, [home], a.side, world, tick);
 }
 
-function besiege(a: Army, B: Tribe, host: Army[], W: number, tick: number): void {
+/** Le côté le plus proche où l'on a les pieds au sec : on ne plante pas ses tentes dans la mer. */
+function dryShore(world: World, B: Tribe, side: number, r: number): number {
+  const water = waterways(world);
+  let best = side, least = Infinity;
+  for (let k = 0; k <= 16; k++)
+    for (const s of k ? [1, -1] : [1]) {
+      const a = side + s * k * 0.19;
+      let wet = 0;
+      for (const [d, t] of [[0, 0], [0, 0.22], [0, -0.22], [0.16, 0], [-0.16, 0]]) if (water.inSea(B.campX + Math.cos(a) * (r + d) - Math.sin(a) * t, B.campY + Math.sin(a) * (r + d) + Math.cos(a) * t)) wet++;
+      if (!wet) return a;
+      if (wet < least) (least = wet), (best = a);
+    }
+  return best;
+}
+
+function besiege(a: Army, B: Tribe, host: Army[], world: World, tick: number): void {
+  const W = world.width;
+  a.side = dryShore(world, B, a.side, siegeCamp(B));
   B.besieged = a.id;
   for (const o of host) setState(o, 'siège', tick);
   a.patience = tick + 4 * TICKS_PER_DAY;
   host.forEach((o, k) => {
-    o.side = a.side + (k ? Math.ceil(k / 2) * (k % 2 ? 0.7 : -0.7) : 0);
+    if (k) o.side = dryShore(world, B, a.side + Math.ceil(k / 2) * (k % 2 ? 0.7 : -0.7), siegeCamp(B));
     o.x = (((B.campX + Math.cos(o.side) * siegeCamp(B)) % W) + W) % W;
     o.y = B.campY + Math.sin(o.side) * siegeCamp(B);
   });
@@ -907,6 +924,7 @@ function relieve(p: People, r: Army, B: Tribe, world: World, chronicle: Chronicl
 function engage(p: People, kind: Battle['kind'], A: Tribe, B: Tribe, sideA: Army[], sideB: Army[], angle: number, world: World, tick: number): void {
   const W = world.width;
   const r = kind === 'assaut' ? B.reach + 0.02 : kind === 'secours' ? siegeCamp(B) + 0.08 : Math.max(FIELD, B.reach + 0.16);
+  if (kind === 'plaine' || kind === 'secours') angle = dryShore(world, B, angle, r);
   // On dort au camp, on se range avant l'aube, on se bat au matin.
   const hour = localHour(tick, B.campX, W);
   const start = tick + Math.round(((8 - hour + 24) % 24) || 1);
@@ -1083,7 +1101,7 @@ function settle(p: People, b: Battle, A: Tribe, B: Tribe, sideA: Army[], sideB: 
     // Ce qui reste des défenseurs court se mettre à l'abri du rempart.
     const dug = digs(B, A);
     if ((B.wall >= 0.5 || dug >= 0.5) && sb * (rampart(B, false) + 1.3 * dug) > 0.8 * sa) {
-      besiege(main, B, sideA, world.width, tick);
+      besiege(main, B, sideA, world, tick);
       if (muddy(B, A)) return tellMud(p, A, B, chronicle, tick);
       return void chronicle.add(tick, `Les survivants ferment les portes derrière eux : le siège ${ofHome(B)} commence.`, A.id);
     }
@@ -1098,7 +1116,7 @@ function settle(p: People, b: Battle, A: Tribe, B: Tribe, sideA: Army[], sideB: 
     chronicle.add(tick, `${muddy(B, A) ? `Un sifflet, à l’aube, et la tribu ${A.name} sort de ses tranchées devant ${homeOf(B)}. On n’atteint pas les barbelés` : `La tribu ${A.name} monte à l'assaut du rempart ${ofHome(B)} et n'arrive pas à passer`}. ${toll}${fallen(was.a)}${fallen(was.b)}${again ? ' Le siège continue.' : ' Le siège est levé.'}`, B.id);
     if (!main) return;
     if (again) {
-      besiege(main, B, sideA, world.width, tick);
+      besiege(main, B, sideA, world, tick);
       main.patience = tick + 12 * TICKS_PER_DAY;
     } else recall(p, main.lead, tick);
     return;
@@ -1116,7 +1134,7 @@ function settle(p: People, b: Battle, A: Tribe, B: Tribe, sideA: Army[], sideB: 
     : `${who(helpers.length ? helpers : sideB)} et les assiégés mettent en fuite l'armée de la tribu ${A.name}. Le siège est levé`;
   chronicle.add(tick, `Bataille ${muddy(B, A) ? 'devant les tranchées' : 'au pied du rempart'} ${ofHome(B)}, ${b.startA} contre ${b.startB} : ${outcome}. ${toll}${fallen(was.a)}${fallen(was.b)}`, b.won ? A.id : B.id);
   if (!main) return;
-  if (b.won) besiege(main, B, sideA, world.width, tick);
+  if (b.won) besiege(main, B, sideA, world, tick);
   else recall(p, main.lead, tick);
 }
 

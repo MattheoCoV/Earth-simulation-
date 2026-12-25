@@ -1788,7 +1788,8 @@ function drawPlanet(now: number) {
   const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
-    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes), now, tick: motion.tick };
+    const waters = waterways(world), inSea = (x: number, y: number) => waters.inSea(x, y);
+    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters, selectedId: selectedPerson, time: visualTime, things: war.camps(tribes, inSea), now, tick: motion.tick };
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
       if (map2d) drawScars(ctx, map2d, motion.tick);

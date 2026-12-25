@@ -137,7 +137,8 @@ export class ArmyTracker {
   }
 
   /** Les tentes, les feux et les béliers des armées qui campent devant un village. */
-  camps(tribes: TribeView[]): CampThing[] {
+  /** @param sea vrai là où il y a de l'eau : on n'y creuse pas, et un canon n'y tient pas. */
+  camps(tribes: TribeView[], sea?: (x: number, y: number) => boolean): CampThing[] {
     const out: CampThing[] = [];
     for (const { view: a, left } of this.armies.values()) {
       // Les tentes restent debout pendant que l'on se bat (mais une garnison, elle, est chez elle).
@@ -150,7 +151,9 @@ export class ArmyTracker {
         out.push({ kind: 'tente', x: a.x + Math.cos(ang) * r * 1.15, y: a.y + Math.sin(ang) * r, angle: toward + (hash(a.id, k) - 0.5) * 0.6, tribe: a.tribe, seed: a.id * 31 + k });
         if (k % 4 === 1) out.push({ kind: 'feu', x: a.x + Math.cos(ang + 1) * r * 1.15, y: a.y + Math.sin(ang + 1) * r, angle: 0, tribe: a.tribe, seed: a.id * 17 + k });
       }
+      const from = out.length;
       modernCamp(out, a, T, toward);
+      if (sea) for (let k = out.length - 1; k >= from; k--) if (sea(out[k].x, out[k].y)) out.splice(k, 1);
       const assault = a.state === 'bataille' && [...this.battles.values()].some((b) => b.live && b.view.kind === 'assaut' && b.view.a === a.tribe);
       if (a.state === 'siège' && a.guns && !a.dug && T.better?.bastions) {
         // Devant un fort en étoile, on creuse : un zigzag qui avance de quelques pas chaque nuit, et une parallèle à chaque étape.

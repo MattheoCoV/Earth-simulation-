@@ -12,7 +12,7 @@ import { useOf } from './state';
  */
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 /** Part des munitions qu'il lui faudrait et qu'elle a. */
-const supply = (t: Tribe) => Math.min(1, t.modern.stock.armes / Math.max(4, 0.06 * t.population));
+export const supply = (t: Tribe) => Math.min(1, t.modern.stock.armes / Math.max(4, 0.06 * t.population));
 const fueled = (t: Tribe) => t.modern.stock.carburant >= 2;
 
 /** Ce que valent ses armes de plus que l'arme à la main, munitions comprises (1 : pas plus). */
@@ -54,6 +54,9 @@ export function parkOf(t: Tribe, men: number): Park {
     drones: some(useOf(t, 'drones'), 9, 6),
   };
 }
+
+/** Combien d'hommes elle peut armer d'un vrai fusil. */
+export const armed = (t: Tribe): number => Math.floor(t.kit.muskets);
 
 /**
  * À quel point ceux qui défendent peuvent s'enterrer devant ceux qui attaquent (0..1) : une mitrailleuse et du fil de fer valent un rempart,

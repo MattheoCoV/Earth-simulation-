@@ -146,7 +146,10 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
     const galleys = Math.min(4, q.tribe.piracy.galleys);
     const rest = Math.min(6 + galleys, Math.max(0, q.tribe.sea.ships - (away.get(q.tribe.id) ?? 0)) + galleys);
     for (let k = 0; k < rest; k++) {
-      const side = k % 2 ? 1 : -1, f = QUAY * (0.95 - 0.32 * Math.floor(k / 2)), off = 0.035 + 0.02 * hash(q.tribe.id, k);
+      const steam = rigOf(q.tribe, 0), iron = steam === 'vapeur' || steam === 'cargo';
+      const rig = k < galleys ? (iron ? 'cuirassé' : undefined) : rigOf(q.tribe, k);
+      // Les navires de fer calent trop pour le fond du port : ils mouillent plus au large, et plus écartés.
+      const side = k % 2 ? 1 : -1, f = iron ? QUAY * (0.9 + 1.15 * Math.floor(k / 2)) : QUAY * (0.95 - 0.32 * Math.floor(k / 2)), off = (0.035 + 0.02 * hash(q.tribe.id, k)) * (iron ? 1.9 : 1);
       out.push({
         x: q.x + q.dx * f - q.dy * off * side,
         y: q.y + q.dy * f + q.dx * off * side,
@@ -156,7 +159,7 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
         sail: q.tribe.sea.sail ? 'roulée' : '',
         roll: Math.sin(time * 0.7 + k * 1.7 + q.tribe.id) * 0.5,
         war: k < galleys,
-        rig: k < galleys ? (rigOf(q.tribe, 0) === 'vapeur' || rigOf(q.tribe, 0) === 'cargo' ? 'cuirassé' : undefined) : rigOf(q.tribe, k),
+        rig,
       });
     }
   }

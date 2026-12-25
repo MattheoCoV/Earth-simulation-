@@ -1,6 +1,6 @@
 import type { People, Tribe } from '../agents/people';
 import { Job } from '../society/trades';
-import { uniformOf, type Uniform } from './army';
+import { armed, NO_PARK, parkOf, supply, uniformOf, type Park, type Uniform } from './army';
 import { ERAS, FIRST_ERA } from './eras';
 import { CRAFT_IDS, STUFF_IDS, type Craft, type EdificeId, type Stuff, type TechId } from './ids';
 import type { Load } from './recipes';
@@ -47,6 +47,9 @@ export interface ModernView {
   electric: boolean;
   regime: Regime;
   uniform: Uniform;
+  /** Canons, chars, avions et drones que l'armée peut sortir, et si les obus et le carburant suivent. */
+  park: Park;
+  short: boolean;
   /** De quoi dessiner ce qui roule : ce que l'on utilise vraiment. */
   cars: number;
   steam: number;
@@ -58,7 +61,7 @@ export interface ModernView {
 
 export const NO_MODERN: ModernView = {
   open: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, places: 0, staff: 0, trades: [],
-  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', cars: 0, steam: 0, fast: false, planes: 0, has: {},
+  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, short: false, cars: 0, steam: 0, fast: false, planes: 0, has: {},
 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -112,6 +115,8 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     electric: dynamo > gas,
     regime: regimeOf(p, t),
     uniform: uniformOf(t),
+    park: uniformOf(t) ? parkOf(t, armed(t)) : NO_PARK,
+    short: !!uniformOf(t) && supply(t) < 0.4,
     cars: round(useOf(t, 'automobile') * Math.min(1, 0.25 + m.stock.automobiles / Math.max(1, m.want.automobiles))),
     steam: useOf(t, 'moteur') > 0.6 ? 0 : 1,
     fast: useOf(t, 'tgv') > 0.3,

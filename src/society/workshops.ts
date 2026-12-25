@@ -168,7 +168,7 @@ export function wreckShops(t: Tribe, chance: number, why: 'feu' | 'pillage', rng
     }
   const worst = lost.find((s) => SHOP[s].rest === 0);
   if (!worst) return;
-  chronicle.add(tick, `${cap(SHOP[worst].the)} de ${nameOf(t)} ${why === 'feu' ? 'a brûlé' : 'est en ruine, et ses outils sont partis avec les pillards'}. Tant qu’on ne l’aura pas rebâtie : ${SHOP[worst].without}.`, t.id);
+  chronicle.add(tick, `${cap(SHOP[worst].the)} de ${nameOf(t)} ${why === 'feu' ? 'a brûlé' : 'est en ruine, et ses outils sont partis avec les pillards'}. Tant qu’on ne l’aura pas rebâtie : ${worst === 'forge' && t.modern.open ? 'ni outils ni pièces de rechange' : SHOP[worst].without}.`, t.id);
 }
 
 /** Chaque jour : ce qui manque, et par quoi l'on commence. */

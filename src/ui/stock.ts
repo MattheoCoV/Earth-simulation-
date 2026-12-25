@@ -34,7 +34,7 @@ function reserves(t: TribeView): string[] {
   if (s.horsesHome + s.horsesAway >= 1) out.push(row('paw-print', 'Chevaux dressés', num(s.horsesHome + s.horsesAway), s.horsesAway ? `Dont ${num(s.horsesAway)} avec l’armée` : ''));
   if (s.hides || s.clothed) out.push(row('box', 'Peaux', num(s.hides), s.clothed ? `${some(s.clothed, 'personne')} sur ${num(t.population)} ${s.clothed >= 2 ? 'portent' : 'porte'} un vêtement` : 'Personne n’en porte encore'));
   if (s.equipped || s.spareTools) out.push(row('box', 'Outils', num(s.equipped + s.spareTools), `${num(s.equipped)} en main pour ${some(s.adults, 'adulte')}${s.spareTools ? `, ${num(s.spareTools)} d’avance` : ''}`));
-  if (s.jars) out.push(row('box', 'Jarres', num(s.jars), 'Elles gardent le grain au sec'));
+  if (s.jars && !t.modern.uniform) out.push(row('box', 'Jarres', num(s.jars), 'Elles gardent le grain au sec'));
   if (t.money.silver >= 1) out.push(row('coins', 'Argent', num(t.money.silver), `De quoi acheter ${some(t.money.silver, 'mesure')} de grain`));
   return out;
 }
@@ -51,8 +51,23 @@ function ores(t: TribeView): string[] {
   );
 }
 
+/** Celles d'une armée en uniforme : des fusils, et ce qui sort des usines. */
+function arsenal(t: TribeView): string[] {
+  const m = t.modern, s = t.stock, away = Math.floor(s.kitAway.muskets), all = Math.floor(s.kit.muskets) + away, out: string[] = [];
+  const add = (sign: string, n: number, name: string, note: string) => n && out.push(row(sign, name, num(n), note));
+  add('target', all, 'Fusils', [away ? `${num(all - away)} à la caserne, ${num(away)} avec l’armée` : '', m.uniform === 'habit' ? 'Tirés par rangs, au commandement' : m.uniform === 'capote' ? 'Rayés : ils tuent de très loin, et chacun s’enterre' : 'À répétition'].filter(Boolean).join('. '));
+  add('flame', m.park.guns, 'Pièces d’artillerie', 'Elles tirent par-dessus l’horizon');
+  add('shield', m.park.tanks, 'Chars', 'Ils passent sur le fil de fer et les tranchées');
+  add('plane', m.park.planes, 'Avions', m.planes > 1 ? 'À réaction' : 'À hélice');
+  add('target', m.park.drones, 'Drones', 'Personne à bord');
+  const shells = m.stock.armes ?? 0;
+  out.push(row('box', 'Fusils et obus en réserve', shells < 1 ? 'presque rien' : some(shells, 'caisse'), m.short ? 'Pas assez pour une vraie guerre : ses canons compteront leurs coups' : 'De quoi tenir plusieurs batailles', -1, m.short));
+  return out;
+}
+
 /** Les armes qu'elle a. */
 function weapons(t: TribeView): string[] {
+  if (t.modern.uniform) return arsenal(t);
   const s = t.stock, out: string[] = [];
   const metal = s.armsHome + s.armsAway;
   if (metal || t.metal !== 'métal') {

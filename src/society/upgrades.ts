@@ -2,6 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { openTown } from '../modern/state';
 import { isVillage } from './cohesion';
 import { countRoofs, farmHomes } from './homes';
 import type { Cost } from './materials';
@@ -195,12 +196,12 @@ function choose(p: People, t: Tribe, rng: Rng, tick: number): Better {
   else if (t.storeys + 1 <= g.storeys || (t.mansions + 1 <= g.mansions && (t.mansions + 1) * 5 <= t.storeys)) wishes.push(['maisons', 0.55]);
   if (far && t.population >= 110) {
     // (Jusqu'à 0,9 du rempart : le reste s'use et se répare sans cesse.)
-    if (t.wall >= 0.7 && t.masonry < Math.min(0.9, t.wall - 0.05)) wishes.push(['muraille', danger ? 0.95 : 0.5]);
+    if (!openTown(t) && t.wall >= 0.7 && t.masonry < Math.min(0.9, t.wall - 0.05)) wishes.push(['muraille', danger ? 0.95 : 0.5]);
     if (t.city && t.population >= 150 && t.paved < 0.7 && (t.chartered || t.kingdom || t.market > 0.45)) wishes.push(['pavage', 0.42]);
     if (t.hallKind === 'palais' && t.hall >= 0.7 && t.manor < 0.7 && (t.rank !== '' || t.kingdom)) wishes.push(['logis', 0.5]);
   }
   if (t.barn < 0.7 && t.granary >= 0.7 && t.population >= 90 && (t.found.includes('rotation') || t.found.includes('plough'))) wishes.push(['grange', 0.55]);
-  if (far && t.mill >= 0.7 && t.hammers < 0.7 && countJob(p, t, Job.Smith) + countJob(p, t, Job.Weaver) >= 2) wishes.push(['marteaux', 0.45]);
+  if (far && !openTown(t) && t.mill >= 0.7 && t.hammers < 0.7 && countJob(p, t, Job.Smith) + countJob(p, t, Job.Weaver) >= 2) wishes.push(['marteaux', 0.45]);
   if (!wishes.length) return '';
   let best: Better = '', top = 0;
   for (const [b, w] of wishes) {
