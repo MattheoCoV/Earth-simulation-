@@ -1821,9 +1821,11 @@ function shareKnowledge(people: People, rng: Rng, tribeId: number) {
   const members = people.members[tribeId] ?? [];
   const n = members.length;
   const tribe = people.tribes[tribeId];
-  const told = eloquence(tribe) * (tribeHas(tribe, 'ochre') ? 1.4 : 1); // les peintures aident à raconter
+  // Dans une grande ville, deux fois moins de conteurs, que l'on écoute deux fois mieux : le même savoir passe, en moitié moins de calcul.
+  const big = n > 8 * CIRCLE ? 2 : 1;
+  const told = big * eloquence(tribe) * (tribeHas(tribe, 'ochre') ? 1.4 : 1); // les peintures aident à raconter
   for (const i of members) {
-    if (!people.alive[i] || !rng.chance(people.sociability[i] * 0.5)) continue;
+    if (!people.alive[i] || !rng.chance((people.sociability[i] * 0.5) / big)) continue;
     // Autour d'un feu on n'est qu'une quarantaine : dans un grand village, chaque conteur a son cercle.
     const start = n > CIRCLE ? rng.int(n) : 0;
     for (let k = 0; k < Math.min(n, CIRCLE); k++) {
