@@ -406,7 +406,28 @@ Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan]
     - **Trébuchet** : monté devant le rempart en une semaine, avec les arbres du pays. Le mur s'écroule en deux mois au lieu de tenir une saison, et les châteaux de pierre ne sont plus sûrs.
     - Qui a des chevaliers ne fait plus de chars.
 
-À suivre : 70 villes, guildes et foires, 71 foi et savoir, 72 vie et mentalités, 73 grandes crises, 74 assemblées et poudre.
+70. **Des villes sur la terre d'un autre** (`society/charter.ts`, `society/works.ts`).
+    - **Moulin à vent** : pas besoin de rivière. Sur pivot, en tour, ou à nattes debout entre deux murs, selon le pays. Il est au seigneur, et l'on paie pour y moudre.
+    - **Charte** : une ville achète par écrit le droit de se gouverner, ou l'arrache. Un vainqueur peut la déchirer. Un serf qui s'y cache un an et un jour est libre.
+    - **Guildes** : même prix, même qualité, sept ans d'apprentissage, et pas trop de maîtres.
+    - **Foires** de deux semaines là où trois routes se croisent, puis **lettres de change**. **Beffroi**, tour du tambour ou tour du crieur.
+71. **La foi, un pouvoir à côté des rois** (`society/cloister.ts`).
+    - **Monastères** : on y défriche, on y recopie, on y garde du grain pour les affamés. Un par pays : cloître, coupole blanche, cloches de pierre, murs accrochés à la pente.
+    - **Grands sanctuaires**, huit formes, une génération de chantier. **Reliques**, pèlerins sur les routes, reliques volées par le vainqueur.
+    - **Paix jurée** entre gens de même foi (Charroux, 989), et **exclusion** de qui la viole : ses vassaux ne lui doivent plus rien, jusqu'à ce qu'il vienne pieds nus.
+    - **Universités** : école, ville libre et livres.
+72. **Ceux qui prient, ceux qui se battent, ceux qui travaillent** (`society/estates.ts`, `society/chivalry.ts`).
+    - **Serfs** : la peur des pillards fait donner son champ au seigneur. Des journées dues, des enfants attachés aussi. Les captifs deviennent serfs.
+    - **Duel** de deux champions plutôt qu'une guerre ; **tournois** de six jours dans un pré clos, avec tribune, tentes et spectateurs.
+73. **La grande peste et ce qui vient après** (`society/plague.ts`).
+    - Elle ne naît que dans un monde de villes et de marchands, et suit leurs routes, leurs foires, leurs navires et leurs armées. Un malade sur deux meurt ; une ville frappée perd autour d'un tiers de ses habitants, comme l'Europe entre [1347 et 1351](https://en.wikipedia.org/wiki/Black_Death). Qui en guérit ne la reprend plus : elle revient chercher les enfants.
+    - Processions, fosse commune ou bûcher, voisins accusés, danse des morts sur un mur. Qui l'a déjà vue ferme ses portes quarante jours : la **quarantaine**.
+    - Ensuite, les bras manquent : on libère les serfs, ou l'on fait une loi pour l'empêcher. Alors les fourches montent au château. Le plus souvent, elles perdent.
+    - **Pluies sans fin** (1315) : le grain pourrit debout, et la famine est reconnue quand elle dure.
+74. **La fin du Moyen Âge** (`society/diet.ts`, `society/arms.ts`, `society/castles.ts`).
+    - **Assemblée du royaume** quand le roi manque d'argent : prêtres, seigneurs et villes. Elle accorde, refuse, ou fait signer à la couronne ce qu'elle n'a plus le droit de faire (1215).
+    - Un impôt qui revient chaque année paie des **soldats toute l'année**. Sans solde, ils se servent chez les gens.
+    - **Poudre** : bâtons à feu, et canons en batterie derrière des paniers de terre. Un rempart tombe en quelques jours, un château de pierre ne protège presque plus. Les villes répondent par des murs bas et en étoile.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 
