@@ -134,7 +134,7 @@ describe('rattraper', () => {
 
   it('plus le voisin a d’avance, plus vite on copie ce qu’il ne regarde même plus', () => {
     expect(latecomer(0)).toBe(1);
-    expect(latecomer(5)).toBeGreaterThan(3);
+    expect(latecomer(5)).toBeGreaterThan(2);
     const months = (age: number) => {
       const { p, t, o, sim } = pair();
       o.age = age;
@@ -143,7 +143,7 @@ describe('rattraper', () => {
       for (; k < 4000 && Object.keys(t.modern.known).length < 5; k++) research(p, t, calm, sim.rng, sim.chronicle, k * MONTH);
       return k;
     };
-    expect(months(15)).toBeLessThan(0.6 * months(10));
+    expect(months(15)).toBeLessThan(0.7 * months(10));
   });
 
   it('des étudiants partent vraiment, vivent là-bas, et rentrent avec de quoi apprendre plus vite', () => {

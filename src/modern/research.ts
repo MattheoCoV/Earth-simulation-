@@ -120,7 +120,7 @@ export function research(p: People, t: Tribe, pulls: Record<Pull, number>, rng: 
   const d = TECHS[m.study];
   // Même sans savant, des artisans finissent par copier ce qu'ils voient passer.
   const copy = copied(teachers, m.study), late = copy > 0 ? latecomer(lead(teachers, m.study) - d.era) * tutored(t, tick) : 1;
-  const wit = minds.reduce((s, k) => s + k.wit, 0) ** 0.85 * (1 + m.fx.savoir) * (0.55 + 0.9 * literacy(p, t)) + (copy > 0 ? (0.6 + 0.0015 * t.population) * late : 0);
+  const wit = minds.reduce((s, k) => s + k.wit, 0) ** 0.85 * (1 + m.fx.savoir) * (0.55 + 0.9 * literacy(p, t)) + (copy > 0 ? 0.6 + 0.0015 * t.population : 0);
   m.done += (TEMPO.pace * wit * (1 + 3.5 * copy * late) * (0.85 + 0.3 * spirit)) / (HARDER[d.era - FIRST_ERA] ?? 1);
   if (m.done < d.effort) return;
   for (const [s, v] of Object.entries(d.tries ?? {})) m.stock[s as Stuff] -= v;

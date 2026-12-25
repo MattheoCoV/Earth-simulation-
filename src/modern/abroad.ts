@@ -34,7 +34,7 @@ export interface Grip {
 }
 
 /** Combien il est plus facile de copier ce qui est vieux ailleurs, d'après l'âge du plus avancé que l'on fréquente. */
-export const latecomer = (gap: number) => 1 + 0.45 * Math.max(0, Math.min(6, gap));
+export const latecomer = (gap: number) => 1 + 0.3 * Math.max(0, Math.min(6, gap));
 /** Ceux qui rentrent, et les ingénieurs que l'on paie, traduisent les plans. */
 export const tutored = (t: Tribe, tick: number) => (tick < t.modern.tutor ? 1.5 : 1);
 

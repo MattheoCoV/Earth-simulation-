@@ -3,6 +3,7 @@ import { CRAFTS } from '../modern/crafts';
 import { EDIFICES } from '../modern/edifices';
 import type { EdificeId } from '../modern/ids';
 import { LINES } from '../modern/lines';
+import { PROGRAMS } from '../modern/programs';
 import { REGIMES } from '../modern/regimes';
 import { TECHS } from '../modern/techs';
 import { stopWords } from './lore/sheets';
@@ -15,6 +16,8 @@ export function modernRows(t: TribeView, v: PeopleView): [string, string][] {
   if (!m.open) return rows;
   const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1), name = (k: number) => escapeHtml(v.tribes[k]?.city || v.tribes[k]?.name || '');
   if (m.regime) rows.push(['Son régime', `${cap(REGIMES[m.regime][0])}. ${REGIMES[m.regime][1]}`]);
+  if (m.program) rows.push([m.elected ? 'Ses élus' : 'Le plan', `${m.elected ? 'On les a choisis pour' : 'Celui qui commande veut'} ${PROGRAMS[m.program].name}. ${PROGRAMS[m.program].what}`]);
+  if (m.ill) rows.push(['Le virus', t.plague.shut ? 'Il est là. Chacun reste chez soi, et l’on applaudit aux fenêtres' : 'Il est là, et l’on continue comme si de rien n’était']);
   if (m.study) rows.push(['Ses savants cherchent', `${cap(TECHS[m.study].name)}, à ${Math.round(m.progress * 100)} % du chemin`]);
   if (m.away) rows.push(['Ses étudiants', `${m.away} jeunes gens apprennent chez les autres, à ${name(m.host)}`]);
   else if (m.tutor) rows.push(['Ses conseillers', 'Ceux qui ont étudié au loin sont rentrés, et des ingénieurs étrangers montent les machines : on rattrape vite']);
@@ -29,6 +32,7 @@ export function modernRows(t: TribeView, v: PeopleView): [string, string][] {
   if (m.load > 1 || m.power > 1) rows.push(['Son courant', m.power >= m.load * 0.98 ? 'Il y en a pour tout le monde' : m.power < m.load * 0.4 ? 'Des coupures tous les soirs : on ressort les bougies' : 'Il en manque un peu, aux heures où tout le monde rentre']);
   if (m.smog > 0.12) rows.push(['Son air', m.smog > 0.55 ? 'Jaune, épais, et il fait tousser les enfants' : m.smog > 0.3 ? 'On ne voit plus les étoiles, et le linge sèche gris' : 'Il sent un peu le charbon']);
   if (m.rows + m.flats + m.towers > 0) rows.push(['Ses immeubles', cap(listFr([m.rows && `${m.rows} ${m.rows > 1 ? 'maisons' : 'maison'} en rangée`, m.flats && `${m.flats} ${m.flats > 1 ? 'logis' : 'logis'} dans des immeubles`, m.towers && `${m.towers} dans des tours`].filter(Boolean) as string[]))]);
+  if (m.guests >= 5) rows.push(['Ses visiteurs', `Chaque mois, ${m.guests} personnes viennent de loin voir ses vieilles pierres, et y laissent de l’argent`]);
   const lines = v.lines.filter((l) => (l.a === t.id || l.b === t.id) && l.built >= 1);
   if (lines.length) rows.push(['Ses lignes', `<ul class="laws">${lines.map((l) => `<li>${cap(LINES[l.kind].name)} vers ${name(l.a === t.id ? l.b : l.a)}${l.cut ? ' <span class="sub">(coupée)</span>' : ''}</li>`).join('')}</ul>`]);
   return rows;

@@ -3,7 +3,7 @@ import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { remember } from '../society/diplomacy';
 import { bringScourge, sameWorld } from '../society/exchange';
-import { buildingsOf, useOf } from './state';
+import { buildingsOf, knows, useOf } from './state';
 
 /**
  * La planète rétrécit.
@@ -43,8 +43,10 @@ export function widen(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick:
   const apart = !sameWorld(p, t, o), wings = m.reach !== REACH.vapeur, here = t.city || `la tribu ${t.name}`, there = o.city || `la tribu ${o.name}`;
   t.relations[o.id] = o.relations[t.id] = 0.12;
   remember(o, t, 'rencontre', 0.2, wings ? 'ils sont tombés du ciel, et ils étaient polis' : 'leurs navires sans voiles apportent des nouvelles du monde', tick, 0.6);
-  // Leurs voisins ont fini par en entendre parler.
-  if (apart) bringScourge(o, tick);
+  // Le lendemain, c'est dans toutes les gazettes : leurs voisins le savent aussi.
+  for (const q of p.tribes) if (q !== o && q.modern.open && q.population > 0 && t.relations[q.id] !== undefined && q.relations[o.id] === undefined) q.relations[o.id] = o.relations[q.id] = 0.05;
+  // Deux mondes qui ne se sont jamais toussé dessus. Avec le premier médecin arrive aussi la vaccine.
+  if (apart && !knows(t, 'vaccin')) bringScourge(o, tick);
   const known = p.tribes.some((q) => q.modern.told.includes('bout du monde'));
   if (known && o.population < 200) return;
   if (!known) m.told.push('bout du monde');

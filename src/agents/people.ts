@@ -4,6 +4,7 @@ import type { First } from '../events/ledger';
 import { dailyWarfare, type Blast, type Raid } from '../modern/warfare';
 import { benchOf, craftWords, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
+import type { Virus } from '../modern/today';
 import type { Line } from '../modern/lines';
 import { freshModern, type ModernState } from '../modern/state';
 import { NO_MODERN, modernView, type ModernView } from '../modern/view';
@@ -210,6 +211,8 @@ export enum Cause {
   Far,
   Work,
   Smoke,
+  Virus,
+  Heat,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -227,6 +230,8 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Far]: 'd’un mal venu de loin',
   [Cause.Work]: 'au travail',
   [Cause.Smoke]: 'd’avoir trop respiré la fumée',
+  [Cause.Virus]: 'du virus',
+  [Cause.Heat]: 'de chaleur',
 };
 
 export interface Tribe extends ModernState, VoyageState, ExchangeState, FirearmState, PatronState, ReformState, WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
@@ -690,10 +695,16 @@ export class People {
   toll = 0;
   nations = -1;
   carbon = 0;
+  /** Le virus qui fait le tour du monde, depuis quand il n'y en a plus, et depuis quand on a promis de moins salir le ciel (voir modern/today.ts). */
+  virus: Virus | null = null;
+  virusAt = -1e6;
+  accord = -1;
   heatTold = 0;
   /** Ceux qu'un accident du travail, ou le brouillard des usines, vient de prendre (voir modern/life.ts). */
   readonly lostAtWork = new Set<number>();
   readonly lostToSmoke = new Set<number>();
+  readonly lostToVirus = new Set<number>();
+  readonly lostToHeat = new Set<number>();
   /** Les chevaliers que l'on garde contre rançon (voir society/castles.ts). */
   heldKnights: HeldKnight[] = [];
   count = 0;
@@ -1286,6 +1297,8 @@ export function updatePeople(
     else if (people.lostFar.size && people.lostFar.delete(i)) cause = Cause.Far;
     else if (people.lostAtWork.size && people.lostAtWork.delete(i)) cause = Cause.Work;
     else if (people.lostToSmoke.size && people.lostToSmoke.delete(i)) cause = Cause.Smoke;
+    else if (people.lostToVirus.size && people.lostToVirus.delete(i)) cause = Cause.Virus;
+    else if (people.lostToHeat.size && people.lostToHeat.delete(i)) cause = Cause.Heat;
     else if (people.lostInFire.size && people.lostInFire.delete(i)) cause = Cause.Fire;
     else if (people.lostInBirth.size && people.lostInBirth.delete(i)) cause = Cause.Birth;
     else if (people.health[i] <= 0) {
@@ -1302,7 +1315,7 @@ export function updatePeople(
       if (people.age[i] > 50) witness(tribe, 'ancetres', leaderOf(people, tribe) === i ? 1.5 : 0.5);
       if (cause === Cause.Fight) foughtDeath(people, i, tribe, tick);
       // Ce qu'une catastrophe coûte : les morts de faim, de soif, de froid, de fièvre ou dans les flammes.
-      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea && cause !== Cause.Birth && cause !== Cause.Far && cause !== Cause.Work && cause !== Cause.Smoke) tribe.deaths++;
+      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea && cause !== Cause.Birth && cause !== Cause.Far && cause !== Cause.Work && cause !== Cause.Smoke && cause !== Cause.Virus && cause !== Cause.Heat) tribe.deaths++;
       if (tribe.plague > 0) tribe.plagueDeaths++;
       people.alive[i] = 0;
       // Ceux que la mer garde n'ont pas de tombe.
@@ -1314,7 +1327,7 @@ export function updatePeople(
       tribe.population--;
       // Les morts d'une bataille sont comptés avec elle (voir society/war.ts) ; un chef a droit à sa ligne.
       // Ceux de la peste aussi : il y en a trop (voir society/plague.ts).
-      if ((cause !== Cause.Fight && cause !== Cause.Pest && cause !== Cause.Far && cause !== Cause.Smoke && (cause !== Cause.Work || people.prestige[i] > 1)) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
+      if ((cause !== Cause.Fight && cause !== Cause.Pest && cause !== Cause.Far && cause !== Cause.Smoke && cause !== Cause.Virus && cause !== Cause.Heat && (cause !== Cause.Work || people.prestige[i] > 1)) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
         tick,
         `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} à ${Math.floor(people.age[i])} ans.`,
         tribe.id,

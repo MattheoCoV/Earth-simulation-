@@ -1,6 +1,7 @@
 import { CRAFT_IDS, EDIFICE_IDS, FX_IDS, STUFF_IDS, TECH_IDS, type Craft, type EdificeId, type Fx, type Stuff, type TechId } from './ids';
 import type { Grip, Mission } from './abroad';
 import type { Block } from './blocks';
+import type { Program } from './programs';
 import type { Load } from './recipes';
 import type { Monument } from '../society/monuments';
 import type { People, Tribe } from '../agents/people';
@@ -52,6 +53,14 @@ export interface Modern {
   grip: Grip | null;
   /** Jusqu'où vont ses vapeurs et ses avions (voir worldwide.ts). */
   reach: number;
+  /** Ce que l'on a décidé de faire de l'argent de tous, quand, si l'on a voté, et depuis combien de mandats (voir programs.ts). */
+  program: Program | '';
+  voted: number;
+  elected: boolean;
+  terms: number;
+  /** Depuis quand le virus est ici (-1 : il n'y est pas), et combien de visiteurs ce mois-ci (voir today.ts). */
+  ill: number;
+  guests: number;
   /** Les bâtiments que ses maisons contournent (voir blocks.ts). */
   blocks: Block[];
 }
@@ -61,7 +70,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, blocks: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, blocks: [],
   } as Modern,
 });
 

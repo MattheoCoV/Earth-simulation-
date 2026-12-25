@@ -111,7 +111,7 @@ export class Streets {
       ...known,
       hour: localHour(tick, t.campX, W),
       crowd: t.besieged >= 0 || !!t.factions.riot || t.blaze > 0,
-      indoor: t.population > 1200 ? 0.5 : t.population > 500 ? 0.3 : 0.12,
+      indoor: t.plague.shut ? 0.95 : t.population > 1200 ? 0.5 : t.population > 500 ? 0.3 : 0.12,
     };
   }
 

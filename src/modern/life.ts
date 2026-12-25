@@ -16,10 +16,12 @@ import { FX_IDS, TECH_IDS, type Fx } from './ids';
 import { consume, dealings, employ, produce, workRisk } from './industry';
 import { layLines, linesOf, rustLines } from './lines';
 import { pullsOf } from './needs';
-import { politics } from './regimes';
+import { applyProgram, govern } from './programs';
+import { politics, regimeOf } from './regimes';
 import { forget, research, teachersOf } from './research';
 import { buildingsOf, openTown, useOf } from './state';
 import { RUNS, TECHS } from './techs';
+import { flu, monthlyCity, monthlyWorld } from './today';
 import { fallout } from './warfare';
 import { widen } from './worldwide';
 import { startYards } from './yards';
@@ -42,6 +44,8 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
   const brake = Math.max(0.12, Math.min(1, 1 - (folk - CROWDED) / (FULL - CROWDED)));
   let smoke = 0;
   if (p.lines.length) rustLines(p);
+  const heat = warmth(p);
+  if (day % 30 === 4) monthlyWorld(p, heat, rng, chronicle, tick);
   for (const t of p.tribes) {
     const m = t.modern;
     m.brake = brake;
@@ -50,6 +54,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
       continue;
     }
     if (m.open) smoke += m.smog * t.population;
+    if (m.ill >= 0 && (day + t.id * 7) % 30 === 0) flu(p, t, rng, chronicle, tick);
     if ((day + t.id * 7) % 30 || (!m.open && t.age < FIRST_ERA - 1)) continue;
     if (!isVillage(t) || t.population < 45) {
       if (m.open) wane(p, t);
@@ -65,7 +70,9 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     const teachers = teachersOf(p, t);
     abroad(p, t, teachers, rng, chronicle, tick);
     research(p, t, pulls, rng, chronicle, tick, teachers);
+    monthlyCity(p, world, t, heat, rng, chronicle, tick);
     if (!m.open) continue;
+    govern(p, t, pulls, regimeOf(p, t), heat, rng, chronicle, tick);
     startYards(p, world, t, pulls, rng, tick);
     employ(p, t);
     layLines(p, world, t, rng, chronicle, tick);
@@ -113,6 +120,11 @@ export function effects(p: People, t: Tribe, tick: number): void {
   if (sick) (fx.sante -= 0.4 * sick), (fx.champs -= 0.3 * sick);
   // Une crise : les commandes s'arrêtent, les caisses aussi.
   if (m.slump >= 0 && tick - m.slump < 3 * YEAR) (fx.industrie -= 0.3), (fx.tresor *= 0.4);
+  // Ce que l'on a promis tous ensemble : on y perd un peu, et le ciel y gagne.
+  if (m.told.includes('accord')) (fx.propre += 0.25), (fx.industrie -= 0.04);
+  // Tout le monde chez soi : les ateliers aussi.
+  if (m.ill >= 0 && t.shut) fx.industrie -= 0.4;
+  applyProgram(t);
 }
 
 function dayToDay(p: People, t: Tribe, rng: Rng): void {

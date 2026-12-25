@@ -3,6 +3,7 @@ import { Job } from '../society/trades';
 import { armed, NO_PARK, parkOf, supply, uniformOf, type Park, type Uniform } from './army';
 import { ERAS, FIRST_ERA } from './eras';
 import { CRAFT_IDS, STUFF_IDS, type Craft, type EdificeId, type Stuff, type TechId } from './ids';
+import type { Program } from './programs';
 import type { Load } from './recipes';
 import { regimeOf, type Regime } from './regimes';
 import { missingFor } from './research';
@@ -55,6 +56,11 @@ export interface ModernView {
   host: number;
   tutor: boolean;
   grip: number;
+  /** Le programme en cours, et s'il sort des urnes ; le virus est-il là ; combien de visiteurs par mois. */
+  program: Program | '';
+  elected: boolean;
+  ill: boolean;
+  guests: number;
   /** De quoi dessiner ce qui roule : ce que l'on utilise vraiment. */
   cars: number;
   steam: number;
@@ -66,7 +72,7 @@ export interface ModernView {
 
 export const NO_MODERN: ModernView = {
   open: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, places: 0, staff: 0, trades: [],
-  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, short: false, away: 0, host: -1, tutor: false, grip: -1, cars: 0, steam: 0, fast: false, planes: 0, has: {},
+  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -126,6 +132,10 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     host: m.mission?.to ?? -1,
     tutor: tick < m.tutor,
     grip: m.grip?.by ?? -1,
+    program: m.program,
+    elected: m.elected,
+    ill: m.ill >= 0,
+    guests: Math.round(m.guests),
     cars: round(useOf(t, 'automobile') * Math.min(1, 0.25 + m.stock.automobiles / Math.max(1, m.want.automobiles))),
     steam: useOf(t, 'moteur') > 0.6 ? 0 : 1,
     fast: useOf(t, 'tgv') > 0.3,
