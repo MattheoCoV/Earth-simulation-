@@ -12,11 +12,17 @@ interface Tribe {
   skills: unknown[];
 }
 
-interface Sample {
+export interface Sample {
   tick: number;
   pops: number[];
   land: number[];
   skills: number[];
+}
+export interface Mark {
+  tick: number;
+  kind: number;
+  text: string;
+  tribe: number;
 }
 
 /** Les repères posés sous les courbes : ce qui a pu faire monter ou baisser une population. */
@@ -47,7 +53,25 @@ const MEASURES: { id: Measure; label: string; unit: string }[] = [
 ];
 const RANGES = [0, 50, 10];
 
-const SAMPLE_DAYS = 30;
+export const SAMPLE_DAYS = 30;
+
+/** Un point de chaque courbe. */
+export const sampleOf = (tick: number, tribes: Pick<Tribe, 'population' | 'land' | 'skills'>[]): Sample => ({
+  tick,
+  pops: tribes.map((t) => t.population),
+  land: tribes.map((t) => t.land),
+  skills: tribes.map((t) => t.skills.length),
+});
+
+/** Les repères que ces nouvelles laissent sous les courbes. */
+export const marksOf = (events: ChronicleEvent[]): Mark[] =>
+  events.flatMap((e) => {
+    const kind = MARKS.findIndex((m) => m.re.test(e.text));
+    return kind >= 0 ? [{ tick: e.tick, kind, text: e.text, tribe: e.tribe }] : [];
+  });
+
+/** Les courbes et les repères, tels qu'on les range avec la planète. */
+export const packPast = (samples: Sample[], marks: Mark[]) => ({ samples, marks: marks.map((m) => ({ ...m, kind: MARKS[m.kind].label })) });
 /** Au-delà, une vue d'ensemble n'est plus lisible : les autres tribus passent en gris. */
 export const COLORED = 8;
 /** Au plus un dessin par seconde : en ×20, il arrive plusieurs points par seconde. */
@@ -84,7 +108,7 @@ export function spread(ys: number[], gap: number, min: number, max: number): num
  */
 export class HistoryView {
   private samples: Sample[] = [];
-  private marks: { tick: number; kind: number; text: string; tribe: number }[] = [];
+  private marks: Mark[] = [];
   private tribes: Tribe[] = [];
   private lastSample = -1;
   private caption = '';
@@ -135,7 +159,7 @@ export class HistoryView {
 
   /** Les courbes et les repères, pour les retrouver plus tard. */
   pack(): unknown {
-    return { samples: this.samples, marks: this.marks.map((m) => ({ ...m, kind: MARKS[m.kind].label })) };
+    return packPast(this.samples, this.marks);
   }
 
   restore(saved: unknown): void {
@@ -154,12 +178,7 @@ export class HistoryView {
     const bucket = Math.floor(tick / (SAMPLE_DAYS * TICKS_PER_DAY));
     if (bucket === this.lastSample) return;
     this.lastSample = bucket;
-    this.samples.push({
-      tick,
-      pops: tribes.map((t) => t.population),
-      land: tribes.map((t) => t.land),
-      skills: tribes.map((t) => t.skills.length),
-    });
+    this.samples.push(sampleOf(tick, tribes));
     this.stale = true;
   }
 
@@ -183,10 +202,7 @@ export class HistoryView {
   }
 
   addEvents(events: ChronicleEvent[]): void {
-    for (const e of events) {
-      const kind = MARKS.findIndex((m) => m.re.test(e.text));
-      if (kind >= 0) this.marks.push({ tick: e.tick, kind, text: e.text, tribe: e.tribe });
-    }
+    this.marks.push(...marksOf(events));
   }
 
   private click(e: MouseEvent): void {

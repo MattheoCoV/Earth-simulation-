@@ -206,7 +206,7 @@ async function save(msg: ToWorker & { type: 'save' }) {
   }
 }
 
-async function resume(id: string, file?: Uint8Array<ArrayBuffer>) {
+async function resume(id: string, file?: Uint8Array<ArrayBuffer>, tried = false) {
   const turn = ++asked;
   sim = null;
   try {
@@ -214,7 +214,7 @@ async function resume(id: string, file?: Uint8Array<ArrayBuffer>) {
     if (turn !== asked) return;
     const saved = loadSim(bytes, !!file);
     const page = saved.page as (Page & { build?: string }) | null;
-    if (file || page?.build !== BUILD) {
+    if (!tried && (file || page?.build !== BUILD)) {
       const trial = loadSim(bytes).sim;
       for (let k = 0; k < TRIAL_DAYS * TICKS_PER_DAY; k++) trial.step();
     }
@@ -238,7 +238,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       void save(msg);
       return;
     case 'resume':
-      void resume(msg.id, msg.file);
+      void resume(msg.id, msg.file, msg.tried);
       return;
     case 'setPaused':
       paused = msg.paused;

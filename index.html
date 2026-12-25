@@ -5,16 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#14110d" />
     <title>Earth simulation</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="64x64" href="./icones/icone-64.png" />
+    <link rel="apple-touch-icon" href="./icones/icone-180.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Earth sim" />
   </head>
   <body>
     <div id="view3d"></div>
     <canvas id="view"></canvas>
     <div id="loading">Création du monde…</div>
+    <section id="welcome" aria-label="Par où commencer" hidden></section>
     <header class="top">
       <div class="when">
         <div id="date" title="Date et heure du lieu au centre de l’écran">An 1 · Printemps, jour 1 · 00h</div>
         <div id="year" aria-hidden="true"><i></i></div>
-        <div id="info"><span id="info-text"></span><button id="north-btn" class="link-btn" hidden></button></div>
+        <div id="info"><span id="info-text"></span><span id="fps" hidden></span><button id="north-btn" class="link-btn" hidden></button></div>
       </div>
       <nav id="tribes" aria-label="Tribus"></nav>
     </header>

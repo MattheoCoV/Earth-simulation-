@@ -18,6 +18,7 @@ import { chewHerbs, dailyMedicine } from '../mind/medicine';
 import { INVENTION_IDS, type Invention } from '../mind/invention-ids';
 import { AGES, dailyInventions, foundLine, inventHour, inventionVerbs, mourn, nextAge, tribeHas, tribeSkills } from '../mind/inventions';
 import { dailyPrestige, honor, mostRespected } from '../society/prestige';
+import { dailyNicknames } from '../society/nicknames';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
@@ -78,7 +79,7 @@ import { type Sea, seaOf } from '../world/sea';
 import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
 import { type Farm, dailyFarms } from '../society/farms';
 import { type Answer, type Hamlet, type Need, type NeedView, ROAM, ROAM_REST, ROAM_TOIL, type Way, dailyNeeds, freshNeeds, leaveHamlets, needsView, pull, roams } from '../society/needs';
-import { AT_VILLAGE, atHome, countryHome, freshCountry, motherAway } from '../society/country';
+import { AT_VILLAGE, atHome, countryHome, freshCountry } from '../society/country';
 import { addHomes } from '../society/homes';
 import { Territory, dailyLand, foreignLand, growLand, passBy } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
@@ -743,6 +744,8 @@ export class People {
   readonly movedAt: Int32Array;
   readonly debt: Float32Array;
   readonly fame: string[] = [];
+  /** Pourquoi on lui a donné un surnom ; le surnom lui-même suit son nom (voir society/nicknames.ts). */
+  readonly byname: string[] = [];
   readonly kills: Uint16Array;
   /** Les petites découvertes de la préhistoire (voir mind/inventions.ts), une conviction 0..1 chacune. */
   readonly know: Record<Invention, Float32Array>;
@@ -1231,8 +1234,8 @@ export function updatePeople(
         people.hunger[i] = Math.max(0, people.hunger[i] - 0.03 * hours);
         people.thirst[i] = Math.max(0, people.thirst[i] - 0.05 * hours);
         people.hunger[mother] = Math.min(1, people.hunger[mother] + 0.006 * hours);
-      } else if (motherAway(people, i, W) && atHome(people, i, tribe, W)) {
-        // Sa mère est loin : ceux qui restent le gardent, et il mange ce qu'il y a au village.
+      } else if (atHome(people, i, tribe, W, Math.max(CAMP_RADIUS, tribe.reach))) {
+        // Sa mère n'est pas à côté, à l'autre bout de la ville ou partie au loin : une voisine le garde, et il mange ce qu'il y a au village.
         const meal = MEAL * hours, meat = tribe.store >= meal;
         if (meat || tribe.grain - tribe.reserved >= meal) {
           tribe[meat ? 'store' : 'grain'] -= meal;
@@ -1350,6 +1353,7 @@ export function updatePeople(
     dailyPlague(people, world, rng, chronicle, tick, Math.floor(day));
     dailyMedicine(people, chronicle, tick, W);
     dailyPrestige(people, chronicle, tick);
+    dailyNicknames(people, chronicle, tick, Math.floor(day));
     dailyTools(people, chronicle, tick);
     dailyInventions(people, chronicle, tick);
     dailyCraft(people, world, climate, rng, chronicle, tick);
@@ -1836,6 +1840,8 @@ function walk(people: People, i: number, world: World, W: number, H: number) {
   const small = people.age[i] < 6 && people.mother[i] >= 0;
   const onRoad = people.post[i] !== AT_VILLAGE && d > (small ? 0.05 : 0.3) && (small || people.action[i] === Action.GoCamp || people.action[i] === Action.GoDrink);
   let road = onRoad ? (small || people.tribes[people.tribe[i]].refuge ? 5 : 3) : 1;
+  // Hors du village aussi : un petit que sa mère distance est porté jusqu'à elle.
+  if (small && people.action[i] === Action.Socialize && d > 0.05) road = Math.max(road, 5);
   // Un village est dessiné bien plus grand que nature : on le traverse, avec ses champs, en deux ou trois heures. Compté pour ceux qui vont planter, et pour rentrer.
   const own = people.tribes[people.tribe[i]], back = (people.action[i] === Action.GoCamp || people.action[i] === Action.GoDrink) && d > 0.3 && own.planting > 0;
   if (people.action[i] === Action.Plant || (back && dist(people.x[i], people.y[i], own.campX, own.campY, W) < own.reach + 1.2)) road = Math.max(road, ACROSS);
@@ -1970,6 +1976,8 @@ export interface PeopleView {
   knows: string[];
   /** Ce pour quoi on connaît chacun (« grand chasseur », « a fait naître le feu »…), ou ''. */
   fame: string[];
+  /** D'où vient son surnom, ou ''. */
+  byname: string[];
   /** Son métier (« potier »), ou '' s'il n'en a pas ; captif, endetté… ou ''. */
   job: string[];
   status: string[];
@@ -2166,6 +2174,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     family: [],
     knows: [],
     fame: [],
+    byname: [],
     job: [],
     status: [],
     bound: new Uint8Array(n),
@@ -2365,6 +2374,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.family.push(full ? familyLine(p, i, children) : '');
     v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
     v.fame.push(full ? p.fame[i] ?? '' : '');
+    v.byname.push(full ? p.byname[i] ?? '' : '');
     v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
     v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
     v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : !p.status[i] && (isPenitent(p, p.tribes[p.tribe[i]], i) || isLeper(p.tribes[p.tribe[i]], i)) ? PENITENT_LOOK : p.status[i];

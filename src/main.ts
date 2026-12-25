@@ -36,11 +36,13 @@ import { CarnetPanel } from './ui/carnet';
 import { PowersBar } from './ui/powers-bar';
 import { Director, type Shot } from './ui/director';
 import { LOOKS, renderSettings } from './ui/settings';
+import { AppShell, Awake, FrameRate, canFullscreen, toggleFullscreen } from './ui/app';
 import { BREATH_PER_PAGE, DEED } from './society/deeds';
 import { Flight } from './render/flight';
 import { drawBanners } from './render/crest';
 import { Gestures, drawAim } from './render/gestures';
 import { PlanetsPanel } from './ui/planets';
+import { STARTS, type Start, Welcome, fetchStart } from './ui/starts';
 import { cards } from './worker/shelf';
 import type { ClimateView } from './climate/climate';
 import { type World, tileIndex } from './world/world';
@@ -223,8 +225,18 @@ function updateViewButtons() {
 // --- Les réglages : la vue, son style, sa qualité, et les aides. ---
 const settingsEl = document.querySelector<HTMLElement>('#settings')!;
 function showSettings() {
-  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model });
+  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
 }
+// Installer le jeu, le garder sans réseau, laisser l'écran allumé pendant un film.
+const shell = new AppShell();
+const awake = new Awake();
+shell.onChange = showSettings;
+document.addEventListener('fullscreenchange', showSettings);
+// Pour savoir si un téléphone suit : la mesure s'affiche à côté du nombre d'habitants.
+const frameRate = new FrameRate();
+const fpsEl = document.querySelector<HTMLElement>('#fps')!;
+let showFps = stored('images') === 'oui';
+fpsEl.hidden = !showFps;
 function restyle() {
   if (view3d) {
     view3d.setLook(quality, look);
@@ -239,6 +251,8 @@ settingsEl.addEventListener('click', (e) => {
   const go = target.closest<HTMLElement>('[data-go]')?.dataset.go;
   if (go === 'legende') showLegend();
   else if (go === 'ia') openAi();
+  else if (go === 'installer') void shell.install();
+  else if (go === 'plein') void toggleFullscreen().catch(() => undefined);
   else if (go === 'partage') void share(target.closest<HTMLElement>('[data-go]')!);
   const b = target.closest<HTMLElement>('[data-set]');
   if (!b) return;
@@ -255,7 +269,13 @@ settingsEl.addEventListener('click', (e) => {
   }
 });
 settingsEl.addEventListener('change', (e) => {
-  if ((e.target as HTMLElement).matches('[data-battles]')) setSlowForBattles((e.target as HTMLInputElement).checked);
+  const box = e.target as HTMLInputElement;
+  if (box.matches('[data-battles]')) setSlowForBattles(box.checked);
+  else if (box.matches('[data-fps]')) {
+    showFps = box.checked;
+    fpsEl.hidden = !showFps;
+    store('images', showFps ? 'oui' : 'non');
+  }
 });
 northBtn.addEventListener('click', () => {
   if (view3d) view3d.yaw = view3d.tilt = 0;
@@ -330,7 +350,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     loadingEl.hidden = true;
     chronicle.clear();
     moments.clear();
-    carnet.clear();
+    carnet.clear(msg.page?.since);
     flight.stop();
     stopCinema();
     battleBanner.clear();
@@ -395,8 +415,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       Object.assign(camera, resumed.camera);
       camera.setViewport(canvas.clientWidth, canvas.clientHeight);
     } else if (first && msg.people.tribes.length) {
-      if (msg.tick < TICKS_PER_YEAR / 10) opening(msg);
-      else focusTribe(0, true);
+      if (msg.tick < TICKS_PER_YEAR / 10 || arriving) opening(msg, arriving);
+      else focusTribe(biggest(msg).id, true);
     }
     updateControls();
     if (director.on && msg.battle >= 0 && msg.battle !== filmed) filmBattle(msg);
@@ -497,7 +517,34 @@ function newWorld() {
   aiJournal = [];
   councilQueue.length = 0;
   askedSeed = 0;
+  arriving = null;
 }
+
+/** La planète toute prête vers laquelle on descend. */
+let arriving: Start | null = null;
+/** Change à chaque planète demandée : un téléchargement trop long ne doit pas remplacer la suivante. */
+let wish = 0;
+async function takeOver(start: Start) {
+  const mine = ++wish, before = loadingEl.hidden;
+  loadingEl.hidden = false;
+  loadingEl.textContent = `${start.title} : on s’approche…`;
+  try {
+    const bytes = await fetchStart(start, (part) => {
+      if (mine === wish) loadingEl.textContent = `${start.title} : on s’approche… ${Math.round(part * 100)} %`;
+    });
+    if (mine === wish) resume(newId(), bytes, start);
+  } catch (e) {
+    console.warn('Planète toute prête non reçue', e);
+    if (mine !== wish) return;
+    loadingEl.hidden = before;
+    // Personne d'autre à montrer : on commence une planète neuve plutôt que de rester devant un écran vide.
+    if (!latest) newWorld();
+    planets.say('Cette planète n’a pas pu être téléchargée. Il faut du réseau la première fois ; ensuite elle reste sur l’appareil.');
+    if (planetsEl.hidden) void planets.toggle(true);
+  }
+}
+const welcome = new Welcome(document.querySelector<HTMLElement>('#welcome')!);
+welcome.onChoose = (start) => (start ? void takeOver(start) : newWorld());
 
 // --- Les planètes gardées : rangées toutes seules, reprises où on les a laissées. ---
 const planetsEl = document.querySelector<HTMLElement>('#planets')!;
@@ -520,7 +567,7 @@ function savePlanet(): Promise<void> {
   const card = { id: planets.current, seen: Date.now(), population, tribes: living.length, first: living[0]?.name ?? '', age: living[0]?.age ?? '' };
   const view = camera && { cx: camera.cx, cy: camera.cy, zoom: camera.zoom };
   const told = all.length ? all[all.length - 1].id : -1;
-  send({ type: 'save', card, page: { chronicle: [all, major], history: history.pack(), camera: view, told, speed: cineSpeed ?? skipSpeed ?? latest.speed, paused: latest.paused } });
+  send({ type: 'save', card, page: { chronicle: [all, major], history: history.pack(), camera: view, told, speed: cineSpeed ?? skipSpeed ?? latest.speed, paused: latest.paused, since: resumed?.since } });
   // Une sauvegarde qui ne répond pas ne bloque rien.
   return new Promise((ok) => {
     const timer = setTimeout(ok, 5000);
@@ -532,14 +579,16 @@ function savePlanet(): Promise<void> {
 function leave(id: string) {
   void savePlanet();
   settled = false;
+  wish++;
   planets.current = id;
   loadingEl.hidden = false;
 }
 
-function resume(id: string, file?: Uint8Array<ArrayBuffer>) {
+function resume(id: string, file?: Uint8Array<ArrayBuffer>, start?: Start) {
   leave(id);
-  loadingEl.textContent = 'Retour sur la planète…';
-  send({ type: 'resume', id, file });
+  loadingEl.textContent = start ? 'Arrivée sur la planète…' : 'Retour sur la planète…';
+  arriving = start ?? null;
+  send({ type: 'resume', id, file, tried: !!start });
   send({ type: 'setAi', on: ai.on && !!ai.model });
   sagas.clear();
   aiJournal = [];
@@ -548,6 +597,7 @@ function resume(id: string, file?: Uint8Array<ArrayBuffer>) {
 
 planets.onNew = newWorld;
 planets.onResume = (id) => resume(id);
+planets.onStart = (start) => void takeOver(start);
 planets.onFile = (bytes) => resume(newId(), bytes);
 planets.onSave = savePlanet;
 setInterval(() => {
@@ -564,7 +614,8 @@ async function start() {
   const kept = askedSeed ? [] : await cards().catch(() => []);
   const last = kept.find((c) => c.id === stored('planete')) ?? kept[0];
   if (last) resume(last.id);
-  else newWorld();
+  else if (askedSeed || !STARTS.length) newWorld();
+  else (loadingEl.hidden = true), welcome.show();
   // Le navigateur ne doit pas faire de la place en jetant des planètes. (Firefox poserait la question : on ne l'embête pas.)
   if (!/firefox/i.test(navigator.userAgent)) void navigator.storage?.persist?.().catch(() => false);
 }
@@ -1310,6 +1361,7 @@ function startCinema() {
   cineSpeed = latest.speed;
   filmed = -1;
   document.body.classList.add('cinema');
+  awake.keep(true);
   exitBtn.hidden = false;
   send({ type: 'setPaused', paused: false });
   director.start();
@@ -1318,6 +1370,7 @@ function stopCinema() {
   if (!director.on) return;
   director.stop();
   document.body.classList.remove('cinema');
+  awake.keep(false);
   exitBtn.hidden = true;
   captionEl.hidden = true;
   brighten = false;
@@ -1328,15 +1381,17 @@ function stopCinema() {
 cinemaBtn.addEventListener('click', startCinema);
 exitBtn.addEventListener('click', stopCinema);
 
-/** Une planète commence : on la voit entière, puis la caméra descend vers le premier feu de camp. */
-function opening(v: Snapshot) {
+const biggest = (v: Snapshot) => v.people.tribes.reduce((a, b) => (b.population > a.population ? b : a));
+/** On arrive sur une planète, neuve ou déjà vécue : on la voit entière, puis la caméra descend vers la plus grande tribu. */
+function opening(v: Snapshot, start: Start | null) {
   if (!camera) return;
-  const t = v.people.tribes[0], n = v.people.tribes.filter((x) => x.population > 0).length;
+  const t = start ? biggest(v) : v.people.tribes[0], n = v.people.tribes.filter((x) => x.population > 0).length;
   camera.fit();
   camera.cx = t.campX;
   camera.panBy(0, 0);
   if (mapMode !== 'normal') return;
-  caption(`Monde n°${v.seed}`, 'Une nouvelle planète', `${v.people.id.length} personnes, ${n} tribus qui ne se connaissent pas. La suite leur appartient.`, 7500);
+  if (start) caption(`Monde n°${v.seed}, an ${start.year}`, start.title, start.arrival, 9000);
+  else caption(`Monde n°${v.seed}`, 'Une nouvelle planète', `${v.people.id.length} personnes, ${n} tribus qui ne se connaissent pas. La suite leur appartient.`, 7500);
   // Le temps attend que la caméra arrive, puis reprend son pas.
   const pace = v.speed;
   brighten = dark(t.campX);
@@ -1543,6 +1598,7 @@ let drawFailed = false;
 function render(now: number) {
   // Rappelé d'abord : une erreur de dessin ne doit jamais arrêter l'affichage (ni le zoom).
   requestAnimationFrame(render);
+  if (frameRate.tick(now) && showFps) fpsEl.textContent = ` · ${frameRate.text}`;
   try {
     frame(now);
   } catch (err) {

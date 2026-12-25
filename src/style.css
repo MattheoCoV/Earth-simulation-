@@ -296,6 +296,23 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #planets .small.sure { padding: 0 8px; color: var(--warn); font-weight: 600; }
 #planets .sub { margin: 10px 0 12px; color: var(--muted); font-size: 13px; line-height: 1.45; }
 #planets .note { margin: 12px 0 0; padding: 9px 11px; border-radius: 7px; background: rgba(217, 105, 74, 0.12); font-size: 14px; }
+#planets h3 { margin: 18px 0 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
+/* Par où commencer : depuis le tout début, ou sur une planète qui a déjà vécu. */
+.starts button { display: grid; grid-template-columns: 24px 1fr; gap: 14px; align-items: start; width: 100%; padding: 11px 4px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.starts button:first-child { border-top: 0; }
+.starts .ic { margin-top: 2px; color: var(--accent); }
+.starts b { display: flex; justify-content: space-between; gap: 12px; font-size: 15.5px; font-weight: 600; color: var(--ink); }
+.starts i { flex: none; font-style: normal; font-weight: 500; font-size: 14px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.starts button:hover b, .starts button:focus-visible b { color: var(--accent); }
+#welcome { position: fixed; inset: 0; z-index: 8; display: grid; overflow-y: auto; background: var(--ground); }
+#welcome[hidden] { display: none; }
+#welcome .sheet { width: min(500px, 100%); margin: auto; padding: calc(var(--safe-top) + 12px) 22px calc(var(--safe-bottom) + 16px); }
+#welcome img { display: block; margin: 0 0 6px -14px; image-rendering: pixelated; }
+#welcome h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+#welcome p { margin: 8px 0 14px; font-size: 16px; line-height: 1.45; text-wrap: pretty; }
+#welcome .sub { margin: 12px 0 0; font-size: 13.5px; color: var(--muted); }
+#fps { font-variant-numeric: tabular-nums; }
+
 /* L'histoire s'ouvre en grand, entre la date et les commandes du temps. */
 #history { top: calc(var(--safe-top) + 58px); left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + var(--controls-h) + 14px); padding: 16px 20px 18px; }
 #history .sub { margin: 0 0 10px; color: var(--muted); font-size: 14px; }

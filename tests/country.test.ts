@@ -113,4 +113,25 @@ describe('La campagne', () => {
       expect(p.thirst[i]).toBeLessThan(0.8);
     }
   });
+
+  it('un petit dont la mère est à l’autre bout de la ville est gardé par une voisine, et ne meurt pas de soif', () => {
+    const { sim, p, t, W } = village();
+    t.grain = 4000;
+    // Une grande ville : la mère est trop loin pour l'allaiter, mais pas partie au loin.
+    t.reach = 1.4;
+    const kid = p.members[t.id].find((i) => p.age[i] < 4 && p.mother[i] >= 0 && p.alive[p.mother[i]])!, mum = p.mother[kid];
+    expect(atHome(p, kid, t, W, 0.35)).toBe(true);
+    let thirst = 0;
+    for (let h = 0; h < 24 * 6; h++) {
+      p.x[kid] = p.targetX[kid] = t.campX + 0.5;
+      p.y[kid] = t.campY;
+      p.x[mum] = p.targetX[mum] = t.campX - 0.4;
+      p.y[mum] = t.campY;
+      t.reach = 1.4;
+      sim.step();
+      thirst = Math.max(thirst, p.thirst[kid]);
+    }
+    expect(p.alive[kid]).toBe(1);
+    expect(thirst).toBeLessThan(0.9);
+  });
 });

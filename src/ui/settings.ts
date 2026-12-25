@@ -1,4 +1,5 @@
 import type { Look } from '../render3d/view3d';
+import type { Installable } from './app';
 import { icon } from './icons';
 
 export interface SettingsState {
@@ -8,6 +9,12 @@ export interface SettingsState {
   high: boolean;
   slowForBattles: boolean;
   aiOn: boolean;
+  /** Montrer combien d'images par seconde l'appareil arrive à dessiner. */
+  fps: boolean;
+  /** Peut-on installer le jeu comme une application ? */
+  install: Installable;
+  /** En plein écran, ou non ; null si l'appareil ne sait pas faire (ou si l'application l'est déjà). */
+  full: boolean | null;
 }
 
 /** Les styles de la vue en relief (voir Look dans render3d/view3d.ts). */
@@ -32,7 +39,11 @@ export function renderSettings(s: SettingsState): string {
         : ''
     }
     <label class="choice"><input type="checkbox" data-battles ${s.slowForBattles ? 'checked' : ''}>Ralentir quand une bataille commence</label>
+    <label class="choice"><input type="checkbox" data-fps ${s.fps ? 'checked' : ''}>Afficher les images par seconde</label>
+    ${s.install === 'à la main' ? '<p class="sub">Pour installer le jeu : bouton Partager de Safari, puis « Sur l’écran d’accueil ». Il s’ouvre ensuite en plein écran, même sans réseau.</p>' : ''}
     <ul class="links">
+      ${s.install === 'prête' ? row('installer', 'download', 'Installer l’application', 'Une icône sur l’écran d’accueil, en plein écran et même sans réseau') : ''}
+      ${s.full === null ? '' : row('plein', 'maximize', s.full ? 'Quitter le plein écran' : 'Plein écran', s.full ? 'Retrouver le reste de l’appareil' : 'La planète, et rien autour')}
       ${row('legende', 'circle-help', 'Légende', 'Ce que veulent dire les signes et les dessins')}
       ${row('partage', 'link', 'Partager cette planète', 'Un lien qui la rouvre telle qu’elle est née')}
       ${row('ia', 'cpu', 'IA locale', s.aiOn ? 'Allumée : les chefs délibèrent avec Ollama' : 'Faire délibérer les chefs avec Ollama, sur ordinateur')}

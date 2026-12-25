@@ -3,6 +3,7 @@ import type { Card } from '../worker/shelf';
 import { SHELF, cards, remove, take } from '../worker/shelf';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
+import { STARTS, type Start, startRows } from './starts';
 
 const number = (n: number) => n.toLocaleString('fr-FR');
 
@@ -37,6 +38,8 @@ export class PlanetsPanel {
   private leaving = '';
   onNew: (() => void) | null = null;
   onResume: ((id: string) => void) | null = null;
+  /** Une planète toute prête (voir ui/starts.ts). */
+  onStart: ((start: Start) => void) | null = null;
   onFile: ((bytes: Uint8Array<ArrayBuffer>) => void) | null = null;
   /** Ranger la planète en cours avant de la donner ou de relire la liste. */
   onSave: (() => Promise<void>) | null = null;
@@ -49,12 +52,12 @@ export class PlanetsPanel {
     });
   }
 
-  async toggle(): Promise<void> {
+  async toggle(keepNote = false): Promise<void> {
     if (!this.panel.hidden) {
       this.panel.hidden = true;
       return;
     }
-    this.note = '';
+    if (!keepNote) this.note = '';
     this.leaving = '';
     this.panel.hidden = false;
     this.render();
@@ -83,7 +86,10 @@ export class PlanetsPanel {
     if (!b) return;
     const id = b.dataset.id ?? '';
     if (b.classList.contains('close')) this.panel.hidden = true;
-    else if (b.dataset.do === 'new') {
+    else if (b.dataset.start) {
+      this.panel.hidden = true;
+      this.onStart?.(STARTS.find((s) => s.id === b.dataset.start)!);
+    } else if (b.dataset.do === 'new') {
       this.panel.hidden = true;
       this.onNew?.();
     } else if (b.dataset.do === 'open') this.panel.querySelector<HTMLInputElement>('input[type=file]')?.click();
@@ -143,6 +149,8 @@ export class PlanetsPanel {
       <button class="start" data-do="new">${icon('globe', 18)}Nouvelle planète</button>
       ${[this.note, this.trouble].map((n) => (n ? `<p class="note">${n}</p>` : '')).join('')}
       <ul>${this.list.map(row).join('')}</ul>
+      <h3>Déjà vécues</h3>
+      <div class="starts">${startRows()}</div>
       <p class="sub">Chaque planète se garde toute seule sur cet appareil, et reprend où elle en était. Il y a de la place pour ${SHELF} : ensuite, la plus jeune s'efface. Un fichier permet d'en garder une pour toujours ou de l'emporter sur un autre appareil.</p>
       <button class="open" data-do="open">${icon('folder-open', 18)}Ouvrir un fichier</button><input type="file" hidden>`;
     this.panel.scrollTop = top;

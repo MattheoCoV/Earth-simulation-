@@ -22,6 +22,7 @@ import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawSails, drawWheel, 
 import { MONUMENT_SIZE, STELE, bodyColor, drawStele } from './civic';
 import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
+import { RED_HAIR, redHaired } from './looks';
 
 /** En dessous de ce zoom (pixels par case), on montre les tribus ; au-dessus, chaque habitant. */
 export const PEOPLE_ZOOM = 10;
@@ -585,6 +586,7 @@ function baskets(ctx: CanvasRenderingContext2D, x: number, y: number, z: number,
 // --- Les habitants ---
 
 const SKIN: [number, number, number][] = [[214, 170, 128], [190, 140, 100], [160, 112, 76], [128, 88, 60], [100, 68, 46]];
+const RED = `rgb(${RED_HAIR.join(',')})`;
 const HAIR = ['rgb(36,28,22)', 'rgb(58,40,26)', 'rgb(24,20,18)', 'rgb(92,62,36)'];
 
 /** Au-delà de ce déplacement (cases entre deux états), un combattant charge, et un soldat regarde où il marche. */
@@ -646,7 +648,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const facing = (action !== Action.Fight && speed > CHARGE ? 0 : sideOf(gear)) || (s.vx[k] < -0.0005 ? -1 : s.vx[k] > 0.0005 ? 1 : hash(id, 1) < 0.5 ? -1 : 1);
   const skin = SKIN[(hash(id, 2) * SKIN.length) | 0];
   const skinCss = rgb(skin);
-  const hair = age > 50 ? 'rgb(176,174,168)' : HAIR[(hash(id, 3) * HAIR.length) | 0];
+  const hair = age > 50 ? 'rgb(176,174,168)' : redHaired(id) ? RED : HAIR[(hash(id, 3) * HAIR.length) | 0];
   const female = v.sex[k] === 0;
   const body = rgb(bodyColor(v.bound[k], t));
   // Dans la mêlée, chacun avance d'un pas pour frapper, puis recule.

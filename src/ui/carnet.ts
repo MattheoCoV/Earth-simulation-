@@ -28,6 +28,8 @@ export class CarnetPanel {
   private best = load();
   private deeds: Deed[] = [];
   private seen = 0;
+  /** Une planète toute prête : ce qui s'y est passé avant cette heure n'est pas à nous. */
+  private since = 0;
   onPick: ((tribe: number) => void) | null = null;
 
   constructor(private readonly panel: HTMLElement) {
@@ -44,7 +46,8 @@ export class CarnetPanel {
   }
 
   /** Une autre planète : on repart d'une page blanche, mais les records restent. */
-  clear(): void {
+  clear(since = 0): void {
+    this.since = since;
     this.deeds = [];
     this.seen = 0;
   }
@@ -56,6 +59,7 @@ export class CarnetPanel {
     this.deeds = deeds;
     this.seen = deeds.length;
     for (const d of fresh) {
+      if (this.since && d.tick <= this.since) continue;
       // Avant le carnet, on ne sait pas quand c'est arrivé : la page est vue, sans record.
       const year = d.tick < 0 ? 0 : tickToDate(d.tick).year, old = this.best[d.id];
       if (old === undefined || (year && (!old || year < old))) this.best[d.id] = year;

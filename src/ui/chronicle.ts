@@ -3,8 +3,8 @@ import type { ChronicleEvent } from '../events/chronicle';
 import { icon } from './icons';
 import { momentKind } from './moments';
 
-/** Les petits faits de tous les jours (naissances, morts ordinaires, couples, bagarres, allées et venues des armées) : à part des grands moments. */
-const EVERYDAY = /^Naissance de|est morte? (de (maladie|vieillesse)|en donnant la vie) |forme un couple|pour vivre avec|^Affrontement entre|fait demi-tour|^L'armée de la tribu \S+ rentre avec|et appelle à l'aide|s'échappe de nuit|rend sa liberté à|, perd sa liberté pour|a fini de rendre le grain|^La récolte manque : .+ achète|: ses éclaireurs cherchent |^Les citoyens de .+ élisent|^Le conseil de .+ choisit|et les siens quittent la tribu|quitte la tribu .+ et s'installe|^La tribu .+ a son école|: .+ y apprend à écrire|des tablettes que l'on recopie|^Pour la première fois, la tribu .+ fête|^(\S+ièmes|\d+es) jeux de|^La rivière déborde encore|^(En plein midi, il fait nuit|Une ombre arrive par|Quelque chose mord)(?!.*on murmure)/;
+/** Les petits faits de tous les jours (naissances, morts d'une seule personne, surnoms, couples, bagarres, allées et venues des armées) : à part des grands moments. */
+const EVERYDAY = /^Naissance d|^[^.:]+ \([^)]+\) est morte? .+ à \d+ ans\.$|^On appelle désormais |n’appelle plus .+ que «|forme un couple|pour vivre avec|^Affrontement entre|fait demi-tour|^L'armée de la tribu \S+ rentre avec|et appelle à l'aide|s'échappe de nuit|rend sa liberté à|, perd sa liberté pour|a fini de rendre le grain|^La récolte manque : .+ achète|: ses éclaireurs cherchent |^Les citoyens de .+ élisent|^Le conseil de .+ choisit|et les siens quittent la tribu|quitte la tribu .+ et s'installe|^La tribu .+ a son école|: .+ y apprend à écrire|des tablettes que l'on recopie|^Pour la première fois, la tribu .+ fête|^(\S+ièmes|\d+es) jeux d|^La rivière déborde encore|^(En plein midi, il fait nuit|Une ombre arrive par|Quelque chose mord)(?!.*on murmure)/;
 
 export const isMajor = (text: string) => !EVERYDAY.test(text);
 

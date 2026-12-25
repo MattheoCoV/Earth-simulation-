@@ -17,7 +17,7 @@ export type ToWorker =
   /** Ranger la planète sur l'étagère (voir worker/shelf.ts), avec ce que la page en a retenu. */
   | { type: 'save'; card: Omit<Card, 'tick' | 'seed' | 'size' | 'build'>; page: Page }
   /** Reprendre une planète de l'étagère, ou celle d'un fichier. */
-  | { type: 'resume'; id: string; file?: Uint8Array<ArrayBuffer> }
+  | { type: 'resume'; id: string; file?: Uint8Array<ArrayBuffer>; /** Livrée avec le site, donc déjà essayée. */ tried?: boolean }
   | { type: 'setPaused'; paused: boolean }
   /** Vitesse en ticks (heures de jeu) par seconde réelle. */
   | { type: 'setSpeed'; speed: number }
@@ -43,6 +43,8 @@ export interface Page {
   told: number;
   speed: number;
   paused: boolean;
+  /** Une planète toute prête : l'heure de jeu où on l'a prise en main (ce qui précède n'est pas à nous). */
+  since?: number;
 }
 
 /** La planète est rangée ; ou elle n'a pas pu l'être, ou être reprise. */
