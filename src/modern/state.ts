@@ -50,6 +50,8 @@ export interface Modern {
   sent: number;
   tutor: number;
   grip: Grip | null;
+  /** Jusqu'où vont ses vapeurs et ses avions (voir worldwide.ts). */
+  reach: number;
   /** Les bâtiments que ses maisons contournent (voir blocks.ts). */
   blocks: Block[];
 }
@@ -59,7 +61,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, blocks: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, blocks: [],
   } as Modern,
 });
 

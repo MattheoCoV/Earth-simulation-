@@ -110,6 +110,19 @@ export class Modern3D {
     return k.h[j] + (k.h[j + 1] - k.h[j]) * (f - j);
   }
 
+  /** Une vieille route qui longe la mer ou passe un gué : les voitures y roulent sur une digue de pierre. */
+  private causeway(t: Track, wrap: (x: number) => number, near: (x: number, y: number) => boolean): void {
+    const k = this.deckOf(t);
+    k.wet.forEach((wet, j) => {
+      if (!wet) return;
+      const p = poseAt(t, k.d[j]);
+      if (!near(p.x, p.y)) return;
+      const x = wrap(p.x), L = (t.len / (k.d.length - 1)) * 1.06;
+      this.crate(x, k.h[j] - 0.045, p.y, p.dx, p.dy, L, 0.048, 0.07, [146, 134, 116]);
+      for (const e of [-0.5, 0.5]) this.crate(x, k.h[j] + 0.002, p.y, p.dx, p.dy, L, 0.009, 0.008, [172, 160, 140], 0, e * 0.07);
+    });
+  }
+
   /** Des rubans posés le long d'une voie : [écart au milieu, demi-largeur, hauteur, couleur]. */
   private ribbon(t: Track, bands: [number, number, number, RGB][], from: number, to: number): THREE.BufferGeometry {
     const k = this.deckOf(t), pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color();
@@ -232,8 +245,10 @@ export class Modern3D {
     }
     // --- Ce qui roule ---
     if (o.zoom >= 26)
-      for (const list of traffic(v, W, o.waters, time))
+      for (const list of traffic(v, W, o.waters, time)) {
+        if (list.old && list.length && list.track) this.causeway(list.track, wrap, near);
         for (const r of list) if (near(r.x, r.y)) this.vehicle(r, wrap(r.x), list.track ? this.height(list.track, r.d) + 0.004 : 0.01, time, night, puff, halo);
+      }
 
     // --- Ce qui vole ---
     for (const f of flights(v.monuments, W, time)) if (near(f.x, f.y)) this.plane(f, wrap(f.x), f.jet ? [240, 240, 238] : paintOf(f.tone), f.jet ? [208, 212, 216] : [222, 204, 164], paintOf(f.tone), night, time, halo);

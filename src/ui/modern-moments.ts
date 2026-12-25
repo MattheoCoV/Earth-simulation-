@@ -33,6 +33,7 @@ const MORE: [RegExp, MomentKind][] = [
   [/réacteur de .+ s’emballe/, { icon: 'triangle-alert', tone: 'rude', weight: 10 }],
   [/un deuxième soleil|efface la ville/, { icon: 'triangle-alert', tone: 'rude', weight: 11 }],
   [/une seule consigne : tout regarder|avec des malles de plans/, { icon: 'book-open', tone: 'doux', weight: 8 }],
+  [/que ses cartes laissaient en blanc|que personne n’avait mise sur une carte/, { icon: 'globe', tone: 'doux', weight: 9 }],
   [/navires noirs, sans voiles|ses douanes ne lui appartiennent plus/, { icon: 'swords', tone: 'rude', weight: 9 }],
   [/déchire le traité que/, { icon: 'flag', tone: 'doux', weight: 9 }],
   [/abat (ses|à son tour ses) remparts/, { icon: 'house', tone: 'doux', weight: 6 }],

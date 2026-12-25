@@ -235,8 +235,8 @@ export function drawTraffic(ctx: CanvasRenderingContext2D, s: Map2D): void {
   }
 }
 /** Tout ce qui roule en ce moment entre les villes, ligne par ligne. */
-export function traffic(v: PeopleView, W: number, waters: Waterways, time: number): (Rolling[] & { track?: Track })[] {
-  const out: (Rolling[] & { track?: Track })[] = [], add = (track: Track, list: Rolling[]) => out.push(Object.assign(list, { track }));
+export function traffic(v: PeopleView, W: number, waters: Waterways, time: number): (Rolling[] & { track?: Track; old?: boolean })[] {
+  const out: (Rolling[] & { track?: Track; old?: boolean })[] = [], add = (track: Track, list: Rolling[], old = false) => out.push(Object.assign(list, { track, old }));
   for (const l of v.lines) {
     if (l.built < 1 || l.cut || !alive(l, v.tribes)) continue;
     const A = v.tribes[l.a], B = v.tribes[l.b];
@@ -251,7 +251,7 @@ export function traffic(v: PeopleView, W: number, waters: Waterways, time: numbe
       for (const [id, use] of t.realm.roads) {
         const o = v.tribes[id];
         const track = o?.population > 0 && use > 0.15 ? roadTrack(t, o, W, waters) : null;
-        if (track) add(track, carsOn(track, t.id * 71 + id, time, 2.2 * t.modern.cars * use * (o.modern.open ? 1 : 0.5), 0.011, 0.38));
+        if (track) add(track, carsOn(track, t.id * 71 + id, time, 2.2 * t.modern.cars * use * (o.modern.open ? 1 : 0.5), 0.011, 0.38), true);
       }
   return out;
 }

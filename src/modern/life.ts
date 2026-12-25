@@ -21,6 +21,7 @@ import { forget, research, teachersOf } from './research';
 import { buildingsOf, openTown, useOf } from './state';
 import { RUNS, TECHS } from './techs';
 import { fallout } from './warfare';
+import { widen } from './worldwide';
 import { startYards } from './yards';
 
 /**
@@ -68,6 +69,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     startYards(p, world, t, pulls, rng, tick);
     employ(p, t);
     layLines(p, world, t, rng, chronicle, tick);
+    widen(p, t, rng, chronicle, tick);
     dayToDay(p, t, rng);
     drawIn(p, t, rng);
     pullDownWalls(p, t, chronicle, tick);

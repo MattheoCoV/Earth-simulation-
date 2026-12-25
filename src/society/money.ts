@@ -5,6 +5,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { Status, isFree, isHired, moveTo } from './bondage';
+import { worldLink } from '../modern/worldwide';
 import { isVillage } from './cohesion';
 import { atWar, avgHunger, remember } from './diplomacy';
 import { hasLaw } from './laws';
@@ -105,7 +106,7 @@ export function markets(p: People, t: Tribe): [Tribe, number][] {
   if (t.shut) return out;
   for (const o of p.tribes) {
     if (o === t || o.shut || o.population <= 0 || !isVillage(o) || atWar(t, o)) continue;
-    const use = Math.max(roadBetween(t, o), laneBetween(t, o));
+    const use = Math.max(roadBetween(t, o), laneBetween(t, o), worldLink(t, o));
     if (use >= LINK) out.push([o, use]);
   }
   return out;
