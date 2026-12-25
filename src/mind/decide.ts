@@ -10,6 +10,7 @@ import { believes } from '../society/beliefs';
 import { sitsInDiet } from '../society/diet';
 import { hasPest, isPenitent, procession } from '../society/plague';
 import { gallery } from '../society/chivalry';
+import { drinks } from '../society/table';
 import { crowdAt } from '../society/roamers';
 import { boonDay } from '../society/estates';
 import { isBound, isCaptive } from '../society/bondage';
@@ -316,6 +317,13 @@ export function decide(i: number, ctx: DecideContext): Choice {
   if (tribe.play > 0 && !night && i % 2 && homeD < 1.2) {
     const hour = localHour(ctx.day * 24, x, W);
     if (hour >= 9 && hour < 18) add(0.95 - hungry * 0.6 - thirsty * 0.7, Action.Assemble, 'regarde les guildes jouer les mystères sur leurs chariots', crowdAt(tribe, i, W));
+  }
+
+  // --- La taverne et les vendanges --- (voir society/table.ts)
+  if (!child && homeD < 1.2 && !hasPest(p, i)) {
+    const day = Math.floor(ctx.day), hour = localHour(ctx.day * 24, x, W), table = drinks(p, tribe, i, day, hour);
+    if (table) add(1.1 - hungry * 0.5 - thirsty * 0.3, Action.Assemble, 'boit à la taverne, et parle plus fort que d’habitude', table);
+    if (tribe.picking && i % 4 === 0 && hour >= 14 && hour < 20) add(1 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, 'foule le raisin, pieds nus dans la cuve', crowdAt(tribe, i, W));
   }
 
   // --- L'assemblée du royaume ---

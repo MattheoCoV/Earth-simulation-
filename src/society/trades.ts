@@ -526,7 +526,7 @@ function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, 
     let best = -1, bestGift = 0;
     for (const i of members) {
       // Qui sait écrire peut laisser son ancien métier ; pour les autres, on prend des bras libres.
-      if (!p.alive[i] || !isFree(p, i) || p.army[i] >= 0 || isOutlaw(t, i) || isApart(t, i) || i === t.jester || (job === Job.Scribe ? p.job[i] === job : p.job[i]) || (p.serf[i] && (job === Job.Knight || job === Job.Merchant || job === Job.Scribe || job === Job.Scholar)) || i === t.chief || p.age[i] < 16 || p.age[i] > 60 || p.health[i] < 0.5) continue;
+      if (!p.alive[i] || !isFree(p, i) || p.army[i] >= 0 || isOutlaw(t, i) || isApart(t, i) || i === t.jester || i === t.taster || (job === Job.Scribe ? p.job[i] === job : p.job[i]) || (p.serf[i] && (job === Job.Knight || job === Job.Merchant || job === Job.Scribe || job === Job.Scholar)) || i === t.chief || p.age[i] < 16 || p.age[i] > 60 || p.health[i] < 0.5) continue;
       const g = gift(p, i, job);
       if (g > bestGift) (bestGift = g), (best = i);
     }

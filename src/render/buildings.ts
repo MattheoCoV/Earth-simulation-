@@ -5,7 +5,7 @@ import { Mat, Tint } from './materials';
 import { MONUMENTS } from './monument-shapes';
 import { SUBURB } from './suburb-shapes';
 import { TOWN, TOWN_KINDS, type TownKind } from './town-shapes';
-import { type Face, type V3, type Shape, B, C, D, O, P, R, S, T, W } from './shape';
+import { type Face, type V3, type Shape, B, C, D, G, O, P, R, S, T, W } from './shape';
 
 /**
  * Les bâtiments de chaque tradition, décrits une seule fois sous forme de facettes texturées :
@@ -17,8 +17,8 @@ import { type Face, type V3, type Shape, B, C, D, O, P, R, S, T, W } from './sha
 /** Ce qu'on bâtit : abri d'un camp, maison d'un village, maison d'une cité, puis les bâtiments communs. */
 type Core = 'camp' | 'village' | 'cite' | 'grenier' | 'temple' | 'palais' | 'rempart';
 /** Puis ce qu'on bâtit hors les murs : la maison de chaque tradition, avec ce qu'il faut au métier de ses gens. */
-export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'marteaux' | 'mysteres' | TownKind | MonumentForm;
-export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'tissage', 'brasserie', 'armurerie', 'fonderie', 'moulin', 'marteaux', 'mysteres', ...TOWN_KINDS];
+export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'marteaux' | 'mysteres' | 'vigne' | 'cuve' | TownKind | MonumentForm;
+export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'tissage', 'brasserie', 'armurerie', 'fonderie', 'moulin', 'marteaux', 'mysteres', 'vigne', 'cuve', ...TOWN_KINDS];
 
 /** Des cornes ou des perches croisées au bout d'un faîte. */
 const horns = (s: Shape, x: number, y: number, z: number, size: number, tint = B) =>
@@ -464,6 +464,30 @@ const OUTER: Record<Exclude<Kind, Core | TownKind | MonumentForm>, (t: Tradition
     s.add(lean(S(), t, -0.86, 0.1, 0.56, 0.9, 0.5));
     for (const z of [-0.18, 0.08, 0.34]) s.pole([-1.06, 0.2, z], [-0.7, z ? 0.34 : 0.24, z], 0.026).box(-1.04, 0.1, z, 0.12, 0.16, 0.11, D, Mat.Plain).box(-1.04, 0, z, 0.17, 0.09, 0.17, P, Mat.Stone);
     return s.pole([-0.62, 0.28, -0.3], [-0.62, 0.28, 0.5], 0.05);
+  },
+  // Des rangs de vigne sur leurs piquets ; en treille haute là où l'on bâtit léger. Une cabane pour les outils.
+  vigne: (t) => {
+    const s = S(), high = t === 'pilotis' || t === 'feutre' || t === 'terrasse', h = high ? 0.3 : 0.19;
+    for (let r = 0; r < 6; r++) {
+      const z = -0.75 + r * 0.3, w = 0.95 - 0.09 * Math.abs(r - 2.5);
+      for (let k = 0; k < 9; k++) {
+        const x = (-1 + k * 0.25) * w, j = hash(r * 9 + k, 17);
+        if (r === 5 && x > 0.35) continue;
+        s.pole([x, 0, z], [x, h + 0.05, z], 0.01);
+        s.dome(x + 0.03 * (j - 0.5), high ? h - 0.04 : 0.05, z, 0.075 + 0.03 * j, high ? 0.1 : 0.14 + 0.04 * j, 6, G, Mat.Plain, 2);
+        if (j > 0.4) s.box(x + 0.05, high ? h - 0.07 : 0.07, z + 0.075, 0.026, 0.05, 0.026, D, Mat.Plain);
+      }
+      s.pole([-w, h, z], [r === 5 ? 0.3 : w, h, z], 0.006);
+    }
+    return s.add(SETS[t].camp().move(1.25, 0, 1.35, 0.5));
+  },
+  // La cuve où l'on foule : des douelles, un cercle clair, du raisin noir, une échelle.
+  cuve: (t) => {
+    const s = t === 'terrasse' || t === 'ronde' || t === 'feutre' ? S().box(0, 0, 0, 1.2, 0.34, 0.9, W, Mat.Adobe).box(0, 0.34, 0, 1.0, 0.012, 0.7, D, Mat.Plain) : S().lathe(0, 0, 0, [[0.5, 0], [0.58, 0.36], [0.54, 0.36], [0.52, 0.3]], 16, B, t === 'tertre' ? Mat.Logs : Mat.Planks).drum(0, 0.28, 0, 0.53, 0.03, 16, D, Mat.Plain).lathe(0, 0.1, 0, [[0.535, 0], [0.545, 0.03]], 16, O, Mat.Plain);
+    for (const [x, z] of [[-0.2, 0.1], [0.1, -0.15], [0.24, 0.16]]) s.dome(x, 0.3, z, 0.07, 0.07, 6, G, Mat.Plain, 2);
+    for (const [x, z] of [[0.86, 0.2], [-0.84, 0.34], [0.8, 0.52]]) s.lathe(x, 0, z, [[0.09, 0], [0.13, 0.15], [0, 0.16]], 8, B, t === 'pilotis' ? Mat.Leaf : Mat.Sticks).dome(x, 0.14, z, 0.11, 0.06, 7, D, Mat.Plain, 2);
+    // Un abri du pays, pour ceux qui attendent leur tour.
+    return s.ladder([0, 0, 0.86], [0, 0.36, 0.5], 0.18).add(SETS[t].camp().move(-1.35, 0, -0.5, 0.6));
   },
   // Deux chariots des guildes : le ciel peint d'étoiles sur l'un, la gueule de l'enfer sur l'autre.
   mysteres: (t) => {

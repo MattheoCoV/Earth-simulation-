@@ -46,6 +46,8 @@ import { dailyPlough, freshPlough } from '../society/plough';
 import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
 import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
 import { type RoamView, type Roamer, NO_ROAM, apartHour, dailyRoamers, freshRoamers, isApart, isLeper, roamView } from '../society/roamers';
+import { type IntrigueView, NO_INTRIGUE, type Plot, dailyIntrigue, freshIntrigue, intrigueView } from '../society/intrigue';
+import { NO_TABLE, type Survey, type TableView, dailyTable, freshTable, tableView } from '../society/table';
 import { NO_THRONE, type ThroneView, dailyThrone, freshThrone, throneView } from '../society/throne';
 import { dailyFriars, freshFriars } from '../society/friars';
 import { type HansaView, NO_HANSA, dailyHansa, freshHansa, hansaView } from '../society/hansa';
@@ -499,6 +501,22 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   stolen: string;
   thief: number;
   calledAt: number;
+  // Complots, goûteur, ambassades et secrets (voir society/intrigue.ts).
+  plot: Plot | null;
+  plots: number;
+  plottedAt: number;
+  taster: number;
+  embassies: number;
+  envoyAt: number;
+  secrets: number;
+  // Vignes, poisson salé, taverne et grand compte (voir society/table.ts).
+  vines: number;
+  vinesTold: boolean;
+  fishStock: number;
+  fishTold: boolean;
+  survey: Survey | null;
+  picking: boolean;
+  brawls: number;
   preachedAt: number;
   // Blason, chasse, guet et carnaval (voir society/court.ts).
   crest: Crest | null;
@@ -1383,6 +1401,8 @@ export function updatePeople(
     dailyFaith(people, rng, chronicle, tick, Math.floor(day));
     dailyCloister(people, world, rng, chronicle, tick, Math.floor(day));
     dailyRoamers(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyIntrigue(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyTable(people, world, rng, chronicle, tick, Math.floor(day));
     dailyThrone(people, W, rng, chronicle, tick, Math.floor(day));
     dailyFriars(people, rng, chronicle, tick, Math.floor(day));
     dailyFestival(people, rng, chronicle, tick, Math.floor(day), W);
@@ -1762,6 +1782,8 @@ export function freshTribeState() {
     ...freshFriars(),
     ...freshRoamers(),
     ...freshThrone(),
+    ...freshIntrigue(),
+    ...freshTable(),
     ...freshPlague(),
     ...freshDiet(),
     ...freshFaith(),
@@ -2078,6 +2100,8 @@ export interface TribeView {
   friars: boolean;
   roam: RoamView;
   throne: ThroneView;
+  intrigue: IntrigueView;
+  table: TableView;
   rooms: number;
   /** Ses moines, ses reliques, ses pèlerins. */
   cloister: CloisterView;
@@ -2233,6 +2257,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       friars: false,
       roam: NO_ROAM,
       throne: NO_THRONE,
+      intrigue: NO_INTRIGUE,
+      table: NO_TABLE,
       rooms: 0,
       cloister: NO_CLOISTER,
       estates: NO_ESTATES,
@@ -2273,6 +2299,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.friars = t.friars;
     v2.roam = roamView(p, t);
     v2.throne = throneView(p, t);
+    v2.intrigue = intrigueView(p, t);
+    v2.table = tableView(t);
     v2.rooms = t.rooms;
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);

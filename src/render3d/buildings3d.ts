@@ -94,7 +94,7 @@ export class Buildings3D {
           '#include <begin_vertex>',
           `#include <begin_vertex>
           float slot = aInfo.w;
-          vTint = slot < 0.5 ? iTint0.rgb : slot < 1.5 ? iTint1.rgb : slot < 2.5 ? iTint2.rgb : slot < 3.5 ? iTint3.rgb : slot < 4.5 ? iTint4.rgb : slot < 5.5 ? iTint5.rgb : slot < 6.5 ? vec3(0.012, 0.007, 0.004) : vec3(0.76, 0.68, 0.53);
+          vTint = slot < 0.5 ? iTint0.rgb : slot < 1.5 ? iTint1.rgb : slot < 2.5 ? iTint2.rgb : slot < 3.5 ? iTint3.rgb : slot < 4.5 ? iTint4.rgb : slot < 5.5 ? iTint5.rgb : slot < 6.5 ? vec3(0.012, 0.007, 0.004) : slot < 7.5 ? vec3(0.76, 0.68, 0.53) : vec3(0.11, 0.2, 0.036);
           vTrim = iTint${Tint.Trim}.rgb;
           vTex = aInfo.xy;
           // Le motif est celui de la tribu.
@@ -157,4 +157,4 @@ export class Buildings3D {
 }
 
 // Une teinte ajoutée sans prévoir sa place dans le shader se verrait tout de suite.
-if (TINT_COUNT !== TINTS.length + 2) throw new Error('teintes et shader des bâtiments désaccordés');
+if (TINT_COUNT !== TINTS.length + 3) throw new Error('teintes et shader des bâtiments désaccordés');

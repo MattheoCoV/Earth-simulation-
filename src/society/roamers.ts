@@ -6,6 +6,7 @@ import type { Chronicle } from '../events/chronicle';
 import { KNOWS, skill, type Skill } from '../mind/learning';
 import type { World } from '../world/world';
 import { isFree } from './bondage';
+import { lurk, received, reported } from './intrigue';
 import { atWar, remember } from './diplomacy';
 import { isVillage } from './cohesion';
 import { adopt, songsOf } from './epics';
@@ -35,7 +36,7 @@ const TOWNS = 6;
 
 export interface Roamer {
   who: number;
-  kind: 'voyageur' | 'poete';
+  kind: 'voyageur' | 'poete' | 'ambassadeur' | 'espion';
   /** Où il est (tribu), et où il va (-1 : il s'est arrêté). */
   at: number;
   to: number;
@@ -110,6 +111,9 @@ function dry(world: World, A: Tribe, B: Tribe): boolean {
   for (let k = 0; k <= n; k++) if (world.elevation[Math.floor(A.campY + (dy * k) / n) * W + Math.floor((((A.campX + (dx * k) / n) % W) + W) % W)] < 0) return false;
   return true;
 }
+export const neighbours = (p: People, t: Tribe, world: World) => roads(p, t, world);
+/** Ceux qui n'ont qu'une ville à voir (voir intrigue.ts). */
+const errand = (r: Roamer) => r.kind === 'ambassadeur' || r.kind === 'espion';
 const roads = (p: People, t: Tribe, world: World) => markets(p, t).filter(([o]) => !o.pest && o.besieged < 0 && dry(world, t, o)).map(([o]) => o);
 
 function leave(p: People, t: Tribe, world: World, W: number, rng: Rng, chronicle: Chronicle, tick: number): void {
@@ -131,12 +135,13 @@ function leave(p: People, t: Tribe, world: World, W: number, rng: Rng, chronicle
 }
 
 /** En a-t-on assez vu ? */
-const full = (p: People, r: Roamer, tick: number) => r.seen.length > TOWNS || tick - r.left > (r.kind === 'poete' ? 5 : 12) * YEAR || p.age[r.who] > 58;
+const full = (p: People, r: Roamer, tick: number) => (errand(r) && r.seen.length > 1) || r.seen.length > TOWNS || tick - r.left > (r.kind === 'poete' ? 5 : 12) * YEAR || p.age[r.who] > 58;
 
 /** Une journée de sa route ; faux quand elle est finie. */
 function step(p: People, t: Tribe, r: Roamer, world: World, rng: Rng, chronicle: Chronicle, tick: number): boolean {
   const i = r.who, W = world.width;
   if (!p.alive[i] || p.tribe[i] !== t.id || p.army[i] >= 0) return false;
+  if (r.to < 0 && errand(r) && !lurk(p, t, p.tribes[r.at], r, rng, chronicle, tick)) return false;
   if (r.to >= 0) {
     const T = p.tribes[r.to];
     // La ville n'est plus là, ou l'on s'y bat : on fait demi-tour.
@@ -148,7 +153,7 @@ function step(p: People, t: Tribe, r: Roamer, world: World, rng: Rng, chronicle:
     if (dist(p.x[i], p.y[i], T.campX, T.campY, W) > 0.4) return true;
     r.at = r.to;
     r.to = -1;
-    r.until = tick + (r.kind === 'poete' ? 15 + rng.int(75) : 40 + rng.int(200)) * TICKS_PER_DAY;
+    r.until = tick + (r.kind === 'ambassadeur' ? 10 + rng.int(20) : r.kind === 'espion' ? 200 + rng.int(300) : r.kind === 'poete' ? 15 + rng.int(75) : 40 + rng.int(200)) * TICKS_PER_DAY;
     // Chez soi : on repart par une autre porte tant qu'il reste des villes à voir, sinon c'est fini.
     if (T === t && (r.back || full(p, r, tick) || !roads(p, t, world).some((o) => !r.seen.includes(o.id) && !atWar(t, o)))) return comeHome(p, t, r, chronicle, tick, rng);
     if (!r.seen.includes(T.id)) {
@@ -175,6 +180,7 @@ function step(p: People, t: Tribe, r: Roamer, world: World, rng: Rng, chronicle:
 
 function arrive(p: People, t: Tribe, T: Tribe, r: Roamer, rng: Rng, chronicle: Chronicle, tick: number): void {
   const i = r.who;
+  if (errand(r)) return received(p, t, T, r, rng, chronicle, tick);
   if (r.kind === 'poete') {
     // Ce que l'on chante dans une cour se fredonne le lendemain dans la rue.
     const song = songsOf(p, t).find((e) => !e.sung[T.id]);
@@ -195,18 +201,16 @@ function arrive(p: People, t: Tribe, T: Tribe, r: Roamer, rng: Rng, chronicle: C
 function comeHome(p: People, t: Tribe, r: Roamer, chronicle: Chronicle, tick: number, rng: Rng): boolean {
   const i = r.who, n = r.seen.length - 1, years = Math.max(1, Math.round((tick - r.left) / YEAR)), long = years > 1 ? `${years} ans` : 'un an';
   if (n < 1) return false;
+  if (errand(r)) {
+    reported(p, t, r, chronicle, tick);
+    return false;
+  }
   if (r.kind === 'poete') {
     honor(p, i, 0.3 + 0.15 * n, 'a chanté dans toutes les cours');
     if (n >= 3) chronicle.add(tick, `${p.names[i]} rentre à ${nameOf(t)} avec un manteau neuf, après avoir chanté dans ${n} cours. ${him(p, i, 'Il', 'Elle')} sait maintenant tout des autres seigneurs, et le garde pour ${him(p, i, 'lui', 'elle')}, contre un bon dîner.`, t.id);
     return false;
   }
-  // Un savoir vu de ses yeux, et montré à deux ou trois autres.
-  const got = r.learned.filter((s) => !t.found.includes(s as Tribe['found'][number])), pupils = (p.members[t.id] ?? []).filter((j) => j !== i && p.alive[j] && p.age[j] >= 14 && p.age[j] < 40 && p.curiosity[j] > 0.5).slice(0, 3);
-  for (const s of got) {
-    const k = skill(p, s as Skill);
-    k[i] = Math.max(k[i], 0.8);
-    for (const j of pupils) k[j] = Math.max(k[j], KNOWS + 0.1);
-  }
+  const got = r.learned.filter((s) => !t.found.includes(s as Tribe['found'][number])), pupils = teachHome(p, t, r);
   if (n < 3) return false;
   const first = !p.tribes.some((o) => o.travels > 0);
   t.travels++;
@@ -216,6 +220,18 @@ function comeHome(p: People, t: Tribe, r: Roamer, chronicle: Chronicle, tick: nu
   for (const j of pupils) p.curiosity[j] = Math.min(1, p.curiosity[j] + 0.1);
   chronicle.add(tick, `${p.names[i]} rentre à ${nameOf(t)} après ${long} et ${n} villes. Son chien ne ${him(p, i, 'le', 'la')} reconnaît pas. ${him(p, i, 'Il', 'Elle')} dicte tout à un scribe, et l’on n’en croit que la moitié${got.length ? ` ; mais ce qu’${him(p, i, 'il', 'elle')} montre de ses mains, on est bien obligé d’y croire` : ''}${first ? '. C’est le premier livre de voyage' : rng.chance(0.5) ? '. Des enfants jouent déjà à partir' : ''}.`, t.id);
   return false;
+}
+
+/** Un savoir vu de ses yeux, et montré à deux ou trois autres. */
+export function teachHome(p: People, t: Tribe, r: Roamer): number[] {
+  const i = r.who, pupils = (p.members[t.id] ?? []).filter((j) => j !== i && p.alive[j] && p.age[j] >= 14 && p.age[j] < 40 && p.curiosity[j] > 0.5).slice(0, 3);
+  for (const s of r.learned) {
+    if (t.found.includes(s as Tribe['found'][number])) continue;
+    const k = skill(p, s as Skill);
+    k[i] = Math.max(k[i], 0.8);
+    for (const j of pupils) k[j] = Math.max(k[j], KNOWS + 0.1);
+  }
+  return pupils;
 }
 
 // --- Les mystères ---
@@ -338,13 +354,13 @@ export function apartHour(p: People, i: number, t: Tribe, W: number, tick: numbe
     const T = p.tribes[r.to];
     if (day) walk(p, i, T.campX, T.campY, PACE * hours, W);
     p.action[i] = day ? Action.Explore : Action.Sleep;
-    p.reason[i] = !day ? 'dort au bord de la route, la tête sur son sac' : r.back && T === t ? `rentre enfin à ${nameOf(t)}` : r.kind === 'poete' ? `marche vers ${nameOf(T)}, un luth sur le dos, en cherchant une rime` : `marche vers ${nameOf(T)}, pour voir ce qu’il y a après`;
+    p.reason[i] = !day ? 'dort au bord de la route, la tête sur son sac' : r.back && T === t ? `rentre enfin à ${nameOf(t)}` : r.kind === 'ambassadeur' ? `marche vers ${nameOf(T)}, avec des coffres et un ours` : r.kind === 'espion' ? `marche vers ${nameOf(T)}, en vendant des aiguilles` : r.kind === 'poete' ? `marche vers ${nameOf(T)}, un luth sur le dos, en cherchant une rime` : `marche vers ${nameOf(T)}, pour voir ce qu’il y a après`;
     return;
   }
   const a = i * 2.4 + Math.floor(tick / 6) * 0.7;
   walk(p, i, at.campX + Math.cos(a) * 0.14, at.campY + Math.sin(a) * 0.11, 0.1 * hours, W);
   p.action[i] = day || (r.kind === 'poete' && hour < 23) ? Action.Socialize : Action.Sleep;
-  p.reason[i] = p.action[i] === Action.Sleep ? `dort chez des inconnus, à ${nameOf(at)}` : r.kind === 'poete' ? `chante pour la cour de ${nameOf(at)}` : `regarde tout, à ${nameOf(at)}, et pose trop de questions`;
+  p.reason[i] = p.action[i] === Action.Sleep ? `dort chez des inconnus, à ${nameOf(at)}` : r.kind === 'ambassadeur' ? `parle au nom des siens, à ${nameOf(at)}` : r.kind === 'espion' ? `vend des aiguilles à ${nameOf(at)}, et regarde travailler les autres` : r.kind === 'poete' ? `chante pour la cour de ${nameOf(at)}` : `regarde tout, à ${nameOf(at)}, et pose trop de questions`;
 }
 
 // --- Pour l'affichage ---

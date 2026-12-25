@@ -1,7 +1,7 @@
 import type { SUBURB_FORMS } from '../society/monuments';
 import { Mat, type Tint } from './materials';
 import { battlements, column, ring, stairs, tower, wall } from './monument-shapes';
-import { B, C, D, O, P, R, S, T, W, type Shape } from './shape';
+import { B, C, D, G, O, P, R, S, T, W, type Shape } from './shape';
 
 /** Les bâtiments des faubourgs (voir society/suburb.ts), une forme par façon de faire. Mêmes règles que les monuments. */
 export type SuburbForm = (typeof SUBURB_FORMS)[number];
@@ -20,6 +20,17 @@ const pavilion = (s: Shape, x: number, z: number, w: number, d: number, h: numbe
 };
 const house = (w: number, d: number, h: number, roof: number, mat = Mat.Planks) => S().box(0, 0, 0, w, h, d, P, Mat.Stone).gable(0, h, 0, w + 0.14, d + 0.12, roof, R, mat, { end: [P, Mat.Stone] });
 const stall = (s: Shape, x: number, z: number, tint: Tint) => s.box(x, 0, z, 0.2, 0.1, 0.12, B, Mat.Planks).box(x - 0.04, 0.1, z, 0.08, 0.05, 0.07, tint, Mat.Plain).box(x + 0.05, 0.1, z, 0.06, 0.04, 0.07, O, Mat.Plain);
+
+const k0 = (x: number) => Math.round(x * 10) % 2 === 0;
+/** Une perche entre deux fourches, et du poisson ouvert qui pend. */
+const fishRack = (s: Shape, x: number, z: number, w: number) => {
+  for (const e of [-1, 1]) s.pole([x + e * w * 0.5, 0, z - 0.07], [x + e * w * 0.5, 0.36, z], 0.016).pole([x + e * w * 0.5, 0, z + 0.07], [x + e * w * 0.5, 0.36, z], 0.016);
+  for (const y of [0.2, 0.34]) {
+    s.pole([x - w * 0.5, y, z], [x + w * 0.5, y, z], 0.01);
+    for (let k = 0; k < Math.round(w * 11); k++) s.frustum(x - w * 0.46 + k * 0.088, y - 0.1, z, 0.018, 0.1, 0.012, 0.046, 0.014, k % 4 ? O : P, Mat.Plain);
+  }
+  return s;
+};
 
 export const SUBURB: Record<string, () => Shape> = {
   // --- Vendre à l'abri ---
@@ -298,7 +309,7 @@ export const SUBURB: Record<string, () => Shape> = {
     const s = house(1.0, 0.4, 0.3, 0.32, Mat.Thatch).move(-0.12, 0, -0.42);
     for (let k = 0; k < 4; k++) s.door(-0.5 + k * 0.25, 0, -0.215, 0.1, 0.2, B);
     for (const [x, z, w, d] of [[0, -0.76, 1.8, 0.05], [-0.9, 0, 0.05, 1.5], [0.9, 0, 0.05, 1.5], [-0.55, 0.76, 0.75, 0.05], [0.55, 0.76, 0.75, 0.05]]) s.box(x, 0, z, w, 0.16, d, P, Mat.Stone);
-    for (const [x, z] of [[-0.55, 0.12], [-0.55, 0.44], [-0.1, 0.12], [-0.1, 0.44]]) for (let n = 0; n < 4; n++) s.box(x - 0.13 + n * 0.085, 0, z, 0.045, 0.05 + 0.025 * (n % 2), 0.2, C, Mat.Plain);
+    for (const [x, z] of [[-0.55, 0.12], [-0.55, 0.44], [-0.1, 0.12], [-0.1, 0.44]]) for (let n = 0; n < 4; n++) s.box(x - 0.13 + n * 0.085, 0, z, 0.045, 0.05 + 0.025 * (n % 2), 0.2, G, Mat.Plain);
     s.drum(0.46, 0, 0.18, 0.12, 0.13, 10, P, Mat.Stone).drum(0.46, 0.131, 0.18, 0.085, 0.004, 10, T, Mat.Plain);
     return s.pole([0.24, 0, 0.7], [0.24, 0.48, 0.7], 0.025).pole([0.24, 0.46, 0.7], [0.4, 0.46, 0.7], 0.018).lathe(0.37, 0.33, 0.7, [[0.05, 0], [0.035, 0.06], [0, 0.1]], 8, O, Mat.Plain);
   },
@@ -358,6 +369,54 @@ export const SUBURB: Record<string, () => Shape> = {
       s.pole([x, 0.3, z], [x + 0.12, 0.17, z + 0.1], 0.009, O);
     }
     for (let k = 0; k < 5; k++) s.lathe(-0.62 + k * 0.17, 0, 0.42 + 0.05 * (k % 2), [[0.04, 0], [0.065, 0.07], [0.03, 0.13], [0.04, 0.15]], 8, k % 2 ? T : W, Mat.Plain);
+    return s;
+  },
+  // --- Boire, et garder pour l'hiver ---
+  taverne: () => {
+    // Une maison basse et large, sa branche verte au bout d'une perche, des tonneaux, et des tables dehors.
+    const s = S().box(0, 0, -0.3, 1.24, 0.12, 0.66, P, Mat.Stone).box(0, 0.12, -0.3, 1.2, 0.28, 0.62, W, Mat.Daub);
+    for (const x of [-0.58, -0.2, 0.2, 0.58]) s.pole([x, 0.1, 0.018], [x, 0.42, 0.018], 0.022);
+    s.add(S().gable(0.3, 0.4, 0, 0.8, 1.34, 0.42, R, Mat.Thatch, { end: [W, Mat.Daub] }).turn()).door(0, 0, 0.02, 0.18, 0.32, B);
+    for (const x of [-0.4, 0.4]) pane(s, x, 0.18, 0.015, 0.16, 0.13).box(x, 0.16, 0.035, 0.2, 0.02, 0.04, B, Mat.Planks);
+    s.box(0.44, 0.5, -0.42, 0.15, 0.5, 0.15, P, Mat.Stone);
+    // La branche verte, l'enseigne des tavernes.
+    s.pole([0.14, 0.44, 0.02], [0.2, 0.56, 0.36], 0.012);
+    for (let k = 0; k < 6; k++) s.dome(0.2 + 0.045 * Math.cos(k * 1.05), 0.47 + 0.03 * (k % 3), 0.35 + 0.045 * Math.sin(k * 1.05), 0.05, 0.06, 6, G, Mat.Plain, 2);
+    for (const [x, z] of [[-0.42, 0.42], [0.46, 0.5], [0.02, 0.74]]) {
+      s.box(x, 0.13, z, 0.32, 0.025, 0.14, B, Mat.Planks).box(x - 0.12, 0, z, 0.025, 0.13, 0.1, B, Mat.Plain).box(x + 0.12, 0, z, 0.025, 0.13, 0.1, B, Mat.Plain);
+      for (const e of [-1, 1]) s.box(x, 0.06, z + e * 0.13, 0.32, 0.02, 0.05, B, Mat.Planks);
+      s.drum(x - 0.06, 0.155, z, 0.018, 0.04, 6, O, Mat.Plain).drum(x + 0.07, 0.155, z + 0.03, 0.018, 0.04, 6, O, Mat.Plain);
+    }
+    for (const [x, z, y] of [[-0.78, -0.12, 0], [-0.78, 0.1, 0], [-0.78, -0.01, 0.2]]) s.lathe(x, y, z, [[0.075, 0], [0.1, 0.1], [0.075, 0.2], [0, 0.2]], 9, B, Mat.Planks);
+    return s;
+  },
+  paillote: () => {
+    // Un grand toit de paille sans murs, des jarres enterrées, des nattes.
+    const s = S().drum(0, 0, 0, 0.78, 0.04, 16, W, Mat.Daub);
+    ring(8, 0.6, (x, z) => s.pole([x, 0.04, z], [x, 0.44, z], 0.026));
+    s.cone(0, 0.42, 0, 0.84, 0.56, 16, R, Mat.Thatch).pole([0, 0.9, 0], [0, 1.08, 0], 0.02);
+    for (let k = 0; k < 5; k++) s.lathe(-0.2 + k * 0.1, 0.04, -0.1 + 0.05 * (k % 2), [[0.05, 0], [0.055, 0.05], [0.03, 0.09], [0.038, 0.11]], 8, T, Mat.Plain);
+    ring(7, 0.44, (x, z) => s.box(x, 0.04, z, 0.17, 0.012, 0.13, k0(x) ? O : T, Mat.Motif0));
+    for (const [x, z] of [[0.86, 0.3], [0.94, 0.12], [-0.9, 0.24]]) s.lathe(x, 0, z, [[0.06, 0], [0.09, 0.09], [0.04, 0.17], [0.05, 0.2]], 9, W, Mat.Daub);
+    return s;
+  },
+  saurisserie: () => {
+    // Une grange haute aux volets ouverts : dedans, des rangs de poissons ; la fumée sort par le faîte. Des tonneaux devant.
+    const s = S().box(-0.14, 0, -0.16, 1.0, 0.14, 0.76, P, Mat.Stone).box(-0.14, 0.14, -0.16, 0.96, 0.52, 0.72, B, Mat.Planks);
+    s.add(S().gable(0.16, 0.66, 0, 0.92, 1.1, 0.44, R, Mat.Planks, { end: [B, Mat.Planks] }).turn().move(-0.14, 0, 0)).box(-0.14, 1.06, -0.16, 0.5, 0.12, 0.14, B, Mat.Planks).frustum(-0.14, 1.18, -0.16, 0.58, 0.08, 0.22, 0.5, 0.02, R, Mat.Planks);
+    s.door(-0.14, 0, 0.21, 0.2, 0.34, B);
+    for (const x of [-0.46, 0.18]) {
+      pane(s, x, 0.24, 0.205, 0.22, 0.34);
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) s.frustum(x - 0.075 + k * 0.05, 0.27 + r * 0.1, 0.222, 0.014, 0.07, 0.012, 0.024, 0.012, O, Mat.Plain);
+    }
+    for (const [x, z, y] of [[0.56, 0.3, 0], [0.76, 0.24, 0], [0.62, 0.5, 0], [0.82, 0.46, 0], [0.68, 0.36, 0.2]]) s.lathe(x, y, z, [[0.075, 0], [0.095, 0.1], [0.075, 0.2], [0, 0.2]], 9, B, Mat.Planks);
+    return fishRack(s, -0.35, 0.66, 0.8);
+  },
+  claies: () => {
+    const s = S();
+    for (const z of [-0.6, -0.2, 0.2, 0.6]) fishRack(s, -0.2, z, 1.2);
+    s.box(0.72, 0, -0.3, 0.42, 0.26, 0.42, W, Mat.Daub).frustum(0.72, 0.26, -0.3, 0.6, 0.22, 0.6, 0.1, 0.1, R, Mat.Leaf).door(0.72, 0, -0.085, 0.14, 0.2);
+    for (const [x, z] of [[0.62, 0.22], [0.82, 0.3], [0.7, 0.44]]) s.lathe(x, 0, z, [[0.08, 0], [0.1, 0.08], [0.09, 0.13], [0, 0.13]], 9, B, Mat.Leaf);
     return s;
   },
   // --- Le temps et les livres ---

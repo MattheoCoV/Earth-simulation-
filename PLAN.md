@@ -466,6 +466,14 @@ Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan]
     - **Justice** : [le fer rouge](https://en.wikipedia.org/wiki/Trial_by_ordeal), puis douze voisins qui jurent. **Bouffon** : il peut faire baisser l'impôt, ou perdre sa place.
     - **Relique volée** : les villes de même foi peuvent partir ensemble la reprendre.
     - Nouveaux bâtiments, deux formes chacun selon le pays : maison des lépreux, banque, tour de l'alchimiste. Durées et chances sont des choix du jeu.
+81. **Ce qui se dit à voix basse** (`society/intrigue.ts`). Demande de Mat du 25/12 : « Continue ».
+    - **Ambassadeurs** : ils marchent jusqu'à l'autre cour avec des cadeaux, bien reçus ou humiliés selon l'hôte et le passé. **Espions** : des mois chez le voisin pour rapporter un savoir, comme [les moines aux œufs de vers à soie](https://en.wikipedia.org/wiki/Smuggling_of_silkworm_eggs_into_the_East_Roman_Empire), ou la corde.
+    - **Complots** : une personne ambitieuse, des amis recrutés un par un, des langues trop longues. Poison, pardon ou exécution. Ensuite, un **goûteur** mange avant le prince.
+82. **La table et la terre** (`society/table.ts`).
+    - **Vignes** : des années avant de boire, un gel de printemps qui en détruit une partie, une cuve devant la porte à la vendange. **Tavernes** : une personne sur cinq y passe la soirée.
+    - **Poisson gardé** au sel ou à la fumée dans les ports, ouvert quand le grain manque.
+    - **Grand compte** : un roi fait compter ses terres, une fois par règne ([le Domesday Book](https://EN.wikipedia.com/wiki/Domesday)).
+    - Défaut corrigé : une ville de plaine très basse (moins de 12 m) n'avait ni champs, ni fermes, ni ateliers dessinés autour d'elle. Les villes serrées cherchent aussi un peu plus loin.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 

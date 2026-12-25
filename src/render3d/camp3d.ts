@@ -426,6 +426,7 @@ export class Camp3D {
         const n = Math.max(1, Math.min(6, Math.round((t.grain / Math.max(1, t.population)) * 6)));
         for (let b = 0; b < n; b++) place(this.basket, x + BASKETS[0] + (b % 3) * 0.021, y + BASKETS[1] + Math.floor(b / 3) * 0.02, 0.018, 0.018, 0.018, b);
       }
+      if (t.table.picking) build('cuve', x + stageOf(t)[0], y + stageOf(t)[1], size * 0.8, 0);
       if (t.roam.play) {
         const [px, py] = stageOf(t);
         build('mysteres', x + px, y + py, size * 1.5, 0);

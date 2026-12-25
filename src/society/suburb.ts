@@ -2,6 +2,8 @@ import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
+import { enjoys } from './goods';
+import { cures } from './table';
 import { isVillage } from './cohesion';
 import type { MonumentForm } from './monuments';
 import { Job, countJob } from './trades';
@@ -43,7 +45,7 @@ interface Wish {
   then: string;
 }
 
-function wishes(p: People, t: Tribe): Wish[] {
+function wishes(p: People, world: World, t: Tribe): Wish[] {
   const out: Wish[] = [], n = t.population, place = nameOf(t);
   const roads = Object.values(t.roads).filter((r) => r > 0.25).length;
   if (n >= 110 && t.market >= 0.4 && (t.fairs > 0 || t.guilds.length > 0 || countJob(p, t, Job.Merchant) >= 3))
@@ -67,6 +69,10 @@ function wishes(p: People, t: Tribe): Wish[] {
     out.push({ kind: 'leproserie', want: 0.8, first: `On ne peut pas les laisser dormir contre le mur. ${place} bâtit pour ses lépreux une maison à l’écart, avec un puits, un jardin, et des voisins qui ont la même cloche.`, then: `Les lépreux de ${place} ont maintenant une maison à eux.` });
   if (t.bank) out.push({ kind: 'banque', want: 0.8, first: `Les banquiers de ${place} quittent leur banc pour une maison. Les barreaux sont pour les voleurs, les fauteuils pour les rois.`, then: `Les banquiers de ${place} ont maintenant leur maison.` });
   if (t.alchemist >= 0) out.push({ kind: 'laboratoire', want: 0.8, first: `Les voisins se plaignent de l’odeur : l’alchimiste de ${place} travaillera maintenant à l’écart, dans une tour qui supporte le feu.`, then: `L’alchimiste de ${place} a maintenant ses fourneaux, un peu plus loin des toits de paille.` });
+  if (n >= 90 && t.found.includes('iron') && t.market >= 0.2 && (enjoys(t, 'bière') || enjoys(t, 'vin')))
+    out.push({ kind: 'taverne', want: 0.7, first: `Une veuve de ${place} vend sa bière par la fenêtre, puis met un banc, puis un toit sur le banc. C’est la première taverne, et l’on y est déjà venu quatre fois chercher quelqu’un.`, then: `${place} a maintenant sa taverne. On y parle surtout de ceux qui ne sont pas là.` });
+  if (n >= 80 && cures(t, world))
+    out.push({ kind: 'saurisserie', want: 0.8, first: `Un poisson pourrit en trois jours. À ${place}, on en pend des milliers dans la fumée, on les couche dans des tonneaux, et l’hiver n’a plus la même figure.`, then: `${place} garde maintenant son poisson pour l’hiver, et cela se sent de loin.` });
   return out;
 }
 
@@ -78,7 +84,7 @@ export function dailySuburb(p: People, world: World, rng: Rng, chronicle: Chroni
     const mine = p.monuments.filter((m) => m.tribe === t.id && !m.ruin && KINDS.has(m.kind as SuburbKind));
     for (const m of mine) if (m.built >= 1) use(p, t, m.kind as SuburbKind);
     if (t.yard >= 0 || t.besieged >= 0 || t.atWar.length || t.hall < 0.7 || t.grain < 12 * t.population || mine.length >= Math.floor(t.population / PER_HOUSE)) continue;
-    const w = wishes(p, t).filter((o) => !worksOf(p, t, o.kind).length);
+    const w = wishes(p, world, t).filter((o) => !worksOf(p, t, o.kind).length);
     if (!w.length || !rng.chance(0.12)) continue;
     let pick = w[0], top = 0;
     for (const o of w) {
@@ -89,7 +95,7 @@ export function dailySuburb(p: People, world: World, rng: Rng, chronicle: Chroni
     beginWork(p, world, t, pick.kind, (what) => `${what} de ${nameOf(t)}`, upper(before ? pick.then : `${pick.first} ${FIRST[form] ?? ''}`.trim()), chronicle, tick);
   }
 }
-const KINDS: ReadonlySet<SuburbKind> = new Set(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'leproserie', 'banque', 'laboratoire']);
+const KINDS: ReadonlySet<SuburbKind> = new Set(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'leproserie', 'banque', 'laboratoire', 'taverne', 'saurisserie']);
 /** Ce que l'on voit, la première fois. */
 const FIRST: Partial<Record<MonumentForm, string>> = {
   caravanserail: 'Une seule porte, assez haute pour un chameau chargé, et on la ferme le soir.',
@@ -123,6 +129,9 @@ function use(p: People, t: Tribe, kind: SuburbKind): void {
       break;
     case 'imprimerie':
       t.silver += 0.008 * t.population;
+      break;
+    case 'taverne':
+      for (const i of folk) if (p.age[i] >= 16) (p.loneliness[i] *= 0.7), (p.boredom[i] *= 0.7);
       break;
     case 'banque':
       if (t.bank) t.silver += 0.01 * t.population * t.market;

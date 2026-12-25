@@ -347,6 +347,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
         items.push({ y: my + wheelSpot(m.rot, MILL_SIZE)[1] * z, draw: () => drawWheel(ctx, mx, my, MILL_SIZE * z, m.rot, wheelTurn(t, s.time)) });
       }
       if (t.mill.beast) items.push({ y: sy + BEAST_MILL[1] * z, draw: () => drawBeastMill(ctx, sx + BEAST_MILL[0] * z, sy + BEAST_MILL[1] * z, z, beastTurn(t, s.time)) });
+      if (t.table.picking) stand('cuve', ...stageOf(t), size * 0.8, 0);
       if (t.roam.play) stand('mysteres', ...stageOf(t), size * 1.5, 0);
       for (const w of wallParts(t, plan)) stand(w.kind, w.x, w.y, w.size, w.rot);
       if (t.food > 0.05 && t.dries) items.push({ y: sy + RACK[1] * z, draw: () => rack(ctx, sx + RACK[0] * z, sy + RACK[1] * z, z, t) });
