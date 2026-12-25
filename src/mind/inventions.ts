@@ -73,7 +73,7 @@ const coast = (c: Ctx) => {
 };
 
 /** Job.Potter, Job.Smith et Job.Sailor (voir trades.ts). */
-const POTTER = 2, SMITH = 3, SAILOR = 7, SCRIBE = 6, SCHOLAR = 11, KNIGHT = 12, MONK = 13;
+const POTTER = 2, SMITH = 3, SAILOR = 7, SOLDIER = 8, SCRIBE = 6, SCHOLAR = 11, KNIGHT = 12, MONK = 13;
 const metal = (c: Ctx) => c.tribe.found.includes('copper') || c.tribe.found.includes('bronze') || c.tribe.found.includes('iron');
 const knownHere = (c: Ctx, s: Invention) => c.tribe.found.includes(s);
 /** Une cité, ou des gens qui écrivent : assez de monde et de loisir pour changer une façon de labourer vieille de mille ans. */
@@ -692,6 +692,107 @@ export const INVENTIONS: Def[] = [
     first: (w, t) => `Un sceau laisse toujours la même marque. ${w} grave une page entière à l'envers, l'encre, y pose une feuille et appuie. Puis une autre feuille, et une autre. Avant la nuit, la tribu ${t} a cent fois la même page, et les copistes se regardent sans rien dire.`,
     lost: 'imprimer',
   },
+  {
+    id: 'matchlock',
+    verb: 'faire des arquebuses',
+    thing: 'des arquebuses',
+    needs: ['powder'],
+    during: ['Work', 'Defend', 'Besiege'],
+    // Le bâton à feu demande trois mains : une pour tenir, une pour viser, une pour la braise. Il faut un forgeron, ou quelqu'un qui en a assez de rater.
+    where: (c) => (c.tribe.city && c.tribe.age >= 8 ? 1 : 0) * (c.tribe.kit.guns >= 3 ? 1 : 0.15) * (c.p.job[c.i] === SMITH ? 1 : c.p.army[c.i] >= 0 ? 0.5 : 0.02) * (c.tribe.atWar.length ? 1.5 : 0.7),
+    rate: 1.8e-05,
+    deed: 'a donné une détente au bâton à feu',
+    first: (w, t) => `${w} fixe la mèche allumée au bout d'une petite pièce courbe : on presse du doigt, elle tombe dans la poudre, et les deux mains restent sur l'arme. Avec une crosse contre l'épaule, on vise enfin. La tribu ${t} a ses premières arquebuses.`,
+    lost: 'faire des arquebuses',
+  },
+  {
+    id: 'salvo',
+    verb: 'tirer par rangs',
+    thing: 'le feu roulant',
+    needs: ['matchlock'],
+    during: ['Fight', 'Defend', 'Besiege', 'Work'],
+    // Recharger prend une minute, et un cheval en met moins. Il faut des soldats qui s'exercent ensemble tous les jours.
+    where: (c) => (c.tribe.kit.arquebuses + c.tribe.kit.muskets >= 6 || c.p.armies.some((a) => a.tribe === c.tribe.id && a.kit.arquebuses + a.kit.muskets >= 6) ? 1 : 0) * (c.p.army[c.i] >= 0 ? 1 : c.p.job[c.i] === SOLDIER ? 0.4 : 0) * (c.tribe.standing ? 2 : 1),
+    rate: 5e-06,
+    deed: 'a appris aux siens à tirer l’un après l’autre',
+    first: (w, t) => `Une minute pour recharger, c'est long quand l'ennemi court. ${w} met ses tireurs sur plusieurs rangs : le premier tire, fait demi-tour, passe derrière et recharge pendant que le deuxième tire. On répète cela jusqu'à en rêver. Dans la tribu ${t}, le feu ne s'arrête plus.`,
+    lost: 'tirer par rangs',
+  },
+  {
+    id: 'wheellock',
+    verb: 'faire des pistolets',
+    thing: 'des pistolets à rouet',
+    needs: ['matchlock', 'clock'],
+    during: ['Work'],
+    // Un ressort et une roue dentée : c'est un travail d'horloger.
+    where: (c) => (c.p.job[c.i] === SMITH ? 1 : 0) * (c.tribe.city && c.tribe.silver > 0.5 * c.tribe.population ? 1 : 0.1),
+    rate: 4e-06,
+    deed: 'a caché le feu dans une roue',
+    first: (w, t) => `Une petite roue d'horloge, un ressort, un éclat de pyrite : ${w} presse, la roue tourne, une étincelle saute. Plus de mèche qui s'éteint sous la pluie ni qui brille la nuit. La tribu ${t} a des pistolets, assez courts pour être cachés sous un manteau.`,
+    lost: 'monter des platines à rouet',
+  },
+  {
+    id: 'musket',
+    verb: 'faire des mousquets',
+    thing: 'des mousquets',
+    needs: ['matchlock', 'pike'],
+    during: ['Work'],
+    where: (c) => (c.p.job[c.i] === SMITH ? 1 : 0) * (c.tribe.kit.arquebuses >= 8 ? 1 : 0.1) * (c.tribe.atWar.length || c.tick - c.tribe.attackedAt < 24 * 360 * 20 ? 1 : 0.4),
+    rate: 5e-06,
+    deed: 'a forgé le premier mousquet',
+    first: (w, t) => `Un canon plus long, une balle deux fois plus lourde, et une fourche plantée en terre pour porter le tout. ${w} tire sur la meilleure armure de la tribu ${t}, à cent pas. On voit le jour à travers : c'est le mousquet.`,
+    lost: 'faire des mousquets',
+  },
+  {
+    id: 'caravel',
+    verb: 'bâtir des caravelles',
+    thing: 'des caravelles',
+    needs: ['sail', 'iron'],
+    during: ['Work', 'Idle'],
+    // Un port qui vit de ses navires, des marins qui connaissent le nord, et l'envie d'aller plus loin que la dernière côte connue.
+    where: (c) => (c.tribe.city && c.tribe.port >= 0.7 && c.tribe.age >= 8 && c.tribe.population >= 130 ? Math.min(1, 0.2 + 0.1 * c.tribe.ships) : 0) * (knownHere(c, 'compass') ? 1 : 0.1) * (c.p.job[c.i] === SAILOR ? 1 : 0.05),
+    rate: 5e-06,
+    deed: 'a dessiné la première caravelle',
+    first: (w, t) => `Une voile carrée ne sait aller que là où va le vent. ${w} en taille une en triangle, sur une coque ronde faite de planches clouées sur des côtes, et le navire remonte presque contre la brise. S'il peut revenir de n'importe où, il peut aller n'importe où : la tribu ${t} a ses caravelles.`,
+    lost: 'bâtir des caravelles',
+  },
+  {
+    id: 'gunport',
+    verb: 'armer des galions',
+    thing: 'des navires à canons',
+    needs: ['caravel', 'powder'],
+    during: ['Work'],
+    where: (c) => (c.p.job[c.i] === SAILOR || c.p.job[c.i] === SMITH ? 1 : 0) * (c.tribe.city && c.tribe.ships >= 3 ? 1 : 0) * (c.tribe.kit.cannons >= 1 ? 1 : 0.1),
+    rate: 2e-06,
+    deed: 'a percé des fenêtres pour les canons',
+    first: (w, t) => `Un canon posé sur le pont fait verser le navire. ${w} les descend tout en bas, près de l'eau, et scie dans la coque des fenêtres à volets. Quand les volets se lèvent ensemble, plus personne ne pense à l'abordage : la tribu ${t} a ses galions.`,
+    lost: 'armer des galions',
+  },
+  {
+    id: 'perspective',
+    verb: 'peindre en profondeur',
+    thing: 'la perspective',
+    needs: ['ochre', 'glasses'],
+    during: ['Work', 'Idle'],
+    // Il faut quelqu'un qui paie, et quelqu'un qui sait mesurer ce qu'il voit.
+    where: (c) => (c.tribe.city && c.tribe.age >= 8 && c.tribe.silver > c.tribe.population ? 1 : 0) * ((c.tribe.arts.nombres ?? 0) >= 0.6 ? 1 : 0.1) * (c.p.curiosity[c.i] > 0.6 ? 1 : 0),
+    rate: 2e-07,
+    deed: 'a ouvert une fenêtre dans un mur',
+    first: (w, t) => `${w} tend des fils d'un point du mur à tous les bords d'une place, et peint le long des fils. Les gens de la tribu ${t} s'approchent, et l'un d'eux se cogne : il voulait entrer dans la rue peinte.`,
+    lost: 'peindre en profondeur',
+  },
+  {
+    id: 'spyglass',
+    verb: 'tailler des longues-vues',
+    thing: 'la longue-vue',
+    needs: ['glasses'],
+    during: ['Work'],
+    where: (c) => (c.p.job[c.i] === SMITH || c.p.job[c.i] === SCHOLAR || c.p.job[c.i] === SCRIBE ? 1 : 0) * (c.tribe.city && c.tribe.age >= 9 ? 1 : c.tribe.age === 8 ? 0.05 : 0) * (c.tribe.ships >= 1 || c.tribe.school >= 0.8 ? 1 : 0.3),
+    rate: 1.5e-06,
+    deed: 'a rapproché le bout du monde',
+    first: (w, t) => `Des enfants jouent avec deux verres de lunettes, l'un devant l'autre, et crient que le clocher a bougé. ${w} met les verres dans un tube. La tribu ${t} voit maintenant les voiles une heure avant qu'elles n'arrivent, et bientôt des montagnes sur la lune.`,
+    lost: 'tailler des longues-vues',
+  },
 ];
 
 const BY_ID = new Map(INVENTIONS.map((d) => [d.id, d]));
@@ -889,6 +990,17 @@ export const AGE_STEPS: AgeStep[] = [
       ['une terre tenue par serment (seigneurie, comté, duché ou royaume de seigneurs), ou une cité sans chef qui commande à d’autres villages', (t) => t.rank !== '' || (t.kingdom && t.rule !== 'chef')],
     ],
     text: (t) => `La charrue ou le moulin nourrissent plus de monde, et chacun tient sa place d'un serment ou d'une charte : la tribu ${t} entre dans le Moyen Âge.`,
+  },
+  {
+    // Trois portes s'ouvrent en même temps : l'arme que tout le monde sait tenir, le navire qui revient, et le livre que l'on ne peut plus faire taire.
+    name: 'Renaissance',
+    needs: [
+      ['une cité', (t) => t.city !== ''],
+      ['des livres imprimés', has('press')],
+      ['des arquebuses ou des caravelles', (t) => countOf(['matchlock', 'caravel'])(t) >= 1],
+      ['deux savoirs parmi les lunettes, l’horloge, la boussole et la perspective', (t) => countOf(['glasses', 'clock', 'compass', 'perspective'])(t) >= 2],
+    ],
+    text: (t) => `Des livres pour tout le monde, des armes que l'on apprend en un mois, des gens qui signent leurs tableaux et d'autres qui regardent la mer autrement : la tribu ${t} entre dans la Renaissance.`,
   },
 ];
 

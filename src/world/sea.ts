@@ -6,6 +6,7 @@ import type { World } from './world';
  * La même géographie sert à la simulation (qui peut atteindre qui, et en combien de temps) et à l'affichage (le tracé des routes).
  *
  * Loi du monde : une pirogue longe la côte, car au large la moindre vague la remplit ; une voile peut traverser.
+ * Une caravelle, elle, ne revient pas parce qu'elle voit encore la terre, mais parce qu'elle remonte au vent : l'océan entier lui est ouvert.
  */
 
 /** Une mer trop petite n'est qu'un lac salé : on n'y fait pas de port. */
@@ -13,6 +14,10 @@ const MIN_SEA = 40;
 /** Ce qu'un équipage peut parcourir avant de manquer d'eau et de vivres (en cases de mer calme près des côtes). */
 export const PADDLE_RANGE = 14;
 export const SAIL_RANGE = 48;
+/** Au-delà, même une caravelle ne fait plus de commerce régulier : on y va en expédition (voir voyages.ts). */
+export const OCEAN_RANGE = 170;
+/** De quoi un équipage est-il capable : la pagaie, la voile, ou la haute mer. */
+export type Rig = boolean | 'haute';
 /** Un camp est « au bord de la mer » jusqu'à cette distance, en cases. */
 const SHORE = 1.8;
 
@@ -21,6 +26,14 @@ interface Reach {
   from: Map<number, number>;
   shore?: number[];
 }
+
+/** Tout l'océan vu d'un port : ce que coûte chaque case, et par où l'on y vient. Trop gros pour être sauvé, et vite refait. */
+export interface Ocean {
+  cost: Float32Array;
+  from: Int32Array;
+}
+const oceans = new WeakMap<World, Map<number, Ocean>>();
+const OCEANS = 10;
 
 const cache = new WeakMap<World, Sea>();
 
@@ -132,9 +145,69 @@ export class Sea {
     return r;
   }
 
+  /** L'océan entier depuis cette case. Au large, le vent est régulier : on y va plus vite que le long des côtes. */
+  ocean(start: number): Ocean {
+    let known = oceans.get(this.world);
+    if (!known) oceans.set(this.world, (known = new Map()));
+    const had = known.get(start);
+    if (had) {
+      // Le dernier servi repasse en tête : on n'oublie que ce qui ne sert plus.
+      known.delete(start);
+      known.set(start, had);
+      return had;
+    }
+    const { width: W, height: H, elevation } = this.world, n = W * H;
+    const cost = new Float32Array(n).fill(Infinity), from = new Int32Array(n).fill(-1);
+    cost[start] = 0;
+    const buckets: number[][] = [[start]];
+    for (let b = 0; b < buckets.length; b++)
+      for (const i of buckets[b] ?? []) {
+        const c = cost[i];
+        if (Math.floor(c * 2) < b) continue;
+        const x = i % W, y = (i / W) | 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          if (y + dy < 0 || y + dy >= H) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const nx = (x + dx + W) % W, j = (y + dy) * W + nx;
+            if (!this.basin[j] || (dx && dy && (elevation[y * W + nx] >= 0 || elevation[(y + dy) * W + x] >= 0))) continue;
+            // (Arrondi comme dans le tableau : sinon une case se croirait sans fin plus proche qu'elle-même.)
+            const next = Math.fround(c + (dx && dy ? Math.SQRT2 : 1) * (this.offshore[j] > 3 ? 0.9 : 1));
+            if (next >= cost[j]) continue;
+            cost[j] = next;
+            from[j] = i;
+            (buckets[Math.floor(next * 2)] ??= []).push(j);
+          }
+        }
+      }
+    const o = { cost, from };
+    known.set(start, o);
+    if (known.size > OCEANS) known.delete(known.keys().next().value!);
+    return o;
+  }
+
+  get width(): number {
+    return this.world.width;
+  }
+
+  /** À quelle distance de la terre est cette case de mer (0 : c'est de la terre) ? */
+  offing(i: number): number {
+    return this.offshore[i];
+  }
+  /** Est-ce une mer où l'on navigue ? */
+  isSea(i: number): boolean {
+    return this.basin[i] > 0;
+  }
+
   /** Longueur du voyage entre deux ports, ou Infinity si ces bateaux n'y vont pas. */
-  distance(a: number, b: number, sail: boolean): number {
+  distance(a: number, b: number, sail: Rig): number {
     if (a < 0 || b < 0 || this.basin[a] !== this.basin[b]) return Infinity;
+    if (sail === 'haute') {
+      const near = this.reach(a, true).cost.get(b);
+      if (near !== undefined) return near;
+      const d = this.ocean(a).cost[b];
+      return d <= OCEAN_RANGE ? d : Infinity;
+    }
     return this.reach(a, sail).cost.get(b) ?? Infinity;
   }
 
@@ -150,13 +223,21 @@ export class Sea {
   }
 
   /** Le chemin d'un port à l'autre, en cases (les abscisses se suivent même par-dessus le bord de la carte). */
-  path(a: number, b: number, sail: boolean): [number, number][] {
-    const { from } = this.reach(a, sail);
+  path(a: number, b: number, sail: Rig): [number, number][] {
+    const far = sail === 'haute' && !this.reach(a, true).cost.has(b), near = far ? null : this.reach(a, !!sail).from, wide = far ? this.ocean(a).from : null;
+    return this.trace(a, b, (i) => (near ? near.get(i) : wide![i]) ?? -1);
+  }
+  /** Le chemin d'une expédition : tout l'océan, sans limite. */
+  voyage(a: number, b: number): [number, number][] {
+    const { from } = this.ocean(a);
+    return this.trace(a, b, (i) => from[i]);
+  }
+  private trace(a: number, b: number, before: (i: number) => number): [number, number][] {
     const W = this.world.width;
     const tiles = [b];
     for (let i = b; i !== a; ) {
-      const f = from.get(i);
-      if (f === undefined) return [];
+      const f = before(i);
+      if (f < 0) return [];
       tiles.push((i = f));
     }
     tiles.reverse();
@@ -172,7 +253,7 @@ export class Sea {
   }
 
   /** Le bout du quai : là où la côte passe entre le camp et sa case de mer, et la direction du large. */
-  quay(campX: number, campY: number, harbour: number): { x: number; y: number; dx: number; dy: number } {
+  quay(campX: number, campY: number, harbour: number, reach = 0): { x: number; y: number; dx: number; dy: number } {
     const W = this.world.width;
     let dx = (harbour % W) + 0.5 - campX;
     dx -= Math.round(dx / W) * W;
@@ -183,6 +264,8 @@ export class Sea {
     while (t < 1 && !water.inSea(campX + dx * t, campY + dy * t)) t += 0.02;
     // Un peu plus loin que la première vague : là où un navire flotte.
     t = Math.min(1, t + 0.13 / len);
+    // Une ville qui a gagné sur la mer (`reach`) : le ponton part de ses remparts, pas de ses rues.
+    while (Math.hypot(dx * t, (dy * t) / 0.86) < reach + 0.14 && water.inSea(campX + dx * (t + 0.02), campY + dy * (t + 0.02))) t += 0.02;
     return { x: campX + dx * t, y: campY + dy * t, dx: dx / len, dy: dy / len };
   }
 }

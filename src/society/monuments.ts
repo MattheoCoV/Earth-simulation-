@@ -24,10 +24,10 @@ import { Job, countJob } from './trades';
  * Il faut des années de travail, du grain pour nourrir ceux qui portent les pierres, et la patience de ceux qui paient.
  * Quand la cité meurt, le monument reste. Ceux qui passent plus tard se demandent qui l'a bâti.
  */
-export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie' | 'leproserie' | 'banque' | 'laboratoire' | 'taverne' | 'saurisserie' | 'repaire';
+export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie' | 'leproserie' | 'banque' | 'laboratoire' | 'taverne' | 'saurisserie' | 'palais' | 'scene' | 'observatoire' | 'repaire';
 /** Ceux qu'une cité bâtit pour se montrer ; les châteaux et les ouvrages ont leurs propres règles (castles.ts, works.ts). */
-export type Grand = Exclude<MonumentKind, 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie' | 'leproserie' | 'banque' | 'laboratoire' | 'taverne' | 'saurisserie' | 'repaire'>;
-const APART: ReadonlySet<MonumentKind> = new Set(['chateau', 'vent', 'beffroi', 'sanctuaire', 'monastere', 'lices', 'fosse', 'halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'leproserie', 'banque', 'laboratoire', 'taverne', 'saurisserie', 'repaire']);
+export type Grand = Exclude<MonumentKind, 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie' | 'leproserie' | 'banque' | 'laboratoire' | 'taverne' | 'saurisserie' | 'palais' | 'scene' | 'observatoire' | 'repaire'>;
+const APART: ReadonlySet<MonumentKind> = new Set(['chateau', 'vent', 'beffroi', 'sanctuaire', 'monastere', 'lices', 'fosse', 'halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'leproserie', 'banque', 'laboratoire', 'taverne', 'saurisserie', 'palais', 'scene', 'observatoire', 'repaire']);
 export const isGrand = (m: { kind: MonumentKind }) => !APART.has(m.kind);
 
 /**
@@ -170,13 +170,23 @@ const FORMS = {
   paillote: ['la paillote à boire', 'Des jarres enterrées jusqu’au col, des nattes, et de la place pour un de plus.', 'ronde'],
   saurisserie: ['la saurisserie', 'Dix mille poissons pendus dans la fumée. On la trouve les yeux fermés.', 'longue'],
   claies: ['les claies à poisson', 'Le poisson ouvert sèche au vent, sur des rangées de perches, sous la garde des enfants et des mouettes.', 'pilotis'],
+  // Ce que paient les mécènes, et ce que l'on regarde à la longue-vue (voir patrons.ts et reform.ts).
+  palazzo: ['le palais', 'Des colonnes, un escalier double, et un plafond que l’on vient voir de loin.', 'terrasse'],
+  riad: ['le palais', 'De la rue, un mur nu. Dedans, un bassin, des orangers, et des arcs découpés comme de la dentelle.', 'terrasse'],
+  kiosques: ['le palais', 'Des pavillons posés autour d’un étang, un pour chaque saison.', 'pilotis'],
+  theatrebois: ['le théâtre', 'Un grand anneau de bois, sans toit au milieu. On y paie un sou pour rester debout.', 'longue'],
+  theatrecour: ['le théâtre', 'Une estrade au fond d’une cour, et les balcons des voisins pour loges.', 'terrasse'],
+  scenetoit: ['le théâtre', 'Une scène de bois clair sous un toit de temple, et un pin peint au fond.', 'pilotis'],
+  observatoire: ['l’observatoire', 'Son toit s’ouvre la nuit, et un long tube en sort.', 'terrasse'],
+  grandarc: ['l’observatoire', 'Un escalier vers rien, entre deux arcs de pierre : l’ombre y dit l’heure à deux secondes près.', 'terrasse'],
+  terrasseciel: ['l’observatoire', 'Des cercles de bronze tournent les uns dans les autres, tout en haut d’une terrasse.', 'pilotis'],
   cendres: ['le bûcher des morts', 'Le vent a mis des années à emporter la cendre.', 'terrasse'],
   arene: ['le cercle de lutte', 'On s’assoit tout autour, sur la terre levée, et personne n’est mal placé.', 'ronde'],
 } satisfies Record<string, Look>;
 export type MonumentForm = keyof typeof FORMS;
 /** Les formes de château (voir castles.ts) et celles des autres monuments. */
 export const CASTLE_FORMS: MonumentForm[] = ['motte', 'ribat', 'tourguet', 'donjon', 'briques', 'courtines', 'kochk', 'tenshu', 'casbah', 'coupoles', 'nidaigle'];
-export const SUBURB_FORMS: MonumentForm[] = ['halle', 'souk', 'bazar', 'marchetoit', 'hoteldieu', 'bimaristan', 'maisonsoins', 'caseplantes', 'etuves', 'hammam', 'sauna', 'bassins', 'collegecour', 'madrasa', 'sankore', 'grandesalle', 'auberge', 'caravanserail', 'reposoir', 'colombier', 'tourpigeons', 'voliere', 'maisonguilde', 'loggia', 'confrerie', 'assemblee', 'horloge', 'horlogeeau', 'tourciel', 'imprimerie', 'planches', 'maladrerie', 'enclos', 'banque', 'comptoir', 'touralchimie', 'fourneaux', 'taverne', 'paillote', 'saurisserie', 'claies'];
+export const SUBURB_FORMS: MonumentForm[] = ['halle', 'souk', 'bazar', 'marchetoit', 'hoteldieu', 'bimaristan', 'maisonsoins', 'caseplantes', 'etuves', 'hammam', 'sauna', 'bassins', 'collegecour', 'madrasa', 'sankore', 'grandesalle', 'auberge', 'caravanserail', 'reposoir', 'colombier', 'tourpigeons', 'voliere', 'maisonguilde', 'loggia', 'confrerie', 'assemblee', 'horloge', 'horlogeeau', 'tourciel', 'imprimerie', 'planches', 'maladrerie', 'enclos', 'banque', 'comptoir', 'touralchimie', 'fourneaux', 'taverne', 'paillote', 'saurisserie', 'claies', 'palazzo', 'riad', 'kiosques', 'theatrebois', 'theatrecour', 'scenetoit', 'observatoire', 'grandarc', 'terrasseciel'];
 export const WORK_FORMS: MonumentForm[] = ['moulinpivot', 'moulintour', 'moulinperse', 'beffroi', 'tourtambour', 'tourcrieur', 'nefs', 'bardeaux', 'grandecoupole', 'colonnades', 'banco', 'pagode', 'iwans', 'monolithe', 'cloitre', 'lamaserie', 'stoupas', 'zaouia', 'lices', 'fosse', 'cendres', 'repaire', 'grotte', ...SUBURB_FORMS];
 export const MONUMENT_FORMS = (Object.keys(FORMS) as MonumentForm[]).filter((f) => !CASTLE_FORMS.includes(f) && !WORK_FORMS.includes(f));
 
@@ -331,13 +341,15 @@ export function ground(p: People, world: World, t: Tribe, wide = false, gap = 0.
     const dx = x - t.campX, dy = y - t.campY, along = (dx * spring.x + dy * spring.y) / long;
     return along > 0 && along < long && Math.abs(dy * spring.x - dx * spring.y) / long < 0.3;
   };
+  // Le pied au sec : dans un port, la moitié des alentours est de l'eau.
+  const afloat = (x: number, y: number) => [[0, 0], [0.17, 0], [-0.17, 0], [0, 0.13], [0, -0.13]].some(([dx, dy]) => waters.inSea(x + dx, y + dy));
   // Assez loin pour que la ville puisse encore grandir.
-  const near = Math.max(1, t.reach + 0.45);
+  const near = Math.max(1, t.reach + (t.bastions ? 0.72 : 0.45));
   // (`wide` : les ouvrages, plus nombreux, vont où il reste de la place, sauf devant la porte.)
-  for (const far of wide ? [near, near + 0.25, near + 0.5, near + 0.8, near + 1.1] : [near, near + 0.25])
-    for (const a of wide ? [3.4, 2.8, 4, 5.2, 0.2, 5.8, 2.4, 0.6, 4.6] : [2.5, 3.1, 3.7, 2.2, 4.3]) {
+  for (const far of wide ? [near, near + 0.25, near + 0.5, near + 0.8, near + 1.1, near + 1.45, near + 1.8, near + 2.2] : [near, near + 0.25])
+    for (const a of wide ? far - near < 1.1 ? [3.4, 2.8, 4, 5.2, 0.2, 5.8, 2.4, 0.6, 4.6] : [3.4, 3.1, 2.8, 3.7, 4, 4.3, 5.2, 4.9, 0.2, 5.5, 5.8, 6.1, 2.4, 0.6, 4.6] : [2.5, 3.1, 3.7, 2.2, 4.3]) {
       const x = t.campX + Math.cos(a) * far, y = t.campY + Math.sin(a) * far * 0.86;
-      if (y < 1 || y > world.height - 1 || waters.isWet(x, y, 0.16) || onPath(x, y) || underArches(x, y)) continue;
+      if (y < 1 || y > world.height - 1 || waters.isWet(x, y, 0.16) || afloat(x, y) || onPath(x, y) || underArches(x, y)) continue;
       if (p.monuments.some((m) => Math.hypot(m.x - x, m.y - y) < (m.kind === 'lices' ? 0.52 : wide ? gap : 0.4))) continue;
       return [(x + world.width) % world.width, y];
     }
@@ -361,6 +373,12 @@ export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chr
   for (const t of p.tribes) {
     if (t.population <= 0 || !isVillage(t) || (day + t.id * 19) % 30) continue;
     benefits(p, t, rng);
+    // (Autrefois, on bâtissait parfois au milieu du port : ce qui a les pieds dans l'eau revient au sec.)
+    for (const m of p.monuments) {
+      if (m.tribe !== t.id || m.ruin || !waterways(world).inSea(m.x, m.y)) continue;
+      const dry = ground(p, world, t, true, 0.42);
+      if (dry) [m.x, m.y] = dry;
+    }
     if (t.work >= 0) {
       // Porter des pierres pour un autre finit par lasser.
       if (t.rule === 'chef' && building(t)) t.grudge = Math.min(1, t.grudge + 0.006);

@@ -1,14 +1,14 @@
 import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
 import { Mat, type Tint } from './materials';
-import { B, C, D, O, P, R, S, T, W, type Shape } from './shape';
+import { B, C, D, O, P, R, S, T, W, type Shape, E, G } from './shape';
 
 /**
  * Ce qu'une ville refait en mieux (voir society/upgrades.ts) : maisons à étages, hôtels, muraille à tours, grange, logis du seigneur.
  * Chaque tradition garde sa façon de faire : on reconnaît la maison d'avant dans celle d'après. Mêmes règles que buildings.ts.
  */
-export type TownKind = 'etage' | 'hotel' | 'muraille' | 'tour' | 'porte' | 'glacis' | 'bastion' | 'grange' | 'logis';
-export const TOWN_KINDS: TownKind[] = ['etage', 'hotel', 'muraille', 'tour', 'porte', 'glacis', 'bastion', 'grange', 'logis'];
+export type TownKind = 'etage' | 'hotel' | 'muraille' | 'tour' | 'porte' | 'glacis' | 'bastion' | 'ravelin' | 'douve' | 'grange' | 'logis' | 'statue';
+export const TOWN_KINDS: TownKind[] = ['etage', 'hotel', 'muraille', 'tour', 'porte', 'glacis', 'bastion', 'ravelin', 'douve', 'grange', 'logis', 'statue'];
 
 /** De quoi sont faits les murs solides de ce pays. */
 const SOLID: Record<Tradition, [Tint, Mat]> = { ronde: [W, Mat.Adobe], longue: [P, Mat.Stone], terrasse: [W, Mat.Adobe], pilotis: [P, Mat.Stone], feutre: [W, Mat.Adobe], tertre: [P, Mat.Stone] };
@@ -230,10 +230,35 @@ const bastion = (t: Tradition) => {
     s.poly([[a[0], 0, a[1]], [b[0], 0, b[1]], [b2[0], y, b2[1]], [a2[0], y, a2[1]]], c, tint, mat);
     if (k < 4) s.pole([a2[0], y + 0.03, a2[1]], [b2[0], y + 0.03, b2[1]], 0.045, O);
   }
-  s.poly([hi[0], hi[1], hi[3], hi[4]].map(([x, z]): [number, number, number] => [x, y, z]), c, W, Mat.Turf).poly([hi[1], hi[2], hi[3]].map(([x, z]): [number, number, number] => [x, y, z]), c, W, Mat.Turf);
+  s.poly([hi[0], hi[1], hi[3], hi[4]].map(([x, z]): [number, number, number] => [x, y, z]), c, G, Mat.Turf).poly([hi[1], hi[2], hi[3]].map(([x, z]): [number, number, number] => [x, y, z]), c, W, Mat.Turf);
   // Deux canons sur la plate-forme.
   for (const e of [-1, 1]) s.pole([e * 0.2, y + 0.12, 0.3], [e * 0.36, y + 0.16, 0.72], 0.06, D);
   return s;
+};
+
+/** Une demi-lune : un coin de terre et de pierre posé dans le fossé, devant le mur, pour que personne n'arrive en face. */
+const ravelin = (t: Tradition) => {
+  const [tint, mat] = SOLID[t], s = S(), y = 0.42, c: [number, number, number] = [0, 0.2, 0.1];
+  const lo: [number, number][] = [[-0.85, -0.3], [0, 0.95], [0.85, -0.3]], hi = lo.map(([x, z]): [number, number] => [x * 0.8, z * 0.8]);
+  for (let k = 0; k < 3; k++) {
+    const a = lo[k], b = lo[(k + 1) % 3], a2 = hi[k], b2 = hi[(k + 1) % 3];
+    s.poly([[a[0], 0, a[1]], [b[0], 0, b[1]], [b2[0], y, b2[1]], [a2[0], y, a2[1]]], c, tint, mat);
+    if (k < 2) s.pole([a2[0], y + 0.03, a2[1]], [b2[0], y + 0.03, b2[1]], 0.045, O);
+  }
+  return s.poly(hi.map(([x, z]): [number, number, number] => [x, y, z]), c, G, Mat.Turf);
+};
+/** Un pan de fossé plein d'eau, avec son bord de pierre et le chemin couvert derrière. */
+const douve = () => S().box(0, 0, 0, 1.24, 0.16, 1, E, Mat.Plain).box(0, 0, 0.52, 1.24, 0.2, 0.07, O, Mat.Stone).frustum(0, 0, 0.74, 1.24, 0.22, 0.4, 1.24, 0.12, G, Mat.Turf);
+
+/** Le héros d'un chant, en marbre, sur son socle : une jambe pliée, un bras levé (voir society/patrons.ts). */
+const statue = () => {
+  const s = S().box(0, 0, 0, 0.86, 0.12, 0.86, P, Mat.Stone).box(0, 0.12, 0, 0.6, 0.62, 0.6, P, Mat.Stone).box(0, 0.74, 0, 0.72, 0.08, 0.72, O, Mat.Stone);
+  s.pole([-0.09, 0.82, 0], [-0.07, 1.3, 0], 0.07, O).pole([0.12, 0.82, 0.1], [0.11, 1.08, 0.1], 0.06, O).pole([0.11, 1.08, 0.1], [0.06, 1.3, 0], 0.07, O);
+  s.frustum(0, 1.27, 0, 0.27, 0.2, 0.17, 0.2, 0.14, O, Mat.Stone).frustum(0, 1.46, 0, 0.21, 0.26, 0.15, 0.32, 0.17, O, Mat.Stone);
+  s.pole([0.16, 1.68, 0], [0.34, 1.86, 0.04], 0.045, O).pole([0.34, 1.86, 0.04], [0.3, 2.12, 0.06], 0.04, O).pole([-0.16, 1.68, 0], [-0.25, 1.44, 0.03], 0.045, O).pole([-0.25, 1.44, 0.03], [-0.16, 1.28, 0.1], 0.04, O);
+  // Un drapé qui tombe derrière, et une branche de laurier.
+  s.poly([[-0.16, 1.7, -0.09], [0.16, 1.7, -0.09], [0.22, 0.84, -0.16], [-0.2, 0.84, -0.16]], [0, 1.2, 0.2], O, Mat.Stone);
+  return s.drum(0, 1.7, 0, 0.05, 0.08, 8, O, Mat.Stone).dome(0, 1.82, 0, 0.09, 0.12, 8, O, Mat.Stone, 3).dome(0, 1.79, 0, 0.085, 0.001, 8, O, Mat.Stone, 2).pole([0.3, 2.1, 0.06], [0.36, 2.22, 0.06], 0.02, T);
 };
 
 const GRANGE: Record<Tradition, () => Shape> = {
@@ -340,7 +365,7 @@ const LOGIS: Record<Tradition, () => Shape> = {
   },
 };
 
-export const TOWN: Record<TownKind, (t: Tradition) => Shape> = { etage: (t) => ETAGE[t](), hotel: (t) => HOTEL[t](), muraille, tour, porte, glacis, bastion, grange: (t) => GRANGE[t](), logis: (t) => LOGIS[t]() };
+export const TOWN: Record<TownKind, (t: Tradition) => Shape> = { etage: (t) => ETAGE[t](), hotel: (t) => HOTEL[t](), muraille, tour, porte, glacis, bastion, ravelin, douve, grange: (t) => GRANGE[t](), logis: (t) => LOGIS[t](), statue };
 
 /** Une tour de temps en temps le long du mur (`k` : rang du pan, de la porte vers le fond, deux par deux). */
 export const isTower = (k: number) => k % 12 === 4 || k % 12 === 5;

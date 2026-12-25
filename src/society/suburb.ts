@@ -73,6 +73,12 @@ function wishes(p: People, world: World, t: Tribe): Wish[] {
     out.push({ kind: 'taverne', want: 0.7, first: `Une veuve de ${place} vend sa bière par la fenêtre, puis met un banc, puis un toit sur le banc. C’est la première taverne, et l’on y est déjà venu quatre fois chercher quelqu’un.`, then: `${place} a maintenant sa taverne. On y parle surtout de ceux qui ne sont pas là.` });
   if (n >= 80 && cures(t, world))
     out.push({ kind: 'saurisserie', want: 0.8, first: `Un poisson pourrit en trois jours. À ${place}, on en pend des milliers dans la fumée, on les couche dans des tonneaux, et l’hiver n’a plus la même figure.`, then: `${place} garde maintenant son poisson pour l’hiver, et cela se sent de loin.` });
+  if (t.patron >= 0 && n >= 130)
+    out.push({ kind: 'palais', want: 0.9, first: `La maison ${t.house} se fait bâtir une maison. À ${place}, on s’arrête devant l’échafaudage pour compter les fenêtres. Il y en a une pour chaque jour du mois, et derrière chacune un mur à peindre.`, then: `La maison ${t.house} a maintenant son palais, à ${place}.` });
+  if (t.found.includes('perspective') && n >= 150 && t.silver > 0.4 * n)
+    out.push({ kind: 'scene', want: 0.7, first: `Les acteurs de ${place} jouaient dans les cours d’auberge, et partaient avant le propriétaire. Ils ont maintenant leur maison : une scène, une trappe, une lune en papier, et du monde tous les soirs où il ne pleut pas.`, then: `${place} a maintenant son théâtre.` });
+  if (t.found.includes('spyglass') && t.school >= 0.3 && n >= 130)
+    out.push({ kind: 'observatoire', want: 0.8, first: `Pour bien voir la nuit, il faut être loin des lampes et des questions. ${place} bâtit une tour pour ceux qui dorment le jour.`, then: `${place} a maintenant son observatoire.` });
   return out;
 }
 
@@ -95,7 +101,7 @@ export function dailySuburb(p: People, world: World, rng: Rng, chronicle: Chroni
     beginWork(p, world, t, pick.kind, (what) => `${what} de ${nameOf(t)}`, upper(before ? pick.then : `${pick.first} ${FIRST[form] ?? ''}`.trim()), chronicle, tick);
   }
 }
-const KINDS: ReadonlySet<SuburbKind> = new Set(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'leproserie', 'banque', 'laboratoire', 'taverne', 'saurisserie']);
+const KINDS: ReadonlySet<SuburbKind> = new Set(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'leproserie', 'banque', 'laboratoire', 'taverne', 'saurisserie', 'palais', 'scene', 'observatoire']);
 /** Ce que l'on voit, la première fois. */
 const FIRST: Partial<Record<MonumentForm, string>> = {
   caravanserail: 'Une seule porte, assez haute pour un chameau chargé, et on la ferme le soir.',
@@ -135,6 +141,9 @@ function use(p: People, t: Tribe, kind: SuburbKind): void {
       break;
     case 'banque':
       if (t.bank) t.silver += 0.01 * t.population * t.market;
+      break;
+    case 'observatoire':
+      if (t.arts.ciel) t.arts.ciel = Math.min(1, t.arts.ciel + 0.002);
       break;
     case 'maisonguilde':
       t.grudge *= 0.98;

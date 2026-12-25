@@ -17,6 +17,8 @@ import { type Shop, shopWork } from './workshops';
  * - une arbalète perce ce qui arrête les flèches, et s'apprend en un mois ; mais elle tire une fois quand l'arc tire six fois ;
  * - une cotte de mailles arrête presque toutes les lames et presque aucun carreau. Elle coûte un hiver de forge ;
  * - la poudre ne demande ni force ni années : un bâton à feu perce tout ce qui se porte, et un canon ce qui se bâtit ;
+ * - une arquebuse a une crosse et une détente : on vise, et cela s'apprend en quelques semaines. Un mousquet perce la meilleure armure à cent pas ;
+ *   il faut une minute pour recharger, sauf si l'on tire par rangs, chacun son tour (le feu roulant). Un pistolet se tient d'une main, à cheval ;
  * - une cuirasse de cuir mange des peaux, un char beaucoup de bois, deux chevaux et des roues : peu de gens en ont ;
  * - les flèches et les pierres volent avant le choc, les boucliers en arrêtent, et des lances serrées
  *   arrêtent les chevaux ;
@@ -35,10 +37,14 @@ export interface Kit {
   /** Bâtons à feu, et canons (six personnes et deux chevaux chacun). */
   guns: number;
   cannons: number;
+  /** Arquebuses, mousquets et pistolets (voir firearms.ts). */
+  arquebuses: number;
+  muskets: number;
+  pistols: number;
 }
 export type Piece = keyof Kit;
-export const PIECES: Piece[] = ['spears', 'bows', 'slings', 'shields', 'armour', 'chariots', 'crossbows', 'mail', 'guns', 'cannons'];
-export const noKit = (): Kit => ({ spears: 0, bows: 0, slings: 0, shields: 0, armour: 0, chariots: 0, crossbows: 0, mail: 0, guns: 0, cannons: 0 });
+export const PIECES: Piece[] = ['spears', 'bows', 'slings', 'shields', 'armour', 'chariots', 'crossbows', 'mail', 'guns', 'cannons', 'arquebuses', 'muskets', 'pistols'];
+export const noKit = (): Kit => ({ spears: 0, bows: 0, slings: 0, shields: 0, armour: 0, chariots: 0, crossbows: 0, mail: 0, guns: 0, cannons: 0, arquebuses: 0, muskets: 0, pistols: 0 });
 /** Un objet, plusieurs objets. */
 export const PIECE_NAMES: Record<Piece, [string, string]> = {
   spears: ['lance', 'lances'],
@@ -51,6 +57,9 @@ export const PIECE_NAMES: Record<Piece, [string, string]> = {
   mail: ['cotte de mailles', 'cottes de mailles'],
   guns: ['bâton à feu', 'bâtons à feu'],
   cannons: ['canon', 'canons'],
+  arquebuses: ['arquebuse', 'arquebuses'],
+  muskets: ['mousquet', 'mousquets'],
+  pistols: ['pistolet', 'pistolets'],
 };
 
 export function freshArms() {
@@ -78,13 +87,24 @@ const COST: Record<Piece, { wood: number; hides: number }> = {
   mail: { wood: 0.5, hides: 0 },
   guns: { wood: 0.2, hides: 0 },
   cannons: { wood: 3, hides: 0.5 },
+  arquebuses: { wood: 0.3, hides: 0 },
+  muskets: { wood: 0.4, hides: 0 },
+  pistols: { wood: 0.1, hides: 0 },
 };
 /** Ce que la forge y met, en parts d'arme. */
-const IRON: Partial<Record<Piece, number>> = { crossbows: 0.3, mail: 3, guns: 0.8, cannons: 14 };
+const IRON: Partial<Record<Piece, number>> = { crossbows: 0.3, mail: 3, guns: 0.8, cannons: 14, arquebuses: 0.8, muskets: 1.2, pistols: 0.6 };
+/** Ce qui se coule comme une cloche : le bronze fait l'affaire, quand on manque de fer. */
+const CAST = new Set<Piece>(['guns', 'cannons']);
+/** Coule du bronze ; faux s'il n'y a pas assez de cuivre d'avance (ou si le fer ne manque pas). */
+function pour(t: Tribe, amount: number): boolean {
+  if (t.ores.iron >= amount || t.ores.copper < amount + 5) return false;
+  t.ores.copper -= amount;
+  return true;
+}
 /** L'atelier sans lequel on n'en fait pas (voir workshops.ts). */
-const MADE_IN: Partial<Record<Piece, Shop>> = { armour: 'tannerie', crossbows: 'armurerie', mail: 'armurerie', guns: 'fonderie', cannons: 'fonderie' };
+const MADE_IN: Partial<Record<Piece, Shop>> = { armour: 'tannerie', crossbows: 'armurerie', mail: 'armurerie', guns: 'fonderie', cannons: 'fonderie', arquebuses: 'fonderie', muskets: 'fonderie', pistols: 'fonderie' };
 /** Ce que cent adultes peuvent en faire en dix jours, le soir. */
-const PACE: Kit = { spears: 25, bows: 15, slings: 20, shields: 5, armour: 1.5, chariots: 0.3, crossbows: 2.5, mail: 0.6, guns: 1.2, cannons: 0.08 };
+const PACE: Kit = { spears: 25, bows: 15, slings: 20, shields: 5, armour: 1.5, chariots: 0.3, crossbows: 2.5, mail: 0.6, guns: 1.2, cannons: 0.08, arquebuses: 1.8, muskets: 1.4, pistols: 0.6 };
 /** Ce que dix jours usent. */
 const WEAR = 0.01;
 
@@ -109,6 +129,7 @@ export function armsWanted(p: People, t: Tribe, tick: number): Kit {
     if (p.job[i] === Job.Knight) knights++;
   }
   // Environ un adulte sur deux irait se battre.
+  const has = (s: string) => t.found.includes(s as Tribe['found'][number]), guns = isVillage(t) && has('matchlock');
   const fighters = 0.5 * adults, war = t.atWar.length > 0, fear = wary(t, tick), village = isVillage(t);
   return {
     spears,
@@ -119,9 +140,13 @@ export function armsWanted(p: People, t: Tribe, tick: number): Kit {
     // Un char est une affaire de chef : il faut des artisans, des chevaux et du grain pour tout cela.
     chariots: village && t.found.includes('wheel') && t.found.includes('horse') && ['bronze', 'iron'].includes(metalOf(t)) && (t.levy > 0 || t.city) && !knights ? Math.min(t.horses / 4, fighters / 6) : 0,
     // L'arme des villes et des gens à pied : pas besoin d'années d'entraînement.
-    crossbows: village && t.found.includes('crossbow') ? (fear ? 0.35 : t.city ? 0.2 : 0.1) * fighters * (t.found.includes('powder') ? 0.6 : 1) : 0,
-    mail: village && t.found.includes('mail') ? knights + (t.city || war ? 0.15 * fighters : 0) : 0,
-    guns: village && t.found.includes('powder') ? (fear ? 0.25 : 0.08) * fighters : 0,
+    crossbows: village && t.found.includes('crossbow') ? (fear ? 0.35 : t.city ? 0.2 : 0.1) * fighters * (guns ? 0.1 : t.found.includes('powder') ? 0.6 : 1) : 0,
+    mail: village && t.found.includes('mail') ? knights + (t.city || war ? (guns ? 0.04 : 0.15) * fighters : 0) : 0,
+    guns: village && t.found.includes('powder') && !guns ? (fear ? 0.25 : 0.08) * fighters : 0,
+    // Personne n'a besoin d'être né pour cela : un tisserand en fait autant qu'un fils de seigneur.
+    arquebuses: guns ? (fear ? 0.35 : 0.15) * fighters * (has('musket') ? 0.5 : 1) : 0,
+    muskets: guns && has('musket') ? (fear ? 0.25 : 0.1) * fighters : 0,
+    pistols: guns && has('wheellock') ? Math.min(t.horses, knights + 0.04 * fighters) + (t.city ? 2 : 0) : 0,
     // Un canon coûte le fer de cent charrues : c'est l'arme des rois et des villes riches.
     cannons: village && t.found.includes('powder') && (t.city || t.rank === 'royaume') && t.population >= 100 ? Math.min(6, 1 + t.population / (fear ? 90 : 180)) : 0,
   };
@@ -154,7 +179,7 @@ export function dailyArms(p: People, rng: Rng, chronicle: Chronicle, tick: numbe
       const shop = MADE_IN[k];
       if (n <= 0 || (shop && !shopWork(t, shop))) continue;
       const c = COST[k], iron = IRON[k];
-      if (iron && !smelt(t, n * iron)) continue;
+      if (iron && !(CAST.has(k) && pour(t, n * iron)) && !smelt(t, n * iron)) continue;
       // Une perche se coupe toujours quelque part, mais plus lentement quand le tas est vide.
       if (c.wood && t.wood < n * c.wood) n = k === 'chariots' || k === 'cannons' ? 0 : n * 0.5;
       else t.wood -= n * c.wood;
@@ -195,7 +220,7 @@ export function shareArms(from: Tribe, to: Tribe, part: number): void {
 /** Ce que n personnes emportent quand elles partent se battre (`sea` : pas de chars dans une pirogue). */
 export function takeKit(t: Tribe, n: number, sea: boolean): Kit {
   const chariots = sea ? 0 : Math.floor(Math.min(t.kit.chariots, t.horses / TEAM, n / (2 * CREW)));
-  const kit: Kit = { spears: Math.min(n, t.kit.spears), bows: Math.min(0.4 * n, t.kit.bows), slings: Math.min(0.3 * n, t.kit.slings), shields: Math.min(n, t.kit.shields), armour: Math.min(n, t.kit.armour), chariots, crossbows: Math.min(0.35 * n, t.kit.crossbows), mail: Math.min(n, t.kit.mail), guns: Math.min(0.3 * n, t.kit.guns), cannons: Math.floor(Math.min(t.kit.cannons, n / GUNNERS)) };
+  const kit: Kit = { spears: Math.min(n, t.kit.spears), bows: Math.min(0.4 * n, t.kit.bows), slings: Math.min(0.3 * n, t.kit.slings), shields: Math.min(n, t.kit.shields), armour: Math.min(n, t.kit.armour), chariots, crossbows: Math.min(0.35 * n, t.kit.crossbows), mail: Math.min(n, t.kit.mail), guns: Math.min(0.3 * n, t.kit.guns), cannons: Math.floor(Math.min(t.kit.cannons, n / GUNNERS)), arquebuses: Math.min(0.45 * n, t.kit.arquebuses), muskets: Math.min(0.35 * n, t.kit.muskets), pistols: Math.min(0.2 * n, t.kit.pistols) };
   for (const k of PIECES) t.kit[k] -= kit[k];
   return kit;
 }
@@ -215,14 +240,21 @@ const per = (v: number, n: number) => Math.min(1, v / Math.max(1, n));
 
 /** Ce que ces armes ajoutent à n personnes ; des lances en face (0..1) arrêtent une partie des chars. */
 export const kitPower = (k: Kit, n: number, pikes = 0): number =>
-  n <= 0 ? 1 : 1 + 0.2 * per(k.spears, n) + 0.1 * per(k.bows + 0.6 * k.slings, n) + 0.1 * per(k.crossbows, n) + 0.12 * per(k.guns, n) + 0.5 * per(3 * k.cannons, n) + 0.12 * per(k.shields, n) + 0.18 * per(k.armour, n) + 0.35 * per(k.mail, n) + 0.8 * per(CREW * k.chariots, n) * (1 - 0.5 * pikes);
+  n <= 0 ? 1 : 1 + 0.2 * per(k.spears, n) + 0.1 * per(k.bows + 0.6 * k.slings, n) + 0.1 * per(k.crossbows, n) + 0.12 * per(k.guns, n) + 0.22 * per(k.arquebuses, n) + 0.3 * per(k.muskets, n) + 0.15 * per(k.pistols, n) + 0.5 * per(3 * k.cannons, n) + 0.12 * per(k.shields, n) + 0.18 * per(k.armour, n) + 0.35 * per(k.mail, n) + 0.8 * per(CREW * k.chariots, n) * (1 - 0.5 * pikes);
 
 /** Chance qu'un coup ne porte pas : le bouclier d'abord, la cuirasse ou les mailles ensuite. Un carreau d'arbalète (`bolt` : leur part, 0..1) traverse presque tout. */
 export const guardOf = (k: Kit, n: number, bolt = 0): number => (0.22 * per(k.shields, n) + 0.13 * per(k.armour, n) + 0.32 * per(k.mail, n)) * (1 - 0.7 * bolt);
-/** Une volée : combien de traits arrivent sur ceux d'en face, à travers leurs boucliers. */
-export const volley = (k: Kit, foes: Kit, m: number): number => 0.09 * ((k.bows + 0.6 * k.slings + k.chariots) * (1 - 0.55 * per(foes.shields, m)) + 1.1 * k.crossbows * (1 - 0.15 * per(foes.shields, m)) + 1.3 * k.guns + 5 * k.cannons);
-/** La part des carreaux d'arbalète dans une volée. */
-export const boltShare = (k: Kit): number => (1.1 * k.crossbows + 1.3 * k.guns + 5 * k.cannons) / Math.max(0.01, 1.1 * k.crossbows + 1.3 * k.guns + 5 * k.cannons + k.bows + 0.6 * k.slings + k.chariots);
+/** Ce que portent les balles : le bâton à feu fait surtout peur, l'arquebuse tue, le mousquet tue de loin. */
+const shot = (k: Kit) => 1.3 * k.guns + 1.9 * k.arquebuses + 2.7 * k.muskets + 1.1 * k.pistols;
+/** Tous ceux qui ont une arme à feu dans les mains. */
+export const shooters = (k: Kit) => k.guns + k.arquebuses + k.muskets;
+/** Une volée : combien de traits arrivent sur ceux d'en face, à travers leurs boucliers (`drill` : ils tirent par rangs, sans jamais s'arrêter). */
+export const volley = (k: Kit, foes: Kit, m: number, drill = false): number => 0.09 * ((k.bows + 0.6 * k.slings + k.chariots) * (1 - 0.55 * per(foes.shields, m)) + 1.1 * k.crossbows * (1 - 0.15 * per(foes.shields, m)) + shot(k) * (drill ? 1.6 : 1) + 5 * k.cannons);
+/** La part de ce que rien n'arrête dans une volée : carreaux, balles et boulets. */
+export const boltShare = (k: Kit): number => {
+  const hard = 1.1 * k.crossbows + shot(k) + 5 * k.cannons;
+  return hard / Math.max(0.01, hard + k.bows + 0.6 * k.slings + k.chariots);
+};
 
 /** « 12 lances, 3 boucliers » : ce qu'il y a d'entier dans ce lot. */
 export function kitWords(k: Kit, metal = 0): string {

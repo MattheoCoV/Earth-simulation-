@@ -1,3 +1,4 @@
+import type { Atlas } from '../render/chart';
 import type { AnomalyView } from '../render/politics';
 import type { PeopleView } from '../agents/people';
 import type { ChronicleEvent } from '../events/chronicle';
@@ -125,6 +126,8 @@ export interface ClimateMessage {
   range: Int16Array;
   /** Sécheresses et grands froids en cours. */
   anomalies: AnomalyView[];
+  /** Ce que chaque tribu de marins connaît du monde (voir society/voyages.ts). */
+  atlases: Atlas[];
 }
 
 /** Ce qu'a fait un geste. */

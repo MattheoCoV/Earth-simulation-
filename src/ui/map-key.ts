@@ -1,6 +1,7 @@
-import type { TribeView } from '../agents/people';
+import type { PeopleView, TribeView } from '../agents/people';
 import { elide } from '../core/french';
 import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, crownColorOf, crowns, faithZones, realmTitle, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
+import { seenBy, type Atlas } from '../render/chart';
 import { oreSign } from '../render/ores';
 import { GOOD_COLOR, GOOD_NAMES, traded } from '../render/trade';
 import type { Good } from '../society/goods';
@@ -28,7 +29,7 @@ const line = (s: Status) =>
   `<svg width="26" height="8" aria-hidden="true"><line x1="2" y1="4" x2="24" y2="4" stroke="rgb(${STATUS_COLOR[s].join(',')})" stroke-width="${s !== 'amicale' && s !== 'méfiante' ? 3 : 2}" stroke-linecap="round" ${DASH[s] ? `stroke-dasharray="${DASH[s]}"` : ''}/></svg>`;
 
 /** La clé de la carte à thème affichée : ce que veulent dire les couleurs et les traits. */
-export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, ages: string[], worldW: number): string {
+export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, ages: string[], worldW: number, people?: PeopleView, atlases: Atlas[] = []): string {
   if (mode === 'normal') return '';
   const alive = tribes.filter((t) => t.population > 0);
   const f = focus >= 0 && tribes[focus]?.population ? tribes[focus] : null;
@@ -81,6 +82,15 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
     }
     const rows = traded(tribes).map((g) => `<li>${arrow(g.good)}${cap(GOOD_NAMES[g.good])}<b>${g.users}</b></li>`);
     return `<h2>Produits</h2>${rows.length ? `<ul>${rows.join('')}</ul>` : ''}<p>${rows.length ? 'Une flèche va du vendeur à l’acheteur, le nombre dit combien de villages en achètent.' : 'Aucun marché ne se passe encore de belles choses. Près de chaque nom : ce que son pays donne.'}</p>${acts}`;
+  }
+  if (mode === 'connu') {
+    const seen = seenBy(atlases, focus), own = !!f && atlases.some((a) => a.tribe === focus), part = seen ? Math.max(1, Math.round((100 * seen.reduce((s, v) => s + (v ? 1 : 0), 0)) / seen.length)) : 0;
+    const out = (people?.voyages ?? []).filter((v) => !own || v.tribe === focus), lands = (people?.lands ?? []).filter((l) => !own || l.by === focus);
+    const rows = [
+      ...out.map((v) => `<li>${sw(tribes[v.tribe].color)}${escapeHtml(v.name)}, ${v.state === 'escale' ? 'à terre' : v.back ? 'sur le retour' : 'en mer'}<b>${v.crew}</b></li>`),
+      ...lands.slice(0, 6).map((l) => `<li>${sw(tribes[l.by].color)}${cap(elide(escapeHtml(l.name.replace(/^la /, ''))))}<b>an ${Math.floor(l.at / 8640) + 1}</b></li>`),
+    ];
+    return `<h2>${own ? `${sw(f.color)}Le monde vu de ${escapeHtml(f.city || f.name)}` : 'Monde connu'}</h2>${rows.length ? `<ul>${rows.join('')}</ul>` : ''}<p>${seen ? `${part} % de la planète ${part > 1 ? 'sont dessinés' : 'est dessiné'}. ${f && !own ? 'Cette tribu n’a pas de carte à elle.' : 'Le reste, personne ne l’a vu et raconté.'}` : 'Personne n’a encore dessiné la mer.'}</p>${acts}`;
   }
   if (mode === 'ressources') {
     const rows = ORES.map((o) => {

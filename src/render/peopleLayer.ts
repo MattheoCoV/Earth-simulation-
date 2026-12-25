@@ -11,7 +11,7 @@ import { PET_ZOOM, drawPet, pets } from './companions';
 import { tribePalette } from './materials';
 import { drawAqueduct, drawDitches, salted } from './canals';
 import { farmstead, fieldPlan, isSown, plotColor } from './fields';
-import { GRANARY, HALL, WELL, villagePlan, wallParts, type Lane, type VillagePlan, streetColor } from './village';
+import { GRANARY, HALL, STATUES, WELL, villagePlan, wallParts, type Lane, type VillagePlan, streetColor } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
@@ -20,7 +20,7 @@ import { stageOf } from '../society/roamers';
 import { drawStall, stalls } from './market';
 import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawSails, drawWheel, hasSails, sailTurn, wheelSpot, wheelTurn } from './mills';
 import { MONUMENT_SIZE, STELE, bodyColor, drawStele } from './civic';
-import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
+import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawMorion, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
 import { RED_HAIR, redHaired } from './looks';
 
@@ -350,6 +350,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       if (t.mill.beast) items.push({ y: sy + BEAST_MILL[1] * z, draw: () => drawBeastMill(ctx, sx + BEAST_MILL[0] * z, sy + BEAST_MILL[1] * z, z, beastTurn(t, s.time)) });
       if (t.table.picking) stand('cuve', ...stageOf(t), size * 0.8, 0);
       if (t.roam.play) stand('mysteres', ...stageOf(t), size * 1.5, 0);
+      for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) stand('statue', bx, by, 0.045, -0.3);
       for (const w of wallParts(t, plan)) stand(w.kind, w.x, w.y, w.size, w.rot);
       if (t.food > 0.05 && t.dries) items.push({ y: sy + RACK[1] * z, draw: () => rack(ctx, sx + RACK[0] * z, sy + RACK[1] * z, z, t) });
       else if (t.food > 0.05) items.push({ y: sy + PILE[1] * z, draw: () => pile(ctx, sx + PILE[0] * z, sy + PILE[1] * z, z, t) });
@@ -849,7 +850,8 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   ctx.beginPath();
   ctx.arc(headX - facing * hr * 0.2, headY - hr * 0.25, hr * 0.92, Math.PI * 0.95, Math.PI * 2.05);
   ctx.fill();
-  if (knight) drawGreatHelm(ctx, headX, headY, hr, facing);
+  if (gear & Gear.Morion) drawMorion(ctx, headX, headY, hr, rgb(t.color));
+  else if (knight) drawGreatHelm(ctx, headX, headY, hr, facing);
   else if (gear & Gear.Helmet) drawHelmet(ctx, headX, headY, hr, facing, (gear & Gear.Captain) > 0);
 }
 

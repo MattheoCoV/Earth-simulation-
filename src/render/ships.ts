@@ -19,6 +19,7 @@ export interface Quay {
   built: number;
 }
 
+export type Rig = 'caravelle' | 'galion';
 export interface Ship {
   x: number;
   y: number;
@@ -32,6 +33,8 @@ export interface Ship {
   roll: number;
   /** Navire de guerre : une coque basse, des rames, un éperon. */
   war?: boolean;
+  /** Un navire de haute mer : la caravelle et ses voiles en triangle, le galion et ses canons. */
+  rig?: Rig;
   /** Il coule : de 0 (à flot) à 1 (disparu). */
   down?: number;
 }
@@ -47,8 +50,13 @@ export interface Lane {
   sail: boolean;
 }
 
+/** Les vieilles barques ne disparaissent pas en un jour : une sur trois reste. */
+export const rigOf = (t: TribeView, k: number): Rig | undefined => (t.sea.galleon && k % 4 === 0 ? 'galion' : t.sea.caravel && k % 3 !== 2 ? 'caravelle' : undefined);
+
 /** Longueur d'un navire à voile et d'une pirogue, en cases, et longueur du ponton. */
 export const SHIP = 0.15;
+/** Un navire de haute mer est plus long qu'une barque. */
+export const lengthOf = (s: Ship) => (s.rig === 'galion' ? 1.7 : s.rig ? 1.3 : 1) * (s.sail ? SHIP : CANOE);
 export const CANOE = 0.085;
 export const QUAY = 0.2;
 /** Vitesse d'un navire, en cases par heure de jeu (ralentie en accéléré, comme les troupeaux). */
@@ -60,7 +68,7 @@ export function quays(world: World, tribes: TribeView[]): Quay[] {
   const out: Quay[] = [];
   for (const t of tribes) {
     if (!t.population || t.sea.port < 0.1 || t.sea.harbour < 0) continue;
-    out.push({ tribe: t, ...seaOf(world).quay(t.campX, t.campY, t.sea.harbour), built: t.sea.port });
+    out.push({ tribe: t, ...seaOf(world).quay(t.campX, t.campY, t.sea.harbour, t.reach), built: t.sea.port });
   }
   return out;
 }
@@ -76,16 +84,16 @@ export function lanes(world: World, tribes: TribeView[]): Lane[] {
       const b = tribes[id];
       if (!b?.population || a.sea.harbour < 0 || b.sea.harbour < 0) continue;
       const sail = a.sea.sail || b.sea.sail;
-      const key = `${a.campX},${a.campY},${b.campX},${b.campY},${sail}`;
+      const key = `${a.campX},${a.campY},${b.campX},${b.campY},${sail}${a.sea.caravel || b.sea.caravel},${a.reach.toFixed(1)},${b.reach.toFixed(1)}`;
       let p = known.get(key);
       if (!p) {
         const sea = seaOf(world);
-        const path = sea.path(a.sea.harbour, b.sea.harbour, sail);
+        const path = sea.path(a.sea.harbour, b.sea.harbour, a.sea.caravel || b.sea.caravel ? 'haute' : sail);
         if (path.length) {
           // De la case de mer au bout de chaque ponton.
           const W = world.width;
           for (const [t, first] of [[a, true], [b, false]] as const) {
-            const q = sea.quay(t.campX, t.campY, t.sea.harbour);
+            const q = sea.quay(t.campX, t.campY, t.sea.harbour, t.reach);
             const near = path[first ? 0 : path.length - 1];
             const x = q.x + q.dx * QUAY, y = q.y + q.dy * QUAY;
             const end: [number, number] = [x - Math.round((x - near[0]) / W) * W, y];
@@ -128,7 +136,7 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
       const d = back ? Math.max(0, loop - stop - at) : Math.min(total, at);
       const [x, y, dx, dy] = pointAt(l, d);
       const s = back ? -1 : 1;
-      out.push({ x, y, dx: dx * s, dy: dy * s, color: home.color, sail: l.sail ? 'hissée' : '', roll: Math.sin(time * 0.9 + k * 2 + l.a.id) });
+      out.push({ x, y, dx: dx * s, dy: dy * s, color: home.color, sail: l.sail ? 'hissée' : '', roll: Math.sin(time * 0.9 + k * 2 + l.a.id), rig: rigOf(home, k) });
       away.set(home.id, (away.get(home.id) ?? 0) + 1);
     }
   }
@@ -147,6 +155,7 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
         sail: q.tribe.sea.sail ? 'roulée' : '',
         roll: Math.sin(time * 0.7 + k * 1.7 + q.tribe.id) * 0.5,
         war: k < galleys,
+        rig: k < galleys ? undefined : rigOf(q.tribe, k),
       });
     }
   }
@@ -212,7 +221,7 @@ function drawQuay(ctx: CanvasRenderingContext2D, x: number, y: number, z: number
 
 /** Un navire vu de côté, comme les huttes et les gens : la proue du côté où il va. */
 function drawShip(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, s: Ship): void {
-  const L = Math.max(s.sail ? 9 : 6, (s.sail ? SHIP : CANOE) * z);
+  const L = Math.max(s.sail ? 9 : 6, lengthOf(s) * z);
   const left = s.dx < 0 ? -1 : 1;
   // Vu de l'avant ou de l'arrière, il paraît plus court.
   const squash = 0.55 + 0.45 * Math.abs(s.dx);
@@ -250,6 +259,11 @@ function drawShip(ctx: CanvasRenderingContext2D, x: number, y: number, z: number
   ctx.ellipse(0, L * 0.05, L * 0.5, L * 0.08, 0, 0, Math.PI * 2);
   ctx.fill();
   const [r, g, b] = s.color;
+  if (s.rig) {
+    drawTall(ctx, L, s);
+    ctx.restore();
+    return;
+  }
   if (s.sail) {
     ctx.strokeStyle = 'rgb(92,66,40)';
     ctx.lineWidth = Math.max(0.8, L * 0.035);
@@ -327,4 +341,82 @@ function drawShip(ctx: CanvasRenderingContext2D, x: number, y: number, z: number
     }
   }
   ctx.restore();
+}
+
+/** La caravelle (deux mâts, voiles en triangle, château à l'arrière) et le galion (trois mâts, deux étages de voiles, des canons). */
+function drawTall(ctx: CanvasRenderingContext2D, L: number, s: Ship): void {
+  const [r, g, b] = s.color, big = s.rig === 'galion', up = s.sail === 'hissée', cloth = 'rgb(236,226,200)', tribe = `rgb(${r},${g},${b})`;
+  const masts: [number, number][] = big ? [[-0.3, 0.55], [0, 0.82], [0.3, 0.66]] : [[-0.2, 0.55], [0.12, 0.72]];
+  ctx.strokeStyle = 'rgb(84,58,34)';
+  ctx.lineWidth = Math.max(0.8, L * 0.022);
+  ctx.beginPath();
+  for (const [x, h] of masts) ctx.moveTo(L * x, 0), ctx.lineTo(L * x, -L * h);
+  // Le beaupré, qui pointe vers le large.
+  ctx.moveTo(L * 0.42, -L * 0.12);
+  ctx.lineTo(L * 0.66, -L * 0.25);
+  ctx.stroke();
+  masts.forEach(([x, h], k) => {
+    const lateen = !big || k === 0;
+    if (!up) {
+      ctx.fillStyle = tribe;
+      ctx.fillRect(L * (x - 0.11), -L * (h - 0.06), L * 0.22, L * 0.035);
+      return;
+    }
+    if (lateen) {
+      ctx.fillStyle = k % 2 ? tribe : cloth;
+      ctx.beginPath();
+      ctx.moveTo(L * (x + 0.2), -L * 0.14);
+      ctx.lineTo(L * (x - 0.13), -L * (h + 0.05));
+      ctx.quadraticCurveTo(L * (x - 0.02), -L * 0.36, L * (x - 0.17), -L * 0.15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+    for (const [y0, y1, w] of [[h - 0.04, h * 0.62, 0.11], [h * 0.58, 0.17, 0.15]]) {
+      ctx.fillStyle = y1 < 0.2 && k === 1 ? tribe : cloth;
+      ctx.beginPath();
+      ctx.moveTo(L * (x - w * 0.8), -L * y0);
+      ctx.lineTo(L * (x + w * 0.8), -L * y0);
+      ctx.quadraticCurveTo(L * (x + w * 1.7), -L * (y0 + y1) * 0.5, L * (x + w), -L * y1);
+      ctx.lineTo(L * (x - w), -L * y1);
+      ctx.quadraticCurveTo(L * (x - w * 0.2), -L * (y0 + y1) * 0.5, L * (x - w * 0.8), -L * y0);
+      ctx.fill();
+    }
+  });
+  const [tx, th] = masts[1];
+  ctx.fillStyle = tribe;
+  ctx.beginPath();
+  ctx.moveTo(L * tx, -L * (th + 0.09));
+  ctx.lineTo(L * (tx - 0.16), -L * (th + 0.06 + 0.01 * s.roll));
+  ctx.lineTo(L * tx, -L * (th + 0.02));
+  ctx.fill();
+  // La coque : ronde, haute à l'arrière.
+  const aft = big ? 0.27 : 0.2;
+  ctx.fillStyle = big ? 'rgb(112,70,38)' : 'rgb(122,82,46)';
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.5, -L * aft);
+  ctx.quadraticCurveTo(-L * 0.46, L * 0.09, -L * 0.1, L * 0.09);
+  ctx.quadraticCurveTo(L * 0.36, L * 0.1, L * 0.5, -L * 0.16);
+  ctx.lineTo(L * 0.3, -L * 0.12);
+  ctx.lineTo(L * 0.26, -L * 0.055);
+  ctx.lineTo(-L * 0.2, -L * 0.055);
+  ctx.lineTo(-L * 0.24, -L * (aft - 0.03));
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(52,32,16,0.85)';
+  ctx.lineWidth = Math.max(0.5, L * 0.012);
+  ctx.stroke();
+  ctx.strokeStyle = big ? 'rgb(214,170,84)' : 'rgba(214,180,120,0.7)';
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.47, -L * 0.03);
+  ctx.quadraticCurveTo(0, L * 0.045, L * 0.42, -L * 0.07);
+  ctx.stroke();
+  if (!big || L < 14) return;
+  for (let k = 0; k < 6; k++) {
+    ctx.fillStyle = 'rgb(28,18,12)';
+    ctx.fillRect(L * (-0.32 + k * 0.105), -L * 0.012 + L * 0.016 * Math.sin(k * 0.6), L * 0.035, L * 0.03);
+  }
+  ctx.fillStyle = 'rgb(244,206,120)';
+  for (const x of [-0.45, -0.38, -0.31]) ctx.fillRect(L * x, -L * 0.17, L * 0.03, L * 0.045);
 }

@@ -12,13 +12,14 @@ import { specialty } from './trade';
  * - territoires : qui tient quelles terres, chaque tribu à sa couleur ;
  * - diplomatie : qui est allié, en guerre, ami ou méfiant (tout le monde, ou vu par une seule tribu) ;
  * - royaumes : chaque royaume a sa couleur, chacun de ses duchés une nuance ;
- * - ages : où en est chaque tribu, de la pierre taillée au Moyen Âge.
+ * - ages : où en est chaque tribu, de la pierre taillée à la Renaissance.
  * - monnaies : avec quoi l'on paie, et jusqu'où circulent les pièces d'une cité.
  * - religions : le dieu ou la parole que suit chaque village ;
  * - produits : ce que chaque pays fait de mieux, et le chemin que cela parcourt ;
+ * - connu : ce que les marins ont vu du monde, et le parchemin vide autour (voir chart.ts) ;
  * - ressources : où dorment le cuivre, l'étain, le fer et le sel, et qui en tire quelque chose.
  */
-export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'royaumes' | 'ages' | 'monnaies' | 'religions' | 'produits' | 'ressources';
+export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'royaumes' | 'ages' | 'monnaies' | 'religions' | 'produits' | 'ressources' | 'connu';
 export type Status = TieView['status'];
 type Rgb = [number, number, number];
 
@@ -32,6 +33,7 @@ export const MAP_MODES: { id: MapMode; label: string; icon: string }[] = [
   { id: 'religions', label: 'Religions', icon: 'landmark' },
   { id: 'produits', label: 'Produits', icon: 'amphora' },
   { id: 'ressources', label: 'Ressources', icon: 'pickaxe' },
+  { id: 'connu', label: 'Monde connu', icon: 'compass' },
 ];
 
 export const STATUS_COLOR: Record<Status, Rgb> = {
@@ -61,7 +63,8 @@ export const AGE_COLORS: Rgb[] = [
   [223, 160, 78],
   [236, 184, 106],
   [246, 210, 148],
-  [255, 242, 214],
+  [251, 228, 182],
+  [255, 250, 236],
 ];
 
 /** Avec quoi l'on paie, tant qu'on n'utilise pas de pièces : l'argent pesé, ou le troc. */

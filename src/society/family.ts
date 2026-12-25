@@ -14,6 +14,7 @@ import { isKin } from './lords';
 import { tributeMouths } from './realm';
 import { haul } from './mills';
 import { shareArms } from './arms';
+import { cropBoon } from './exchange';
 import { colonySite, foundColony } from './seafaring';
 import { farmMouths } from './farms';
 import { hamletMouths } from './needs';
@@ -108,6 +109,7 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   // Des champs arrosés : au bord d'une rivière, le désert nourrit mieux que la prairie.
   if (isVillage(t)) cap = cap * saltLoss(t) * soilLoss(t) + 1.5 * FIELD_LAND * irrigation(t, world) * tillage(t) * (t.city ? 1.4 : 1);
   cap += hamletMouths(t) + farmMouths(t, world);
+  cap *= cropBoon(t);
   // Le tribut nourrit des bouches au loin, et en retire à ceux qui le versent.
   cap = Math.max(5, cap + tributeMouths(t));
   t.capacity = t.capacity > 0 ? t.capacity * 0.995 + cap * 0.005 : cap;
@@ -382,6 +384,19 @@ function settle(people: People, from: Tribe, to: Tribe, who: number[]): void {
   }
   const gone = new Set(who);
   people.members[from.id] = (people.members[from.id] ?? []).filter((i) => !gone.has(i));
+}
+
+/** Des gens qui ont traversé un océan s'arrêtent, déchargent, et décident que c'est ici (voir voyages.ts). Ils gardent la langue, et le roi, de ceux d'en face. */
+export function foundAcross(people: People, mother: Tribe, who: number[], campX: number, campY: number, rng: Rng, tick: number): Tribe {
+  const tribe = branchOff(people, mother, mother.language, campX, campY, Math.floor(tick / 24), tick, rng, true);
+  settle(people, mother, tribe, who);
+  for (const i of who) {
+    people.x[i] = campX;
+    people.y[i] = campY;
+    people.provisions[i] = 1;
+  }
+  shareArms(mother, tribe, who.length / Math.max(1, mother.population));
+  return tribe;
 }
 
 /**

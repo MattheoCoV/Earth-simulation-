@@ -3,6 +3,7 @@ import type { Rng } from '../core/rng';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS } from '../mind/learning';
+import { type Rig, SAIL_RANGE } from '../world/sea';
 import { waterways } from '../world/waterways';
 import { lighthouse } from './monuments';
 import type { World } from '../world/world';
@@ -53,6 +54,7 @@ const TOLD_WRECK = 2;
 
 /** Une case de mer fatigue bien moins qu'une case à pied : ce que « loin » veut dire pour qui a des navires. */
 const SEA_EASE = 0.28;
+const OCEAN_EASE = 0.08;
 /** Une ligne de mer régulière. */
 export const SEA_LANE = 0.3;
 /** Tant de rivages reliés font une puissance de la mer ; elle cesse de l'être en dessous de la moitié. */
@@ -62,14 +64,23 @@ const VOYAGE_DAYS = 10;
 /** Peut-elle prendre la mer ? */
 export const sails = (t: Tribe) => t.port >= 0.5 && t.ships >= 1;
 
+/** Avec quels bateaux ces deux-là se rejoignent-ils ? On ne traverse l'océan que vers quelqu'un que l'on sait là (voir voyages.ts). */
+export function rigOf(_p: People, A: Tribe, B: Tribe): Rig {
+  const a = sails(A), b = sails(B), has = (s: 'sail' | 'caravel') => (a && A.found.includes(s)) || (b && B.found.includes(s));
+  if (A.relations[B.id] !== undefined && has('caravel')) return 'haute';
+  return has('sail');
+}
+
 /** Distance ressentie d'un village à l'autre par la mer (Infinity : aucun des deux n'a de navires pour y aller). */
 export function seaLeg(p: People, A: Tribe, B: Tribe): number {
   if (!p.sea || A.harbour < 0 || B.harbour < 0) return Infinity;
   const a = sails(A), b = sails(B);
   if (!a && !b) return Infinity;
   const [from, to] = a ? [A, B] : [B, A];
-  const withSail = (a && A.found.includes('sail')) || (b && B.found.includes('sail'));
-  return p.sea.distance(from.harbour, to.harbour, withSail) * SEA_EASE;
+  const rig = rigOf(p, A, B);
+  const far = p.sea.distance(from.harbour, to.harbour, rig);
+  // En haute mer, le vent pousse jour et nuit : loin sur la carte, mais pas si loin pour qui y va.
+  return Math.min(far, SAIL_RANGE) * SEA_EASE + Math.max(0, far - SAIL_RANGE) * OCEAN_EASE;
 }
 
 /** Distance ressentie par la terre : à cheval, tout est plus près. */
@@ -106,7 +117,7 @@ export function dailySea(p: People, rng: Rng, chronicle: Chronicle, tick: number
     t.port = Math.max(0, t.port - 0.0002);
     const crew = countJob(p, t, Job.Sailor);
     // On en construit tant qu'il y a des bras et du monde à embarquer ; un vieux navire finit par pourrir.
-    const fleet = t.port >= 0.5 && t.found.includes('boat') ? Math.min(12, 1 + t.population / 25 + crew) : 0;
+    const fleet = t.port >= 0.5 && t.found.includes('boat') ? Math.min(t.found.includes('caravel') ? 18 : 12, 1 + t.population / 25 + crew) : 0;
     t.ships = t.ships < fleet ? Math.min(fleet, t.ships + 0.006 * (0.5 + crew)) : Math.max(fleet, t.ships * 0.998);
     if ((day + t.id) % VOYAGE_DAYS === 0 && sails(t)) voyages(p, t, alive, crew, rng, chronicle, tick, H);
     if ((day + t.id) % 30 === 0) seaPower(p, t, chronicle, tick, W);
@@ -138,7 +149,7 @@ function voyages(p: People, A: Tribe, alive: Tribe[], crew: number, rng: Rng, ch
       continue;
     }
     if (known < -0.3 || A.ships < 1 || !rng.chance((0.3 * zeal) / (1 + 0.35 * far))) continue;
-    if (rng.chance(0.0007 * (far / SEA_EASE) * (A.found.includes('sail') ? 1 : 1.5) * (storm ? 5 : 1) * (lighthouse(p, A) || lighthouse(p, B) ? 0.4 : 1) * (knowsArt(A, 'ciel', 2) ? 0.6 : 1) * (A.found.includes('compass') ? 0.6 : 1))) wreck(p, A, B, storm, rng, chronicle, tick);
+    if (rng.chance(0.0007 * (far / SEA_EASE) * (A.found.includes('caravel') ? 0.5 : A.found.includes('sail') ? 1 : 1.5) * (storm ? 5 : 1) * (lighthouse(p, A) || lighthouse(p, B) ? 0.4 : 1) * (knowsArt(A, 'ciel', 2) ? 0.6 : 1) * (A.found.includes('compass') ? 0.6 : 1))) wreck(p, A, B, storm, rng, chronicle, tick);
     else land(p, A, B, rng, chronicle, tick);
   }
 }
@@ -281,6 +292,9 @@ export interface SeaView {
   /** Case de mer où mouillent ses navires (-1 : aucune), et s'ils ont des voiles. */
   harbour: number;
   sail: boolean;
+  /** Des caravelles, et des galions à canons. */
+  caravel: boolean;
+  galleon: boolean;
   /** Routes de mer vers d'autres villages (rangées une seule fois par paire) : numéro et usage (0..1). */
   lanes: [number, number][];
   /** Cité mère (-1 : aucune) et colonies. */
@@ -295,6 +309,8 @@ export function seaView(p: People, t: Tribe): SeaView {
     ships: Math.floor(t.ships),
     harbour: t.harbour,
     sail: t.found.includes('sail'),
+    caravel: t.found.includes('caravel'),
+    galleon: t.found.includes('gunport'),
     lanes: Object.entries(t.seaRoutes).filter(([id, r]) => r > 0.05 && p.tribes[Number(id)].population > 0).map(([id, r]) => [Number(id), r]),
     mother: t.metropolis >= 0 && p.tribes[t.metropolis].population > 0 ? t.metropolis : -1,
     colonies: coloniesOf(p, t).map((c) => c.id),

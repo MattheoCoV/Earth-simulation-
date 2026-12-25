@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { packPeople } from '../agents/people';
+import { atlases } from '../society/voyages';
 import { packClimate } from '../climate/climate';
 import { packLand, packRange } from '../society/territory';
 import { packFire } from '../climate/fire';
@@ -62,7 +63,8 @@ function sendClimate(s: Simulation) {
   const day = s.tick / 24;
   const anomalies = s.anomalies.list.map((a) => ({ kind: a.kind, x: a.x, y: a.y, radius: a.radius, s: s.anomalies.strengthAt(a, a.x, a.y, day) }));
   const wood = s.world.wood.slice();
-  post({ type: 'climate', seed: s.seed, tick: s.tick, climate, burnt, wood, land, range, anomalies }, [...Object.values(climate).map((a) => a.buffer), burnt.buffer, wood.buffer, land.buffer, range.buffer]);
+  const maps = atlases(s.people);
+  post({ type: 'climate', seed: s.seed, tick: s.tick, climate, burnt, wood, land, range, anomalies, atlases: maps }, [...Object.values(climate).map((a) => a.buffer), burnt.buffer, wood.buffer, land.buffer, range.buffer, ...maps.map((a) => a.seen.buffer as ArrayBuffer)]);
 }
 
 function sendWorld(s: Simulation, page?: Page) {

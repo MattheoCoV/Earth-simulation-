@@ -47,6 +47,11 @@ import { type Union, dailyLords, freshLords } from '../society/lords';
 import { dailyPlough, freshPlough } from '../society/plough';
 import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
 import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
+import { type FarLand, type VoyageState, type VoyageView, type VoyagesView, NO_VOYAGES, dailyVoyages, freshVoyages, voyageViews, voyagesView } from '../society/voyages';
+import { type ExchangeState, type ExchangeView, NO_EXCHANGE, dailyExchange, exchangeView, freshExchange } from '../society/exchange';
+import { type PatronState, type PatronView, NO_PATRONS, dailyPatrons, freshPatrons, patronView } from '../society/patrons';
+import { type ReformState, type ReformView, NO_REFORM, dailyReform, freshReform, reformView } from '../society/reform';
+import { type FirearmState, dailyFirearms, freshFirearms } from '../society/firearms';
 import { type RoamView, type Roamer, NO_ROAM, apartHour, dailyRoamers, freshRoamers, isApart, isLeper, roamView } from '../society/roamers';
 import { type IntrigueView, NO_INTRIGUE, type Plot, dailyIntrigue, freshIntrigue, intrigueView } from '../society/intrigue';
 import { NO_TABLE, type Survey, type TableView, dailyTable, freshTable, tableView } from '../society/table';
@@ -193,6 +198,7 @@ export enum Cause {
   Sea,
   Birth,
   Pest,
+  Far,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -207,9 +213,10 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Fever]: "de la fièvre qui frappe la tribu",
   [Cause.Sea]: 'en mer',
   [Cause.Pest]: 'de la peste',
+  [Cause.Far]: 'd’un mal venu de loin',
 };
 
-export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
+export interface Tribe extends VoyageState, ExchangeState, FirearmState, PatronState, ReformState, WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
   id: number;
   name: string;
   color: [number, number, number];
@@ -631,6 +638,10 @@ export class People {
   /** La mer vue par les marins (idem), et ceux que leur navire n'a pas ramenés aujourd'hui. */
   sea: Sea | null = null;
   readonly lostAtSea = new Set<number>();
+  /** Ceux qu'une expédition n'a pas ramenés, ou qu'un mal inconnu emporte par dizaines : on les compte ensemble (voir voyages.ts et exchange.ts). */
+  readonly lostFar = new Set<number>();
+  /** Les terres que quelqu'un a découvertes par la mer, et le nom qu'il leur a donné. */
+  lands: FarLand[] = [];
   /** Ceux qu'un feu de ville vient de prendre (voir society/cityfire.ts). */
   readonly lostInFire = new Set<number>();
   /** Les mères qu'un accouchement vient de prendre (voir society/lifespan.ts). */
@@ -1238,6 +1249,7 @@ export function updatePeople(
     // Le risque de mourir de vieillesse ou de maladie suit l'âge, et qui veille sur les petits (voir society/lifespan.ts).
     let cause: Cause | -1 = -1;
     if (people.lostAtSea.size && people.lostAtSea.delete(i)) cause = Cause.Sea;
+    else if (people.lostFar.size && people.lostFar.delete(i)) cause = Cause.Far;
     else if (people.lostInFire.size && people.lostInFire.delete(i)) cause = Cause.Fire;
     else if (people.lostInBirth.size && people.lostInBirth.delete(i)) cause = Cause.Birth;
     else if (people.health[i] <= 0) {
@@ -1254,7 +1266,7 @@ export function updatePeople(
       if (people.age[i] > 50) witness(tribe, 'ancetres', leaderOf(people, tribe) === i ? 1.5 : 0.5);
       if (cause === Cause.Fight) foughtDeath(people, i, tribe, tick);
       // Ce qu'une catastrophe coûte : les morts de faim, de soif, de froid, de fièvre ou dans les flammes.
-      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea && cause !== Cause.Birth) tribe.deaths++;
+      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea && cause !== Cause.Birth && cause !== Cause.Far) tribe.deaths++;
       if (tribe.plague > 0) tribe.plagueDeaths++;
       people.alive[i] = 0;
       // Ceux que la mer garde n'ont pas de tombe.
@@ -1266,7 +1278,7 @@ export function updatePeople(
       tribe.population--;
       // Les morts d'une bataille sont comptés avec elle (voir society/war.ts) ; un chef a droit à sa ligne.
       // Ceux de la peste aussi : il y en a trop (voir society/plague.ts).
-      if ((cause !== Cause.Fight && cause !== Cause.Pest) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
+      if ((cause !== Cause.Fight && cause !== Cause.Pest && cause !== Cause.Far) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
         tick,
         `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} à ${Math.floor(people.age[i])} ans.`,
         tribe.id,
@@ -1467,6 +1479,11 @@ export function updatePeople(
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyFaith(people, rng, chronicle, tick, Math.floor(day));
     dailyCloister(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyVoyages(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyExchange(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyFirearms(people, chronicle, tick, Math.floor(day));
+    dailyPatrons(people, rng, chronicle, tick, Math.floor(day));
+    dailyReform(people, rng, chronicle, tick, Math.floor(day));
     dailyRoamers(people, world, rng, chronicle, tick, Math.floor(day));
     dailyIntrigue(people, world, rng, chronicle, tick, Math.floor(day));
     dailyTable(people, world, rng, chronicle, tick, Math.floor(day));
@@ -1892,6 +1909,11 @@ export function freshTribeState() {
     ...freshHansa(),
     ...freshFriars(),
     ...freshRoamers(),
+    ...freshVoyages(),
+    ...freshExchange(),
+    ...freshFirearms(),
+    ...freshPatrons(),
+    ...freshReform(),
     ...freshThrone(),
     ...freshIntrigue(),
     ...freshTable(),
@@ -2105,10 +2127,13 @@ export interface PeopleView {
   battles: BattleView[];
   seaFights: SeaFightView[];
   bridges: BridgeView[];
+  /** Les expéditions en mer, et les terres qu'elles ont nommées. */
+  voyages: VoyageView[];
+  lands: FarLand[];
 }
 
 const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, lord: '', lineage: 0, kin: 0, franchise: false, lords: false, unions: [], vassals: [], kingdom: false, rank: '', custom: 'partage', league: '', roads: [] };
-const NO_SEA: SeaView = { port: 0, ships: 0, harbour: -1, sail: false, lanes: [], mother: -1, colonies: [], power: false };
+const NO_SEA: SeaView = { port: 0, ships: 0, harbour: -1, sail: false, caravel: false, galleon: false, lanes: [], mother: -1, colonies: [], power: false };
 
 /** Ce que l'affichage reçoit d'une tribu. */
 export interface TribeView {
@@ -2214,6 +2239,10 @@ export interface TribeView {
   hanse: HansaView;
   friars: boolean;
   roam: RoamView;
+  voyages: VoyagesView;
+  exchange: ExchangeView;
+  patrons: PatronView;
+  reform: ReformView;
   throne: ThroneView;
   intrigue: IntrigueView;
   table: TableView;
@@ -2293,6 +2322,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     battles: battleViews(p, tick),
     seaFights: seaFightViews(p),
     bridges: bridgeViews(p),
+    voyages: voyageViews(p, tick),
+    lands: p.lands,
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
     tribes: p.tribes.map(({ id, name, color, culture, campX, campY, population, campFire, store, grain, field, crop, tilled, reach, volunteer, shelter, homes, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city, arms, horses, besieged, nearWood, bare, blaze, tileRoofs }) => ({
@@ -2372,6 +2403,10 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       hanse: NO_HANSA,
       friars: false,
       roam: NO_ROAM,
+      voyages: NO_VOYAGES,
+      exchange: NO_EXCHANGE,
+      patrons: NO_PATRONS,
+      reform: NO_REFORM,
       throne: NO_THRONE,
       intrigue: NO_INTRIGUE,
       table: NO_TABLE,
@@ -2414,6 +2449,10 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.hanse = hansaView(p, t);
     v2.friars = t.friars;
     v2.roam = roamView(p, t);
+    v2.voyages = voyagesView(p, t);
+    v2.exchange = exchangeView(t);
+    v2.patrons = patronView(p, t);
+    v2.reform = reformView(p, t);
     v2.throne = throneView(p, t);
     v2.intrigue = intrigueView(p, t);
     v2.table = tableView(t);

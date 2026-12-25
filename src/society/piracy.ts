@@ -13,7 +13,7 @@ import { gain } from './pacts';
 import { will } from './polity';
 import { honor } from './prestige';
 import { sameRealm } from './realm';
-import { goesBySea, sails, wayTo } from './seafaring';
+import { goesBySea, sails, wayTo, rigOf } from './seafaring';
 import { Job, countJob } from './trades';
 import { equipment, fighter } from './war';
 
@@ -149,7 +149,7 @@ function passing(p: People, t: Tribe, alive: Tribe[], world: World): Passing[] {
       const b = p.tribes[Number(key)], use = a.seaRoutes[key];
       if (a === t || b === t || b.population <= 0 || use < 0.08 || a.harbour < 0 || b.harbour < 0) continue;
       let best = LOOKOUT, at: [number, number] | null = null;
-      for (const [x, y] of sea.path(a.harbour, b.harbour, a.found.includes('sail') || b.found.includes('sail'))) {
+      for (const [x, y] of sea.path(a.harbour, b.harbour, rigOf(p, a, b))) {
         const d = dist(x, y, hx, hy, W);
         if (d < best) (best = d), (at = [x, y]);
       }
@@ -371,6 +371,9 @@ export interface Landing {
  * Une flotte ennemie est en vue de la côte de T. Si T a des navires et assez d'audace, elle va à sa rencontre.
  * Renvoie le combat, ou null si elle attend derrière ses murs.
  */
+/** Une bordée de canons par les sabords : on ne s'approche plus pour sauter à bord. */
+const broadside = (t: Tribe) => (t.found.includes('gunport') ? 1 + 0.25 * Math.min(4, t.kit.cannons) : 1);
+
 export function meetAtSea(p: People, A: Tribe, T: Tribe, a: Landing, rng: Rng, tick: number): SeaFight | null {
   if (!sails(T) || T.besieged >= 0) return null;
   const war = Math.floor(T.galleys), crew = boarders(p, T, CREW * (war + Math.floor(T.ships)));
@@ -378,9 +381,9 @@ export function meetAtSea(p: People, A: Tribe, T: Tribe, a: Landing, rng: Rng, t
   if (crew.length < 5 || !ships) return null;
   // Une armée entassée sur des navires de charge se bat mal ; des archers sur la rive aident ceux du pays.
   const escort = Math.min(1, Math.floor(A.galleys) / Math.max(1, a.ships));
-  const sa = a.might * (0.6 + 0.5 * escort);
+  const sa = a.might * (0.6 + 0.5 * escort) * broadside(A);
   const bows = clamp01(T.kit.bows / 20);
-  const sb = crew.reduce((s, i) => s + fighter(p, i), 0) * equipment(T, crew.length) * kitPower(T.kit, crew.length) * (0.85 + 0.6 * Math.min(1, war / ships) + 0.25 * bows);
+  const sb = crew.reduce((s, i) => s + fighter(p, i), 0) * equipment(T, crew.length) * kitPower(T.kit, crew.length) * (0.85 + 0.6 * Math.min(1, war / ships) + 0.25 * bows) * broadside(T);
   const soul = will(p, T);
   if (sb < sa * (0.45 + 0.6 * soul.caution)) return null;
   const won = !rng.chance(sb ** 1.5 / (sb ** 1.5 + sa ** 1.5));

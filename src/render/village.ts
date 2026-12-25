@@ -18,6 +18,8 @@ import type { Waterways } from '../world/waterways';
 /** Le grenier, le puits, et le temple ou la maison du chef : une cour à l'est du feu. */
 export const GRANARY: [number, number] = [0.19, 0.11];
 export const WELL: [number, number] = [0.105, -0.035];
+/** Les statues signées, autour de la place (voir society/patrons.ts). */
+export const STATUES: [number, number][] = [[-0.11, 0.05], [0.1, 0.09], [0.04, -0.13]];
 export const HALL: [number, number] = [0.24, -0.07];
 
 export interface Home {
@@ -313,12 +315,53 @@ export const wallFacing = ([x, y, along]: [number, number, number]) => (Math.sin
 export function wallParts(t: Pick<TribeView, 'wall' | 'better'>, plan: VillagePlan): { kind: Kind; x: number; y: number; size: number; rot: number }[] {
   if (t.wall <= 0.02) return [];
   const up = plan.wall.slice(0, Math.round(t.wall * plan.wall.length)), stone = Math.round(Math.min(1, t.better.masonry / 0.85) * up.length), star = t.better.bastions;
+  if (star) return starParts(up, plan);
   const out = up.map((w, k) => {
-    const solid = k < stone || star, high = solid && isTower(k);
-    return { kind: (star ? (high ? 'bastion' : 'glacis') : high ? 'tour' : solid ? 'muraille' : 'rempart') as Kind, x: w[0], y: w[1], size: high ? (star ? 0.085 : 0.07) : 0.056, rot: wallFacing(w) };
+    const solid = k < stone, high = solid && isTower(k);
+    return { kind: (high ? 'tour' : solid ? 'muraille' : 'rempart') as Kind, x: w[0], y: w[1], size: high ? 0.07 : 0.056, rot: wallFacing(w) };
   });
   // La porte, dès que ses deux premiers pans sont en pierre.
   if (stone >= 4 && up.length >= 4) out.push({ kind: 'porte', x: 0, y: plan.radius * FLAT, size: 0.09, rot: 0 });
+  return out;
+}
+
+/** Taille d'un bastion, et jusqu'où va le fossé devant le mur, en cases. */
+const BASTION = 0.12;
+export const MOAT = 0.3;
+/**
+ * Le tracé en étoile : des bastions en pointe tous les demi-quartiers, des murs bas entre eux, une demi-lune devant chaque mur,
+ * et un fossé qui suit le tout. D'une pointe à l'autre, chacun couvre son voisin : aucun recoin n'est à l'abri des tirs.
+ */
+function starParts(up: [number, number, number][], plan: VillagePlan): ReturnType<typeof wallParts> {
+  const out: ReturnType<typeof wallParts> = [], R = plan.radius, N = Math.max(5, Math.min(11, Math.round((R * 6.28) / 0.6)));
+  const at = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r * FLAT];
+  // Là où le rempart n'est pas levé, ou s'interrompt pour une rivière, il n'y a ni bastion ni fossé.
+  const stands = (a: number) => up.some(([x, y]) => Math.hypot(x - Math.cos(a) * R, y - Math.sin(a) * R * FLAT) < 0.09);
+  const face = (a: number) => Math.atan2(Math.cos(a) * FLAT, Math.sin(a));
+  // La porte, au sud, est au milieu d'un mur, entre deux pointes.
+  const points = Array.from({ length: N }, (_, k) => Math.PI / 2 + ((k + 0.5) * 2 * Math.PI) / N).filter(stands);
+  for (const w of up) {
+    const a = Math.atan2(w[1] / FLAT, w[0]);
+    if (points.some((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * R < BASTION * 0.62)) continue;
+    out.push({ kind: 'glacis', x: w[0], y: w[1], size: 0.056, rot: wallFacing(w) });
+  }
+  for (const b of points) {
+    const [x, y] = at(b, R + 0.012);
+    out.push({ kind: 'bastion', x, y, size: BASTION, rot: face(b) });
+  }
+  for (let k = 1; k < N; k++) {
+    const b = Math.PI / 2 + (k * 2 * Math.PI) / N, [x, y] = at(b, R + 0.135);
+    if (stands(b)) out.push({ kind: 'ravelin', x, y, size: 0.085, rot: face(b) });
+  }
+  const steps = Math.round((R + MOAT) * 6.28 / 0.1);
+  for (let k = 0; k < steps; k++) {
+    // On laisse le passage de la porte.
+    const b = Math.PI / 2 + ((k + 0.5) * 2 * Math.PI) / steps;
+    if (Math.abs(Math.atan2(Math.sin(b - Math.PI / 2), Math.cos(b - Math.PI / 2))) * R < 0.07 || !stands(b)) continue;
+    const [x, y] = at(b, R + 0.235 + 0.02 * Math.cos(N * (b - Math.PI / 2 - Math.PI / N)));
+    out.push({ kind: 'douve', x, y, size: 0.088, rot: face(b) });
+  }
+  if (up.length >= 4) out.push({ kind: 'porte', x: 0, y: R * FLAT, size: 0.09, rot: 0 });
   return out;
 }
 

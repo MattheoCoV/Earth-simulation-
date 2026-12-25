@@ -42,7 +42,7 @@ export const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /^Le feu s'éteint enfin/, icon: 'flame', label: 'Ville incendiée' },
   { re: /est devenu une cité/, icon: 'milestone', label: 'Une cité naît' },
   { re: /invente l'écriture/, icon: 'milestone', label: 'Écriture' },
-  { re: /entre dans (un nouvel âge|le (Paléolithique|Mésolithique|Néolithique|Chalcolithique)|l'âge du bronze|l'Antiquité)/, icon: 'milestone', label: 'Nouvel âge' },
+  { re: /entre dans (un nouvel âge|le (Paléolithique|Mésolithique|Néolithique|Chalcolithique)|l'âge du bronze|l'Antiquité|le Moyen Âge|la Renaissance)/, icon: 'milestone', label: 'Nouvel âge' },
 ];
 
 type Measure = 'pops' | 'land' | 'skills';
