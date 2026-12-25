@@ -6,6 +6,7 @@ import { FIRE_STEP_HOURS, Fire } from '../climate/fire';
 import { Anomalies } from '../climate/anomaly';
 import { burnCamps, tellAnomalies } from '../society/disasters';
 import { type House, watchHouse } from '../society/house';
+import { type IceAge, weeklyIce } from '../climate/iceage';
 import { type Frame, shoot } from '../society/reel';
 import { BREATH_START, type Deed, watchDeeds } from '../society/deeds';
 import { Chronicle } from '../events/chronicle';
@@ -37,6 +38,9 @@ export class Simulation {
   reel: Frame[] = [];
   /** La famille que l'on suit, s'il y en a une (voir society/house.ts). */
   house: House | null = null;
+
+  /** L'âge de glace en cours, ou le dernier (voir climate/iceage.ts). */
+  ice: IceAge | null = null;
 
   constructor(seed: number, width = WORLD_WIDTH, height = WORLD_HEIGHT) {
     this.seed = seed;
@@ -81,6 +85,7 @@ export class Simulation {
     if (this.tick % TICKS_PER_ECOLOGY === 0) {
       const day = this.tick / TICKS_PER_DAY;
       this.anomalies.weekly(day, ECOLOGY_DAYS);
+      weeklyIce(this, day);
       this.climate.update(day);
       this.fire.weekly(day);
       tellAnomalies(this.people, this.anomalies, this.chronicle, this.tick, day);

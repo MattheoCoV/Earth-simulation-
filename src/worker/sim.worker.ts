@@ -11,6 +11,7 @@ import { fightsToWatch } from '../society/war';
 import { BattleWatch } from './battle-watch';
 import { Clock } from './clock';
 import { follow, packHouse } from '../society/house';
+import { frameOf } from '../society/reel';
 import { usePower } from '../society/powers';
 import type { FromWorker, Page, ToWorker } from './protocol';
 import { put, squeeze, take, unsqueeze } from './shelf';
@@ -107,7 +108,7 @@ function snapshot() {
   if (events.length) lastEventId = events[events.length - 1].id;
   const fire = packFire(sim.fire);
   post(
-    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath, ...houseNow(sim) },
+    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath, chill: sim.climate.chill, ...houseNow(sim) },
     [fire.tiles.buffer, fire.flame.buffer, fire.ember.buffer],
   );
 }
@@ -271,6 +272,9 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       if (sim) follow(sim, msg.id);
       houseDay = -1;
       break;
+    case 'reel':
+      if (sim) post({ type: 'reel', seed: sim.seed, frames: [...sim.reel.filter((f) => f.tick < sim!.tick), frameOf(sim)] });
+      return;
     case 'inspect':
       inspected = msg.id;
       break;

@@ -26,7 +26,7 @@ const SCARS: Nick[] = [
 ];
 
 /** Les chasseurs sont nombreux : à chacun le sien, jamais deux fois le même dans une tribu. */
-const HUNTERS: Nick[] = [
+export const HUNTERS: Nick[] = [
   ['Sans-Bruit', 'Sans-Bruit', 'le gibier ne l’entend pas venir'],
   ['Œil-de-Faucon', 'Œil-de-Faucon', 'il voit une bête avant tout le monde', 'elle voit une bête avant tout le monde'],
   ['Longue-Lance', 'Longue-Lance', 'il touche de plus loin que les autres', 'elle touche de plus loin que les autres'],

@@ -13,6 +13,7 @@ const KINDS: [RegExp, MomentKind][] = [
   // Ce qui revient sans cesse : dans la chronique, jamais sur une carte.
   [/^Menée par .+ part vers|a maintenant un mot pour|quitte les cendres|considère désormais le pays|envoie du grain à son alliée/, { icon: 'book-open', tone: '', weight: 1 }],
   [/ se tourne vers .+ devient (son|sa) chef|est désormais plus écoutée? | apprend de la tribu | ne se voient plus guère/, { icon: 'users', tone: '', weight: 2 }],
+  [/âge de glace|La mer a gelé/, { icon: 'mountain-snow', tone: 'rude', weight: 9 }],
   [/fait jaillir une flamme/, { icon: 'flame', tone: 'doux', weight: 9 }],
   [/assemblée du royaume|L’assemblée (accorde|écoute)|personne ne rentre avant|Cinq mois sans solde/, { icon: 'scale', tone: '', weight: 8 }],
   [/canon|poudre|pointus comme une étoile/, { icon: 'flame', tone: 'rude', weight: 8 }],

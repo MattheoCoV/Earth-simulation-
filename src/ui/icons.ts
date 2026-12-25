@@ -82,13 +82,22 @@ const PATHS: Record<string, string> = {
   'circle-dot': '<circle cx="12" cy="12" r="1" /> <circle cx="12" cy="12" r="10" />',
   'hammer': '<path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>',
   'droplet': '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+  'mountain-snow': '<path d="m8 3 4 8 5-5 5 15H2L8 3z" /> <path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" />',
+  'film': '<rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M7 3v18" /> <path d="M3 7.5h4" /> <path d="M3 12h18" /> <path d="M3 16.5h4" /> <path d="M17 3v18" /> <path d="M17 7.5h4" /> <path d="M17 16.5h4" />',
+  'trophy': '<path d="M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978" /> <path d="M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978" /> <path d="M18 9h1.5a1 1 0 0 0 0-5H18" /> <path d="M4 22h16" /> <path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /> <path d="M6 9H4.5a1 1 0 0 1 0-5H6" />',
   'skull': '<path d="m12.5 17-.5-1-.5 1z" /> <path d="M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z" /> <circle cx="15" cy="12" r="1" /> <circle cx="9" cy="12" r="1" />',
 };
 
-/** Le tracé d'une icône pour un canvas (seulement les icônes faites de « path »). */
+/** Le tracé d'une icône pour un canvas : ses traits, ses cercles, ses cadres et ses lignes. */
 export function iconPath(name: string): Path2D {
   const p = new Path2D();
   for (const m of (PATHS[name] ?? '').matchAll(/ d="([^"]+)"/g)) p.addPath(new Path2D(m[1]));
+  const n = (tag: string, key: string) => Number(new RegExp(` ${key}="([^"]+)"`).exec(tag)?.[1] ?? 0);
+  for (const [tag, kind] of (PATHS[name] ?? '').matchAll(/<(circle|rect|line)[^>]*>/g)) {
+    if (kind === 'circle') (p.moveTo(n(tag, 'cx') + n(tag, 'r'), n(tag, 'cy')), p.arc(n(tag, 'cx'), n(tag, 'cy'), n(tag, 'r'), 0, Math.PI * 2));
+    else if (kind === 'rect') p.rect(n(tag, 'x'), n(tag, 'y'), n(tag, 'width'), n(tag, 'height'));
+    else (p.moveTo(n(tag, 'x1'), n(tag, 'y1')), p.lineTo(n(tag, 'x2'), n(tag, 'y2')));
+  }
   return p;
 }
 

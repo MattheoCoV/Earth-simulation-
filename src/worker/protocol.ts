@@ -8,6 +8,7 @@ import type { World } from '../world/world';
 import type { CouncilAnswer, CouncilRequest } from '../society/council-ai';
 import type { Deed } from '../society/deeds';
 import type { HouseView } from '../society/house';
+import type { Frame } from '../society/reel';
 import type { PowerId, PowerResult } from '../society/powers';
 import type { Card } from './shelf';
 
@@ -26,6 +27,8 @@ export type ToWorker =
   | { type: 'inspect'; id: number }
   /** Suivre la famille de cette personne (-1 : ne plus en suivre). */
   | { type: 'house'; id: number }
+  /** Demander la pellicule, pour le film de la planète. */
+  | { type: 'reel' }
   /** Regarder jusqu'au bout la bataille pour laquelle le temps ralentit, ou la laisser passer. */
   | { type: 'watchBattle'; watch: boolean }
   /** Ralentir ou non quand une bataille commence. */
@@ -85,6 +88,8 @@ export interface Snapshot {
   breath: number;
   /** La famille que l'on suit. Absente si rien n'a changé depuis le dernier instantané. */
   house?: HouseView | null;
+  /** Les degrés perdus par la planète pendant un âge de glace (0 : il n'y en a pas). */
+  chill: number;
 }
 
 /** Envoyé une fois par planète : les données de la carte et son image. */
@@ -119,4 +124,11 @@ export interface ClimateMessage {
 /** Ce qu'a fait un geste. */
 export type PowerMessage = { type: 'power' } & PowerResult;
 
-export type FromWorker = PowerMessage | Snapshot | WorldMessage | ClimateMessage | CouncilMessage | ShelfMessage;
+/** Une image par an, et celle de maintenant (voir society/reel.ts). */
+export interface ReelMessage {
+  type: 'reel';
+  seed: number;
+  frames: Frame[];
+}
+
+export type FromWorker = ReelMessage | PowerMessage | Snapshot | WorldMessage | ClimateMessage | CouncilMessage | ShelfMessage;

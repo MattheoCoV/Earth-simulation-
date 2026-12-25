@@ -3,7 +3,7 @@ import { POWER, type PowerResult } from '../society/powers';
 type Project = (x: number, y: number) => [number, number] | null;
 
 const SHOWN_MS = 2600;
-const TINT: Record<string, string> = { pluie: '120,178,226', gibier: '160,196,110', guerison: '236,196,150', reve: '178,160,226', paix: '240,214,140', foudre: '255,244,200', secheresse: '226,164,74', froid: '196,224,246' };
+const TINT: Record<string, string> = { pluie: '120,178,226', gibier: '160,196,110', guerison: '236,196,150', reve: '178,160,226', paix: '240,214,140', foudre: '255,244,200', secheresse: '226,164,74', froid: '196,224,246', glace: '214,234,250' };
 const frac = (n: number) => n - Math.floor(n);
 const hash = (n: number) => frac(Math.sin(n * 127.1 + 311.7) * 43758.5453);
 
@@ -67,7 +67,7 @@ export class Gestures {
   }
 
   private motes(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, size: number, t: number, c: string, fade: number): void {
-    const n = 70, falls = id === 'pluie' || id === 'froid';
+    const n = 70, falls = id === 'pluie' || id === 'froid' || id === 'glace';
     ctx.lineWidth = 1.6;
     ctx.lineCap = 'round';
     for (let k = 0; k < n; k++) {

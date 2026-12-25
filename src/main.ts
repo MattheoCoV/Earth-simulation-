@@ -38,6 +38,8 @@ import { Director, type Shot } from './ui/director';
 import { LOOKS, renderSettings } from './ui/settings';
 import { AppShell, Awake, FrameRate, canFullscreen, toggleFullscreen } from './ui/app';
 import { BREATH_PER_PAGE, DEED } from './society/deeds';
+import { Film, type News } from './ui/film';
+import type { Frame } from './society/reel';
 import { Flight } from './render/flight';
 import { drawBanners } from './render/crest';
 import { Gestures, drawAim } from './render/gestures';
@@ -435,6 +437,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (seed3d === currentSeed) view3d?.setClimate(climate, burnt);
     if (selected) renderInspector(inspectorEl, world, climate, selected[0], selected[1], burnt, latest?.fire);
     dirty = true;
+  } else if (msg.type === 'reel') {
+    if (msg.seed === currentSeed) showFilm(msg.frames);
   } else {
     if (msg.seed !== currentSeed || !world) return;
     const first = !latest || latest.seed !== msg.seed;
@@ -1282,6 +1286,7 @@ const history = new HistoryView(historyEl);
 const historyBtn = document.querySelector<HTMLButtonElement>('#history-btn')!;
 historyBtn.innerHTML = `${icon('chart-line', 20)}<span class="label">Histoire</span>`;
 historyBtn.addEventListener('click', () => history.toggle());
+history.onFilm = () => send({ type: 'reel' });
 history.onPick = (id) => {
   focusTribe(id, true);
   openTribe(id);
@@ -1440,6 +1445,31 @@ window.addEventListener('pointermove', (e) => {
   if (powers.chosen) dirty = true;
 });
 
+// --- Le film : toute l'histoire de la planète en une minute. La planète attend pendant qu'on le regarde. ---
+const film = new Film(document.querySelector<HTMLElement>('#film')!);
+let filmPaused = false;
+function showFilm(frames: Frame[]) {
+  const terrain = mapView.terrain;
+  if (!latest || !world || !terrain || film.open) return;
+  const tribes = latest.people.tribes, t0 = frames[0].tick;
+  const news: News[] = [
+    // Les pages du carnet : ce qui arrive pour la première fois, même très ancien.
+    ...latest.deeds.filter((d) => d.tick > t0).map((d) => ({ tick: d.tick, tribe: d.tribe, text: `${DEED.get(d.id)!.title}. ${DEED.get(d.id)!.hint}${d.name ? ` C’est chez les ${d.name}.` : ''}`, icon: DEED.get(d.id)!.icon, weight: 6.5 })),
+    ...history.moments,
+    ...chronicle.pack()[1],
+  ];
+  filmPaused = latest.paused;
+  send({ type: 'setPaused', paused: true });
+  historyEl.hidden = true;
+  awake.keep(true);
+  film.show({ seed: latest.seed, frames, tribes, news, world, terrain });
+}
+film.onClose = () => {
+  awake.keep(false);
+  send({ type: 'setPaused', paused: filmPaused });
+};
+film.onScene = (s) => sound.cue(s.icon === 'swords' ? 'guerre' : s.icon === 'skull' || s.icon === 'biohazard' ? 'deuil' : s.tone === 'doux' ? 'joie' : 'nouvelle');
+
 // --- Le mode cinéma : la caméra raconte, l'interface s'efface. ---
 const captionEl = document.querySelector<HTMLElement>('#caption')!;
 const exitBtn = document.querySelector<HTMLButtonElement>('#cinema-exit')!;
@@ -1532,6 +1562,11 @@ playBtn.addEventListener('click', () => {
   if (latest) send({ type: 'setPaused', paused: !latest.paused });
 });
 window.addEventListener('keydown', (e) => {
+  if (film.open) {
+    if (e.key === 'Escape') film.close();
+    if (e.code === 'Space') (e.preventDefault(), film.toggle());
+    return;
+  }
   if ((e.target as HTMLElement).closest?.('input, select, textarea')) return;
   if (e.key === 'Escape') {
     if (director.on) stopCinema();
@@ -1564,7 +1599,7 @@ function updateControls() {
       : `${Math.round(latest.measuredTps / 24) || '…'} jours/s`;
   const council = latest.deliberating.length ? latest.people.tribes[latest.deliberating[0]] : undefined;
   infoEl.title = `Monde n°${latest.seed}`;
-  infoEl.textContent = `${latest.people.id.length.toLocaleString('fr-FR')} habitants · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : latest.battle >= 0 ? 'le temps ralentit pour une bataille' : rate}`;
+  infoEl.textContent = `${latest.people.id.length.toLocaleString('fr-FR')} habitants · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : latest.battle >= 0 ? 'le temps ralentit pour une bataille' : rate}${latest.chill > 1.5 ? ' · âge de glace' : ''}`;
 }
 
 function resize() {

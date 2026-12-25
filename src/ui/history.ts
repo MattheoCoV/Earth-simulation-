@@ -121,6 +121,8 @@ export class HistoryView {
   private drawnAt = 0;
   /** Les repères affichés, regroupés (indices dans marks). */
   private groups: number[][] = [];
+  /** Voir toute l'histoire en une minute (voir film.ts). */
+  onFilm: (() => void) | null = null;
   /** Aller voir une tribu sur la carte. */
   onPick: ((tribe: number) => void) | null = null;
 
@@ -172,6 +174,11 @@ export class HistoryView {
     if (!this.panel.hidden) this.render();
   }
 
+  /** Ce qui s'est passé de grand depuis le début, pour le film. */
+  get moments(): Mark[] {
+    return this.marks;
+  }
+
   /** Un nouvel état de la simulation : un point par mois de jeu. */
   record(tick: number, tribes: Tribe[]): void {
     this.tribes = tribes;
@@ -221,6 +228,7 @@ export class HistoryView {
       this.render();
       return;
     }
+    if (t.closest('.film-btn')) return this.onFilm?.();
     const go = t.closest<HTMLElement>('[data-go]');
     if (go) {
       this.panel.hidden = true;
@@ -308,7 +316,7 @@ export class HistoryView {
     const listScroll = this.panel.querySelector('.tribe-list')?.scrollTop ?? 0;
     const seg = (key: string, label: string, items: [string, string, boolean][]) =>
       `<div class="seg" role="group" aria-label="${label}">${items.map(([v, l, on]) => `<button data-set="${key}:${v}" aria-pressed="${on}">${l}</button>`).join('')}</div>`;
-    const head = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Histoire</h2>
+    const head = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Histoire</h2><button class="film-btn">${icon('film', 18)}Voir le film de la planète</button>
       <div class="tools">
         ${seg('measure', 'Quoi montrer', MEASURES.map((m) => [m.id, m.label, m.id === this.measure]))}
         ${seg('grid', 'Présentation', [['0', 'Ensemble', !this.grid], ['1', 'Une par une', this.grid]])}

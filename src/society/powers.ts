@@ -1,5 +1,6 @@
 import { dist, type Tribe } from '../agents/people';
 import type { Simulation } from '../core/simulation';
+import { hastenThaw, startIce } from '../climate/iceage';
 import { TICKS_PER_DAY } from '../core/time';
 import { dreamOf } from '../mind/inventions';
 import { witness } from './beliefs';
@@ -10,7 +11,7 @@ import { atWar, endWar, remember } from './diplomacy';
  * mais personne n'obéit. Ce que les tribus en font dépend d'elles, comme pour tout le reste.
  * Chaque geste coûte du souffle (voir deeds.ts).
  */
-export type PowerId = 'pluie' | 'gibier' | 'guerison' | 'reve' | 'paix' | 'foudre' | 'secheresse' | 'froid';
+export type PowerId = 'pluie' | 'gibier' | 'guerison' | 'reve' | 'paix' | 'foudre' | 'secheresse' | 'froid' | 'glace';
 export interface PowerDef {
   id: PowerId;
   name: string;
@@ -31,6 +32,7 @@ export const POWERS: PowerDef[] = [
   { id: 'foudre', name: 'Foudre', about: 'Met le feu là où c’est sec. Une tribu qui n’a pas le feu peut l’y prendre.', icon: 'zap', cost: 1, radius: 1, tone: 'rude' },
   { id: 'secheresse', name: 'Sécheresse', about: 'Des mois sans pluie sur toute une région.', icon: 'thermometer-sun', cost: 1, radius: 12, tone: 'rude' },
   { id: 'froid', name: 'Grand froid', about: 'Un hiver terrible sur toute une région.', icon: 'thermometer-snowflake', cost: 1, radius: 12, tone: 'rude' },
+  { id: 'glace', name: 'Âge de glace', about: 'Quarante ans de froid sur toute la planète. Le refaire pendant qu’il dure amène le dégel.', icon: 'mountain-snow', cost: 8, radius: 60, tone: 'rude' },
 ];
 export const POWER = new Map(POWERS.map((p) => [p.id, p]));
 
@@ -78,6 +80,14 @@ export function usePower(s: Simulation, id: PowerId, x: number, y: number): Powe
   if (s.breath < def.cost) return no('Pas assez de souffle.');
   const { people: p, climate, fire, chronicle, tick } = s;
   const day = tick / TICKS_PER_DAY;
+  // Celui-là touche toute la planète, où que l'on pose le doigt.
+  if (id === 'glace') {
+    const ice = s.ice && !s.ice.over ? s.ice : null;
+    if (ice && !hastenThaw(ice, day)) return no('Le dégel a déjà commencé.');
+    if (!ice) startIce(s, day);
+    s.breath -= def.cost;
+    return { id, ok: true, text: ice ? 'Le dégel commence.' : 'Le froid descend des pôles. Il mettra dix ans à s’installer.', x, y };
+  }
   const t = nearest(s, x, y, def.radius || REACH);
   if (!def.radius && !t) return no('Aucune tribu près d’ici.');
   let land = 0;
