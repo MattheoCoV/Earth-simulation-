@@ -44,6 +44,8 @@ import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, m
 import { type Union, dailyLords, freshLords } from '../society/lords';
 import { dailyPlough, freshPlough } from '../society/plough';
 import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
+import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
+import { type EstatesView, NO_ESTATES, dailyEstates, estatesView, freshEstates } from '../society/estates';
 import { type CloisterView, NO_CLOISTER, cloisterView, dailyCloister, freshCloister } from '../society/cloister';
 import { dailyWorks, freshWorks } from '../society/works';
 import { type HeldKnight, dailyCastles, freshCastles, heldForRansom, squireOf } from '../society/castles';
@@ -403,6 +405,11 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   alms: number;
   almsAt: number;
   relic: string;
+  serfs: number;
+  serfTold: number;
+  joust: number;
+  jousters: number[];
+  joustAt: number;
   outcast: number;
   outcastBy: number;
   university: boolean;
@@ -610,6 +617,9 @@ export class People {
   /** Libre, captif ou serviteur pour dette (voir society/bondage.ts), depuis quand ; la tribu à laquelle on l'a pris (-1 : il est d'ici) ; grain dû au chef. */
   readonly status: Uint8Array;
   readonly boundAt: Int32Array;
+  /** Attaché à la terre d'un seigneur (voir society/estates.ts) ; parti jouter (voir society/chivalry.ts). */
+  readonly serf: Uint8Array;
+  readonly joust: Uint8Array;
   readonly origin: Int16Array;
   /** Venu·e vivre ici de son plein gré à ce tick (-1 : né·e ici, ou amené·e de force ; voir society/moving.ts). */
   readonly movedAt: Int32Array;
@@ -706,6 +716,8 @@ export class People {
     this.army = new Int32Array(capacity).fill(-1);
     this.status = new Uint8Array(capacity);
     this.boundAt = new Int32Array(capacity);
+    this.serf = new Uint8Array(capacity);
+    this.joust = new Uint8Array(capacity);
     this.origin = new Int16Array(capacity).fill(-1);
     this.movedAt = new Int32Array(capacity).fill(-1);
     this.debt = f();
@@ -1113,6 +1125,12 @@ export function updatePeople(
       continue;
     }
 
+    // Au tournoi, les chevaliers vivent dans leurs tentes au bord du pré.
+    if (people.joust[i]) {
+      joustHour(people, i, world, tick);
+      continue;
+    }
+
     // Tout juste sorti d'une bataille, on court chez soi sans penser à autre chose.
     if (people.homeward.has(i)) continue;
 
@@ -1171,7 +1189,7 @@ export function updatePeople(
         else if (people.action[i] === Action.Store) performStore(people, i, tribe, rng, chronicle, tick);
         else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
         else if (people.action[i] === Action.Sow) performSow(people, i, tribe, rng);
-        else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe);
+        else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe, Math.floor(tick / TICKS_PER_DAY));
         else if (people.action[i] === Action.Tend) performTend(people, i, tribe, rng);
         else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, here, chronicle, tick, step);
         else perform(people, i, people.action[i] as Action, world, climate, fire, rng, here, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
@@ -1223,6 +1241,8 @@ export function updatePeople(
     dailyCrown(people, W, rng, chronicle, tick, Math.floor(day));
     monthlyCustom(people, rng, chronicle, tick, Math.floor(day));
     dailyCastles(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyEstates(people, rng, chronicle, tick, Math.floor(day));
+    dailyChivalry(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCharter(people, world, rng, chronicle, tick, Math.floor(day));
     dailyWorks(people, world, rng, chronicle, tick, Math.floor(day));
@@ -1599,6 +1619,8 @@ export function freshTribeState() {
     ...freshWorks(),
     ...freshCharter(),
     ...freshCloister(),
+    ...freshEstates(),
+    ...freshChivalry(),
     ...freshFaith(),
     ...freshMonuments(),
     ...freshMills(),
@@ -1898,6 +1920,8 @@ export interface TribeView {
   town: TownView;
   /** Ses moines, ses reliques, ses pèlerins. */
   cloister: CloisterView;
+  /** Ses serfs, ceux qui prient, ceux qui se battent, son tournoi. */
+  estates: EstatesView;
   /** Ses canaux, ses égouts, son aqueduc, et ce que l'eau lui coûte. */
   water: WaterView;
   /** Ce que valent encore les bois d'alentour (-1 : ce n'est pas un village), et ses pentes nues, 0..1 (voir society/forest.ts). */
@@ -2037,6 +2061,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       mill: NO_MILL,
       town: NO_TOWN,
       cloister: NO_CLOISTER,
+      estates: NO_ESTATES,
       water: NO_WATER,
       songs: [],
       pets: NO_PETS,
@@ -2069,6 +2094,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.mill = millView(t);
     v2.town = townView(p, t);
     v2.cloister = cloisterView(p, t);
+    v2.estates = estatesView(p, t);
     v2.water = waterView(t);
     v2.goods = goodsView(p, t);
     v2.moving = movingView(p, t, tick);

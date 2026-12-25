@@ -24,10 +24,10 @@ import { Job, countJob } from './trades';
  * Il faut des années de travail, du grain pour nourrir ceux qui portent les pierres, et la patience de ceux qui paient.
  * Quand la cité meurt, le monument reste. Ceux qui passent plus tard se demandent qui l'a bâti.
  */
-export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere';
+export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices';
 /** Ceux qu'une cité bâtit pour se montrer ; les châteaux et les ouvrages ont leurs propres règles (castles.ts, works.ts). */
-export type Grand = Exclude<MonumentKind, 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere'>;
-const APART: ReadonlySet<MonumentKind> = new Set(['chateau', 'vent', 'beffroi', 'sanctuaire', 'monastere']);
+export type Grand = Exclude<MonumentKind, 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices'>;
+const APART: ReadonlySet<MonumentKind> = new Set(['chateau', 'vent', 'beffroi', 'sanctuaire', 'monastere', 'lices']);
 export const isGrand = (m: { kind: MonumentKind }) => !APART.has(m.kind);
 
 /**
@@ -122,12 +122,13 @@ const FORMS = {
   lamaserie: ['le monastère', 'Ses murs blancs s’accrochent à la pente, sous des bannières.', 'terrasse'],
   stoupas: ['le monastère', 'On tourne autour de sa grande cloche de pierre en pensant à autre chose qu’à soi.'],
   zaouia: ['le monastère', 'Sa coupole blanche garde un puits, une école et une table pour les voyageurs.', 'terrasse'],
+  lices: ['le pré clos', 'Une barrière au milieu, des tentes au bout : on y brise des lances.', 'longue'],
   arene: ['le cercle de lutte', 'On s’assoit tout autour, sur la terre levée, et personne n’est mal placé.', 'ronde'],
 } satisfies Record<string, Look>;
 export type MonumentForm = keyof typeof FORMS;
 /** Les formes de château (voir castles.ts) et celles des autres monuments. */
 export const CASTLE_FORMS: MonumentForm[] = ['motte', 'ribat', 'tourguet', 'donjon', 'briques', 'courtines', 'kochk', 'tenshu', 'casbah', 'coupoles', 'nidaigle'];
-export const WORK_FORMS: MonumentForm[] = ['moulinpivot', 'moulintour', 'moulinperse', 'beffroi', 'tourtambour', 'tourcrieur', 'nefs', 'bardeaux', 'grandecoupole', 'colonnades', 'banco', 'pagode', 'iwans', 'monolithe', 'cloitre', 'lamaserie', 'stoupas', 'zaouia'];
+export const WORK_FORMS: MonumentForm[] = ['moulinpivot', 'moulintour', 'moulinperse', 'beffroi', 'tourtambour', 'tourcrieur', 'nefs', 'bardeaux', 'grandecoupole', 'colonnades', 'banco', 'pagode', 'iwans', 'monolithe', 'cloitre', 'lamaserie', 'stoupas', 'zaouia', 'lices'];
 export const MONUMENT_FORMS = (Object.keys(FORMS) as MonumentForm[]).filter((f) => !CASTLE_FORMS.includes(f) && !WORK_FORMS.includes(f));
 
 /** Ce que chaque pays bâtit pour chaque besoin ; quand il y a deux façons, chaque peuple a la sienne. */
@@ -168,7 +169,7 @@ export const lookOf = (f: MonumentForm): Look => FORMS[f] as Look;
 /** Les couleurs et les matériaux que prend cette forme. */
 export const dressOf = (f: MonumentForm, c: Culture): Culture => ({ ...c, tradition: lookOf(f)[2] ?? c.tradition, pigment: PAINT[f] ?? c.pigment });
 /** Une brique est rouge partout, des tuiles vernies sont bleues ou noires : ici, la couleur vient de la matière. */
-const PAINT: Partial<Record<MonumentForm, number>> = { briques: 0, kochk: 4, tenshu: 1, iwans: 4, grandecoupole: 4, pagode: 0, tourtambour: 0, lamaserie: 0 };
+const PAINT: Partial<Record<MonumentForm, number>> = { briques: 0, kochk: 4, tenshu: 1, iwans: 4, grandecoupole: 4, pagode: 0, tourtambour: 0, lamaserie: 0, lices: 0 };
 
 export interface Monument {
   /** À quoi il sert, et la forme que son pays et son peuple lui ont donnée. */
@@ -284,11 +285,11 @@ export function ground(p: People, world: World, t: Tribe, wide = false): [number
   // Assez loin pour que la ville puisse encore grandir.
   const near = Math.max(1, t.reach + 0.45);
   // (`wide` : les ouvrages, plus nombreux, vont où il reste de la place, sauf devant la porte.)
-  for (const far of wide ? [near, near + 0.25, near + 0.5, near + 0.8] : [near, near + 0.25])
+  for (const far of wide ? [near, near + 0.25, near + 0.5, near + 0.8, near + 1.1] : [near, near + 0.25])
     for (const a of wide ? [3.4, 2.8, 4, 5.2, 0.2, 5.8, 2.4, 0.6, 4.6] : [2.5, 3.1, 3.7, 2.2, 4.3]) {
       const x = t.campX + Math.cos(a) * far, y = t.campY + Math.sin(a) * far * 0.86;
       if (y < 1 || y > world.height - 1 || waters.isWet(x, y, 0.16) || onPath(x, y) || underArches(x, y)) continue;
-      if (p.monuments.some((m) => Math.hypot(m.x - x, m.y - y) < 0.4)) continue;
+      if (p.monuments.some((m) => Math.hypot(m.x - x, m.y - y) < (wide || m.kind === 'lices' ? 0.52 : 0.4))) continue;
       return [(x + world.width) % world.width, y];
     }
   return null;

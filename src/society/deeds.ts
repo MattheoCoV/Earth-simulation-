@@ -101,6 +101,8 @@ export const DEEDS: DeedDef[] = [
   { id: 'paix', group: 'monde', title: 'La foule crie « Paix ! »', hint: 'Une foi interdit la guerre une partie de l’année.', icon: 'handshake', test: (s) => s.people.faiths.find((f) => f.peace)?.from ?? null },
   { id: 'exclu', group: 'monde', title: 'On éteint les lampes', hint: 'Une foi exclut un seigneur ou un roi.', icon: 'zap', test: some((t) => t.outcast >= 0) },
   { id: 'universite', group: 'savoir', title: 'Du bruit la nuit', hint: 'Une ville a son université.', icon: 'feather', test: some((t) => t.university) },
+  { id: 'serf', group: 'monde', title: 'Les mains entre les siennes', hint: 'Un paysan donne son champ contre la protection d’un château.', icon: 'handshake', test: some((t) => t.serfs > 0) },
+  { id: 'tournoi', group: 'monde', title: 'Des lances sans fer', hint: 'Des chevaliers joutent devant toute une ville.', icon: 'flag', test: some((t) => t.joust > 0) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

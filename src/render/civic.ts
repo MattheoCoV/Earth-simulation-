@@ -1,3 +1,4 @@
+import { LISTS } from '../society/chivalry';
 import { MONK_LOOK } from '../society/bondage';
 import type { TribeView } from '../agents/people';
 import type { MonumentKind } from '../society/monuments';
@@ -51,4 +52,4 @@ export function drawStele(ctx: CanvasRenderingContext2D, x: number, y: number, z
 }
 
 /** Largeur d'un monument, en cases : bien plus grand que les maisons autour. */
-export const MONUMENT_SIZE: Record<MonumentKind, number> = { tombeau: 0.24, dieu: 0.25, phare: 0.24, theatre: 0.23, bibliotheque: 0.2, gardien: 0.2, stade: 0.29, chateau: 0.27, vent: 0.16, beffroi: 0.17, sanctuaire: 0.29, monastere: 0.25 };
+export const MONUMENT_SIZE: Record<MonumentKind, number> = { tombeau: 0.24, dieu: 0.25, phare: 0.24, theatre: 0.23, bibliotheque: 0.2, gardien: 0.2, stade: 0.29, chateau: 0.27, vent: 0.16, beffroi: 0.17, sanctuaire: 0.29, monastere: 0.25, lices: LISTS };

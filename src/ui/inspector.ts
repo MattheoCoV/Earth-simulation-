@@ -218,8 +218,8 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
   apercu: /^(Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
-  gens: /^(Guidée par|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
+  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  gens: /^(Guidée par|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
   motte: 'une butte, une palissade et une tour de bois',
@@ -328,6 +328,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const tw = t.town;
   if (tw.chartered) rows.push(['Sa charte', `La ville se gouverne elle-même et paie moins à son seigneur${tw.refuge ? `. ${tw.refuge} ${tw.refuge > 1 ? 'personnes y ont' : 'personne y a'} trouvé la liberté` : ''}`]);
   if (tw.guilds.length) rows.push([tw.guilds.length > 1 ? 'Ses guildes' : 'Sa guilde', `Celle${tw.guilds.length > 1 ? 's' : ''} des ${listFr(tw.guilds)}${tw.apprentices ? `, avec ${tw.apprentices} apprenti${tw.apprentices > 1 ? 's' : ''}` : ''}`]);
+  const es = t.estates;
+  if (es.serfs || (t.realm.rank && es.fight + es.pray > 0)) rows.push(['Les trois ordres', `${es.pray} ${es.pray > 1 ? 'prient' : 'prie'}, ${es.fight} se ${es.fight > 1 ? 'battent' : 'bat'}, ${Math.max(0, t.population - es.pray - es.fight)} travaillent${es.serfs ? `, dont ${es.serfs} serf${es.serfs > 1 ? 's' : ''} attaché${es.serfs > 1 ? 's' : ''} à la terre` : ''}`]);
+  if (es.joust) rows.push(['Un tournoi', `${es.jousters} chevaliers joutent dans le pré clos, encore ${es.joust} jour${es.joust > 1 ? 's' : ''}`]);
   const cl = t.cloister;
   if (cl.monks) rows.push([cl.monks > 1 ? 'Ses moines' : 'Son moine', `${cl.monks > 1 ? `Ils sont ${cl.monks} au monastère` : 'Il est seul au monastère'} : on y recopie des livres, on y soigne, et l’on y garde du grain pour les affamés`]);
   if (cl.relic) rows.push(['Sa relique', `${cap(escapeHtml(cl.relic))}${cl.pilgrims.length ? `. Des pèlerins viennent de ${cl.pilgrims.length} village${cl.pilgrims.length > 1 ? 's' : ''}` : ''}`]);

@@ -1,3 +1,4 @@
+import { boonDay } from '../society/estates';
 import { CAMP_RADIUS, FireFirst, dist, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import { calendar } from '../society/scholars';
@@ -70,7 +71,7 @@ export function performSow(p: People, i: number, tribe: Tribe, rng: Rng): void {
 }
 
 /** Récolter ce qui a mûri : le grain va dans les réserves, le reste dans les provisions. */
-export function performHarvest(p: People, i: number, tribe: Tribe): void {
+export function performHarvest(p: People, i: number, tribe: Tribe, day = 0): void {
   if (tribe.crop < 1 || tribe.field <= 0) return;
   const take = Math.min(0.08, tribe.field);
   tribe.field -= take;
@@ -81,7 +82,7 @@ export function performHarvest(p: People, i: number, tribe: Tribe): void {
   if (tribe.found.includes('count')) food *= 1.15;
   learn(p, i, 'sow', 0.005);
   tribe.grain += food * 0.8;
-  takeLevy(tribe, food * 0.8, !isBound(p, i));
+  takeLevy(tribe, food * 0.8, !isBound(p, i) && !boonDay(p, i, day));
   food *= 0.2;
   p.provisions[i] = Math.min(1, p.provisions[i] + food);
   tribe.harvested += take;

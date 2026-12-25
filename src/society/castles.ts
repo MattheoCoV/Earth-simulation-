@@ -185,7 +185,7 @@ function rebuild(p: People, world: World, t: Tribe, m: Monument, rng: Rng, chron
 /** Les enfants des chevaliers deviennent chevaliers, si la terre peut encore en nourrir un. */
 function dub(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
   if (knights(p, t) >= knightPlaces(t)) return;
-  const young = (p.members[t.id] ?? []).filter((i) => p.alive[i] && !p.job[i] && p.age[i] >= DUBBED && p.age[i] < 30 && p.army[i] < 0 && i !== t.chief && p.status[i] === Status.Free && p.health[i] > 0.6 && p.caution[i] < 0.7 && bornToIt(p, i));
+  const young = (p.members[t.id] ?? []).filter((i) => p.alive[i] && !p.job[i] && !p.serf[i] && p.age[i] >= DUBBED && p.age[i] < 30 && p.army[i] < 0 && i !== t.chief && p.status[i] === Status.Free && p.health[i] > 0.6 && p.caution[i] < 0.7 && bornToIt(p, i));
   if (!young.length) return;
   const i = young.reduce((a, b) => (p.caution[b] < p.caution[a] ? b : a));
   p.job[i] = Job.Knight;

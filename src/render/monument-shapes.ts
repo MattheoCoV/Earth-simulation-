@@ -851,4 +851,26 @@ export const MONUMENTS: Record<MonumentForm, () => Shape> = {
     s.box(0.62, 0, 0.42, 0.2, 0.7, 0.2, O, Mat.Adobe).dome(0.62, 0.7, 0.42, 0.09, 0.12, 9, T, Mat.Plain, 4);
     return s.drum(0.14, 0, 0.22, 0.09, 0.1, 9, P, Mat.Stone).pole([0.03, 0.1, 0.22], [0.14, 0.3, 0.22], 0.012).pole([0.25, 0.1, 0.22], [0.14, 0.3, 0.22], 0.012);
   },
+  lices: () => {
+    // Un pré clos : la barrière au milieu, une clôture basse autour, une tribune couverte et deux tentes au bout.
+    const s = S();
+    for (let k = 0; k <= 8; k++) s.pole([-0.6 + k * 0.15, 0, 0], [-0.6 + k * 0.15, 0.1, 0], 0.009);
+    s.box(0, 0.05, 0, 1.24, 0.05, 0.012, T, Mat.Plain);
+    for (let k = 0; k < 8; k += 2) s.box(-0.53 + k * 0.15, 0.052, 0, 0.14, 0.046, 0.016, O, Mat.Plain);
+    for (const z of [-0.42, 0.4]) {
+      for (let k = 0; k <= 8; k++) s.pole([-0.84 + k * 0.21, 0, z], [-0.84 + k * 0.21, 0.09, z], 0.008);
+      s.pole([-0.86, 0.075, z], [0.86, 0.075, z], 0.007);
+    }
+    // La tribune, au nord, avec son dais.
+    for (const [y, z] of [[0, -0.56], [0.06, -0.64], [0.12, -0.72]]) s.box(0, 0, z, 0.7, 0.05 + y, 0.08, B, Mat.Planks);
+    for (const x of [-0.34, 0, 0.34]) s.pole([x, 0, -0.5], [x, 0.36, -0.5], 0.01).pole([x, 0, -0.77], [x, 0.4, -0.77], 0.01);
+    for (let k = 0; k < 6; k++) s.poly([[-0.36 + k * 0.12, 0.36, -0.48], [-0.24 + k * 0.12, 0.36, -0.48], [-0.24 + k * 0.12, 0.41, -0.79], [-0.36 + k * 0.12, 0.41, -0.79]], [0, 0, -0.6], k % 2 ? O : T, Mat.Plain);
+    for (const e of [-1, 1]) {
+      const x = e * 0.92, z = e * -0.1;
+      s.drum(x, 0, z, 0.13, 0.13, 10, O, Mat.Plain).cone(x, 0.13, z, 0.16, 0.17, 10, T, Mat.Plain, 0.005).box(x, 0, z + 0.125, 0.06, 0.1, 0.02, D, Mat.Plain);
+      s.banner(x, 0, z + e * 0.2, 0.4, 0.13, 0.12);
+    }
+    for (const x of [-0.42, 0.42]) s.banner(x, 0, -0.46, 0.5, 0.12, 0.1);
+    return s;
+  },
 };

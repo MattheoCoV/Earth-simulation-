@@ -7,6 +7,8 @@ import { KNOWS, fireValue } from './learning';
 import { homesNeeded, roofless } from '../society/homes';
 import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
+import { gallery } from '../society/chivalry';
+import { boonDay } from '../society/estates';
 import { isBound, isCaptive } from '../society/bondage';
 import { called, seat } from '../society/polity';
 import { dancer, feasting } from '../society/festival';
@@ -291,6 +293,12 @@ export function decide(i: number, ctx: DecideContext): Choice {
     if (feasting(tribe, Math.floor(ctx.day), hour)) add(1.1 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, p.age[i] >= 60 ? 'regarde danser les autres' : 'danse autour du grand feu', () => dancer(tribe, i, hour));
   }
 
+  // --- Le tournoi --- (deux sur trois y vont ; il faut bien quelqu'un au four)
+  if (tribe.joust > 0 && !night && !child && i % 3 && homeD < 2.4) {
+    const hour = localHour(ctx.day * 24, x, W), spot = hour >= 10 && hour < 17 ? gallery(p, tribe, i, W) : null;
+    if (spot) add(1.05 - hungry * 0.6 - thirsty * 0.7, Action.Assemble, 'regarde les chevaliers jouter', spot);
+  }
+
   // --- Deux camps dans la rue ---
   if (tribe.riot && !child && atCamp && !away) {
     const why = brawls(p, tribe, i, localHour(ctx.day * 24, x, W));
@@ -308,7 +316,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const d = atCamp ? 0 : homeD;
     if (tribe.crop >= 1 && tribe.field > 0) {
       // La moisson n'attend pas : tout le monde s'y met.
-      if (atCamp) add(0.55 + 0.4 * dr - hungry * 0.2 + toil, Action.Harvest, bound ? 'moissonne pour ses maîtres' : 'le grain est mûr, récolte le champ');
+      if (atCamp) add(0.55 + 0.4 * dr - hungry * 0.2 + toil, Action.Harvest, bound ? 'moissonne pour ses maîtres' : boonDay(p, i, ctx.day) ? 'moissonne le champ du seigneur : c’est son jour de corvée' : 'le grain est mûr, récolte le champ');
       else if (d < 3) add(0.35 + 0.3 * dr - d * 0.05, Action.GoCamp, 'rentre pour la moisson', [homeX, homeY]);
     } else if (p.kSow[i] >= KNOWS && tribe.crop < 0.3 && tribe.field < fieldMax(tribe) && growingSeason(climate, tile) && p.provisions[i] > 0.1) {
       if (atCamp) add(0.25 + 0.4 * dr + 0.15 * ca - hungry * 0.4 + toil + 0.3 * tribe.wants.nourriture, Action.Sow, bound ? 'sème les champs de ses maîtres' : 'sème des graines pour la saison prochaine');

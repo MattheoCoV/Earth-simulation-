@@ -95,6 +95,7 @@ export function moveTo(p: People, i: number, to: Tribe, kids = true): void {
     p.members[from.id] = (p.members[from.id] ?? []).filter((x) => x !== k);
     (p.members[to.id] ??= []).push(k);
     p.army[k] = -1;
+    p.serf[k] = 0;
     p.x[k] = p.targetX[k] = p.waterX[k] = to.campX;
     p.y[k] = p.targetY[k] = p.waterY[k] = to.campY;
     p.provisions[k] = Math.max(p.provisions[k], 0.4);
@@ -353,6 +354,7 @@ export function statusLine(p: People, i: number, tick: number): string {
     return `${male ? 'captif' : 'captive'} ${ago}${from ? `, ${p.mother[i] >= 0 && p.age[i] <= since + 1 ? 'né' + (male ? '' : 'e') + ' de parents pris' : male ? 'pris' : 'prise'} à la tribu ${from}` : ''}`;
   }
   if (p.status[i] === Status.Debtor) return `${male ? 'serviteur' : 'servante'} pour une dette de grain, ${ago}`;
+  if (p.serf[i]) return `${male ? 'serf' : 'serve'}, ${male ? 'attaché' : 'attachée'} à la terre du seigneur : ${male ? 'il' : 'elle'} a sa maison et son champ, mais ne peut pas partir`;
   if (isHired(p, i)) return `${male ? 'soldat payé, venu' : 'soldate payée, venue'} de la tribu ${p.tribes[p.origin[i]].name} ${ago}`;
   if (p.origin[i] >= 0 && p.movedAt[i] >= 0) return `${male ? 'venu' : 'venue'} vivre ici de la tribu ${p.tribes[p.origin[i]].name}, ${ago}`;
   if (p.origin[i] >= 0) return `${male ? 'ancien captif, né' : 'ancienne captive, née'} dans la tribu ${p.tribes[p.origin[i]].name}`;

@@ -19,6 +19,8 @@ const KINDS: [RegExp, MomentKind][] = [
   [/c'est un (duché|comté)|comme (le vrai roi|la vraie reine)/, { icon: 'crown', tone: '', weight: 7 }],
   [/a son château|le château de .+ (est achevé|sera refait)|dans son château|chevali(er|ère)|rançon|tombés? de cheval|trébuchet|traverse la cotte|haie de piques|cotte de mailles/, { icon: 'shield', tone: '', weight: 7 }],
   [/monastère|grand sanctuaire|reli(que|gion)|Paix !|exclue?\.|pieds nus|université|pèlerins/, { icon: 'landmark', tone: 'doux', weight: 7 }],
+  [/tournoi|chevalier dans un pré/, { icon: 'flag', tone: 'doux', weight: 8 }],
+  [/\bserfs?\b|serve\./, { icon: 'users', tone: '', weight: 5 }],
   [/charte|guilde|foire|lettre de change|l’air de la ville/, { icon: 'coins', tone: 'doux', weight: 6 }],
   [/moulin à vent|par le vent|achève (le beffroi|la tour du)/, { icon: 'house', tone: 'doux', weight: 6 }],
   [/fièvre/, { icon: 'biohazard', tone: 'rude', weight: 5 }],

@@ -202,6 +202,8 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
   if (k < 0) return;
   people.mother[k] = mother;
   people.post[k] = people.post[mother];
+  // L'enfant d'une serve est attaché à la même terre (voir estates.ts).
+  people.serf[k] = people.serf[mother];
   people.father[k] = father;
   people.generation[k] = people.generation[mother] + 1;
   people.hunger[k] = 0;

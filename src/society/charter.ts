@@ -8,6 +8,7 @@ import type { World } from '../world/world';
 import { isBound, moveTo } from './bondage';
 import { squireOf } from './castles';
 import { isVillage } from './cohesion';
+import { freeSerfs } from './estates';
 import { remember } from './diplomacy';
 import { markets, usesCoin } from './money';
 import { commune, title, will } from './polity';
@@ -140,6 +141,7 @@ function askCharter(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: n
   t.chartered = true;
   t.grudge *= 0.4;
   t.strain *= 0.4;
+  freeSerfs(p, t);
   const first = !p.tribes.some((o) => o !== t && o.chartered);
   const how = pays ? `Contre un coffre d’argent, ${title(p, L).replace(/^./, (c) => c.toLowerCase())} met son sceau au bas d’un parchemin` : `Les gens de métier ferment leurs ateliers et se rassemblent devant sa porte : ${title(p, L).replace(/^./, (c) => c.toLowerCase())} finit par mettre son sceau au bas d’un parchemin`;
   // La ville d'un vassal choisit ses échevins ; celle où vit le seigneur garde son seigneur, qui ne peut plus tout y faire.
@@ -199,10 +201,10 @@ function teachApprentices(p: People, t: Tribe): void {
 /** L'air de la ville rend libre : on marche de nuit, et l'on se cache un an et un jour. */
 function freedom(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chronicle, tick: number): void {
   if (t.besieged >= 0 || t.grain < 6 * t.population || !rng.chance(0.25)) return;
-  const near = p.tribes.filter((o) => o !== t && o.population > 0 && (o.captives || o.debtors) && !o.chartered && dist(t.campX, t.campY, o.campX, o.campY, W) < FLIGHT);
+  const near = p.tribes.filter((o) => o !== t && o.population > 0 && (o.captives || o.debtors || o.serfs) && !o.chartered && dist(t.campX, t.campY, o.campX, o.campY, W) < FLIGHT);
   if (!near.length) return;
   const from = near[rng.int(near.length)];
-  const who = (p.members[from.id] ?? []).filter((i) => p.alive[i] && isBound(p, i) && p.army[i] < 0 && p.age[i] >= 14 && p.health[i] > 0.5);
+  const who = (p.members[from.id] ?? []).filter((i) => p.alive[i] && (isBound(p, i) || p.serf[i]) && p.army[i] < 0 && p.age[i] >= 14 && p.health[i] > 0.5);
   if (!who.length) return;
   const i = who.reduce((a, b) => (p.caution[b] < p.caution[a] ? b : a));
   moveTo(p, i, t);

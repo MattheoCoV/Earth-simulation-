@@ -295,6 +295,12 @@ export class Camp3D {
       const low = Math.min(heights.at(x, y), heights.at(x - h, y - h), heights.at(x + h, y - h), heights.at(x - h, y + h), heights.at(x + h, y + h));
       p.set(x, Math.max(0.003, low), y);
       q.setFromAxisAngle(up, 0.35);
+      if (m.kind === 'lices') {
+        // Un pré clos suit la pente : à plat, sa barrière disparaîtrait dans l'herbe.
+        const e = size / 2, n = new THREE.Vector3(heights.at(x - e, y) - heights.at(x + e, y), 2 * e, heights.at(x, y - e) - heights.at(x, y + e)).normalize();
+        q.premultiply(new THREE.Quaternion().setFromUnitVectors(up, n));
+        p.y = Math.max(0.003, (heights.at(x, y) + heights.at(x - e, y) + heights.at(x + e, y) + heights.at(x, y - e) + heights.at(x, y + e)) / 5) + 0.004;
+      }
       // Un chantier monte peu à peu ; une ruine est plus basse et plus sombre.
       s.set(size, size * (m.ruin ? 0.8 : 1) * Math.max(0.05, m.built), size);
       M.compose(p, q, s);

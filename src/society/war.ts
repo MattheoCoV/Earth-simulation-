@@ -1441,6 +1441,6 @@ export function gearOf(p: People, tick: number): Map<number, number> {
     });
   }
   // En temps de paix, un chevalier s'exerce autour du village.
-  for (const t of p.tribes) if (t.population > 0 && t.rank) for (const i of p.members[t.id] ?? []) if (p.job[i] === Job.Knight && p.alive[i] && p.army[i] < 0 && p.action[i] === Action.Work) out.set(i, Gear.Armed | Gear.Mounted | Gear.Knight | Gear.Helmet | Gear.Shield);
+  for (const t of p.tribes) if (t.population > 0) for (const i of p.members[t.id] ?? []) if (p.job[i] === Job.Knight && p.alive[i] && p.army[i] < 0 && p.action[i] === Action.Work && (t.rank || p.joust[i])) out.set(i, Gear.Armed | Gear.Mounted | Gear.Knight | Gear.Helmet | Gear.Shield);
   return out;
 }
