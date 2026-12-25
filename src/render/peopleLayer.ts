@@ -21,6 +21,7 @@ import { stageOf } from '../society/roamers';
 import { drawStall, stalls } from './market';
 import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawBlades, drawSails, drawWheel, hasSails, sailTurn, wheelSpot, wheelTurn } from './mills';
 import { sizeOfMonument, STELE, bodyColor, drawStele } from './civic';
+import { dressOf, drawHat } from './modern-war';
 import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawMorion, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
 import { RED_HAIR, redHaired } from './looks';
@@ -656,7 +657,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const skinCss = rgb(skin);
   const hair = age > 50 ? 'rgb(176,174,168)' : redHaired(id) ? RED : HAIR[(hash(id, 3) * HAIR.length) | 0];
   const female = v.sex[k] === 0;
-  const body = rgb(bodyColor(v.bound[k], t));
+  const dress = gear ? dressOf(gear, t.color) : null, body = rgb(dress ? dress.coat : bodyColor(v.bound[k], t));
   // Dans la mêlée, chacun avance d'un pas pour frapper, puis recule.
   const lunge = action === Action.Fight && pose === 'stand' ? thrustOf(id, s.time) : null;
   if (lunge !== null) x += facing * lunge * H * 0.09;
@@ -679,7 +680,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   if (pose === 'lie') {
     // Allongé : une peau ou une couverture, la tête d'un côté.
     const hx = x - facing * H * 0.42;
-    ctx.fillStyle = v.clothes[k] ? 'rgb(128,94,62)' : body;
+    ctx.fillStyle = v.clothes[k] && !dress ? 'rgb(128,94,62)' : body;
     ctx.beginPath();
     ctx.ellipse(x + facing * H * 0.08, y - H * 0.1, H * 0.42, H * 0.13, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -728,7 +729,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const headX = shoulderX + facing * lean * H * 0.12, headY = shoulderY - H * 0.16;
 
   // Jambes.
-  ctx.strokeStyle = mail ? 'rgb(128,130,136)' : rgb(skin.map((c) => c - 30) as [number, number, number]);
+  ctx.strokeStyle = dress ? rgb(dress.legs) : mail ? 'rgb(128,130,136)' : rgb(skin.map((c) => c - 30) as [number, number, number]);
   ctx.lineWidth = lw;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -760,7 +761,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   ctx.strokeStyle = body;
   ctx.lineWidth = Math.max(2, H * 0.3);
   ctx.stroke();
-  if (v.clothes[k] && !mail) {
+  if (v.clothes[k] && !mail && !dress) {
     ctx.strokeStyle = 'rgb(132,96,62)';
     ctx.lineWidth = Math.max(2, H * 0.27);
     ctx.beginPath();
@@ -770,7 +771,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   }
 
   // Bras et ce qu'il tient.
-  ctx.strokeStyle = mail ? 'rgb(150,152,158)' : skinCss;
+  ctx.strokeStyle = dress ? body : mail ? 'rgb(150,152,158)' : skinCss;
   ctx.lineWidth = lw;
   ctx.beginPath();
   let hand: [number, number];
@@ -855,7 +856,8 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   ctx.beginPath();
   ctx.arc(headX - facing * hr * 0.2, headY - hr * 0.25, hr * 0.92, Math.PI * 0.95, Math.PI * 2.05);
   ctx.fill();
-  if (gear & Gear.Morion) drawMorion(ctx, headX, headY, hr, rgb(t.color));
+  if (dress) drawHat(ctx, headX, headY, hr, facing, dress, (gear & Gear.Captain) > 0);
+  else if (gear & Gear.Morion) drawMorion(ctx, headX, headY, hr, rgb(t.color));
   else if (knight) drawGreatHelm(ctx, headX, headY, hr, facing);
   else if (gear & Gear.Helmet) drawHelmet(ctx, headX, headY, hr, facing, (gear & Gear.Captain) > 0);
 }

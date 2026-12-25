@@ -19,6 +19,7 @@ import { politics } from './regimes';
 import { forget, research } from './research';
 import { buildingsOf, openTown, useOf } from './state';
 import { RUNS, TECHS } from './techs';
+import { fallout } from './warfare';
 import { startYards } from './yards';
 
 /**
@@ -103,6 +104,8 @@ export function effects(p: People, t: Tribe, tick: number): void {
   const wired = linesOf(p, t).filter((l) => l.built >= 1 && !l.cut);
   fx.transport += 0.08 * Math.min(4, wired.filter((l) => l.kind === 'rail' || l.kind === 'route').length);
   fx.nouvelles += 0.1 * Math.min(5, wired.filter((l) => l.kind === 'fil' || l.kind === 'fibre').length);
+  const sick = p.blasts.length ? fallout(p, t, tick) : 0;
+  if (sick) (fx.sante -= 0.4 * sick), (fx.champs -= 0.3 * sick);
   // Une crise : les commandes s'arrêtent, les caisses aussi.
   if (m.slump >= 0 && tick - m.slump < 3 * YEAR) (fx.industrie -= 0.3), (fx.tresor *= 0.4);
 }

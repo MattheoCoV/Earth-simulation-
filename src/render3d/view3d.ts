@@ -509,7 +509,7 @@ export class View3D {
     this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, [...voyageShips(f.people?.voyages ?? [], tribes, f.herdTime, f.lag), ...(f.war?.ships(tribes, f.herdTime) ?? []), ...(f.people ? fleets(f.people.seaFights, tribes, f.tick, f.herdTime) : [])]);
     this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime);
     this.mills?.update(tribes, f.people?.monuments ?? [], cam.cx, cam.cy, dist, f.time);
-    if (f.people) this.modern?.update({ v: f.people, waters, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, night, facing: this.camera.quaternion });
+    if (f.people) this.modern?.update({ v: f.people, waters, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, tick: f.tick, night, facing: this.camera.quaternion });
     this.canals?.update(farmed, tribes, cam.cx, cam.cy, dist);
     this.armies?.begin();
     flora.update(cam.cx, cam.cy, dist, f.now);

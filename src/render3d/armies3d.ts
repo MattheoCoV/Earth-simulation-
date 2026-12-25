@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
 import { slinging, cannonade, THROW, type CampThing } from '../render/armies';
 import { Gear, facingOf } from '../society/war';
+import { dressOf } from '../render/modern-war';
 import { Batch, merge, tint } from './batch';
+import { fieldGun, hatOf, tankHull, tankTurret, wire } from './modern-war3d';
 import { Heights, hash } from './heights';
 
 const COATS: [number, number, number][] = [[112, 74, 46], [78, 54, 38], [150, 112, 74], [176, 164, 146]];
@@ -42,6 +44,11 @@ export class Armies3D {
   private readonly trench: Batch;
   private readonly smoke: Batch;
   private readonly block: Batch;
+  private readonly hats: Record<'habit' | 'capote' | 'treillis', Batch>;
+  private readonly field: Batch;
+  private readonly tank: Batch;
+  private readonly turret: Batch;
+  private readonly wire: Batch;
   private readonly hearth: Batch;
   private readonly flame: Batch;
   private readonly batches: Batch[];
@@ -87,6 +94,11 @@ export class Armies3D {
     ram.push(tint(new THREE.CylinderGeometry(0.02, 0.36, 0.22, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.9).translate(0, 0.72, 0), 142, 112, 78));
     this.ram = part(merge(ram), 32);
     this.block = part(cartShape(), 60);
+    this.hats = { habit: part(hatOf('habit'), 900), capote: part(hatOf('capote'), 900), treillis: part(hatOf('treillis'), 900) };
+    this.field = part(fieldGun(), 60);
+    this.tank = part(tankHull(), 60);
+    this.turret = part(tankTurret(), 60);
+    this.wire = part(wire(), 400);
     // Un trébuchet de hauteur 1 : deux chevalets, un long bras qui tourne, une caisse de terre, une pierre.
     const frame: THREE.BufferGeometry[] = [];
     for (const x of [-0.17, 0.17]) {
@@ -123,7 +135,7 @@ export class Armies3D {
     this.smoke = new Batch(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), 400);
     this.hearth = part(merge([0, 1, 2, 3, 4, 5].map((k) => tint(new THREE.IcosahedronGeometry(0.05, 0).translate(Math.cos(k * 1.05) * 0.16, 0.02, Math.sin(k * 1.05) * 0.16), 128, 122, 114))), 100);
     this.flame = new Batch(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 200);
-    this.batches = [this.spear, this.shield, this.helmet, this.heaume, this.ecu, this.housse, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.frame, this.beam, this.crate, this.stone, this.crossbow, this.pike, this.block, this.hearth, this.flame, this.cannon, this.gabion, this.gun, this.musket, this.rest, this.pistol, this.morion, this.plume, this.trench, this.smoke];
+    this.batches = [...Object.values(this.hats), this.field, this.tank, this.turret, this.wire, this.spear, this.shield, this.helmet, this.heaume, this.ecu, this.housse, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.frame, this.beam, this.crate, this.stone, this.crossbow, this.pike, this.block, this.hearth, this.flame, this.cannon, this.gabion, this.gun, this.musket, this.rest, this.pistol, this.morion, this.plume, this.trench, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
@@ -143,10 +155,12 @@ export class Armies3D {
     const { m, t, r } = this;
     if (work === null) m.copy(torso).multiply(t.makeTranslation(0.23, 0.1, 0.16));
     else m.copy(torso).multiply(t.makeTranslation(0.2, 0.26, 0.15 + work * 0.14)).multiply(r.makeRotationX(1.3));
+    const dress = dressOf(gear, color);
+    if (dress) this.hats[dress.sort].add(torso, ...dress.hat);
     if (gear & Gear.Gun) {
       const u = work === null ? 0.5 : (time / 5200 + hash(id, 17)) % 1, kick = u < 0.03 ? 0.06 : 0;
       const stocked = gear & (Gear.Musket | Gear.Morion);
-      if (gear & Gear.Musket && work !== null) this.rest.add(m.copy(torso).multiply(t.makeTranslation(0.12, 0.25, 0.75)));
+      if (gear & Gear.Musket && work !== null && !dress) this.rest.add(m.copy(torso).multiply(t.makeTranslation(0.12, 0.25, 0.75)));
       (stocked ? this.musket : this.gun).add(m.copy(torso).multiply(t.makeTranslation(0.12, 0.26, 0.24 - kick)).multiply(r.makeRotationX(work === null ? -0.6 : -0.08)));
       if (work !== null && u < 0.3) {
         const s = u / 0.3;
@@ -176,7 +190,7 @@ export class Armies3D {
     if (gear & Gear.Morion) this.morion.add(torso), this.plume.add(torso, ...color);
     else if (gear & Gear.Knight) this.heaume.add(torso);
     else if (gear & Gear.Helmet) this.helmet.add(torso);
-    if (gear & Gear.Captain) {
+    if (gear & Gear.Captain && dress?.sort !== 'treillis') {
       m.copy(torso).multiply(t.makeTranslation(0.05, 0, -0.17));
       this.pole.add(m);
       m.multiply(r.makeRotationY(Math.PI * 0.75 + Math.sin(time * 0.004 + id) * 0.25));
@@ -242,6 +256,28 @@ export class Armies3D {
             this.smoke.add(m.copy(base).multiply(t.makeTranslation((hash(o.seed + k, 2) - 0.5) * 1.6 * smoke, 0.65 + smoke * (0.8 + 0.5 * hash(o.seed + k, 4)), 1.1 + 0.35 * k + Math.sqrt(smoke) * 1.1)).multiply(r.makeScale(puff, puff * 0.85, puff)), 228, 224, 216);
           }
         if (ball >= 0) this.stone.add(m.copy(base).multiply(t.makeTranslation(0, 0.62, 1 + (ball * 0.22) / S)), 70, 68, 70);
+      } else if (o.kind === 'obusier' || o.kind === 'char') {
+        const { flash, smoke, back } = cannonade(time, o.seed), { m, t, r } = this, c = tribes[o.tribe].color, tank = o.kind === 'char', S = tank ? 0.075 : 0.07;
+        const base = new THREE.Matrix4().compose(p, q, s.setScalar(S)), coat = (k: number): [number, number, number] => [c[0] * (1 - k) + 96 * k, c[1] * (1 - k) + 104 * k, c[2] * (1 - k) + 74 * k];
+        const mouth = new THREE.Matrix4();
+        if (tank) {
+          this.tank.add(base, ...coat(0.76));
+          mouth.copy(base).multiply(t.makeTranslation(0, 0.56, 0)).multiply(r.makeRotationY(0.3 * Math.sin(time / 2600 + o.seed)));
+          this.turret.add(mouth, ...coat(0.7));
+          mouth.multiply(t.makeTranslation(0, 0.2, 1.55));
+        } else {
+          this.field.add(m.copy(base).multiply(t.makeTranslation(0, 0, -0.16 * back)), ...coat(0.74));
+          mouth.copy(base).multiply(t.makeTranslation(0, 0.74, 1.35));
+        }
+        if (flash > 0) this.flame.add(m.copy(mouth).multiply(r.makeRotationX(Math.PI / 2 - 0.12)).multiply(t.makeScale(0.4 * flash, 1.2 * flash, 0.4 * flash)), 255, 200, 110);
+        if (smoke >= 0 && smoke < 0.6)
+          for (let k = 0; k < 4; k++) {
+            const a = smoke / 0.6, puff = (0.25 + 0.8 * Math.sqrt(a)) * (1 - a * a) * (0.7 + 0.5 * hash(o.seed + k, 3));
+            this.smoke.add(m.copy(mouth).multiply(t.makeTranslation((hash(o.seed + k, 2) - 0.5) * a, 0.7 * a, 0.2 + 0.3 * k * Math.sqrt(a))).multiply(r.makeScale(puff, puff, puff)), 214, 210, 202);
+          }
+      } else if (o.kind === 'barbelés') {
+        q.setFromAxisAngle(up, -o.angle);
+        this.wire.add(this.m.compose(p, q, s.set(0.074, 0.05, 0.05)));
       } else if (o.kind === 'tranchée') {
         q.setFromAxisAngle(up, -o.angle);
         this.trench.add(this.m.compose(p, q, s.set(0.078, 0.05, 0.05)));

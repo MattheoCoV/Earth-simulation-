@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dressOf } from '../render/modern-war';
 import { Action, type PeopleView } from '../agents/people';
 import { Batch } from './batch';
 import { Heights, hash } from './heights';
@@ -287,16 +288,20 @@ export class People3D {
 
       const skin = SKIN[Math.floor(hash(v.tribe[k] * 7 + 1, 2) * 3 + hash(id, 1) * 2.99) % SKIN.length];
       const hair = age > 30 && hash(id, 4) < (age - 30) / 12 ? ([176, 172, 166] as const) : redHaired(id) ? RED_HAIR : HAIR[Math.floor(hash(id, 6) * HAIR.length)];
-      if (v.bound[k] >= MONK_LOOK) this.skirt.add(Hf, tc[0] * 0.92, tc[1] * 0.92, tc[2] * 0.92);
+      const dress = gear ? dressOf(gear, tribe.color) : null;
+      if (dress) this.skirt.add(Hf, ...dress.coat);
+      else if (v.bound[k] >= MONK_LOOK) this.skirt.add(Hf, tc[0] * 0.92, tc[1] * 0.92, tc[2] * 0.92);
       else this.skirt.add(Hf, 96 + tc[0] * 0.3, 70 + tc[1] * 0.3, 44 + tc[2] * 0.3);
       for (const side of [-1, 1]) {
         M.copy(Hf).multiply(T.makeTranslation(side * 0.07, 0, 0)).multiply(R.makeRotationX(side < 0 ? l1 : l2));
-        if (gear & (Gear.Knight | Gear.Mail)) this.leg.add(M, 142, 144, 150);
+        if (dress) this.leg.add(M, ...dress.legs);
+        else if (gear & (Gear.Knight | Gear.Mail)) this.leg.add(M, 142, 144, 150);
         else this.leg.add(M, skin[0], skin[1], skin[2]);
       }
       X.copy(Hf).multiply(R.makeRotationX(lean));
       const mail = (gear & (Gear.Knight | Gear.Mail)) > 0;
-      if (mail || v.bound[k] >= MONK_LOOK) this.torso.add(X, tc[0], tc[1], tc[2]);
+      if (dress) this.torso.add(X, ...dress.coat);
+      else if (mail || v.bound[k] >= MONK_LOOK) this.torso.add(X, tc[0], tc[1], tc[2]);
       else if (v.clothes[k]) this.torso.add(X, 150 + 30 * hash(id, 7), 112 + 20 * hash(id, 8), 76);
       else this.torso.add(X, skin[0], skin[1], skin[2]);
       if (gear && pose !== 'lie') this.arms?.kit(X, gear, tc, fighting ? work : null, f.time, id);
@@ -306,7 +311,8 @@ export class People3D {
         // Une torche se tient levée.
         const a = side > 0 && v.torch[k] ? -1.9 : side < 0 ? a1 : a2;
         M.copy(X).multiply(T.makeTranslation(side * 0.175, 0.33, 0)).multiply(R.makeRotationX(a));
-        if (mail) this.arm.add(M, 150, 152, 158);
+        if (dress) this.arm.add(M, ...dress.coat);
+        else if (mail) this.arm.add(M, 150, 152, 158);
         else this.arm.add(M, skin[0], skin[1], skin[2]);
         if (side > 0 && v.torch[k]) {
           const flick = 0.85 + 0.15 * Math.sin(f.time * 0.02 + id);

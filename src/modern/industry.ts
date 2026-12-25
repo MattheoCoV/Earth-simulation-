@@ -8,6 +8,7 @@ import { isApart } from '../society/roamers';
 import { isOutlaw } from '../society/outlaws';
 import { Job } from '../society/trades';
 import type { World } from '../world/world';
+import { uniformOf } from './army';
 import { CRAFTS } from './crafts';
 import { EDIFICES } from './edifices';
 import { STUFF_IDS, type Craft, type Stuff } from './ids';
@@ -277,6 +278,8 @@ function wants(t: Tribe, list: Building[]): void {
     const f = STUFF[s];
     if (f.each && f.wants) m.want[s] += 4 * f.each * n * appetite(t, s);
   }
+  // Des fusils pour tous ceux que l'on habille, et de quoi tirer quand on se bat.
+  if (uniformOf(t)) m.want.armes += n * (t.atWar.length ? 0.05 : 0.015);
   for (const [id, [s, each]] of Object.entries(RUNS)) m.want[s as Stuff] += 3 * each * n * useOf(t, id as 'usine');
   for (const b of list) {
     const e = EDIFICES[b.works.id];

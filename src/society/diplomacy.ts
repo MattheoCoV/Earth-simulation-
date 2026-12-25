@@ -1,4 +1,5 @@
 import { firepower } from '../modern/army';
+import { dread, talksFirst } from '../modern/warfare';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import { exchangeCaptives, isCaptive } from './bondage';
 import { head, title, will } from './polity';
@@ -290,7 +291,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       const losses = (A.memory[B.id] ?? []).filter((m) => m.key === 'tue' || m.key === 'pille' || m.key === 'repousse').reduce((s, m) => s - m.w, 0);
       // Qui perd veut en finir ; qui a gagné ce qu'il voulait aussi.
       const tally = A.tally[B.id] ?? 0;
-      const want = losses * (0.4 + careful) + since * 0.6 + gen * 0.4 + Math.max(0, sb / Math.max(1, sa) - 1) * careful - grief * bold * 0.35 + (tally < 0 ? -0.3 * tally : 0.2 * tally);
+      const want = losses * (0.4 + careful) + since * 0.6 + gen * 0.4 + Math.max(0, sb / Math.max(1, sa) - 1) * careful - grief * bold * 0.35 + (tally < 0 ? -0.3 * tally : 0.2 * tally) + 0.3 * dread(p, A, B) + talksFirst(p, A, B);
       if (tick - (A.offered[B.id] ?? -1e9) < OFFER_DAYS * TICKS_PER_DAY || heldBack(A, B, 'paix', tick)) continue;
       // Avec l'IA locale, le chef réfléchit lui-même quand la question se pose vraiment.
       if (aiCouncil.on && want > 0.55 && wantsToAsk(A, B, tick)) {
@@ -360,7 +361,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     // Un voisin riche et mal défendu tente un chef avide, même le ventre plein.
     const lure = isVillage(A) && isVillage(B) ? 1.3 * (1 - gen) * bold * covet(B, A) * Math.max(0, Math.min(1, sa / Math.max(1, sb) - 0.7)) : 0;
     const fear = careful * Math.max(0, sb / Math.max(0.5, sa) - 0.7);
-    const war = grief * (0.4 + bold) + envy * bold * 1.5 + Math.max(0, -r) * 0.4 + enemyOfFriend + lack.weight + lure - good * (0.45 + 0.35 * gen) - fear - gen * 0.25 - (holdsHostage(B, A) ? 0.6 : 0) - holyFear(p, A, B);
+    const war = grief * (0.4 + bold) + envy * bold * 1.5 + Math.max(0, -r) * 0.4 + enemyOfFriend + lack.weight + lure - good * (0.45 + 0.35 * gen) - fear - gen * 0.25 - (holdsHostage(B, A) ? 0.6 : 0) - holyFear(p, A, B) - dread(p, A, B) - talksFirst(p, A, B);
     const warWhy = () => {
       const why = reasons(A, B, -1);
       why.unshift(...lack.why);

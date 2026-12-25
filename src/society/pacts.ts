@@ -4,6 +4,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { INVENTION_IDS } from '../mind/invention-ids';
 import { KNOWS, learn } from '../mind/learning';
+import { bygone } from '../modern/state';
 import { addKit, kitWords, noKit, type Piece } from './arms';
 import { isFree } from './bondage';
 import { isVillage } from './cohesion';
@@ -132,7 +133,7 @@ function indemnity(W: Tribe, L: Tribe, part: number): string {
 
 /** Un enfant du chef vaincu part grandir chez le vainqueur : tant qu'il y est, la paix tient mieux. */
 function giveHostage(p: People, W: Tribe, L: Tribe, tick: number): string {
-  if (!isVillage(W) || L.population < 20) return '';
+  if (!isVillage(W) || L.population < 20 || bygone(W)) return '';
   const chief = leaderOf(p, L);
   if (chief < 0) return '';
   const child = (p.members[L.id] ?? []).find((i) => p.alive[i] && isFree(p, i) && p.army[i] < 0 && p.age[i] >= 6 && p.age[i] <= 20 && p.partner[i] < 0 && (p.mother[i] === chief || p.father[i] === chief));

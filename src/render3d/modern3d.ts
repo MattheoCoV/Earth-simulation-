@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import type { PeopleView, TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Line } from '../modern/lines';
-import { flights, poseAt, trackOf, type Rolling, type Track } from '../modern/tracks';
+import { flights, poseAt, trackOf, type Flight, type Rolling, type Track } from '../modern/tracks';
 import { sizeOfMonument } from '../render/civic';
 import { BLADE, YARD_TURN, bladeTurn } from '../render/mills';
+import { bursts, mushroom, warFlights } from '../modern/battlefield';
+import { SCAR_YEARS } from '../modern/warfare';
 import { alive, paintOf, traffic } from '../render/modern-map';
 import { TURBINES, ventsOf } from '../render/modern-shapes';
 import { villagePlan } from '../render/village';
@@ -41,6 +43,7 @@ export class Modern3D {
   private readonly wireMat = new THREE.LineBasicMaterial({ color: 0x2c2826, transparent: true, opacity: 0.75 });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
   private readonly glows = new Map<number, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; key: string; used: number }>();
+  private readonly scars = new Map<number, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; key: string; used: number }>();
   private readonly decks = new WeakMap<Track, Deck>();
   private frame = 0;
   private readonly m = new THREE.Matrix4();
@@ -176,7 +179,7 @@ export class Modern3D {
     r.mesh.visible = true;
   }
 
-  update(o: { v: PeopleView; waters: Waterways; cx: number; cy: number; dist: number; zoom: number; time: number; night: number; facing: THREE.Quaternion }): void {
+  update(o: { v: PeopleView; waters: Waterways; cx: number; cy: number; dist: number; zoom: number; time: number; tick: number; night: number; facing: THREE.Quaternion }): void {
     const { v, cx, cy, W, time, night } = { ...o, W: this.W };
     this.frame++;
     for (const b of this.batches) b.begin();
@@ -233,15 +236,54 @@ export class Modern3D {
         for (const r of list) if (near(r.x, r.y)) this.vehicle(r, wrap(r.x), list.track ? this.height(list.track, r.d) + 0.004 : 0.01, time, night, puff, halo);
 
     // --- Ce qui vole ---
-    for (const f of flights(v.monuments, W, time)) {
+    for (const f of flights(v.monuments, W, time)) if (near(f.x, f.y)) this.plane(f, wrap(f.x), f.jet ? [240, 240, 238] : paintOf(f.tone), f.jet ? [208, 212, 216] : [222, 204, 164], paintOf(f.tone), night, time, halo);
+
+    // --- La guerre vue d'en haut : avions, drones, fusées, obus, et là où la bombe est tombée ---
+    for (const f of warFlights(v, W, time, o.tick)) {
       if (!near(f.x, f.y)) continue;
-      const x = wrap(f.x), k = f.jet ? 0.2 : 0.14, h = Math.max(0, this.heights.at(x, f.y)) + 0.05 + f.alt, paint: RGB = f.jet ? [240, 240, 238] : paintOf(f.tone), wing: RGB = f.jet ? [208, 212, 216] : [222, 204, 164];
-      this.crate(x, h, f.y, f.dx, f.dy, k, k * 0.11, k * 0.11, paint, 0, 0, this.rod);
-      if (f.jet) for (const e of [-1, 1]) for (const [a, b, L] of [[0.02, 0.12, 0.2], [-0.06, 0.26, 0.15], [-0.13, 0.4, 0.1]]) this.crate(x, h + k * 0.03, f.y, f.dx, f.dy, k * L, k * 0.02, k * 0.15, wing, a * k, e * b * k);
-      else for (const y of [0, 0.13]) this.crate(x, h + y * k, f.y, f.dx, f.dy, k * 0.16, k * 0.018, k * 0.95, wing, 0.1 * k);
-      this.crate(x, h + k * 0.05, f.y, f.dx, f.dy, k * 0.1, k * 0.018, k * 0.34, wing, -0.44 * k);
-      this.crate(x, h + k * 0.05, f.y, f.dx, f.dy, k * 0.12, k * 0.17, k * 0.018, paintOf(f.tone), -0.43 * k);
-      if (night > 0.3) halo(x, h, f.y, 0.05, Math.sin(time / 220) > 0 ? 0.9 : 0.15, [255, 90, 80]);
+      const x = wrap(f.x), h = Math.max(0, this.heights.at(x, f.y)) + 0.05 + f.alt;
+      if (f.sort === 'avion' || f.sort === 'jet') {
+        this.plane(f, x, f.paint, [f.paint[0] * 0.8, f.paint[1] * 0.8, f.paint[2] * 0.8], f.paint, night, time, halo);
+      } else if (f.sort === 'drone') {
+        for (const e of [-1, 1]) this.crate(x, h, f.y, (f.dx - e * f.dy) * 0.707, (f.dy + e * f.dx) * 0.707, 0.055, 0.005, 0.006, [52, 54, 58]);
+        for (const a of [-1, 1]) for (const b of [-1, 1]) this.crate(x, h + 0.007, f.y, f.dx, f.dy, 0.024, 0.002, 0.024, [190, 194, 200], a * 0.02, b * 0.02);
+        this.crate(x, h - 0.004, f.y, f.dx, f.dy, 0.022, 0.012, 0.014, f.paint);
+        halo(x, h, f.y, 0.03, 0.4 + 0.5 * Math.max(0, Math.sin(time / 150)), [255, 80, 70]);
+      } else {
+        for (let k = 0; k < 9; k++) puff(x - f.dx * k * 0.06, h + k * 0.075, f.y - f.dy * k * 0.06, 0.05 + 0.02 * k, 0.5 * (1 - k / 9), 1.7);
+        halo(x, h, f.y, 0.22, 1, [255, 200, 120]);
+        this.crate(x, h, f.y, f.dx, f.dy, 0.03, 0.09, 0.03, f.paint, 0, 0, this.rod);
+      }
+    }
+    if (o.dist < 30)
+      for (const b of bursts(v, time, o.tick)) {
+        if (!near(b.x, b.y)) continue;
+        const x = wrap(b.x), h = Math.max(0, this.heights.at(x, b.y)), r = b.size;
+        if (b.k < 0.2) halo(x, h + r * 0.4, b.y, r * (3.2 + 6 * b.k), 1 - b.k / 0.2, [255, 190, 110]);
+        for (let k = 0; k < 7; k++) {
+          const a = hash(k + Math.round(b.x * 99), 7) * 6.283, d = r * 0.8 * Math.sqrt(b.k) * hash(k, 8);
+          puff(x + Math.cos(a) * d, h + r * (0.2 + 1.5 * b.k * (0.4 + 0.6 * hash(k, 9))), b.y + Math.sin(a) * d, r * (0.5 + 1.1 * b.k), 0.75 * (1 - b.k) ** 1.2, k % 2 ? 0.8 : 1.15);
+        }
+      }
+    for (const b of v.blasts) {
+      if (!near(b.x, b.y, 3)) continue;
+      const x = wrap(b.x), base = Math.max(0, this.heights.at(x, b.y)), old = (o.tick - b.tick) / (360 * 24 * SCAR_YEARS), c = mushroom(o.tick - b.tick);
+      if (old >= 0 && old < 1) this.scar(b.tick + b.tribe, x, b.y, 1.15, 0.8 * (1 - old) ** 1.5);
+      if (!c) continue;
+      const hot = Math.max(0, 1 - (o.tick - b.tick) / 9), turn = time / 9000, w = c.wide, top = base + c.height;
+      for (let k = 0; k < 20; k++) puff(x + Math.cos(k * 0.314) * w * 0.95, base + 0.1, b.y + Math.sin(k * 0.314) * w * 0.95, w * 0.65, 0.5 * c.thick, 1.2);
+      for (let k = 0; k < 16; k++) {
+        const f = k / 16, h = base + c.height * f;
+        puff(x + Math.sin(k * 2.1 + turn) * w * 0.06, h, b.y + Math.cos(k * 1.7 + turn) * w * 0.06, w * (0.62 - 0.22 * Math.sin(f * 3.14)), 0.85 * c.thick, 1.05 + 0.3 * f);
+        if (hot > 0) halo(x, h, b.y, w * 0.5, 0.35 * hot, [255, 130, 60]);
+      }
+      for (let ring = 0; ring < 3; ring++)
+        for (let k = 0; k < 18; k++) {
+          const a = k * 0.349 + turn * (1 + ring * 0.3), r = w * [0.75, 0.5, 0.2][ring];
+          puff(x + Math.cos(a) * r, top + w * [0, 0.2, 0.3][ring] + 0.05 * w * Math.sin(a * 3 + turn * 2), b.y + Math.sin(a) * r, w * 0.72, 0.7 * c.thick, 1.25 + 0.15 * ring);
+        }
+      if (hot > 0) halo(x, top + 0.1 * w, b.y, w * 2.4, 0.8 * hot, [255, 150, 80]);
+      if (c.flash > 0) halo(x, base + 0.4, b.y, 14 * c.flash + 2, 1.6 * c.flash, [255, 250, 236]);
     }
 
     // --- Les bâtiments : fumée, pales, lumières de la cour ---
@@ -300,7 +342,41 @@ export class Modern3D {
       this.group.remove(r.mesh);
       this.ribbons.delete(key);
     }
-    for (const g of this.glows.values()) if (g.used !== this.frame) g.mesh.visible = false;
+    for (const g of [...this.glows.values(), ...this.scars.values()]) if (g.used !== this.frame) g.mesh.visible = false;
+  }
+
+  /** Un avion : le fuselage, les ailes (deux étages avant les réacteurs), la dérive. */
+  private plane(f: Flight, x: number, paint: RGB, wing: RGB, tail: RGB, night: number, time: number, halo: (x: number, h: number, y: number, size: number, k: number, c?: RGB) => void): void {
+    const k = f.jet ? 0.2 : 0.14, h = Math.max(0, this.heights.at(x, f.y)) + 0.05 + f.alt;
+    this.crate(x, h, f.y, f.dx, f.dy, k, k * 0.11, k * 0.11, paint, 0, 0, this.rod);
+    if (f.jet) for (const e of [-1, 1]) for (const [a, b, L] of [[0.02, 0.12, 0.2], [-0.06, 0.26, 0.15], [-0.13, 0.4, 0.1]]) this.crate(x, h + k * 0.03, f.y, f.dx, f.dy, k * L, k * 0.02, k * 0.15, wing, a * k, e * b * k);
+    else for (const y of [0, 0.13]) this.crate(x, h + y * k, f.y, f.dx, f.dy, k * 0.16, k * 0.018, k * 0.95, wing, 0.1 * k);
+    this.crate(x, h + k * 0.05, f.y, f.dx, f.dy, k * 0.1, k * 0.018, k * 0.34, wing, -0.44 * k);
+    this.crate(x, h + k * 0.05, f.y, f.dx, f.dy, k * 0.12, k * 0.17, k * 0.018, tail, -0.43 * k);
+    if (night > 0.3) halo(x, h, f.y, 0.05, Math.sin(time / 220) > 0 ? 0.9 : 0.15, [255, 90, 80]);
+  }
+
+  /** La terre brûlée, posée sur le relief. */
+  private scar(id: number, x: number, y: number, r: number, dark: number): void {
+    const key = `${x.toFixed(2)},${y.toFixed(2)}`;
+    let g = this.scars.get(id);
+    if (!g) {
+      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, color: 0x241e1c, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      mat.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.a *= min(1.0, 2.2 * vColor.r);');
+      };
+      this.scars.set(id, (g = { mesh: new THREE.Mesh(new THREE.BufferGeometry(), mat), mat, key: '', used: 0 }));
+      g.mesh.renderOrder = 2;
+      this.group.add(g.mesh);
+    }
+    if (g.key !== key) {
+      g.mesh.geometry.dispose();
+      g.mesh.geometry = drapeGlow(this.heights, x, y, r);
+      g.key = key;
+    }
+    g.mat.opacity = dark;
+    g.used = this.frame;
+    g.mesh.visible = true;
   }
 
   /** Le halo d'une ville éclairée, posé sur le sol. */

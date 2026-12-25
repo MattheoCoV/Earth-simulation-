@@ -7,6 +7,7 @@ import { Camera } from './render/camera';
 import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
 import { blazing, forgetBlazes, noteBlazes } from './render/cityfire';
+import { drawScars, drawWarSky } from './render/modern-war';
 import { drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke } from './render/modern-map';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
@@ -1790,12 +1791,13 @@ function drawPlanet(now: number) {
     scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes), now, tick: motion.tick };
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
+      if (map2d) drawScars(ctx, map2d, motion.tick);
       drawCampGrounds(ctx, scene);
       drawAnimals(ctx, camera, world, climate, herdTime);
       if (map2d) drawTraffic(ctx, map2d);
       torches = drawStanding(ctx, scene);
       drawSmoke(ctx, scene);
-      if (map2d) drawWorksSmoke(ctx, map2d), drawFlights(ctx, map2d);
+      if (map2d) drawWorksSmoke(ctx, map2d), drawFlights(ctx, map2d), drawWarSky(ctx, map2d, motion.tick);
     }
   }
   mapView.drawFireSmoke(ctx, camera, now);

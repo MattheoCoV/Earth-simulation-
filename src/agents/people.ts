@@ -1,6 +1,7 @@
 import { NO_BLOCKS, type Block } from '../modern/blocks';
 import type { FeatDone } from '../modern/feats';
 import type { First } from '../events/ledger';
+import { dailyWarfare, type Blast, type Raid } from '../modern/warfare';
 import { benchOf, craftWords, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
 import type { Line } from '../modern/lines';
@@ -683,6 +684,11 @@ export class People {
   feats: FeatDone[] = [];
   /** Qui a trouvé quoi le premier (voir events/ledger.ts). */
   ledger: First[] = [];
+  /** La guerre par le ciel, là où la bombe est tombée, les morts récents des guerres modernes, et depuis quand siège le Conseil des nations (voir modern/warfare.ts). */
+  raids: Raid[] = [];
+  blasts: Blast[] = [];
+  toll = 0;
+  nations = -1;
   carbon = 0;
   heatTold = 0;
   /** Ceux qu'un accident du travail, ou le brouillard des usines, vient de prendre (voir modern/life.ts). */
@@ -1526,6 +1532,7 @@ export function updatePeople(
     dailyCompanions(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyMonuments(people, world, rng, chronicle, tick, Math.floor(day));
     dailyModern(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyWarfare(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
 
@@ -2183,6 +2190,8 @@ export interface PeopleView {
   lines: Line[];
   feats: FeatDone[];
   ledger: First[];
+  raids: Raid[];
+  blasts: Blast[];
   warmth: number;
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
@@ -2385,6 +2394,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     lines: p.lines,
     feats: p.feats,
     ledger: p.ledger,
+    raids: p.raids,
+    blasts: p.blasts,
     warmth: warmth(p),
     family: [],
     knows: [],

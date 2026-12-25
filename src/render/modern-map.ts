@@ -1,7 +1,7 @@
 import type { PeopleView, TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Line } from '../modern/lines';
-import { carsOn, flights, poseAt, roadTrack, trackOf, trainsOn, type Rolling, type Track } from '../modern/tracks';
+import { carsOn, flights, poseAt, roadTrack, trackOf, trainsOn, type Flight, type Rolling, type Track } from '../modern/tracks';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
 import { sizeOfMonument } from './civic';
@@ -17,7 +17,7 @@ import { villagePlan } from './village';
 type RGB = [number, number, number];
 /** La même inclinaison que les bâtiments (voir building-sprites.ts). */
 const UP = Math.cos(0.62), OVER = Math.sin(0.62);
-interface Map2D {
+export interface Map2D {
   cam: Camera;
   v: PeopleView;
   worldW: number;
@@ -295,24 +295,27 @@ export function drawWorksSmoke(ctx: CanvasRenderingContext2D, s: Map2D): void {
 export function drawFlights(ctx: CanvasRenderingContext2D, s: Map2D): void {
   const { cam, v, worldW: W } = s, z = cam.zoom;
   if (z < 10) return;
-  for (const f of flights(v.monuments, W, s.time)) {
-    const x = sx(cam, f.x, W), y = sy(cam, f.y);
-    if (x < -50 || y < -50 || x > cam.viewW + 50 || y > cam.viewH + 80 + z) continue;
-    const k = Math.max(9, 0.2 * z) * (f.jet ? 1 : 0.7), up = f.alt * UP * z, body = (ox: number, oy: number, fill: string, wing: string) => {
-      const at = (a: number, b: number): [number, number] => [ox + (f.dx * a - f.dy * b) * k, oy + (f.dy * a + f.dx * b) * k];
-      const shape = (pts: [number, number][], color: string) => {
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        for (const [a, b] of pts) ctx.lineTo(...at(a, b));
-        ctx.fill();
-      };
-      if (f.jet) shape([[0.12, 0], [-0.12, 0.46], [-0.2, 0.46], [-0.08, 0], [-0.2, -0.46], [-0.12, -0.46]], wing), shape([[-0.38, 0], [-0.46, 0.17], [-0.5, 0.17], [-0.46, 0], [-0.5, -0.17], [-0.46, -0.17]], wing);
-      else shape([[0.16, 0.42], [0.02, 0.42], [0.02, -0.42], [0.16, -0.42]], wing), shape([[-0.32, 0.15], [-0.42, 0.15], [-0.42, -0.15], [-0.32, -0.15]], wing);
-      shape([[0.5, 0], [0.38, 0.055], [-0.42, 0.045], [-0.5, 0], [-0.42, -0.045], [0.38, -0.055]], fill);
+  for (const f of flights(v.monuments, W, s.time)) drawPlane(ctx, s, f, f.jet ? 'rgb(240,240,238)' : css(paintOf(f.tone)), f.jet ? 'rgb(206,210,214)' : 'rgb(222,204,164)');
+}
+
+/** Un avion, son fuselage et ses ailes, et son ombre sur le sol. */
+export function drawPlane(ctx: CanvasRenderingContext2D, s: Map2D, f: Flight, hull: string, wings: string): void {
+  const { cam, worldW: W } = s, z = cam.zoom, x = sx(cam, f.x, W), y = sy(cam, f.y);
+  if (x < -50 || y < -50 || x > cam.viewW + 50 || y > cam.viewH + 80 + z) return;
+  const k = Math.max(9, 0.2 * z) * (f.jet ? 1 : 0.7), up = f.alt * UP * z, body = (ox: number, oy: number, fill: string, wing: string) => {
+    const at = (a: number, b: number): [number, number] => [ox + (f.dx * a - f.dy * b) * k, oy + (f.dy * a + f.dx * b) * k];
+    const shape = (pts: [number, number][], color: string) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const [a, b] of pts) ctx.lineTo(...at(a, b));
+      ctx.fill();
     };
-    body(x + 0.12 * up, y, 'rgba(0,0,0,0.22)', 'rgba(0,0,0,0.22)');
-    body(x, y - up, f.jet ? 'rgb(240,240,238)' : css(paintOf(f.tone)), f.jet ? 'rgb(206,210,214)' : 'rgb(222,204,164)');
-  }
+    if (f.jet) shape([[0.12, 0], [-0.12, 0.46], [-0.2, 0.46], [-0.08, 0], [-0.2, -0.46], [-0.12, -0.46]], wing), shape([[-0.38, 0], [-0.46, 0.17], [-0.5, 0.17], [-0.46, 0], [-0.5, -0.17], [-0.46, -0.17]], wing);
+    else shape([[0.16, 0.42], [0.02, 0.42], [0.02, -0.42], [0.16, -0.42]], wing), shape([[-0.32, 0.15], [-0.42, 0.15], [-0.42, -0.15], [-0.32, -0.15]], wing);
+    shape([[0.5, 0], [0.38, 0.055], [-0.42, 0.045], [-0.5, 0], [-0.42, -0.045], [0.38, -0.055]], fill);
+  };
+  body(x + 0.12 * up, y, 'rgba(0,0,0,0.22)', 'rgba(0,0,0,0.22)');
+  body(x, y - up, hull, wings);
 }
 
 /** La lumière que les villes modernes jettent dans la nuit. À dessiner après l'obscurité. */
