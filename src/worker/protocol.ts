@@ -7,6 +7,7 @@ import type { RgbaImage } from '../render/terrain';
 import type { World } from '../world/world';
 import type { CouncilAnswer, CouncilRequest } from '../society/council-ai';
 import type { Deed } from '../society/deeds';
+import type { HouseView } from '../society/house';
 import type { PowerId, PowerResult } from '../society/powers';
 import type { Card } from './shelf';
 
@@ -23,6 +24,8 @@ export type ToWorker =
   | { type: 'setSpeed'; speed: number }
   /** La personne dont la fiche est ouverte (-1 : aucune). */
   | { type: 'inspect'; id: number }
+  /** Suivre la famille de cette personne (-1 : ne plus en suivre). */
+  | { type: 'house'; id: number }
   /** Regarder jusqu'au bout la bataille pour laquelle le temps ralentit, ou la laisser passer. */
   | { type: 'watchBattle'; watch: boolean }
   /** Ralentir ou non quand une bataille commence. */
@@ -80,6 +83,8 @@ export interface Snapshot {
   /** Les pages du carnet déjà remplies, et le souffle qu'il reste. */
   deeds: Deed[];
   breath: number;
+  /** La famille que l'on suit. Absente si rien n'a changé depuis le dernier instantané. */
+  house?: HouseView | null;
 }
 
 /** Envoyé une fois par planète : les données de la carte et son image. */

@@ -43,6 +43,9 @@ import { drawBanners } from './render/crest';
 import { Gestures, drawAim } from './render/gestures';
 import { PlanetsPanel } from './ui/planets';
 import { listen } from './ui/ears';
+import { FamilyPanel, drawKin } from './ui/family';
+import type { HouseView } from './society/house';
+import type { PeopleView } from './agents/people';
 import { Soundscape, VOLUMES, type Volume } from './ui/sound';
 import { STARTS, type Start, Welcome, fetchStart } from './ui/starts';
 import { cards } from './worker/shelf';
@@ -89,6 +92,7 @@ const flight = new Flight();
 /** Tribu dont on regarde le camp : la caméra y retourne quand il déménage, tant qu'on n'a pas touché à la carte (-1 : aucune). */
 let watching = -1;
 const gestures = new Gestures();
+const family = new FamilyPanel(document.querySelector<HTMLElement>('#family')!, () => pressing);
 let frameDt = 16;
 let camera: Camera | null = null;
 let world: World | null = null;
@@ -113,6 +117,15 @@ let mapTribe = -1;
 let landColorKey = '';
 /** Habitant que la caméra suit, ou -1. */
 let following = -1;
+/** La caméra suit cette personne, ou plus personne. Suivre quelqu'un d'autre fait aussi quitter la famille que l'on suivait. */
+function follow(id: number) {
+  following = id;
+  if (id !== family.view?.head) family.tracking = false;
+}
+function showPerson(k: number) {
+  const v = latest!.people;
+  renderPerson(inspectorEl, v, k, following, !!family.view?.living.includes(v.id[k]));
+}
 let currentSeed = -1;
 let selected: [number, number] | null = null;
 /** Habitant suivi dans l'inspecteur (son identifiant), ou -1. */
@@ -391,6 +404,9 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     loadingEl.hidden = true;
     chronicle.clear();
     moments.clear();
+    family.tracking = false;
+    family.update(null, []);
+    houseRead = Infinity;
     carnet.clear(msg.page?.since);
     flight.stop();
     stopCinema();
@@ -436,6 +452,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     director.hear(big, msg.people);
     for (const d of carnet.update(msg.deeds, first)) moments.deed(DEED.get(d.id)!.title, d.name, DEED.get(d.id)!.icon, BREATH_PER_PAGE);
     powers.update(msg.breath);
+    if (msg.house !== undefined) hearHouse(msg.house, msg.tick, msg.people);
+    else if (family.view) family.render();
     updateMapModes();
     // « Jusqu'au prochain grand moment » : on s'arrête dès qu'il arrive.
     if (skipping && msg.events.some((e) => isMajor(e.text))) {
@@ -466,7 +484,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (selectedPerson >= 0) {
       const k = msg.people.id.indexOf(selectedPerson);
       if (k >= 0) {
-        if (!pressing) renderPerson(inspectorEl, msg.people, k, following);
+        if (!pressing) showPerson(k);
       } else {
         inspectorEl.innerHTML = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><p>Cette personne est morte.</p>`;
         selectedPerson = -1;
@@ -534,10 +552,10 @@ let askedSeed = Number(new URLSearchParams(location.search).get('graine')) || 0;
 const stopFollowing = (e: PointerEvent) => {
   if (e.buttons) letGo();
   if (e.buttons && following >= 0) {
-    following = -1;
+    follow(-1);
     if (latest && selectedPerson >= 0) {
       const k = latest.people.id.indexOf(selectedPerson);
-      if (k >= 0) renderPerson(inspectorEl, latest.people, k, following);
+      if (k >= 0) showPerson(k);
     }
   }
 };
@@ -734,7 +752,7 @@ function applyHit(hit: { kind: 'person'; k: number } | { kind: 'tribe'; id: numb
   if (!latest) return;
   selectedPerson = latest.people.id[hit.k];
   selected = null;
-  renderPerson(inspectorEl, latest.people, hit.k, following);
+  showPerson(hit.k);
   dirty = true;
 }
 
@@ -942,7 +960,7 @@ mapModesEl.addEventListener('click', (e) => {
   setMapMode(b.dataset.map as MapMode);
   // De trop loin (ou de trop près), une carte à thème ne dit rien : on cadre la région la plus proche.
   if (before !== 'normal' || mapMode === 'normal' || !camera || !latest || !world || (camera.zoom > 14 && camera.zoom < 60)) return;
-  following = -1;
+  follow(-1);
   const W = world.width;
   let best = -1, bestD = Infinity;
   for (const t of latest.people.tribes) {
@@ -987,7 +1005,7 @@ inspectorEl.addEventListener('click', (e) => {
     selected = null;
     selectedPerson = -1;
     selectedTribe = -1;
-    following = -1;
+    following = family.tracking ? (family.view?.head ?? -1) : -1;
     dirty = true;
     return;
   }
@@ -1010,21 +1028,29 @@ inspectorEl.addEventListener('click', (e) => {
     if (k >= 0) {
       selectedPerson = latest.people.id[k];
       selectedTribe = -1;
-      if (following >= 0) following = selectedPerson;
+      if (following >= 0) follow(selectedPerson);
       if (camera && motion.x.length > k) fly(motion.x[k], motion.y[k], camera.zoom);
-      renderPerson(inspectorEl, latest.people, k, following);
+      showPerson(k);
       dirty = true;
     }
     return;
   }
+  // Suivre la famille de cet habitant, ou en revoir l'arbre.
+  const house = (e.target as HTMLElement).closest<HTMLElement>('.kin-btn');
+  if (house) {
+    const id = Number(house.dataset.house);
+    if (!family.view?.living.includes(id)) send({ type: 'house', id });
+    family.toggle(true);
+    return;
+  }
   // Suivre (ou ne plus suivre) un habitant avec la caméra.
-  const follow = (e.target as HTMLElement).closest<HTMLElement>('.follow');
-  if (follow && latest) {
-    const id = Number(follow.dataset.follow);
-    following = following === id ? -1 : id;
+  const locate = (e.target as HTMLElement).closest<HTMLElement>('.follow');
+  if (locate && latest) {
+    const id = Number(locate.dataset.follow);
+    follow(following === id ? -1 : id);
     if (following >= 0) comeClose(following);
     const k = latest.people.id.indexOf(id);
-    if (k >= 0) renderPerson(inspectorEl, latest.people, k, following);
+    if (k >= 0) showPerson(k);
     dirty = true;
     return;
   }
@@ -1033,14 +1059,14 @@ inspectorEl.addEventListener('click', (e) => {
   if (act && latest && selectedTribe >= 0) {
     const id = selectedTribe;
     if (act.dataset.act === 'camp') {
-      following = -1;
+      follow(-1);
       focusTribe(id, true);
     } else if (act.dataset.act === 'land') {
-      following = -1;
+      follow(-1);
       showLand(id);
     } else if (act.dataset.act === 'chief') {
       const chief = latest.people.leaders[id];
-      following = following === chief ? -1 : chief;
+      follow(following === chief ? -1 : chief);
       if (following >= 0) comeClose(following);
     }
     showTribe(id, true);
@@ -1106,7 +1132,7 @@ send({ type: 'setBattles', on: slowForBattles });
 battleBanner.onWatch = (b) => {
   if (!camera) return;
   send({ type: 'watchBattle', watch: true });
-  following = -1;
+  follow(-1);
   if (mapMode !== 'normal') setMapMode('normal');
   // Assez près pour voir les deux lignes, et le village derrière.
   const target = Math.min(camera.maxZoom, Math.min(camera.viewW, camera.viewH) / 0.8);
@@ -1261,6 +1287,52 @@ history.onPick = (id) => {
   openTribe(id);
 };
 // --- Le carnet, les pouvoirs, et la barre du bas. ---
+// --- La famille que l'on suit : son arbre, ses nouvelles, et la caméra qui passe d'une génération à l'autre. ---
+family.onSee = (id) => {
+  const k = latest?.people.id.indexOf(id) ?? -1;
+  if (k < 0 || !camera || k >= motion.x.length) return;
+  if (!family.tracking || id !== family.view?.head) follow(-1);
+  watching = -1;
+  selectedPerson = id;
+  selectedTribe = -1;
+  selected = null;
+  comeClose(id);
+  // Sur un téléphone, la fiche prendrait la place de l'arbre : on y va, l'arbre se referme.
+  showPerson(k);
+};
+family.onTrack = (on) => {
+  if (on && family.view && family.view.head >= 0) {
+    family.tracking = true;
+    follow(family.view.head);
+    comeClose(following);
+  } else follow(-1);
+  family.render(true);
+};
+family.onDrop = () => {
+  follow(-1);
+  send({ type: 'house', id: -1 });
+  family.toggle(false);
+};
+family.onPick = () => {
+  if (!latest) return;
+  // Un jeune adulte : il a des parents, et la vie devant lui.
+  const { id, age } = latest.people, young = [...id.keys()].filter((k) => age[k] >= 14 && age[k] < 28), k = young[Math.floor(Math.random() * young.length)] ?? 0;
+  send({ type: 'house', id: id[k] });
+  comeClose(id[k]);
+};
+/** Les nouvelles déjà lues : celles d'une planète reprise ne reviennent pas en cartes. */
+let houseRead = -1;
+function hearHouse(v: HouseView | null, tick: number, people: PeopleView) {
+  const old = family.view;
+  if (v && old?.root === v.root) for (const n of v.news) if (n.tick > houseRead) moments.kin(n);
+  houseRead = v ? Math.max(tick - 1, v.news[v.news.length - 1]?.tick ?? -1) : -1;
+  const moved = family.tracking && !!v && v.head !== old?.head;
+  family.update(v, people.tribes);
+  if (moved && v.head >= 0) (follow(v.head), comeClose(v.head));
+  else if (!v || v.head < 0) family.tracking = false;
+  document.querySelector('#family-btn')!.classList.toggle('on', !!v && v.head >= 0);
+}
+
 const carnetEl = document.querySelector<HTMLElement>('#carnet')!;
 const carnet = new CarnetPanel(carnetEl);
 carnet.onPick = (id) => {
@@ -1289,6 +1361,7 @@ const tool = (id: string, sign: string, label: string, title = '') => {
 };
 tool('#chronicle-btn', 'book-open', 'Chronique', 'Ce qui est arrivé, année par année');
 tool('#history-btn', 'chart-line', 'Histoire', 'Les courbes de chaque tribu');
+tool('#family-btn', 'heart', 'Famille', 'Suivre une famille, de génération en génération').addEventListener('click', () => family.toggle());
 tool('#carnet-btn', 'notebook-pen', 'Carnet', 'Tout ce qu’il y a à voir naître sur une planète').addEventListener('click', () => carnet.toggle());
 tool('#new-world', 'globe', 'Planètes', 'Reprendre une planète, ou en commencer une autre').addEventListener('click', () => void planets.toggle());
 tool('#settings-btn', 'settings', 'Réglages', 'La vue, son style, la légende').addEventListener('click', () => {
@@ -1320,7 +1393,7 @@ document.addEventListener('click', (e) => {
   const tight = window.matchMedia('(max-width: 1640px)');
   const el = (id: string) => document.querySelector<HTMLElement>(id)!;
   const side: [HTMLElement, string][] = [
-    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [historyEl, 'tout'],
+    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'],
     [planetsEl, 'droite'], [settingsEl, 'droite'], [inspectorEl, 'droite'],
   ];
   const close = (p: HTMLElement) => {
@@ -1329,7 +1402,7 @@ document.addEventListener('click', (e) => {
     if (p === inspectorEl) p.querySelector<HTMLButtonElement>('.close')?.click();
     p.hidden = true;
   };
-  const buttons: [HTMLElement, string][] = [[el('#chronicle'), '#chronicle-btn'], [carnetEl, '#carnet-btn'], [historyEl, '#history-btn'], [planetsEl, '#new-world'], [settingsEl, '#settings-btn']];
+  const buttons: [HTMLElement, string][] = [[el('#chronicle'), '#chronicle-btn'], [carnetEl, '#carnet-btn'], [el('#family'), '#family-btn'], [historyEl, '#history-btn'], [planetsEl, '#new-world'], [settingsEl, '#settings-btn']];
   for (const [p, at] of side)
     new MutationObserver(() => {
       const b = buttons.find(([x]) => x === p);
@@ -1390,7 +1463,7 @@ function playShot(s: Shot) {
   const date = formatDate(Math.floor(localTick(latest.tick, s.cx, world.width))).split(',')[0];
   caption(s.kind === 'ensemble' ? '' : date, s.title, s.line);
   send({ type: 'setSpeed', speed: s.slow ? SPEEDS[0].tps : SPEEDS[SPEEDS.length - 1].tps });
-  following = s.follow;
+  follow(s.follow);
   brighten = dark(s.cx);
   fly(s.cx, s.cy, s.scale ? closeUp(s.scale) : Math.max(camera.minZoom * 1.7, camera.viewW / 46), s.slow ? 1.7 : 2.4);
 }
@@ -1425,7 +1498,7 @@ function stopCinema() {
   exitBtn.hidden = true;
   captionEl.hidden = true;
   brighten = false;
-  following = -1;
+  follow(-1);
   if (cineSpeed !== null) send({ type: 'setSpeed', speed: cineSpeed });
   cineSpeed = null;
 }
@@ -1523,6 +1596,7 @@ function draw(now: number) {
   drawPlanet(now);
   const v3 = mode3d ? view3d : null;
   if (latest?.people && mapMode === 'normal') drawBanners(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, latest.people.tribes, visualTime);
+  if (family.view && latest && mapMode === 'normal') drawKin(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, family.view, latest.people.id, motion.x, motion.y);
   gestures.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, now);
   if (powers.chosen && aim) drawAim(ctx, aim[0], aim[1], powers.chosen, camera.zoom);
 }

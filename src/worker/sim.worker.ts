@@ -10,6 +10,7 @@ import { DAYLIGHT_MAX_TPS, DEFAULT_TPS, SPEEDS, TICKS_PER_DAY } from '../core/ti
 import { fightsToWatch } from '../society/war';
 import { BattleWatch } from './battle-watch';
 import { Clock } from './clock';
+import { follow, packHouse } from '../society/house';
 import { usePower } from '../society/powers';
 import type { FromWorker, Page, ToWorker } from './protocol';
 import { put, squeeze, take, unsqueeze } from './shelf';
@@ -89,6 +90,15 @@ let lastEventId = -1;
 let snapshotTick = -1;
 let snapshotForced = true;
 
+/** Le jour de la dernière famille envoyée : elle ne change qu'une fois par jour. */
+let houseDay = -1;
+function houseNow(s: Simulation) {
+  const day = s.house ? Math.floor((s.tick - 9) / TICKS_PER_DAY) : -2; // (à neuf heures : voir watchHouse)
+  if (day === houseDay) return {};
+  houseDay = day;
+  return { house: packHouse(s) };
+}
+
 function snapshot() {
   if (!sim) return;
   snapshotTick = sim.tick;
@@ -97,7 +107,7 @@ function snapshot() {
   if (events.length) lastEventId = events[events.length - 1].id;
   const fire = packFire(sim.fire);
   post(
-    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath },
+    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath, ...houseNow(sim) },
     [fire.tiles.buffer, fire.flame.buffer, fire.ember.buffer],
   );
 }
@@ -173,6 +183,7 @@ function begin(s: Simulation, page?: Page) {
   aiCouncil.reset();
   askedAt.clear();
   lastEventId = page?.told ?? -1;
+  houseDay = -1;
   // Réglé ici et non par la page : le temps qu'elle réponde, la planète aurait déjà avancé.
   if (page) {
     paused = page.paused === true;
@@ -255,6 +266,10 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     case 'setBattles':
       watch.on = msg.on;
       if (!msg.on) watch.stop();
+      break;
+    case 'house':
+      if (sim) follow(sim, msg.id);
+      houseDay = -1;
       break;
     case 'inspect':
       inspected = msg.id;

@@ -25,9 +25,20 @@ const SCARS: Nick[] = [
   ['Dur-à-Tuer', 'Dure-à-Tuer', 'laissé pour mort, et revenu', 'laissée pour morte, et revenue'],
 ];
 
+/** Les chasseurs sont nombreux : à chacun le sien, jamais deux fois le même dans une tribu. */
+const HUNTERS: Nick[] = [
+  ['Sans-Bruit', 'Sans-Bruit', 'le gibier ne l’entend pas venir'],
+  ['Œil-de-Faucon', 'Œil-de-Faucon', 'il voit une bête avant tout le monde', 'elle voit une bête avant tout le monde'],
+  ['Longue-Lance', 'Longue-Lance', 'il touche de plus loin que les autres', 'elle touche de plus loin que les autres'],
+  ['Tue-Loup', 'Tue-Loup', 'un loup de moins autour du camp'],
+  ['Nez-de-Chien', 'Nez-de-Chien', 'une piste vieille de deux jours lui suffit'],
+  ['Trois-Cerfs', 'Trois-Cerfs', 'trois cerfs en une seule chasse'],
+  ['Pied-de-Biche', 'Pied-de-Biche', 'il court aussi vite que ce qu’il chasse', 'elle court aussi vite que ce qu’elle chasse'],
+  ['Longue-Piste', 'Longue-Piste', 'des jours entiers derrière la même bête'],
+];
+
 /** Ce qu'on retient d'un exploit (le texte de fame, voir prestige.ts). */
 const FEATS: [RegExp, Nick][] = [
-  [/chasseu/, ['Sans-Bruit', 'Sans-Bruit', 'le gibier ne l’entend pas venir']],
   [/guériss/, ['Mains-Douces', 'Mains-Douces', 'il soigne tout le monde', 'elle soigne tout le monde']],
   [/tournoi|duel/, ['Bras-de-Fer', 'Bras-de-Fer', 'personne ne l’a fait plier']],
   [/aux jeux de/, ['Pied-Léger', 'Pied-Léger', 'une couronne gagnée aux jeux']],
@@ -104,10 +115,19 @@ function call(p: People, i: number, n: Nick): string {
 
 /** Ce que sa vie lui a valu, s'il y a de quoi. */
 function earned(p: People, i: number, t: Tribe, tick: number): Nick | null {
+  const free = (n: Nick) => !(p.members[t.id] ?? []).some((j) => p.alive[j] && p.byname[j] && p.names[j].endsWith(` ${p.sex[j] ? n[0] : n[1]}`));
   if (tick - p.woundedAt[i] < 24 * 32 && hash(i, 31) < 0.6) return SCARS[Math.floor(hash(i, 37) * SCARS.length)];
   if (t.ruler === i && hash(i, 41 + Math.floor(tick / (24 * 30))) < 0.03) return marked(p, i, RULERS, 0.12);
   const feat = p.fame[i];
-  if (feat && hash(i, 43) < 0.55) return FEATS.find(([re]) => re.test(feat))?.[1] ?? null;
+  if (feat && /chasseu/.test(feat)) {
+    if (hash(i, 43) > 0.3) return null;
+    const from = Math.floor(hash(i, 71) * HUNTERS.length);
+    return HUNTERS.map((_, k) => HUNTERS[(from + k) % HUNTERS.length]).find(free) ?? null;
+  }
+  if (feat && hash(i, 43) < 0.55) {
+    const nick = FEATS.find(([re]) => re.test(feat))?.[1];
+    return nick && free(nick) ? nick : null;
+  }
   if (p.pest[i] === -1 && hash(i, 47) < 0.3) return ['le Rescapé', 'la Rescapée', 'il a guéri de la peste', 'elle a guéri de la peste'];
   if (p.age[i] >= 70 && hash(i, 53) < 0.4) return ['l’Ancien', 'l’Ancienne', 'plus personne ne se souvient de sa jeunesse'];
   if (redHaired(i) && hash(i, 59) < 0.7) return ['le Roux', 'la Rousse', 'ses cheveux se voient de loin'];

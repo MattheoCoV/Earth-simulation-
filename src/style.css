@@ -130,7 +130,7 @@ body.mode-3d #view { pointer-events: none; }
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
   font-size: 14.5px; line-height: 1.38; cursor: pointer; animation: arrive 0.4s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
-.moment[hidden], body:has(#chronicle:not([hidden]), #carnet:not([hidden]), #history:not([hidden])) .moment { display: none; }
+.moment[hidden], body:has(#chronicle:not([hidden]), #carnet:not([hidden]), #family:not([hidden]), #history:not([hidden])) .moment { display: none; }
 .moment .sign { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: rgba(226, 166, 75, 0.16); color: var(--accent); }
 .moment.rude .sign { background: rgba(217, 105, 74, 0.18); color: #ec8468; }
 .moment.doux .sign { background: rgba(143, 179, 106, 0.18); color: #a9cc82; }
@@ -415,7 +415,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #map-key .key-regions button > span { display: flex; gap: 2px; }
 #map-key .key-regions .sw { width: 8px; }
 #map-key .key-regions i { font-style: normal; color: var(--muted); }
-body:has(#history:not([hidden]), #chronicle:not([hidden]), #carnet:not([hidden])) #map-tools { display: none; }
+body:has(#history:not([hidden]), #chronicle:not([hidden]), #carnet:not([hidden]), #family:not([hidden])) #map-tools { display: none; }
 /* Trop étroit pour tenir à côté des commandes du temps : on passe au-dessus. */
 @media (max-width: 1500px) {
   #map-tools { bottom: calc(var(--safe-bottom) + var(--controls-h) + 12px); }
@@ -566,6 +566,34 @@ body:has(#history:not([hidden]), #chronicle:not([hidden]), #carnet:not([hidden])
 #carnet li b { font-size: 15px; font-weight: 600; }
 #carnet li:not(.done) b { color: var(--muted); font-weight: 500; }
 #carnet li p { margin: 1px 0 0; color: var(--muted); }
+/* La famille que l'on suit : l'arbre se fait glisser du doigt, les morts y pâlissent. */
+#family { top: calc(var(--safe-top) + 74px); left: 16px; width: 440px; bottom: calc(var(--safe-bottom) + var(--controls-h) + 16px); }
+#family .sub { margin: 4px 0 10px; color: var(--muted); font-size: 14px; }
+#family .row { display: flex; flex-wrap: wrap; gap: 8px; }
+#family .row button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--ink); font: inherit; font-size: 14px; }
+#family .row button[aria-pressed='true'] { background: var(--panel-2); border-color: transparent; color: var(--accent); }
+#family .wood { margin: 14px -18px 0; padding: 12px 18px 4px; max-height: 46vh; overflow: auto; background: #14110d; border-block: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: rgba(241, 230, 210, 0.2) transparent; }
+#family .inner { position: relative; margin: 0 auto; }
+#family .inner > svg { position: absolute; inset: 0; }
+#family .inner > svg path { fill: none; stroke: rgba(241, 230, 210, 0.2); stroke-width: 1.5; }
+#family .inner > svg path.on { stroke: rgba(226, 166, 75, 0.65); }
+#family .kin { position: absolute; width: 94px; height: 98px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; line-height: 1.15; text-align: center; display: grid; justify-items: center; align-content: start; gap: 2px; }
+#family .kin > svg { border-radius: 9px; background: #14110d; }
+#family .kin b { font-weight: 600; background: #14110d; padding: 0 3px; }
+#family .kin span { color: var(--muted); font-size: 12px; background: #14110d; }
+#family .kin.gone { color: var(--muted); }
+#family .kin.gone > svg { filter: grayscale(1) brightness(0.62); }
+#family .kin.head > svg { outline: 2px solid var(--accent); outline-offset: 2px; }
+#family .kin i { position: absolute; top: -5px; display: grid; place-items: center; min-width: 21px; height: 21px; padding: 0 4px; border-radius: 11px; background: var(--panel-2); font-size: 11.5px; font-style: normal; font-variant-numeric: tabular-nums; }
+#family .kin .note { left: 14px; color: var(--accent); }
+#family .kin .more { right: 10px; color: var(--muted); }
+#family h3 { margin: 18px 0 4px; font-size: 15px; font-weight: 600; }
+#family .news { list-style: none; margin: 0; padding: 0; }
+#family .news li { display: grid; grid-template-columns: 22px 1fr; gap: 9px; padding: 7px 0; font-size: 14px; }
+#family .news svg { margin-top: 2px; color: var(--accent); }
+#family .news p { margin: 0; }
+#family .news time { display: block; color: var(--muted); font-size: 12.5px; }
+.controls #family-btn.on svg { color: var(--accent); fill: rgba(226, 166, 75, 0.3); }
 #carnet li .rec { color: var(--accent); font-size: 13px; }
 
 /* --- Les réglages --- */
@@ -618,7 +646,7 @@ body:has(#powers:not([hidden])) #battle { bottom: calc(var(--safe-bottom) + var(
 #tools { display: contents; }
 #menu-btn { display: none !important; }
 #cinema-btn { margin-left: 6px; }
-@media (max-width: 1240px) { .controls #tools .label { display: none; } }
+@media (max-width: 1500px) { .controls #tools .label { display: none; } }
 @media (max-width: 860px) { .controls .label { display: none; } }
 
 /* --- Le cinéma --- */
@@ -700,7 +728,7 @@ body.cinema #caption h2 { font-size: 26px; }
   body.cinema #caption { top: calc(85vh + 8px); }
   #speeds { margin: 0; }
   #speeds button { min-width: 0; padding: 0 7px; font-size: 14px; }
-  #inspector, #chronicle, #planets, #carnet, #settings {
+  #inspector, #chronicle, #planets, #carnet, #family, #settings {
     top: auto;
     left: 8px;
     right: 8px;
@@ -710,6 +738,8 @@ body.cinema #caption h2 { font-size: 26px; }
     border-radius: 12px;
   }
   #chronicle, #carnet { height: 56vh; }
+  #family { height: 66vh; }
+  #family .wood { max-height: 36vh; }
   #history { top: var(--safe-top); left: 8px; right: 8px; bottom: calc(var(--safe-bottom) + var(--controls-h) + 8px); padding: 12px 14px 16px; }
   #history .tools { gap: 6px; margin: 8px 0 10px; }
   .seg button { padding: 0 8px; font-size: 13px; }

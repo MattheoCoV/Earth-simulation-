@@ -130,6 +130,11 @@ export class Moments {
     this.offer({ icon: sign, tone: 'page', head: `Nouvelle page du carnet${breath ? ` · +${breath} souffle` : ''}`, text: `<b>${title}</b>${name ? ` Tribu ${escapeHtml(name)}.` : ''}`, tribe: -1, weight: 20 });
   }
 
+  /** Une nouvelle de la famille que l'on suit. */
+  kin(n: { tick: number; text: string; icon: string; weight: number }): void {
+    this.offer({ icon: n.icon, tone: n.icon === 'skull' ? 'rude' : 'doux', head: `${dateLabel(n.tick)} · Ta famille`, text: escapeHtml(n.text), tribe: -1, weight: n.weight });
+  }
+
   private offer(c: Card): void {
     if (!this.next || c.weight >= this.next.weight) this.next = c;
   }
