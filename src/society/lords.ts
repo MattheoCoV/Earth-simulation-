@@ -115,7 +115,7 @@ const reigns = (t: Tribe) => canRule(t) && t.rule === 'chef' && (t.kingdom || t.
 /** Un village soumis est confié à quelqu'un de la famille : c'est la façon de gouverner de ceux qui n'écrivent pas. */
 function grant(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
   // Avec des scribes, on préfère un gouverneur que l'on peut rappeler (voir realm.ts) ; pas toujours.
-  if (!reigns(L) || tick - V.bondSince < 2 * YEAR || !rng.chance(L.city && scribes(p, L) ? 0.012 : 0.05)) return;
+  if (!reigns(L) || V.chartered || tick - V.bondSince < 2 * YEAR || !rng.chance(L.city && scribes(p, L) ? 0.012 : 0.05)) return;
   const king = leaderOf(p, L);
   if (king < 0) return;
   let best = -1, bestScore = 0;

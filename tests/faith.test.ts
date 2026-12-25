@@ -3,7 +3,7 @@ import { FireFirst, leaderOf, packPeople } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
 import { startWar } from '../src/society/diplomacy';
 import { convert, dailyFaith, isWise, mainFaith, sameFaith, trouble } from '../src/society/faith';
-import { MONUMENT_FORMS, building, countryAt, dailyMonuments, formFor, lighthouse, raiseMonument, type Country, type MonumentKind } from '../src/society/monuments';
+import { MONUMENT_FORMS, building, countryAt, dailyMonuments, formFor, lighthouse, raiseMonument, type Country, type Grand } from '../src/society/monuments';
 import { will } from '../src/society/polity';
 import { building as shape } from '../src/render/buildings';
 import { Job } from '../src/society/trades';
@@ -123,7 +123,7 @@ describe('monuments', () => {
   });
 
   it('chaque pays a ses monuments : pas de pyramide lisse ni de sphinx hors du désert', () => {
-    const kinds: Exclude<MonumentKind, 'chateau'>[] = ['tombeau', 'dieu', 'phare', 'theatre', 'bibliotheque', 'gardien', 'stade'];
+    const kinds: Grand[] = ['tombeau', 'dieu', 'phare', 'theatre', 'bibliotheque', 'gardien', 'stade'];
     const lands: Country[] = ['desert', 'maquis', 'savane', 'jungle', 'steppe', 'foret', 'froid', 'roche'];
     const culture = { tradition: 'ronde' as const, motif: 0, pigment: 0, from: -1 };
     const of = (c: Country) => new Set(kinds.flatMap((k) => Array.from({ length: 30 }, (_, id) => formFor(k, c, culture, id))));

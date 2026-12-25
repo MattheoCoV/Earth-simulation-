@@ -366,7 +366,7 @@ function sprawl(p: People, L: Tribe): number {
 
 /** Un village soumis depuis longtemps reçoit un gouverneur, si la capitale sait écrire (il faut des ordres et des comptes). */
 function appoint(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
-  if (!L.city || !scribes(p, L) || L.overlord >= 0 || tick - V.bondSince < 5 * YEAR || !rng.chance(0.04)) return;
+  if (!L.city || V.chartered || !scribes(p, L) || L.overlord >= 0 || tick - V.bondSince < 5 * YEAR || !rng.chance(0.04)) return;
   let best = -1, bestScore = 0;
   for (const i of p.members[L.id] ?? []) {
     if (!p.alive[i] || !isFree(p, i) || i === L.chief || p.job[i] || p.army[i] >= 0 || p.age[i] < 22 || p.age[i] > 50 || p.health[i] < 0.6) continue;

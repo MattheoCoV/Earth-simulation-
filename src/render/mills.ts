@@ -66,6 +66,54 @@ export function drawWheel(ctx: CanvasRenderingContext2D, x: number, y: number, s
   }
 }
 
+/** Les ailes d'un moulin à vent, en largeurs de bâtiment : l'essieu devant la cabane, ou debout entre deux murs. */
+export const SAILS = {
+  moulinpivot: { y: 0.88, z: 0.44, r: 0.8, upright: false },
+  moulintour: { y: 0.92, z: 0.44, r: 0.82, upright: false },
+  moulinperse: { y: 0.4, z: 0, r: 0.3, upright: true },
+} as const;
+export type Sails = keyof typeof SAILS;
+export const hasSails = (form: string): form is Sails => form in SAILS;
+/** Tous les bâtiments hors les murs regardent un peu de côté. */
+export const YARD_TURN = 0.35;
+/** Angle des ailes : le vent ne tombe jamais tout à fait. `still` : personne n'est là pour le moulin. */
+export const sailTurn = (x: number, still: boolean, time: number) => (still ? 0.4 : (time / 1000) * 0.85) + x * 3;
+
+export function drawSails(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, form: Sails, turn: number): void {
+  const c = Math.cos(YARD_TURN), s = Math.sin(YARD_TURN), m = SAILS[form];
+  const at = (px: number, py: number, pz: number): [number, number] => [x + (px * c + pz * s) * size, y - (py * UP - (pz * c - px * s) * OVER) * size];
+  const quad = (pts: [number, number][], fill: string, stroke = 'rgb(84,60,38)') => {
+    ctx.beginPath();
+    for (const q of pts) ctx.lineTo(...q);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = Math.max(0.5, size * 0.018);
+    ctx.stroke();
+  };
+  if (m.upright) {
+    // Des nattes debout, comme les battants d'une porte à tambour ; la plus loin d'abord.
+    const mats = Array.from({ length: 6 }, (_, k) => turn + (k / 6) * Math.PI * 2).sort((a, b) => Math.sin(a) - Math.sin(b));
+    for (const a of mats) {
+      const u = Math.cos(a) * m.r, w = Math.sin(a) * m.r;
+      quad([at(u * 0.15, m.y, w * 0.15), at(u, m.y, w), at(u, m.y + 0.62, w), at(u * 0.15, m.y + 0.62, w * 0.15)], Math.cos(a) > 0 ? 'rgb(206,180,122)' : 'rgb(182,154,98)');
+    }
+    return;
+  }
+  for (let k = 0; k < 4; k++) {
+    const a = turn + (k * Math.PI) / 2, cx = Math.cos(a), sy = Math.sin(a);
+    const p = (r: number, w: number) => at(cx * r - sy * w, m.y + sy * r + cx * w, m.z);
+    quad([p(0.2, 0.01), p(m.r, 0.01), p(m.r, 0.2), p(0.2, 0.17)], 'rgb(236,226,202)');
+    ctx.beginPath();
+    ctx.moveTo(...at(0, m.y, m.z));
+    ctx.lineTo(...p(m.r, 0));
+    for (const r of [0.4, 0.6]) ctx.moveTo(...p(r, 0)), ctx.lineTo(...p(r, 0.19));
+    ctx.lineWidth = Math.max(0.6, size * 0.03);
+    ctx.stroke();
+  }
+}
+
 /** La meule en sablier et l'âne qui la fait tourner ; `z` pixels par case. */
 export function drawBeastMill(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, turn: number): void {
   const R = BEAST_RING * z, bx = x + Math.cos(turn) * R, by = y + Math.sin(turn) * R * 0.62, L = BEAST_SIZE * z;

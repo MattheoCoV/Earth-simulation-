@@ -14,6 +14,8 @@ import { LEVY_CAP, hasLaw, wrong } from './laws';
 import { head, shake, title, vacancy, will } from './polity';
 import { freedArms, leaveMill, raiseMill, wantsMill } from './mills';
 import { building, raiseMonument } from './monuments';
+import { guildFull, guildSkill } from './charter';
+import { raiseWork, workWaits } from './works';
 import { bornToIt, castleWaits, knightPlaces, raiseCastle, rideOut } from './castles';
 import { forgeArms, metalOf, needsArms } from './war';
 import { pipedWater, raiseWaterwork, wantsAqueduct, wantsCanal, wantsDrains } from './water';
@@ -80,7 +82,7 @@ export const JOB_REASONS: Record<Job, string> = {
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
-export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin' | 'canal' | 'égouts' | 'aqueduc' | 'château';
+export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin' | 'canal' | 'égouts' | 'aqueduc' | 'château' | 'ouvrage';
 
 /** Un chantier en mots : ce que fait celui qui y travaille, et son nom dans la fiche de tribu. */
 export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
@@ -94,6 +96,7 @@ export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
   canal: ['creuse et cure les canaux des champs', 'Des canaux, creusés'],
   égouts: ['pose les briques des égouts', 'Des égouts, posés'],
   château: ['porte la terre et les pierres du château', 'Un château, bâti'],
+  ouvrage: ['travaille au grand chantier, hors les murs', 'Un ouvrage, bâti'],
   aqueduc: ['bâtit les arches de l’aqueduc', 'Un aqueduc, bâti'],
 };
 
@@ -195,7 +198,7 @@ export function performWork(p: People, i: number, t: Tribe, world: World, rng: R
         break;
       }
       if (!supply(t, world, potterCost)) break;
-      t.jars = Math.min(5 * t.population, t.jars + (p.know.potwheel[i] >= KNOWS ? 0.12 : 0.06));
+      t.jars = Math.min(5 * t.population, t.jars + (p.know.potwheel[i] >= KNOWS ? 0.12 : 0.06) * guildSkill(t, Job.Potter));
       learn(p, i, 'pottery', 0.001);
       if (rng.chance(0.05)) teach(p, i, p.know.potwheel[i] >= KNOWS && rng.chance(0.5) ? 'potwheel' : 'pottery', rng);
       break;
@@ -206,7 +209,7 @@ export function performWork(p: People, i: number, t: Tribe, world: World, rng: R
         break;
       }
       if (!supply(t, world, smithCost(metal !== 'polish'))) break;
-      t.tools = Math.min(0.5 * t.population, t.tools + 0.03);
+      t.tools = Math.min(0.5 * t.population, t.tools + 0.03 * guildSkill(t, Job.Smith));
       if (metal !== 'polish') forgeArms(t);
       learn(p, i, metal, 0.001);
       if (rng.chance(0.05)) teach(p, i, metal, rng);
@@ -262,6 +265,8 @@ export function performRaise(p: People, i: number, t: Tribe, world: World, chron
     raiseMonument(p, t, chronicle, tick);
   } else if (t.site === 'château') {
     raiseCastle(p, t, chronicle, tick);
+  } else if (t.site === 'ouvrage') {
+    raiseWork(p, t, chronicle, tick);
   } else if (t.site === 'moulin') {
     raiseMill(p, t, chronicle, tick);
   } else if (t.site === 'canal' || t.site === 'égouts' || t.site === 'aqueduc') {
@@ -314,6 +319,7 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
   const faith = t.beliefs.reduce((m, b) => Math.max(m, b.strength), 0);
   // Le seigneur d'abord : c'est lui qui commande les journées de travail.
   if (castleWaits(p, t)) return 'château';
+  if (workWaits(p, t) && tick - t.attackedAt > 24 * 360) return 'ouvrage';
   // Un rempart : tout de suite si l'on est attaqué, sinon quand il y a beaucoup à défendre.
   const danger = t.atWar.length > 0 || tick - t.attackedAt < 24 * 360 * 20;
   const wallTo = t.site === 'rempart' || !(t.told & TOLD_WALL) ? 1 : 0.7;
@@ -336,6 +342,7 @@ function need(p: People, t: Tribe, job: Job, tick: number): number {
   const have = countJob(p, t, job);
   const share = (each: number) => Math.max(0, 1 - have / Math.max(1, t.population / each));
   const faith = t.beliefs.reduce((m, b) => Math.max(m, b.strength), 0);
+  if (guildFull(p, t, job)) return 0;
   switch (job) {
     case Job.Keeper:
       return have ? 0 : 1.2;

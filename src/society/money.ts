@@ -154,7 +154,7 @@ function trade(p: People, t: Tribe, links: [Tribe, number][], world: World, chro
   const lively = Math.min(1, links.reduce((s, [, use]) => s + 0.3 * use, 0) * (usesCoin(p, t) ? 1.4 : 1) * Math.min(1, t.population / 100) + (links.length ? 0.08 * merchants : 0));
   t.market += (lively - t.market) * 0.1;
   // Chaque étal paie sa place.
-  t.silver = (t.silver + 0.04 * t.population * t.market) * 0.997;
+  t.silver = (t.silver + 0.04 * t.population * t.market) * (t.credit ? 0.9985 : 0.997);
   if (!(t.moneyTold & TOLD_SILVER) && t.found.includes('seal') && t.silver > t.population) {
     t.moneyTold |= TOLD_SILVER;
     // Raconté une seule fois par planète : ensuite, l'habitude se répand sans bruit.
@@ -167,7 +167,9 @@ function buyGrain(p: People, t: Tribe, links: [Tribe, number][], chronicle: Chro
   const hunger = avgHunger(p, t);
   if ((t.grain > 4 * t.population && hunger < 0.3) || t.silver < 0.2 * t.population) return;
   let seller: Tribe | null = null;
-  for (const [o] of links) if (o.grain > 12 * o.population && (!seller || o.grain > seller.grain)) seller = o;
+  // Une lettre de change se paie chez l'associé d'un associé : on achète plus loin (voir charter.ts).
+  const sources = t.credit ? new Set(links.flatMap(([o]) => [o, ...markets(p, o).map(([q]) => q)]).filter((o) => o !== t && !atWar(t, o))) : links.map(([o]) => o);
+  for (const o of sources) if (o.grain > 12 * o.population && (!seller || o.grain > seller.grain)) seller = o;
   if (!seller) return;
   const price = 1 + hunger;
   // À dos d'âne, un long voyage mange une partie du grain ; une charrette en porte bien plus d'un coup.

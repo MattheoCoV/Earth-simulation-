@@ -25,21 +25,26 @@ export interface Stall {
   /** Toile de l'étal, et ce qu'on y vend. */
   cloth: Rgb;
   goods: Rgb;
+  /** Une tente ronde de marchand venu de loin, seulement pendant la foire. */
+  tent: boolean;
 }
 
 const CLOTHS: Rgb[] = [[226, 212, 182], [188, 96, 62], [206, 162, 84], [112, 128, 112]];
 const GOODS: Rgb[] = [[178, 104, 62], [214, 180, 96], [128, 92, 60], [150, 156, 158]];
 /** Les places du marché, à partir de la porte sud, de part et d'autre du passage. */
+/** Les tentes de la foire, plus loin sur le pré, en trois rangs (voir society/charter.ts). */
+const FAIR: [number, number][] = [-0.3, -0.21, 0.21, 0.3].flatMap((x) => [0.09, 0.18, 0.27, 0.36].map((y): [number, number] => [x, y])).concat([[-0.055, 0.25], [0.055, 0.25], [-0.128, 0.27], [0.128, 0.27], [-0.055, 0.34], [0.055, 0.34], [-0.128, 0.36], [0.128, 0.36]]);
 const SPOTS: [number, number][] = [[-0.055, 0.07], [0.055, 0.07], [-0.055, 0.15], [0.055, 0.15], [-0.128, 0.095], [0.128, 0.095], [-0.128, 0.175], [0.128, 0.175]];
 
 /** Les étals d'un village, par rapport à son centre : d'autant plus nombreux que le marché est animé. */
 export function stalls(t: TribeView, waters: Waterways): Stall[] {
   if (!t.village || t.money.market < 0.08) return [];
   const gate = villagePlan(t, waters).radius * 0.86;
-  const n = Math.min(SPOTS.length, 1 + Math.floor(t.money.market * SPOTS.length));
-  return SPOTS.filter(([x, y]) => !waters.isWet(t.campX + x, t.campY + gate + y, 0.03))
+  const spots = t.town.fair ? [...SPOTS, ...FAIR] : SPOTS;
+  const n = t.town.fair ? spots.length : Math.min(SPOTS.length, 1 + Math.floor(t.money.market * SPOTS.length));
+  return spots.filter(([x, y]) => !waters.isWet(t.campX + x, t.campY + gate + y, 0.03))
     .slice(0, n)
-    .map(([x, y], k) => ({ x, y: gate + y, cloth: k % 3 === 0 ? t.color : CLOTHS[Math.floor(hash(t.id * 7 + k, 21) * CLOTHS.length)], goods: GOODS[Math.floor(hash(t.id * 7 + k, 22) * GOODS.length)] }));
+    .map(([x, y], k) => ({ x, y: gate + y, tent: k >= SPOTS.length && k % 2 === 0, cloth: k % 3 === 0 ? t.color : CLOTHS[Math.floor(hash(t.id * 7 + k, 21) * CLOTHS.length)], goods: GOODS[Math.floor(hash(t.id * 7 + k, 22) * GOODS.length)] }));
 }
 
 export interface Pack {
@@ -204,8 +209,38 @@ function drawPack(ctx: CanvasRenderingContext2D, x: number, y: number, L: number
   ctx.restore();
 }
 
+/** Une tente rayée, pointue, un fanion en haut. */
+function drawTent(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, s: Stall): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, w * 0.62, w * 0.24, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const own = `rgb(${s.cloth.join(',')})`, pale = 'rgb(236,227,204)';
+  for (let k = 0; k < 6; k++) {
+    const a = -0.5 + k / 6, b = a + 1 / 6;
+    ctx.fillStyle = k % 2 ? pale : own;
+    ctx.beginPath();
+    ctx.moveTo(x + a * w * 0.92, y + (0.25 - a * a) * w * 0.4);
+    ctx.lineTo(x + a * w * 1.05, y - w * 0.5);
+    ctx.lineTo(x, y - w * 1.15);
+    ctx.lineTo(x + b * w * 1.05, y - w * 0.5);
+    ctx.lineTo(x + b * w * 0.92, y + (0.25 - b * b) * w * 0.4);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgb(48,34,24)';
+  ctx.beginPath();
+  ctx.moveTo(x - w * 0.1, y + w * 0.09);
+  ctx.lineTo(x, y - w * 0.42);
+  ctx.lineTo(x + w * 0.1, y + w * 0.09);
+  ctx.fill();
+  ctx.fillStyle = own;
+  ctx.fillRect(x, y - w * 1.4, w * 0.26, w * 0.13);
+  ctx.fillRect(x - w * 0.02, y - w * 1.4, w * 0.04, w * 0.28);
+}
+
 export function drawStall(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, s: Stall): void {
   const w = STALL * z, h = w * 0.95;
+  if (s.tent) return drawTent(ctx, x, y, w * 1.15, s);
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath();
   ctx.ellipse(x, y, w * 0.6, w * 0.2, 0, 0, Math.PI * 2);

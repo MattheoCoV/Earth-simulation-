@@ -18,6 +18,8 @@ const KINDS: [RegExp, MomentKind][] = [
   [/incendie|en fumée|Le feu s'éteint enfin/, { icon: 'flame', tone: 'rude', weight: 6 }],
   [/c'est un (duché|comté)|comme (le vrai roi|la vraie reine)/, { icon: 'crown', tone: '', weight: 7 }],
   [/a son château|le château de .+ (est achevé|sera refait)|dans son château|chevali(er|ère)|rançon|tombés? de cheval|trébuchet|traverse la cotte|haie de piques|cotte de mailles/, { icon: 'shield', tone: '', weight: 7 }],
+  [/charte|guilde|foire|lettre de change|l’air de la ville/, { icon: 'coins', tone: 'doux', weight: 6 }],
+  [/moulin à vent|par le vent|achève (le beffroi|la tour du)/, { icon: 'house', tone: 'doux', weight: 6 }],
   [/fièvre/, { icon: 'biohazard', tone: 'rude', weight: 5 }],
   [/sécheresse|La pluie revient/, { icon: 'thermometer-sun', tone: 'rude', weight: 4 }],
   [/hiver terrible|grand froid/, { icon: 'thermometer-snowflake', tone: 'rude', weight: 4 }],

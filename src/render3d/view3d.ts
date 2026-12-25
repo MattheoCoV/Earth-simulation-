@@ -483,7 +483,7 @@ export class View3D {
       const wide = radius + (camped.some((a) => a.target === t.id) ? 0.6 : 0);
       if (t.village && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < wide) around = [t.campX, t.campY, wide + 0.16];
       // La place du marché, devant la porte.
-      if (t.money.market >= 0.08) clearings.push([t.campX, t.campY + radius * 0.86 + 0.12, 0.2]);
+      if (t.money.market >= 0.08) clearings.push([t.campX, t.campY + radius * 0.86 + (t.town.fair ? 0.2 : 0.12), t.town.fair ? 0.38 : 0.2]);
       // Loin de la vue, les champs ne se voient pas : inutile de les tracer.
       if ((t.tilled > 0 || t.village) && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) farmed.push([t, fieldPlan(t, tribes, waters, f.people?.monuments)]);
     }
@@ -500,7 +500,7 @@ export class View3D {
     this.bridges?.update(f.people?.bridges ?? [], world.width, cam.cx, cam.cy, dist);
     this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, [...(f.war?.ships(tribes, f.herdTime) ?? []), ...(f.people ? fleets(f.people.seaFights, tribes, f.tick, f.herdTime) : [])]);
     this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime);
-    this.mills?.update(tribes, cam.cx, cam.cy, dist, f.time);
+    this.mills?.update(tribes, f.people?.monuments ?? [], cam.cx, cam.cy, dist, f.time);
     this.canals?.update(farmed, tribes, cam.cx, cam.cy, dist);
     this.armies?.begin();
     flora.update(cam.cx, cam.cy, dist, f.now);

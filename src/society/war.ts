@@ -1120,7 +1120,8 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   a.loot.arms += arms;
   addKit(a.loot.kit, kit);
   // L'argent et les belles choses tiennent peu de place : on fouille les maisons.
-  const silver = 0.6 * B.silver;
+  // Ce qui est écrit sur un papier ne s'emporte pas (voir charter.ts).
+  const silver = (B.credit ? 0.25 : 0.6) * B.silver;
   B.silver -= silver;
   a.loot.silver = (a.loot.silver ?? 0) + silver;
   const fine = GOOD_LIST.filter((g) => GOODS[g].price > 2 && enjoys(B, g));

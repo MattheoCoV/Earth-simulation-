@@ -16,7 +16,7 @@ import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
 import { Gear } from '../society/war';
 import { drawStall, stalls } from './market';
-import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawWheel, wheelSpot, wheelTurn } from './mills';
+import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawSails, drawWheel, hasSails, sailTurn, wheelSpot, wheelTurn } from './mills';
 import { MONUMENT_SIZE, STELE, UNDYED, drawStele } from './civic';
 import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
@@ -295,6 +295,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
           // Une ruine : la pluie a emporté les couleurs, et le haut est tombé.
           if (m.ruin) ctx.filter = 'saturate(0.45) brightness(0.88)';
           drawBuilding(ctx, m.culture, m.form, colors, x, y, MONUMENT_SIZE[m.kind] * z, 0.35, m.ruin ? Math.min(0.8, m.built) : m.built);
+          if (hasSails(m.form) && m.built >= 1 && !m.ruin) drawSails(ctx, x, y, MONUMENT_SIZE[m.kind] * z, m.form, sailTurn(m.x, v.tribes[m.tribe].besieged >= 0, s.time));
           ctx.filter = 'none';
         },
       });

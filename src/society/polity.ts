@@ -164,6 +164,13 @@ export function seizePower(p: People, t: Tribe, who: number, rule: 'chef' | 'cit
   if (rule !== 'chef') temper(p, t);
 }
 
+/** Une ville qui a sa charte choisit les siens pour la gouverner (voir charter.ts). Faux s'ils sont trop peu. */
+export function commune(p: People, t: Tribe, tick: number): boolean {
+  if (t.rule !== 'chef' || notables(p, t).length < 5) return false;
+  setRule(p, t, 'conseil', tick);
+  return true;
+}
+
 function setRule(p: People, t: Tribe, rule: Rule, tick: number): void {
   t.rule = rule;
   t.ruleSince = tick;

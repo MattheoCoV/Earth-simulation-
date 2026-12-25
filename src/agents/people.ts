@@ -43,6 +43,8 @@ import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, pipe
 import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
 import { dailyPlough, freshPlough } from '../society/plough';
+import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
+import { dailyWorks, freshWorks } from '../society/works';
 import { type HeldKnight, dailyCastles, freshCastles, heldForRansom, squireOf } from '../society/castles';
 import { type Custom, type Rank, dailyCrown, freshCrown, monthlyCustom } from '../society/crown';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
@@ -386,6 +388,16 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   keep: 0 | 1 | 2;
   castleAt: number;
   knightTold: number;
+  /** Ouvrage en chantier et moulins à vent (works.ts, mills.ts) ; charte, guildes, foires et lettres (charter.ts). */
+  opus: number;
+  windmills: number;
+  chartered: boolean;
+  charterAt: number;
+  guilds: number[];
+  fair: number;
+  fairs: number;
+  credit: boolean;
+  freed: number;
   wedAt: Record<number, number>;
   ruler: number;
   dynasty: number;
@@ -1204,6 +1216,8 @@ export function updatePeople(
     monthlyCustom(people, rng, chronicle, tick, Math.floor(day));
     dailyCastles(people, world, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyCharter(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyWorks(people, world, rng, chronicle, tick, Math.floor(day));
     dailyGoods(people, world, rng, chronicle, tick, Math.floor(day));
     dailyScholars(people, world, rng, chronicle, tick, Math.floor(day));
     dailySky(people, world, chronicle, tick, Math.floor(day));
@@ -1573,6 +1587,8 @@ export function freshTribeState() {
     ...freshCrown(),
     ...freshPlough(),
     ...freshCastles(),
+    ...freshWorks(),
+    ...freshCharter(),
     ...freshFaith(),
     ...freshMonuments(),
     ...freshMills(),
@@ -1868,6 +1884,8 @@ export interface TribeView {
   farms: { x: number; y: number; homes: number }[];
   /** Ses moulins et ses charrettes. */
   mill: MillView;
+  /** Sa charte, ses guildes, ses foires. */
+  town: TownView;
   /** Ses canaux, ses égouts, son aqueduc, et ce que l'eau lui coûte. */
   water: WaterView;
   /** Ce que valent encore les bois d'alentour (-1 : ce n'est pas un village), et ses pentes nues, 0..1 (voir society/forest.ts). */
@@ -2005,6 +2023,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       hamlets: [],
       farms: [],
       mill: NO_MILL,
+      town: NO_TOWN,
       water: NO_WATER,
       songs: [],
       pets: NO_PETS,
@@ -2035,6 +2054,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);
     v2.mill = millView(t);
+    v2.town = townView(p, t);
     v2.water = waterView(t);
     v2.goods = goodsView(p, t);
     v2.moving = movingView(p, t, tick);
@@ -2090,7 +2110,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.family.push(full ? familyLine(p, i, children) : '');
     v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
     v.fame.push(full ? p.fame[i] ?? '' : '');
-    v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
+    v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
     v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
     v.bound[k] = p.status[i];
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;

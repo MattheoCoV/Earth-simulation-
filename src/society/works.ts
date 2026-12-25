@@ -1,0 +1,116 @@
+import type { People, Tribe } from '../agents/people';
+import type { Rng } from '../core/rng';
+import { TICKS_PER_DAY } from '../core/time';
+import type { Chronicle } from '../events/chronicle';
+import type { World } from '../world/world';
+import { isVillage } from './cohesion';
+import { countryAt, dressOf, ground, lookOf, type Country, type Monument, type MonumentForm, type MonumentKind } from './monuments';
+
+/**
+ * Les grands ouvrages du Moyen Âge : moulins à vent, beffrois, monastères, grands sanctuaires.
+ *
+ * Chacun a sa raison d'être ailleurs (les villes dans charter.ts, la foi dans cloister.ts) ; ici, on les bâtit.
+ * Une tribu n'en a qu'un en chantier à la fois. Ils se dressent hors les murs, comme les monuments, et restent en ruine après elle.
+ *
+ * Le moulin à vent est le seul qui n'a besoin de personne pour le vouloir : là où l'on sait en faire et où il y a assez de bouches,
+ * il rend des heures que la rivière ne donne pas à tout le monde. Il tourne même quand elle gèle. Son seigneur le sait aussi :
+ * on n'a pas le droit de moudre ailleurs, et chaque sac lui laisse quelque chose.
+ */
+export type WorkKind = Extract<MonumentKind, 'vent' | 'beffroi' | 'sanctuaire' | 'monastere'>;
+
+/** Ce qu'une heure de travail ajoute à chacun, et ce qu'elle coûte en grain. */
+const HOURS: Record<WorkKind, number> = { vent: 1 / 1500, beffroi: 1 / 9000, monastere: 1 / 14000, sanctuaire: 1 / 220000 };
+const GRAIN: Record<WorkKind, number> = { vent: 0.001, beffroi: 0.002, monastere: 0.002, sanctuaire: 0.003 };
+
+const FORM: Record<WorkKind, Record<Country, MonumentForm[]>> = {
+  vent: { foret: ['moulinpivot'], froid: ['moulinpivot'], jungle: ['moulinpivot'], maquis: ['moulintour'], roche: ['moulintour'], savane: ['moulintour'], steppe: ['moulintour', 'moulinpivot'], desert: ['moulinperse'] },
+  beffroi: { foret: ['beffroi'], froid: ['beffroi'], maquis: ['beffroi', 'tourcrieur'], roche: ['beffroi'], jungle: ['tourtambour'], steppe: ['tourtambour', 'tourcrieur'], savane: ['tourcrieur'], desert: ['tourcrieur'] },
+  sanctuaire: { foret: ['nefs'], froid: ['bardeaux'], maquis: ['grandecoupole', 'colonnades'], desert: ['colonnades'], savane: ['banco'], jungle: ['pagode'], steppe: ['iwans'], roche: ['monolithe'] },
+  monastere: { foret: ['cloitre'], froid: ['cloitre'], maquis: ['cloitre', 'zaouia'], desert: ['zaouia'], savane: ['zaouia'], jungle: ['stoupas'], steppe: ['lamaserie'], roche: ['lamaserie'] },
+};
+
+const MILL_PEOPLE = 90;
+/** Un moulin pour tant de gens, et pas plus de trois : au-delà, le vent souffle pour rien. */
+const PER_MILL = 250;
+const MILLS = 3;
+
+export function freshWorks() {
+  return {
+    /** L'ouvrage en chantier dans la liste de ce qui est bâti (-1 : aucun). */
+    opus: -1,
+  };
+}
+
+export const worksOf = (p: People, t: Tribe, kind: WorkKind) => p.monuments.filter((m) => m.tribe === t.id && m.kind === kind && !m.ruin);
+export const hasWork = (p: People, t: Tribe, kind: WorkKind) => p.monuments.some((m) => m.tribe === t.id && m.kind === kind && m.built >= 1 && !m.ruin);
+
+/** Un peuple garde la même façon de faire ; ses voisins de même pays en ont parfois une autre. */
+export function workForm(world: World, t: Tribe, kind: WorkKind): MonumentForm {
+  const ways = FORM[kind][countryAt(world, t.campX, t.campY)];
+  return ways[(t.culture.from >= 0 ? t.culture.from : t.id) % ways.length];
+}
+
+/** On trace le plan au sol. Renvoie faux s'il n'y a pas de place, ou si un autre ouvrage attend déjà. */
+export function beginWork(p: People, world: World, t: Tribe, kind: WorkKind, name: (what: string) => string, said: string, chronicle: Chronicle, tick: number, why = ''): Monument | null {
+  if (t.opus >= 0) return null;
+  const at = ground(p, world, t, true);
+  if (!at) return null;
+  const form = workForm(world, t, kind);
+  const m: Monument = { kind, form, tribe: t.id, x: at[0], y: at[1], built: 0, began: tick, done: 0, name: name(lookOf(form)[0]), who: -1, culture: dressOf(form, t.culture), wonder: false, closed: false, ruin: false, said };
+  t.opus = p.monuments.length;
+  p.monuments.push(m);
+  if (why) chronicle.add(tick, why, t.id);
+  return m;
+}
+
+/** Le chantier attend-il des bras ? */
+export const workWaits = (p: People, t: Tribe): boolean => t.opus >= 0 && !!p.monuments[t.opus] && t.besieged < 0 && t.grain > 8 * t.population;
+
+/** Une heure de travail à l'ouvrage. */
+export function raiseWork(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
+  const m = p.monuments[t.opus];
+  if (!m) return void (t.opus = -1);
+  const kind = m.kind as WorkKind;
+  m.built = Math.min(1, m.built + HOURS[kind]);
+  t.grain = Math.max(0, t.grain - GRAIN[kind]);
+  if (m.built < 1) return;
+  t.opus = -1;
+  t.site = '';
+  m.done = tick;
+  if (kind === 'vent') t.windmills = worksOf(p, t, 'vent').filter((o) => o.built >= 1).length;
+  if (kind === 'sanctuaire') m.wonder = !p.monuments.some((o) => o !== m && o.form === m.form && o.done > 0);
+  if (m.said) chronicle.add(tick, m.said, t.id);
+}
+
+const FIRST_SAILS: Partial<Record<MonumentForm, string>> = {
+  moulinpivot: 'une cabane de bois posée sur un pieu, que l’on tourne à la main pour la mettre face au vent',
+  moulintour: 'une tour ronde, et quatre grandes toiles qui tournent devant',
+  moulinperse: 'deux hauts murs, et entre eux des nattes de roseau que le vent pousse en rond',
+};
+
+/** Une fois par mois : le vent. */
+export function dailyWorks(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
+  for (const t of p.tribes) {
+    if (t.opus >= 0 && (t.population <= 0 || p.monuments[t.opus]?.ruin)) t.opus = -1;
+    if (t.population <= 0 || (day + t.id * 11) % 30) continue;
+    if (!isVillage(t)) {
+      t.windmills = 0;
+      continue;
+    }
+    if (t.windmills && t.rank !== '' && t.besieged < 0) {
+      // Le four, le moulin, le pressoir sont au seigneur : on paie pour y venir, et l'on n'aime pas cela.
+      t.silver += 0.02 * t.population;
+      t.grudge = Math.min(1, t.grudge + 0.002);
+    }
+    if (!t.found.includes('windmill') || t.opus >= 0 || t.besieged >= 0 || t.population < MILL_PEOPLE || t.grain < 8 * t.population) continue;
+    if (t.windmills >= Math.min(MILLS, 1 + Math.floor(t.population / PER_MILL)) || !rng.chance(0.1)) continue;
+    const form = workForm(world, t, 'vent'), first = !p.monuments.some((m) => m.kind === 'vent');
+    const place = t.city || `la tribu ${t.name}`;
+    const said = first
+      ? `Ici, pas besoin de rivière : ${place} fait moudre son grain par le vent. C’est ${FIRST_SAILS[form]}.`
+      : t.windmills ? '' : `Un moulin à vent tourne maintenant au-dessus des champs de ${place}.${t.rank ? ' Il est au seigneur : personne n’a le droit de moudre ailleurs.' : ''}`;
+    beginWork(p, world, t, 'vent', (what) => `${what} de ${t.city || t.name}`, said, chronicle, tick);
+  }
+}
+
+export const YEAR = 360 * TICKS_PER_DAY;
