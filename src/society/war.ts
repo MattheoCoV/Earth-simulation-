@@ -1513,7 +1513,7 @@ export const battleViews = (p: People, tick: number): BattleView[] => p.battles.
 export const fightsToWatch = (p: People, tick: number): readonly { id: number; start: number; end: number }[] => (p.seaFights.length ? [...p.battles, ...navalBattles(p, tick)] : p.battles);
 
 /** Ce que porte un soldat, en bits. Du 9e au 16e : la direction où il regarde (voir facingOf). */
-export const Gear = { Armed: 1, Mounted: 2, Aboard: 4, Helmet: 8, Captain: 16, Shield: 32, Bow: 64, Chariot: 128, Knight: 1 << 16, Mail: 1 << 17, Crossbow: 1 << 18, Pike: 1 << 19, Gun: 1 << 20, Musket: 1 << 21, Pistol: 1 << 22, Morion: 1 << 23, Habit: 1 << 24, Capote: 1 << 25, Treillis: 1 << 26 } as const;
+export const Gear = { Armed: 1, Mounted: 2, Aboard: 4, Helmet: 8, Captain: 16, Shield: 32, Bow: 64, Chariot: 128, Knight: 1 << 16, Mail: 1 << 17, Crossbow: 1 << 18, Pike: 1 << 19, Gun: 1 << 20, Musket: 1 << 21, Pistol: 1 << 22, Morion: 1 << 23, Habit: 1 << 24, Capote: 1 << 25, Treillis: 1 << 26, Indoors: 1 << 27 } as const;
 const DRESS: Record<Uniform, number> = { '': 0, habit: Gear.Habit, capote: Gear.Capote, treillis: Gear.Treillis };
 
 /** La direction où il regarde (angle sur la carte), ou null s'il regarde où il marche. */

@@ -117,7 +117,7 @@ export function listen(e: Ear): Heard {
   }
   if (!best || near <= 0) return heard;
   const by = clamp(close) * near, day = 1 - 0.75 * e.night;
-  heard.fire = best.campFire > 0 ? by * (best.blaze > 0 ? 1 : 0.55) : best.blaze > 0 ? by : 0;
+  heard.fire = best.campFire > 0 && !(best.modern.open && best.ageRank >= 11) ? by * (best.blaze > 0 ? 1 : 0.55) : best.blaze > 0 ? by : 0;
   heard.voices = by * day * clamp(Math.sqrt(best.population / 500));
   heard.herd = best.herd > 2 ? by * day * clamp(0.3 + best.herd / 80) : 0;
   heard.metal = /fer|bronze|cuivre/.test(best.metal);

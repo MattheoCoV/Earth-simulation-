@@ -1,15 +1,15 @@
 import type { ModernHome } from './modern-shapes';
 import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
-import { Mat, type Tint } from './materials';
+import { Mat, Tint } from './materials';
 import { B, C, D, O, P, R, S, T, W, type Shape, E, G } from './shape';
 
 /**
  * Ce qu'une ville refait en mieux (voir society/upgrades.ts) : maisons à étages, hôtels, muraille à tours, grange, logis du seigneur.
  * Chaque tradition garde sa façon de faire : on reconnaît la maison d'avant dans celle d'après. Mêmes règles que buildings.ts.
  */
-export type TownKind = 'etage' | 'hotel' | 'muraille' | 'tour' | 'porte' | 'glacis' | 'bastion' | 'ravelin' | 'douve' | 'grange' | 'logis' | 'statue';
-export const TOWN_KINDS: TownKind[] = ['etage', 'hotel', 'muraille', 'tour', 'porte', 'glacis', 'bastion', 'ravelin', 'douve', 'grange', 'logis', 'statue'];
+export type TownKind = 'etage' | 'hotel' | 'muraille' | 'tour' | 'porte' | 'glacis' | 'bastion' | 'ravelin' | 'douve' | 'grange' | 'logis' | 'statue' | 'fontaine';
+export const TOWN_KINDS: TownKind[] = ['etage', 'hotel', 'muraille', 'tour', 'porte', 'glacis', 'bastion', 'ravelin', 'douve', 'grange', 'logis', 'statue', 'fontaine'];
 
 /** De quoi sont faits les murs solides de ce pays. */
 const SOLID: Record<Tradition, [Tint, Mat]> = { ronde: [W, Mat.Adobe], longue: [P, Mat.Stone], terrasse: [W, Mat.Adobe], pilotis: [P, Mat.Stone], feutre: [W, Mat.Adobe], tertre: [P, Mat.Stone] };
@@ -262,6 +262,15 @@ const statue = () => {
   return s.drum(0, 1.7, 0, 0.05, 0.08, 8, O, Mat.Stone).dome(0, 1.82, 0, 0.09, 0.12, 8, O, Mat.Stone, 3).dome(0, 1.79, 0, 0.085, 0.001, 8, O, Mat.Stone, 2).pole([0.3, 2.1, 0.06], [0.36, 2.22, 0.06], 0.02, T);
 };
 
+/** La fontaine de la place, là où brûlait le feu du village : deux vasques, et autant de pans que le pays aime en compter. */
+const SIDES: Record<Tradition, number> = { ronde: 16, longue: 8, terrasse: 4, pilotis: 6, feutre: 10, tertre: 12 };
+const fontaine = (t: Tradition) => {
+  const n = SIDES[t], s = S().lathe(0, 0, 0, [[1.25, 0], [1.25, 0.03], [0, 0.03]], n, O, Mat.Slab);
+  s.lathe(0, 0.03, 0, [[0.86, 0], [0.86, 0.05], [0.78, 0.08], [0.78, 0.24], [0.84, 0.28], [0.74, 0.3], [0.72, 0.2]], n, P, Mat.Stone).lathe(0, 0.2, 0, [[0.74, 0], [0, 0.001]], n, Tint.Water, Mat.Plain);
+  s.lathe(0, 0.2, 0, [[0.16, 0], [0.1, 0.1], [0.09, 0.4], [0.14, 0.46], [0.36, 0.56], [0.38, 0.62], [0.32, 0.6]], n, P, Mat.Stone).lathe(0, 0.78, 0, [[0.33, 0], [0, 0.001]], n, Tint.Water, Mat.Plain);
+  return s.lathe(0, 0.78, 0, [[0.07, 0], [0.05, 0.2], [0.09, 0.26], [0.05, 0.36], [0, 0.42]], n, O, Mat.Stone);
+};
+
 const GRANGE: Record<Tradition, () => Shape> = {
   longue: () => {
     // Un toit immense posé sur deux rangs de poteaux, un porche assez haut pour une charrette pleine.
@@ -366,7 +375,7 @@ const LOGIS: Record<Tradition, () => Shape> = {
   },
 };
 
-export const TOWN: Record<TownKind, (t: Tradition) => Shape> = { etage: (t) => ETAGE[t](), hotel: (t) => HOTEL[t](), muraille, tour, porte, glacis, bastion, ravelin, douve, grange: (t) => GRANGE[t](), logis: (t) => LOGIS[t](), statue };
+export const TOWN: Record<TownKind, (t: Tradition) => Shape> = { etage: (t) => ETAGE[t](), hotel: (t) => HOTEL[t](), muraille, tour, porte, glacis, bastion, ravelin, douve, grange: (t) => GRANGE[t](), logis: (t) => LOGIS[t](), statue, fontaine };
 
 /** Une tour de temps en temps le long du mur (`k` : rang du pan, de la porte vers le fond, deux par deux). */
 export const isTower = (k: number) => k % 12 === 4 || k % 12 === 5;

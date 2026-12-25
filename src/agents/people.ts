@@ -2161,6 +2161,8 @@ export interface PeopleView {
   tribe: Uint16Array;
   action: Uint8Array;
   sex: Uint8Array;
+  /** Un numéro par foyer : ceux qui vivent sous le même toit ont le même. */
+  hearth: Uint16Array;
   age: Float32Array;
   hunger: Float32Array;
   thirst: Float32Array;
@@ -2368,6 +2370,12 @@ export interface TribeView {
 
 const NO_TRAITS: string[] = [];
 
+/** Le foyer de chacun : le couple, et les enfants avec leur mère. */
+function hearthOf(p: People, i: number): number {
+  const who = p.age[i] < 16 && p.mother[i] >= 0 && p.alive[p.mother[i]] ? p.mother[i] : i, with_ = p.partner[who];
+  return (with_ >= 0 && p.alive[with_] ? Math.min(who, with_) : who) & 0xffff;
+}
+
 /** @param detail la seule personne dont on veut les textes de la fiche (caractère, famille, savoirs…) ; sans elle, tout le monde. */
 export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
   const n = p.population;
@@ -2380,6 +2388,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     tribe: new Uint16Array(n),
     action: new Uint8Array(n),
     sex: new Uint8Array(n),
+    hearth: new Uint16Array(n),
     age: f(),
     hunger: f(),
     thirst: f(),
@@ -2600,6 +2609,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.tribe[k] = p.tribe[i];
     v.action[k] = p.action[i];
     v.sex[k] = p.sex[i];
+    v.hearth[k] = hearthOf(p, i);
     v.age[k] = p.age[i];
     v.hunger[k] = p.hunger[i];
     v.thirst[k] = p.thirst[i];

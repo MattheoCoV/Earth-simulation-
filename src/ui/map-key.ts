@@ -3,9 +3,8 @@ import { elide } from '../core/french';
 import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, crownColorOf, crowns, faithZones, realmTitle, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
 import { seenBy, type Atlas } from '../render/chart';
 import { oreSign, seamsAsked } from '../render/ores';
-import { GOOD_COLOR, GOOD_NAMES, traded } from '../render/trade';
+import { GOOD_COLOR, GOOD_NAMES, imports, traded, type Ware } from '../render/trade';
 import { STUFF } from '../modern/stuff';
-import type { Good } from '../society/goods';
 import { MARKS } from '../society/money';
 import { ORES, ORE_NAMES } from '../society/ores';
 import { escapeHtml } from './chronicle';
@@ -73,10 +72,11 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
     return `<h2>Royaumes</h2><ul>${rows.join('')}</ul><p>${list.length ? 'Chaque royaume a sa couleur, et ses grands vassaux des nuances. Les nombres comptent les villages.' : 'Aucun village n’obéit encore à un autre.'}</p>${acts}`;
   }
   if (mode === 'produits') {
-    const arrow = (g: Good) => `<svg width="26" height="8" aria-hidden="true"><path d="M2 4h18" stroke="rgb(${GOOD_COLOR[g].join(',')})" stroke-width="3" stroke-linecap="round"/><path d="M18 0l7 4-7 4z" fill="rgb(${GOOD_COLOR[g].join(',')})"/></svg>`;
+    const arrow = (g: Ware) => `<svg width="26" height="8" aria-hidden="true"><path d="M2 4h18" stroke="rgb(${GOOD_COLOR[g].join(',')})" stroke-width="3" stroke-linecap="round"/><path d="M18 0l7 4-7 4z" fill="rgb(${GOOD_COLOR[g].join(',')})"/></svg>`;
     if (f) {
       const rows = [
         ...f.goods.made.map((m) => `<li>${arrow(m.good)}${cap(GOOD_NAMES[m.good])}, fait ici<b>${m.users || ''}</b></li>`),
+        ...imports(f).map(([s, id]) => `<li>${arrow(s)}${cap(GOOD_NAMES[s])}, ${elide(`de ${escapeHtml(tribes[id].name)}`)}</li>`),
         ...f.goods.bought.map((b) => `<li>${arrow(b.good)}${cap(GOOD_NAMES[b.good])}, ${elide(`de ${escapeHtml(tribes[b.from].name)}`)}</li>`),
       ];
       return `<h2>${sw(SELF_COLOR)}Marché de ${escapeHtml(f.name)}</h2>${rows.length ? `<ul>${rows.join('')}</ul><p>Les nombres disent dans combien d’autres villages on en trouve.</p>` : '<p>Elle n’a encore rien à vendre ni à acheter.</p>'}${acts}`;

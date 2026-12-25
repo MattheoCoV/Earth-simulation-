@@ -252,7 +252,8 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const t = v.tribes[id];
   if (!t) return;
   const has: string[] = [];
-  if (t.campFire > 0) has.push('un feu au camp');
+  if (t.modern.open && t.ageRank >= 11) has.push('une place et sa fontaine');
+  else if (t.campFire > 0) has.push('un feu au camp');
   if (t.homes >= 1) has.push('des abris');
   if (t.field > 0) has.push('un champ');
   if (t.granary >= 0.7) has.push('un grenier');

@@ -1,4 +1,6 @@
 import type { TribeView } from '../agents/people';
+import type { Stuff } from '../modern/ids';
+import { STUFF } from '../modern/stuff';
 import { GOODS, GOOD_LIST, type Good } from '../society/goods';
 import type { Camera } from './camera';
 import type { Project } from './politics';
@@ -8,7 +10,9 @@ import type { Project } from './politics';
  * Chaque trait relie le village qui a vendu à celui qui a acheté. Suivis bout à bout, ils montrent la route entière,
  * que personne n'a jamais faite d'un bout à l'autre (voir society/goods.ts).
  */
-export const GOOD_COLOR: Record<Good, [number, number, number]> = {
+/** Ce qui se vend : les belles choses d'autrefois, puis ce qui sort des usines. */
+export type Ware = Good | Stuff;
+export const GOOD_COLOR: Record<Ware, [number, number, number]> = {
   étoffe: [196, 150, 214],
   bière: [214, 178, 96],
   vin: [186, 62, 104],
@@ -21,14 +25,20 @@ export const GOOD_COLOR: Record<Good, [number, number, number]> = {
   ambre: [240, 134, 34],
   fourrures: [156, 116, 84],
   lapis: [82, 128, 238],
+  charbon: [104, 100, 106], petrole: [146, 92, 162], uranium: [172, 214, 74], fibres: [226, 220, 196], drap: [206, 122, 160], fonte: [128, 112, 104], acier: [150, 172, 190],
+  machines: [204, 164, 84], gaz: [130, 206, 214], ciment: [186, 182, 172], conserves: [214, 92, 72], engrais: [142, 174, 82], remedes: [240, 128, 132], armes: [160, 60, 52],
+  carburant: [236, 154, 60], plastique: [92, 196, 226], automobiles: [226, 72, 72], appareils: [120, 156, 226], avions: [208, 218, 230], puces: [72, 190, 132], ordinateurs: [96, 214, 190],
 };
 /** On en fait un peu partout : sur la carte entière, leurs chemins restent discrets. */
 const COMMON: Good[] = ['étoffe', 'bière'];
 
-export const GOOD_NAMES = Object.fromEntries(GOOD_LIST.map((g) => [g, GOODS[g].the.replace(/^(le |la |les |l’)/, '')])) as Record<Good, string>;
+const bare = (the: string) => the.replace(/^(le |la |les |l’)/, '');
+export const GOOD_NAMES = { ...Object.fromEntries(GOOD_LIST.map((g) => [g, bare(GOODS[g].the)])), ...Object.fromEntries((Object.keys(STUFF) as Stuff[]).map((s) => [s, bare(STUFF[s].the)])) } as Record<Ware, string>;
+/** Ce qu'une ville moderne fait venir d'ailleurs, et de chez qui. */
+export const imports = (t: TribeView) => Object.entries(t.modern?.from ?? {}) as [Stuff, number][];
 
 export interface Leg {
-  good: Good;
+  good: Ware;
   from: TribeView;
   to: TribeView;
 }
@@ -43,6 +53,10 @@ export function legs(tribes: TribeView[], focus: number): Leg[] {
       if (!from || from === to || !from.population) continue;
       if (focus >= 0 && to.id !== focus && b.from !== focus) continue;
       out.push({ good: b.good, from, to });
+    }
+    for (const [good, id] of imports(to)) {
+      const from = tribes[id];
+      if (from?.population && from !== to && (focus < 0 || to.id === focus || id === focus)) out.push({ good, from, to });
     }
   }
   if (focus < 0 || !tribes[focus]) return out;
@@ -60,8 +74,9 @@ export function legs(tribes: TribeView[], focus: number): Leg[] {
 }
 
 /** Les produits qui voyagent en ce moment, et dans combien de villages on les trouve. */
-export function traded(tribes: TribeView[]): { good: Good; users: number }[] {
-  return GOOD_LIST.map((good) => ({ good, users: tribes.filter((t) => t.population > 0 && t.goods.bought.some((b) => b.good === good)).length })).filter((g) => g.users > 0).sort((a, b) => b.users - a.users);
+export function traded(tribes: TribeView[]): { good: Ware; users: number }[] {
+  const works = (Object.keys(STUFF) as Stuff[]).map((good) => ({ good: good as Ware, users: tribes.filter((t) => t.population > 0 && t.modern?.from[good] !== undefined).length }));
+  return [...works, ...GOOD_LIST.map((good) => ({ good, users: tribes.filter((t) => t.population > 0 && t.goods.bought.some((b) => b.good === good)).length }))].filter((g) => g.users > 0).sort((a, b) => b.users - a.users);
 }
 
 /** À côté du nom d'une tribu : ce qu'on ne trouve que dans son pays, sinon ses étoffes. */
@@ -72,7 +87,7 @@ export function specialty(t: TribeView): string {
 
 export function drawTrade(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, tribes: TribeView[], W: number, focus: number): void {
   // Les produits rares par-dessus les autres.
-  const plain = (l: Leg) => focus < 0 && COMMON.includes(l.good);
+  const plain = (l: Leg) => focus < 0 && (COMMON as Ware[]).includes(l.good);
   const all = legs(tribes, focus).sort((a, b) => Number(plain(b)) - Number(plain(a))), z = cam.zoom, lane = new Map<string, number>();
   ctx.save();
   ctx.lineCap = 'round';

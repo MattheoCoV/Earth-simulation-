@@ -22,6 +22,9 @@ export const WELL: [number, number] = [0.105, -0.035];
 /** Les statues signées, autour de la place (voir society/patrons.ts). */
 export const STATUES: [number, number][] = [[-0.11, 0.05], [0.1, 0.09], [0.04, -0.13]];
 export const HALL: [number, number] = [0.24, -0.07];
+/** Une ville moderne n'a plus de feu au milieu : une place pavée, et l'eau courante qu'on laisse couler pour le plaisir. */
+export const hasSquare = (t: TribeView) => t.modern.open && t.ageRank >= 11 && t.village;
+export const SQUARE = 0.062;
 
 export interface Home {
   x: number;

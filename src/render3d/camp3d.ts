@@ -18,7 +18,7 @@ import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
-import { GRANARY, STATUES, HALL, WELL, streetColor, villagePlan, wallParts } from '../render/village';
+import { GRANARY, SQUARE, STATUES, HALL, WELL, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
 import { sizeOfMonument, STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
@@ -452,7 +452,8 @@ export class Camp3D {
         const grazing = Math.sin(time / 2600 + b * 1.7) > 0;
         place(grazing ? this.beastDown : this.beastUp, x + bx, y + by, 0.03, 0.03, 0.03, hash(t.id * 97 + b, 3) * 6.28, 214, 200, 176);
       }
-      if (t.campFire > 0) {
+      if (hasSquare(t)) build('fontaine', x, y, SQUARE, 0);
+      else if (t.campFire > 0) {
         const h = heights.at(x, y);
         // Un feu de camp monte à peu près à la ceinture d'un adulte.
         flameAt(x, y, R * (0.9 + 0.8 * t.campFire), t.id * 3.1, R * 0.12, 5);

@@ -163,7 +163,7 @@ export class People3D {
       const x = cx + dx, y = f.y[k];
       const gear = v.gear[k];
       // En mer, on ne voit que les navires.
-      if (gear & Gear.Aboard) continue;
+      if (gear & (Gear.Aboard | Gear.Indoors)) continue;
       if (Math.abs(dx) > range || Math.abs(y - f.cy) > range) continue;
       const id = v.id[k];
       const ground = Math.max(0.004, this.heights.at(x, y));

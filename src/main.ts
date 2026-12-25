@@ -11,6 +11,7 @@ import { drawScars, drawWarSky } from './render/modern-war';
 import { drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke } from './render/modern-map';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
+import { Streets } from './render/streets';
 import { WeatherLayer, showerAt } from './render/weather';
 import { drawAnimals } from './render/animals';
 import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
@@ -92,6 +93,7 @@ const mapView = new MapView();
 const detail = new DetailLayer();
 const night = new NightLayer();
 const motion = new Motion();
+const streets = new Streets();
 const weather = new WeatherLayer();
 const war = new ArmyTracker();
 const battleBanner = new BattleBanner(document.querySelector<HTMLElement>('#battle')!);
@@ -860,10 +862,10 @@ function showLand(id: number) {
 }
 
 /** Ce que la tribu possède, en petites icônes au trait (avec leur nom pour qui survole). */
-function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; blaze: number; hardship: string[]; plague: { ill: number; famine: boolean } }): string {
+function tribeHas(t: { modern: { open: boolean }; ageRank: number; population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; blaze: number; hardship: string[]; plague: { ill: number; famine: boolean } }): string {
   if (!t.population) return '';
   const has: [string, string][] = [];
-  if (t.campFire > 0) has.push(['flame', 'Feu au camp']);
+  if (t.campFire > 0 && !(t.modern.open && t.ageRank >= 11)) has.push(['flame', 'Feu au camp']);
   if (t.store / 0.3 >= t.population) has.push(['beef', 'Réserves de nourriture']);
   if (t.field > 0) has.push(['wheat', 'Champ semé']);
   if (t.herd >= 3) has.push(['paw-print', 'Troupeau']);
@@ -1850,6 +1852,7 @@ function frame(now: number) {
   if (!paused) visualTime += dt;
   const moving = motion.frame(now);
   // La simulation place les gens à la case près : on ramène au bord ceux qui seraient au milieu d'un lac.
+  if (world && latest) streets.spread(latest.people, motion, currentSeed, motion.tick, waterways(world), world.width, dt, selectedPerson);
   if (world) waterways(world).ashore(motion.ids, motion.x, motion.y);
   // La caméra suit l'habitant choisi.
   if (director.on && latest && camera && world && !latest.paused) director.update(now, latest.people, latest.tick, formatDate(latest.tick).split(',')[0], world.width);

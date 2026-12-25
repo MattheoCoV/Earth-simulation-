@@ -12,7 +12,7 @@ import { PET_ZOOM, drawPet, pets } from './companions';
 import { tribePalette } from './materials';
 import { drawAqueduct, drawDitches, salted } from './canals';
 import { farmstead, fieldPlan, isSown, plotColor } from './fields';
-import { GRANARY, HALL, STATUES, WELL, villagePlan, wallParts, type Lane, type VillagePlan, streetColor } from './village';
+import { GRANARY, HALL, SQUARE, STATUES, WELL, hasSquare, villagePlan, wallParts, type Lane, type VillagePlan, streetColor } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
@@ -368,7 +368,10 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       for (const m of stalls(t, s.waters)) items.push({ y: sy + m.y * z, draw: () => drawStall(ctx, sx + m.x * z, sy + m.y * z, z, m) });
       if (t.granary >= 0.7) stand(t.better.barn ? 'grange' : 'grenier', GRANARY[0], GRANARY[1], t.better.barn ? 0.12 : 0.092, -0.5);
       else if (t.granary > 0.02) items.push({ y: sy + GRANARY[1] * z, draw: () => framework(ctx, sx + GRANARY[0] * z, sy + GRANARY[1] * z, 0.09 * z) });
-      items.push({ y: sy, draw: () => firePit(ctx, sx, sy, z, t.campFire, s.time) });
+      if (hasSquare(t)) {
+        stand('fontaine', 0, 0, SQUARE, 0);
+        items.push({ y: sy + 0.001, draw: () => drawJets(ctx, sx, sy, z, s.time) });
+      } else items.push({ y: sy, draw: () => firePit(ctx, sx, sy, z, t.campFire, s.time) });
       // Les bêtes gardées paissent au sud-ouest du camp (une silhouette par bête, au plus douze).
       const beasts = Math.min(12, Math.round(t.herd));
       for (let b = 0; b < beasts; b++) {
@@ -394,8 +397,8 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
   const figures = z >= FIGURE_ZOOM;
   const r = Math.max(2.5, Math.min(5, z * 0.08));
   for (let k = 0; k < v.id.length; k++) {
-    // En mer, on ne voit que les navires.
-    if (v.gear[k] & Gear.Aboard) continue;
+    // En mer, on ne voit que les navires ; chez soi, que les fenêtres (voir streets.ts).
+    if (v.gear[k] & (Gear.Aboard | Gear.Indoors)) continue;
     const sx = screenX(cam, s.x[k], worldW), sy = screenY(cam, s.y[k]);
     if (offscreen(cam, sx, sy, 30)) continue;
     const t = v.tribes[v.tribe[k]];
@@ -468,6 +471,19 @@ function well(ctx: CanvasRenderingContext2D, x: number, y: number, z: number): v
 }
 
 /** Le foyer : un cercle de pierres, du bois, et le feu s'il brûle (sinon des cendres). */
+function drawJets(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, time: number): void {
+  const u = SQUARE * z;
+  if (u < 5) return;
+  ctx.fillStyle = 'rgba(226,240,246,0.8)';
+  for (let k = 0; k < 8; k++)
+    for (let d = 0; d < 4; d++) {
+      const p = (time / 900 + d / 4 + k * 0.13) % 1, a = k * 0.785 + 0.3, r = 0.55 * p;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * r * u, y + Math.sin(a) * r * 0.5 * u - (0.95 + 0.9 * p - 1.75 * p * p) * u * 0.62, Math.max(0.6, 0.035 * u), 0, Math.PI * 2);
+      ctx.fill();
+    }
+}
+
 function firePit(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, fire: number, time: number): void {
   if (z < CAMP_ZOOM) return;
   const R = 0.024 * z;
@@ -869,7 +885,7 @@ export function drawGlows(ctx: CanvasRenderingContext2D, s: PeopleScene, torches
   const { cam, v, worldW } = s;
   const z = cam.zoom;
   for (const t of v.tribes) {
-    if (t.population <= 0 || t.campFire <= 0) continue;
+    if (t.population <= 0 || t.campFire <= 0 || hasSquare(t)) continue;
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
     if (z < PEOPLE_ZOOM) drawFlame(ctx, sx + 9, sy - 2, 5, t.campFire, s.time);
     else if (z < CAMP_ZOOM) drawFlame(ctx, sx, sy, Math.max(7, 0.1 * z), t.campFire, s.time);
@@ -954,7 +970,7 @@ export function drawSmoke(ctx: CanvasRenderingContext2D, s: PeopleScene): void {
       });
     }
   for (const t of v.tribes) {
-    if (t.population <= 0 || t.campFire <= 0) continue;
+    if (t.population <= 0 || t.campFire <= 0 || hasSquare(t)) continue;
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
     if (offscreen(cam, sx, sy, 0.4 * z)) continue;
     for (let k = 0; k < 7; k++) {
@@ -990,7 +1006,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (
   const taken: [number, number, number, number][] = [];
   const order: number[] = [];
   for (let k = 0; k < v.id.length; k++) if (v.id[k] === s.selectedId) order.unshift(k);
-  if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId && !(v.gear[k] && (v.action[k] === Action.Fight || v.action[k] === Action.Defend || v.action[k] === Action.Fallen)) && !(v.gear[k] & Gear.Aboard)) order.push(k);
+  if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId && !(v.gear[k] && (v.action[k] === Action.Fight || v.action[k] === Action.Defend || v.action[k] === Action.Fallen)) && !(v.gear[k] & (Gear.Aboard | Gear.Indoors))) order.push(k);
   for (const k of order) {
     const sx = screenX(cam, s.x[k], worldW), sy = screenY(cam, s.y[k]);
     if (offscreen(cam, sx, sy, 40)) continue;
@@ -1023,6 +1039,10 @@ export function peopleLights(s: PeopleScene, out: Light[]): void {
     if (t.population <= 0) continue;
     const f = s.now === undefined ? 0 : blazeOf(t, s.now);
     if (f > 0) out.push({ x: t.campX, y: t.campY, r: t.reach + 0.5 + 0.4 * f, minPx: 11, strength: 0.7 + 0.3 * f });
+    if (hasSquare(t)) {
+      out.push({ x: t.campX, y: t.campY, r: 0.22, minPx: 5, strength: 0.5 });
+      continue;
+    }
     if (t.campFire <= 0) continue;
     out.push({ x: t.campX, y: t.campY, r: 0.3 * (0.6 + 0.4 * t.campFire), minPx: 7, strength: 0.65 + 0.35 * t.campFire });
   }
@@ -1053,6 +1073,7 @@ export function hitTest(
   const lift = cam.zoom >= FIGURE_ZOOM ? Math.max(10, PERSON_HEIGHT * cam.zoom) * 0.45 : 0;
   bestD = Math.max(16, lift * 1.1);
   for (let k = 0; k < v.id.length; k++) {
+    if (v.gear[k] & Gear.Indoors) continue;
     const d = Math.hypot(screenX(cam, px[k], worldW) - sx, screenY(cam, py[k]) - lift - sy);
     if (d < bestD) (bestD = d), (best = k);
   }
