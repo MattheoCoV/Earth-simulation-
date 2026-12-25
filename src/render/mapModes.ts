@@ -1,3 +1,4 @@
+import { SEAMS, STUFF } from '../modern/stuff';
 import type { TribeView } from '../agents/people';
 import { elide } from '../core/french';
 import type { TieView } from '../society/diplomacy';
@@ -172,7 +173,11 @@ export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t:
       const own = specialty(t);
       return own ? `${t.name} · ${own}` : t.name;
     };
-  if (mode === 'ressources') return (t) => `${t.name}${t.stock.lodes.length ? ` · ${t.stock.lodes.map((o) => ORE_NAMES[o]).join(', ')}` : ''}`;
+  if (mode === 'ressources')
+    return (t) => {
+      const has = [...t.stock.lodes.map((o) => ORE_NAMES[o]), ...SEAMS.filter((s) => (t.modern.made[s] ?? 0) > 0).map((s) => STUFF[s].the.replace(/^(le |la |l’)/, ''))];
+      return has.length ? `${t.name} · ${has.join(', ')}` : t.name;
+    };
   if (mode === 'royaumes') return realmTitle;
   if (mode === 'diplomatie') {
     if (focus < 0) return realmTitle;

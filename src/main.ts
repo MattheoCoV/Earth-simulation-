@@ -24,7 +24,7 @@ import { Chart, drawVoyages, knownFrame, voyageShips, type Atlas } from './rende
 import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
-import { drawOres } from './render/ores';
+import { drawOres, seamsAsked } from './render/ores';
 import { drawTrade } from './render/trade';
 import { drawCaravans } from './render/market';
 import { MAP_MODES, faithZones, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
@@ -1741,7 +1741,7 @@ function drawPlanet(now: number) {
     }
     if (mapMode === 'ressources' && world) {
       const v3 = view3d;
-      drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world);
+      drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world, seamsAsked(tribes));
     }
     if (!themed && latest && world) {
       const v3 = view3d;
@@ -1818,7 +1818,7 @@ function drawPlanet(now: number) {
   }
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);
-  if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world);
+  if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world, seamsAsked(tribes));
   if (world && latest && !themed) drawVoyages(ctx, flat(camera), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);

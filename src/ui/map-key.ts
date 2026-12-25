@@ -2,8 +2,9 @@ import type { PeopleView, TribeView } from '../agents/people';
 import { elide } from '../core/french';
 import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, crownColorOf, crowns, faithZones, realmTitle, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
 import { seenBy, type Atlas } from '../render/chart';
-import { oreSign } from '../render/ores';
+import { oreSign, seamsAsked } from '../render/ores';
 import { GOOD_COLOR, GOOD_NAMES, traded } from '../render/trade';
+import { STUFF } from '../modern/stuff';
 import type { Good } from '../society/goods';
 import { MARKS } from '../society/money';
 import { ORES, ORE_NAMES } from '../society/ores';
@@ -97,7 +98,11 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
       const n = f ? Math.floor(f.stock.ores[o]) : alive.filter((t) => t.stock.lodes.includes(o)).length;
       return `<li class="${n ? '' : 'none'}">${oreSign(o)}${cap(ORE_NAMES[o])}<b>${n || ''}</b></li>`;
     });
-    const note = f ? 'Les nombres disent ce qu’elle garde en réserve.' : 'Les nombres disent combien de tribus en ont près de chez elles. Le fer se montre de plus près.';
+    for (const s of seamsAsked(alive)) {
+      const n = f ? Math.floor(f.modern.stock[s] ?? 0) : alive.filter((t) => (t.modern.made[s] ?? 0) > 0).length;
+      rows.push(`<li class="${n ? '' : 'none'}">${oreSign(s)}${cap(STUFF[s].the.replace(/^(le |la |l’)/, ''))}<b>${n || ''}</b></li>`);
+    }
+    const note = f ? 'Les nombres disent ce qu’elle garde en réserve.' : 'Les nombres disent combien de tribus en ont près de chez elles, ou en extraient. Le fer se montre de plus près.';
     return `<h2>${f ? `${sw(SELF_COLOR)}Mines de ${escapeHtml(f.name)}` : 'Ressources'}</h2><ul>${rows.join('')}</ul><p>${note}</p>${acts}`;
   }
   if (f) {
