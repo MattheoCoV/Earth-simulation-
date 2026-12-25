@@ -34,7 +34,7 @@ const YEAR = 360 * TICKS_PER_DAY;
 /** Une ville marchande la voit naître une fois en tant d'années. */
 const EVERY = 260;
 /** Il faut au moins tant de peuples reliés par les routes et la mer. */
-const LINKED = 7;
+const LINKED = 5;
 /** Une ville frappée ne l'est plus avant tant d'années. */
 const RESPITE = 11;
 /** Quarante jours, à la porte ou sur son navire. */

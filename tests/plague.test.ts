@@ -63,6 +63,15 @@ describe('la grande peste', () => {
     expect(mean).toBeLessThan(0.45);
   });
 
+  it('qui est frappé à mort meurt vraiment, même soigné, bien nourri et au repos', () => {
+    const { sim, p } = towns(), A = p.tribes[0], folk = [...p.members[A.id]];
+    for (const i of folk) (p.hunger[i] = p.thirst[i] = 0), (p.kHeal[i] = 1);
+    const struck = folk.slice(30, 60);
+    for (const i of struck) (p.health[i] = 0), (p.sick[i] = 1);
+    for (let h = 0; h < 48; h++) sim.step();
+    expect(struck.filter((i) => p.alive[i] && p.names[i].startsWith(`P${A.id}-`)).length).toBe(0);
+  });
+
   it('une ville qui l’a déjà vue ferme ses portes quarante jours', () => {
     const { sim, p, pass, told } = towns(), [A, B] = p.tribes;
     A.pest = 5;

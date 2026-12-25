@@ -76,23 +76,29 @@ export function travelTales(p: People, alive: Tribe[], rng: Rng, chronicle: Chro
 /** Toutes les trois heures : qui croise qui, entre tribus voisines ? */
 export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
   const tribes = p.tribes.filter((t) => t.population > 0);
+  // Où sont les gens de chacune : on écarte d'un coup ceux qui en sont loin.
+  const boxes = tribes.map((t) => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const j of p.members[t.id] ?? []) {
+      const x = p.x[j], y = p.y[j];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    return { x0: x0 - SIGHT, x1: x1 + SIGHT, y0: y0 - SIGHT, y1: y1 + SIGHT };
+  });
   for (let a = 0; a < tribes.length; a++) {
     for (let b = a + 1; b < tribes.length; b++) {
       const A = tribes[a], B = tribes[b];
       if (dist(A.campX, A.campY, B.campX, B.campY, W) > 9) continue;
-      const ma = p.members[A.id] ?? [], mb = p.members[B.id] ?? [];
       let meetings = 0;
-      // Où sont les gens de B : on écarte d'un coup ceux de A qui en sont loin.
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (const j of mb) {
-        x0 = Math.min(x0, p.x[j]);
-        x1 = Math.max(x1, p.x[j]);
-        y0 = Math.min(y0, p.y[j]);
-        y1 = Math.max(y1, p.y[j]);
-      }
+      const near = boxes[a], { x0, x1, y0, y1 } = boxes[b];
+      if (near.x0 > x1 || near.x1 < x0 || near.y0 > y1 || near.y1 < y0) continue;
+      const inside = (o: Tribe, b: typeof near) => (p.members[o.id] ?? []).filter((k) => p.x[k] >= b.x0 && p.x[k] <= b.x1 && p.y[k] >= b.y0 && p.y[k] <= b.y1);
+      const ma = inside(A, boxes[b]), mb = ma.length ? inside(B, near) : [];
       for (const i of ma) {
         if (meetings >= 4) break;
-        if (p.x[i] < x0 - SIGHT || p.x[i] > x1 + SIGHT || p.y[i] < y0 - SIGHT || p.y[i] > y1 + SIGHT) continue;
         for (const j of mb) {
           // On se voit de loin dans la plaine (une case fait des dizaines de km : c'est « dans les parages »).
           if (Math.abs(p.x[j] - p.x[i]) > SIGHT || Math.abs(p.y[j] - p.y[i]) > SIGHT) continue;

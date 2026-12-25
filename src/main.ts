@@ -38,6 +38,7 @@ import { Director, type Shot } from './ui/director';
 import { LOOKS, renderSettings } from './ui/settings';
 import { BREATH_PER_PAGE, DEED } from './society/deeds';
 import { Flight } from './render/flight';
+import { drawBanners } from './render/crest';
 import { Gestures, drawAim } from './render/gestures';
 import { PlanetsPanel } from './ui/planets';
 import { cards } from './worker/shelf';
@@ -1414,6 +1415,7 @@ function draw(now: number) {
   if (!camera) return;
   drawPlanet(now);
   const v3 = mode3d ? view3d : null;
+  if (latest?.people && mapMode === 'normal') drawBanners(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, latest.people.tribes, visualTime);
   gestures.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, now);
   if (powers.chosen && aim) drawAim(ctx, aim[0], aim[1], powers.chosen, camera.zoom);
 }

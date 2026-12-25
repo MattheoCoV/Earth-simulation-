@@ -102,8 +102,13 @@ function fear(p: People, t: Tribe, W: number, tick: number): number {
   return f;
 }
 
-/** Combien de chevaliers cette terre peut-elle nourrir et monter ? */
-export const knightPlaces = (t: Tribe) => (lordly(t) && t.found.includes('horse') && t.found.includes('iron') ? Math.floor(Math.min(t.horses / 1.5, t.population / (t.keep ? 14 : 24))) : 0);
+/** Ses chevaliers ont-ils des chevaux ? Loin des prairies, il n'y en a pas : on se bat à pied, en fer, mais avec le même serment. */
+export const mounted = (t: Tribe) => t.found.includes('horse') && t.horses >= 3;
+/** Combien de chevaliers cette terre peut-elle nourrir et armer ? Un cheval mange autant qu'une famille, mais il fait la guerre à moitié. */
+export function knightPlaces(t: Tribe): number {
+  if (!lordly(t) || !t.found.includes('iron')) return 0;
+  return Math.floor(mounted(t) ? Math.max(Math.min(t.horses / 1.5, t.population / (t.keep ? 14 : 24)), t.population / 60) : t.population / (t.keep ? 22 : 40));
+}
 
 /** Le chantier du château attend-il des bras ? */
 export const castleWaits = (p: People, t: Tribe): boolean => {
@@ -205,11 +210,18 @@ function dub(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
   if (t.knightTold) return;
   t.knightTold = 1;
   const parent = [p.father[i], p.mother[i]].find((k) => k >= 0 && p.job[k] === Job.Knight)!;
-  chronicle.add(tick, `${p.names[i]} a servi des années auprès de ${p.names[parent]} : soigné ses chevaux, poli ses armes, appris à tomber. Ce matin, on lui remet une épée, et ${p.sex[i] ? 'le voilà chevalier' : 'la voilà chevalière'}.`, t.id);
+  chronicle.add(tick, `${p.names[i]} a servi des années auprès de ${p.names[parent]} : ${mounted(t) ? 'soigné ses chevaux' : 'porté son bouclier'}, poli ses armes, appris à tomber. Ce matin, on lui remet une épée, et ${p.sex[i] ? 'le voilà chevalier' : 'la voilà chevalière'}.`, t.id);
 }
 
 /** Une heure d'exercice : le tour du village au galop, lance en main. */
 export function rideOut(p: People, i: number, t: Tribe, W: number, tick: number): void {
+  // Sans cheval : deux par deux dans un coin du pré, à l'épée de bois.
+  if (!mounted(t)) {
+    const pair = i >> 1, b = pair * 2.4 + 0.7, side = i % 2 ? 1 : -1, d = 0.02 + 0.006 * Math.sin(tick * 1.7 + pair);
+    p.targetX[i] = p.x[i] = (((t.campX + Math.cos(b) * (t.reach + 0.12) + side * d) % W) + W) % W;
+    p.targetY[i] = p.y[i] = t.campY + Math.sin(b) * (t.reach + 0.12) * 0.86;
+    return;
+  }
   const a = i * 2.4 + tick * 0.55, r = t.reach + 0.1;
   p.targetX[i] = p.x[i] = (((t.campX + Math.cos(a) * r) % W) + W) % W;
   p.targetY[i] = p.y[i] = t.campY + Math.sin(a) * r * 0.86;

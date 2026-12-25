@@ -67,7 +67,8 @@ export function performSow(p: People, i: number, tribe: Tribe, rng: Rng): void {
   p.provisions[i] -= put * 0.5; // une graine, c'est un peu de nourriture qu'on ne mange pas
   tribe.field += put;
   learn(p, i, 'sow', 0.01);
-  teach(p, i, 'sow', rng);
+  // Un semis sur quatre, quatre leçons d'un coup : on apprend aussi vite, pour bien moins de calcul.
+  if (rng.chance(0.25)) teach(p, i, 'sow', rng, 4);
 }
 
 /** Récolter ce qui a mûri : le grain va dans les réserves, le reste dans les provisions. */

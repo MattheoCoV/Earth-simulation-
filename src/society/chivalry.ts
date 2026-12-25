@@ -6,6 +6,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { type World, tileIndex } from '../world/world';
 import { atWar, remember } from './diplomacy';
+import { mounted } from './castles';
 import { title } from './polity';
 import { honor } from './prestige';
 import { sameRealm } from './realm';
@@ -25,7 +26,7 @@ import { beginWork, worksOf } from './works';
 const YEAR = 360 * TICKS_PER_DAY;
 const DAYS = 6;
 const REST = 3 * YEAR;
-const RIDERS = 5;
+const RIDERS = 4;
 const REACH = 14;
 
 export function freshChivalry() {
@@ -74,7 +75,7 @@ function announce(p: People, t: Tribe, world: World, climate: Climate, rng: Rng,
   for (const i of riders) p.joust[i] = 1;
   t.grain -= 0.4 * t.population;
   const from = guests.filter((o) => riders.some((i) => p.tribe[i] === o.id)), first = !p.tribes.some((o) => o !== t && o.joustAt > 0);
-  chronicle.add(tick, `${title(p, t)} fait crier partout qu’il y aura tournoi.${from.length ? ` Des chevaliers arrivent ${from.length > 1 ? 'des tribus' : 'de la tribu'} ${from.slice(0, 3).map((o) => o.name).join(', ')}, avec leurs couleurs et leurs meilleurs chevaux.` : ''} On ferme les ateliers : pendant six jours, ${riders.length} lances sans fer vont se briser${first ? ', et personne n’avait jamais vu cela' : ''}.`, t.id);
+  chronicle.add(tick, `${title(p, t)} fait crier partout qu’il y aura tournoi.${from.length ? ` Des chevaliers arrivent ${from.length > 1 ? 'des tribus' : 'de la tribu'} ${from.slice(0, 3).map((o) => o.name).join(', ')}, avec leurs couleurs et leurs meilleur${mounted(t) ? 's chevaux' : 'es armures'}.` : ''} On ferme les ateliers : pendant six jours, ${riders.length} ${mounted(t) ? 'lances sans fer vont se briser' : 'hommes et femmes en fer vont se battre à pied, avec des épées sans tranchant'}${first ? ', et personne n’avait jamais vu cela' : ''}.`, t.id);
 }
 
 function end(p: People, t: Tribe): void {
@@ -105,9 +106,9 @@ function crown(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   if (rng.chance(0.25) && worst !== best) {
     p.health[worst] = rng.chance(0.35) ? 0 : 0.35;
     if (p.health[worst] <= 0) p.woundedAt[worst] = tick;
-    sad = p.health[worst] <= 0 ? ` ${p.names[worst]}, ${p.sex[worst] ? 'tombé' : 'tombée'} sous son cheval, ne s’est pas ${p.sex[worst] ? 'relevé' : 'relevée'}.` : ` ${p.names[worst]} repart sur un brancard.`;
+    sad = p.health[worst] <= 0 ? ` ${p.names[worst]}, ${p.sex[worst] ? 'tombé' : 'tombée'} ${mounted(t) ? 'sous son cheval' : 'sous les coups'}, ne s’est pas ${p.sex[worst] ? 'relevé' : 'relevée'}.` : ` ${p.names[worst]} repart sur un brancard.`;
   }
-  chronicle.add(tick, `${p.names[best]}${home === t ? '' : `, de la tribu ${home.name},`} gagne le tournoi de ${nameOf(t)} et repart avec le cheval du vaincu.${sad}`, t.id);
+  chronicle.add(tick, `${p.names[best]}${home === t ? '' : `, de la tribu ${home.name},`} gagne le tournoi de ${nameOf(t)} et repart avec ${mounted(t) ? 'le cheval' : 'l’armure'} du vaincu.${sad}`, t.id);
   end(p, t);
 }
 
@@ -125,7 +126,7 @@ export function joustHour(p: People, i: number, world: World, tick: number): voi
   p.reason[i] = day ? `joute au tournoi de ${t.city || `la tribu ${t.name}`}` : 'dort sous sa tente, au bord du pré';
   const n = t.jousters.length, k = t.jousters.indexOf(i), bout = Math.floor(tick / 3), pair = (bout * 2) % (n - (n % 2)), side = k === pair ? 1 : k === pair + 1 ? -1 : 0;
   // Dans le repère du pré, en largeurs de pré.
-  const u = side ? side * (tick % 2 ? 0.62 : -0.62) : -0.6 + (1.2 * ((k * 0.618) % 1)), v = side ? side * 0.075 : k % 2 ? 0.5 : 0.62;
+  const u = side ? side * (!mounted(t) ? 0.045 + 0.02 * (tick % 3) : tick % 2 ? 0.62 : -0.62) : -0.6 + (1.2 * ((k * 0.618) % 1)), v = side ? side * 0.075 : k % 2 ? 0.5 : 0.62;
   const c = Math.cos(0.35), s = Math.sin(0.35);
   p.x[i] = p.targetX[i] = (((m.x + (u * c + v * s) * LISTS) % W) + W) % W;
   p.y[i] = p.targetY[i] = m.y + (v * c - u * s) * LISTS;

@@ -31,7 +31,8 @@ import { banish, holyTruce, takeRelic } from './cloister';
 import { hasWork } from './works';
 import { STEPS, burnBooks, knowsArt } from './scholars';
 import { Job } from './trades';
-import { SERVICE_DUE, holdsOut, keepWorth, paysToStay, sackCastle, takeKnights } from './castles';
+import { inHunt } from './court';
+import { SERVICE_DUE, holdsOut, keepWorth, mounted, paysToStay, sackCastle, takeKnights } from './castles';
 import { cutAqueduct, pipedWater } from './water';
 
 /**
@@ -1461,6 +1462,8 @@ export function gearOf(p: People, tick: number): Map<number, number> {
     });
   }
   // En temps de paix, un chevalier s'exerce autour du village.
-  for (const t of p.tribes) if (t.population > 0) for (const i of p.members[t.id] ?? []) if (p.job[i] === Job.Knight && p.alive[i] && p.army[i] < 0 && p.action[i] === Action.Work && (t.rank || p.joust[i])) out.set(i, Gear.Armed | Gear.Mounted | Gear.Knight | Gear.Helmet | Gear.Shield);
+  for (const t of p.tribes) if (t.population > 0) for (const i of p.members[t.id] ?? []) if (p.job[i] === Job.Knight && p.alive[i] && p.army[i] < 0 && p.action[i] === Action.Work && (t.rank || p.joust[i])) out.set(i, Gear.Armed | (mounted(p.tribes[p.tribe[i]]) ? Gear.Mounted : 0) | Gear.Knight | Gear.Helmet | Gear.Shield);
+    // À la chasse, on laisse le heaume et le bouclier à la maison.
+    else if (inHunt(t, i) && p.action[i] === Action.Hunt) out.set(i, Gear.Armed | (mounted(t) ? Gear.Mounted : 0));
   return out;
 }

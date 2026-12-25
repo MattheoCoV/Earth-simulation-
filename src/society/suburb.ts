@@ -52,8 +52,8 @@ function wishes(p: People, t: Tribe): Wish[] {
   if (t.city && n >= 130 && t.found.includes('iron') && (t.aqueduct >= 0.7 || t.well || t.canal > 0.3))
     out.push({ kind: 'bains', want: 0.45, first: `${place} ouvre des bains. On y vient pour se laver, on y reste pour les nouvelles.`, then: `On chauffe l’eau tous les matins aux bains de ${place}.` });
   if (t.university) out.push({ kind: 'college', want: 1, first: `Fini de louer des greniers : maîtres et élèves de ${place} ont leurs murs, leur cloche et leur bibliothèque.`, then: `Les élèves de ${place} ont maintenant leur collège.` });
-  if (n >= 80 && roads >= 2 && t.market >= 0.25 && t.found.includes('wheel'))
-    out.push({ kind: 'relais', want: 0.5 + 0.1 * Math.min(4, roads), first: `Près de ${place}, quelqu’un ouvre sa porte à qui passe, contre une pièce : un lit, une soupe, du foin pour la bête. Les marchands s’en parlent jusque très loin.`, then: `Un relais attend maintenant les voyageurs près de ${place}.` });
+  if (n >= 80 && roads >= 2 && t.market >= 0.25)
+    out.push({ kind: 'relais', want: 0.5 + 0.1 * Math.min(4, roads), first: `Près de ${place}, quelqu’un ouvre sa porte à qui passe, contre une pièce : un lit, une soupe, ${t.found.includes('wheel') || t.found.includes('horse') ? 'du foin pour la bête' : 'un abri pour les ballots, que l’on porte ici sur le dos'}. Les marchands s’en parlent jusque très loin.`, then: `Un relais attend maintenant les voyageurs près de ${place}.` });
   if (t.rank !== '' && !t.chartered && t.keep > 0)
     out.push({ kind: 'colombier', want: 0.5, first: `Le seigneur de ${place} fait bâtir une tour pour ses pigeons. Lui seul en a le droit. Ils se nourrissent dans les champs de tout le monde.`, then: `Le seigneur de ${place} a maintenant son colombier, et les paysans surveillent leurs semis.` });
   if (t.guilds.length >= 2 && (t.chartered || t.rule !== 'chef'))

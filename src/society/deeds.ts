@@ -117,6 +117,10 @@ export const DEEDS: DeedDef[] = [
   { id: 'assemblee', group: 'monde', title: 'Assis avec les siens', hint: 'Un royaume réunit son assemblée.', icon: 'users', test: some((t) => t.diets > 0) },
   { id: 'charte-roi', group: 'monde', title: 'Le roi signe', hint: 'Des seigneurs font promettre quelque chose à leur roi, par écrit.', icon: 'scale', test: some((t) => t.pledged) },
   { id: 'canon', group: 'monde', title: 'Une cloche couchée', hint: 'Un canon tire pour la première fois.', icon: 'flame', test: some((t) => t.kit.cannons >= 1) },
+  { id: 'blason', group: 'monde', title: 'Le signe sur le bouclier', hint: 'Une maison noble choisit son blason.', icon: 'shield', test: some((t) => t.crest !== null) },
+  { id: 'chasse', group: 'monde', title: 'Les cors avant l’aube', hint: 'Un seigneur court le cerf dans sa forêt.', icon: 'target', test: some((t) => t.huntAt > 0) },
+  { id: 'guet', group: 'monde', title: 'L’heure, criée dans le noir', hint: 'Une ville a son guet de nuit.', icon: 'lightbulb', test: some((t) => t.watch) },
+  { id: 'carnaval', group: 'monde', title: 'Le roi des fous', hint: 'Une ville met le monde à l’envers.', icon: 'crown', test: some((t) => t.carnivals > 0) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

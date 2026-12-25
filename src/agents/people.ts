@@ -45,6 +45,7 @@ import { type Union, dailyLords, freshLords } from '../society/lords';
 import { dailyPlough, freshPlough } from '../society/plough';
 import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
 import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
+import { type CourtView, type Crest, NO_COURT, courtView, dailyCourt, freshCourt, huntHour, inHunt, WATCHING } from '../society/court';
 import { type EstatesView, NO_ESTATES, dailyEstates, estatesView, freshEstates } from '../society/estates';
 import { type PlagueView, NO_PLAGUE, dailyPlague, freshPlague, isPenitent, plagueView } from '../society/plague';
 import { type DietView, NO_DIET, dailyDiet, dietView, freshDiet } from '../society/diet';
@@ -449,6 +450,16 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   joust: number;
   jousters: number[];
   joustAt: number;
+  // Blason, chasse, guet et carnaval (voir society/court.ts).
+  crest: Crest | null;
+  hunting: number;
+  hunters: number[];
+  huntAt: number;
+  chase: number;
+  watch: boolean;
+  carnivalAt: number;
+  fool: number;
+  carnivals: number;
   outcast: number;
   outcastBy: number;
   university: boolean;
@@ -998,14 +1009,15 @@ function takeCover(people: People, i: number, tribe: Tribe, choice: Choice, W: n
 
 /**
  * Combien d'heures chacun vit d'un coup. Une petite population est suivie heure par heure ;
- * une grande, par tranches de deux puis quatre heures (mêmes besoins, mêmes gestes, moins d'hésitations).
+ * une grande, par tranches de deux, quatre, puis six heures (mêmes besoins, mêmes gestes, moins d'hésitations).
  * Quand on regarde de près, au ralenti, tout le monde repasse à l'heure par heure.
  */
+const BUSY = 1800;
 function strideFor(p: People): number {
   if (p.closeUp) return 1;
   let n = 0;
   for (const m of p.members) n += m.length;
-  return n < 300 ? 1 : n < 600 ? 2 : 4;
+  return n < 300 ? 1 : n < 600 ? 2 : n < BUSY ? 4 : 6;
 }
 
 /** Une heure de vie pour tous les habitants. */
@@ -1100,7 +1112,8 @@ export function updatePeople(
       h -= burning * 0.015 * hours;
       learn(people, i, 'burn', 0.05);
     }
-    people.health[i] = Math.min(1, h);
+    // Qui vient d'être frappé à mort ne se remet pas en dînant.
+    people.health[i] = people.health[i] <= 0 ? 0 : Math.min(1, h);
 
     // --- Mort ---
     // Le risque de mourir de vieillesse ou de maladie suit l'âge, et qui veille sur les petits (voir society/lifespan.ts).
@@ -1171,6 +1184,11 @@ export function updatePeople(
     // Au tournoi, les chevaliers vivent dans leurs tentes au bord du pré.
     if (people.joust[i]) {
       joustHour(people, i, world, tick);
+      continue;
+    }
+
+    if (tribe.hunting && inHunt(tribe, i)) {
+      huntHour(people, i, tribe, W, tick, hours);
       continue;
     }
 
@@ -1288,6 +1306,7 @@ export function updatePeople(
     dailyCastles(people, world, rng, chronicle, tick, Math.floor(day));
     dailyEstates(people, rng, chronicle, tick, Math.floor(day));
     dailyChivalry(people, world, climate, rng, chronicle, tick, Math.floor(day));
+    dailyCourt(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCharter(people, world, rng, chronicle, tick, Math.floor(day));
     dailyWorks(people, world, rng, chronicle, tick, Math.floor(day));
@@ -1670,6 +1689,7 @@ export function freshTribeState() {
     ...freshCloister(),
     ...freshEstates(),
     ...freshChivalry(),
+    ...freshCourt(),
     ...freshPlague(),
     ...freshDiet(),
     ...freshFaith(),
@@ -1744,15 +1764,23 @@ function walk(people: People, i: number, world: World, W: number, H: number) {
 
 /** Nombre de membres de la même tribu à proximité (au plus `max`), éventuellement occupés à une action donnée. */
 export function countNear(people: People, i: number, radius: number, max: number, action = -1): number {
+  const folk = people.members[people.tribe[i]] ?? [], size = folk.length, x = people.x[i], y = people.y[i];
+  if (size < 2 || max <= 0) return 0;
+  // On cherche d'abord là où l'on a trouvé quelqu'un la dernière fois : le compte est le même, et l'on s'arrête bien plus tôt.
+  const from = beside[i] < size ? beside[i] : 0;
   let n = 0;
-  for (const j of people.members[people.tribe[i]] ?? []) {
-    if (n >= max) break;
-    if (j === i || !people.alive[j]) continue;
-    if (action >= 0 && people.action[j] !== action) continue;
-    if (Math.abs(people.x[j] - people.x[i]) < radius && Math.abs(people.y[j] - people.y[i]) < radius) n++;
+  for (let k = 0, at = from; k < size; k++, at++) {
+    if (at === size) at = 0;
+    const j = folk[at];
+    if (j === i || (action >= 0 && people.action[j] !== action)) continue;
+    if (Math.abs(people.x[j] - x) >= radius || Math.abs(people.y[j] - y) >= radius || !people.alive[j]) continue;
+    if (!n) beside[i] = at;
+    if (++n >= max) break;
   }
   return n;
 }
+/** Où commencer à chercher les voisins de chacun, dans la liste de sa tribu. Un simple raccourci : il ne change aucun résultat. */
+const beside: number[] = [];
 
 /** La personne la plus affamée à côté (même tribu), parmi celles qui ont vraiment faim, ou -1. */
 export function hungriestNear(people: People, i: number): number {
@@ -1971,6 +1999,7 @@ export interface TribeView {
   town: TownView;
   /** Ses maisons à étages, sa muraille, ses pavés, sa grange ; et combien de gens de plus logent ces étages. */
   better: BetterView;
+  court: CourtView;
   rooms: number;
   /** Ses moines, ses reliques, ses pèlerins. */
   cloister: CloisterView;
@@ -2119,6 +2148,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       mill: NO_MILL,
       town: NO_TOWN,
       better: NO_BETTER,
+      court: NO_COURT,
       rooms: 0,
       cloister: NO_CLOISTER,
       estates: NO_ESTATES,
@@ -2152,6 +2182,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
     v2.better = betterView(t);
+    v2.court = courtView(p, t);
     v2.rooms = t.rooms;
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);
@@ -2219,7 +2250,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
     v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
     v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : !p.status[i] && isPenitent(p, p.tribes[p.tribe[i]], i) ? PENITENT_LOOK : p.status[i];
-    v.torch[k] = p.torch[i] > 0 ? 1 : 0;
+    v.torch[k] = p.torch[i] > 0 || (p.action[i] === Action.Assemble && p.reason[i] === WATCHING) ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
     v.tool[k] = p.tool[i] > 0 ? 1 : 0;
     v.gear[k] = gear.get(i) ?? 0;

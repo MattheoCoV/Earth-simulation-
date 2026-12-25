@@ -109,10 +109,12 @@ export function learn(p: People, i: number, s: Skill, amount: number): void {
 
 /**
  * Imitation : ceux qui sont tout près voient ce que fait i et peuvent l'apprendre.
+ * `lessons` : plusieurs fois le même geste d'un coup.
  * Les sociables observent mieux, les enfants apprennent beaucoup en regardant, et les anciens prennent le temps de montrer.
  */
-export function teach(p: People, i: number, s: Skill, rng: Rng): number {
+export function teach(p: People, i: number, s: Skill, rng: Rng, lessons = 1): number {
   const k = skill(p, s);
+  const gain = lessons === 1 ? 0.35 : 1 - 0.65 ** lessons;
   let learners = 0;
   for (const j of p.members[p.tribe[i]] ?? []) {
     // Les tout-petits regardent, mais ne retiennent pas encore les gestes.
@@ -120,7 +122,7 @@ export function teach(p: People, i: number, s: Skill, rng: Rng): number {
     if (Math.abs(p.x[j] - p.x[i]) > NEAR || Math.abs(p.y[j] - p.y[i]) > NEAR) continue;
     const attention = 0.2 + 0.35 * p.sociability[j] + 0.2 * p.curiosity[j] + (p.age[j] < 14 ? 0.3 : 0) + (p.age[i] >= ELDER ? 0.2 : 0);
     if (!rng.chance(attention)) continue;
-    k[j] += (k[i] - k[j]) * 0.35;
+    k[j] += (k[i] - k[j]) * gain;
     learners++;
   }
   return learners;

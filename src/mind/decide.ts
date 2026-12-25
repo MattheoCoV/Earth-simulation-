@@ -17,6 +17,8 @@ import { dancer, feasting } from '../society/festival';
 import { AT_VILLAGE, countryHome, farmWork, hamletWork, motherAway, roadReason } from '../society/country';
 import { localHour } from '../climate/sun';
 import { pipedWater } from '../society/water';
+import { mounted } from '../society/castles';
+import { WATCHING, onWatch, patrol } from '../society/court';
 import { JOB_REASONS, Job, SITE_TEXT, grainFor } from '../society/trades';
 import { HAUL_REASONS, hasTimber, hauls, shortest } from '../society/materials';
 import { isVillage } from '../society/cohesion';
@@ -311,6 +313,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
   // --- L'assemblée du royaume ---
   if (tribe.diet > 0 && atCamp && !away && sitsInDiet(p, tribe, i, localHour(ctx.day * 24, x, W))) add(1.15 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, i === tribe.chief ? 'demande de l’argent au royaume' : 'siège à l’assemblée du royaume', () => seat(tribe, i));
 
+  // --- Le guet ---
+  if (night && tribe.watch && atCamp && !away && onWatch(p, tribe, i, Math.floor(ctx.day * 24), W)) add(1.2 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, WATCHING, () => patrol(tribe, i, Math.floor(ctx.day * 24), W));
+
   // --- Deux camps dans la rue ---
   if (tribe.riot && !child && atCamp && !away) {
     const why = brawls(p, tribe, i, localHour(ctx.day * 24, x, W));
@@ -338,7 +343,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   // --- Métier ---
   if (!night && job) {
-    if (atCamp || (job === Job.Knight && homeD < tribe.reach + 0.3) || (job === Job.Monk && homeD < tribe.reach + 1.6)) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, JOB_REASONS[job]);
+    if (atCamp || (job === Job.Knight && homeD < tribe.reach + 0.3) || (job === Job.Monk && homeD < tribe.reach + 1.6)) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, job === Job.Knight && !mounted(tribe) ? 's’exerce à l’épée, en armure, contre un compagnon' : JOB_REASONS[job]);
     else add(0.4 + 0.2 * dr - hungry * 0.3 - thirsty * 0.4, Action.GoCamp, 'rentre travailler au village', () => jitter(rng, tribe.campX, tribe.campY, 0.15));
   }
 

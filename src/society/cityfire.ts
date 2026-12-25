@@ -86,7 +86,7 @@ export function dailyCityFire(p: People, world: World, climate: Climate, rng: Rn
 function spark(t: Tribe, dry: number): number {
   const n = townHomes(t);
   if (n < 8) return 0;
-  return ((n / 100) * (0.3 + 0.7 * dense(n)) * (0.4 + dry) * (1 - 0.7 * tiled(t)) * (1 - 0.25 * sturdy(t)) * (hasLaw(t, 'feu') ? 0.6 : 1) * (t.besieged >= 0 ? 12 : 1)) / (360 * 4.5);
+  return ((n / 100) * (0.3 + 0.7 * dense(n)) * (0.4 + dry) * (1 - 0.7 * tiled(t)) * (1 - 0.25 * sturdy(t)) * (hasLaw(t, 'feu') ? 0.6 : 1) * (t.watch ? 0.7 : 1) * (t.besieged >= 0 ? 12 : 1)) / (360 * 4.5);
 }
 
 /** Le feu prend. */

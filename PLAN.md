@@ -436,6 +436,14 @@ Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan]
     - La roue du moulin soulève des **marteaux** pour fouler le drap et battre le fer ([Lucas, 2005](https://muse.jhu.edu/journals/technology_and_culture/v046/46.1lucas.pdf)).
     - Hors les murs : halle, hospice (les [102 hôpitaux](https://en.wikipedia.org/wiki/Arogayasala) de Jayavarman VII, l'Hôtel-Dieu, les bimaristans), bains, collège, relais, colombier, maison des guildes. Chacun a son effet, et sa forme selon le pays.
     - Personne ne les commande : ils viennent d'un manque, d'une peste, de la pluie sur le drap, de la richesse, et il faut le savoir, les bras et les matériaux.
+76. **La cour et la rue** (`society/court.ts`, `render/crest.ts`). Demande de Mat du 25/12 : « Continue d'alimenter ».
+    - **Blasons** : sous un casque fermé, on ne se reconnaît plus, alors chaque maison peint un signe sur ses boucliers ([origine au 12e siècle](https://www.worldhistory.org/Medieval_Heraldry/)). Elle le choisit d'après ce qu'elle a : une tour, un port, des bêtes. Un vassal reprend souvent celui de son seigneur, avec une marque en plus. Une bannière flotte près de la porte.
+    - **Chasse** : le seigneur garde une forêt pour lui. Le gibier y revient, la colère aussi, et qui y prend un lièvre un jour de faim est battu.
+    - **Guet et couvre-feu** : une cloche dit de [couvrir les braises](https://www.slate.fr/story/199269/couvre-feu-histoire-confinement-nocturne), et des habitants marchent la nuit avec une lanterne, chacun son tour. Le feu prend moins souvent.
+    - **Carnaval** : on couronne un pauvre pour rire, et la colère s'use. Quand il y en a trop, la fête tourne mal, comme à [Romans en 1580](https://content.time.com/time/magazine/article/0,9171,923887,00.html).
+    - **Ce qui n'arrivait jamais** : loin des prairies, aucun royaume n'avait de chevaux, donc ni chevaliers ni tournois. On s'y bat maintenant à pied, en armure, et le tournoi devient une mêlée. Un relais n'a plus besoin de la roue : les [tambos](https://en.wikipedia.org/wiki/Tambo_(Incan_structure)) des Incas servaient des porteurs. La peste peut naître dès cinq peuples reliés, au lieu de sept.
+    - **Défaut corrigé** : une personne frappée à mort pouvait se remettre dans l'heure en mangeant, ou grâce à un guérisseur. La peste annonçait donc des centaines de morts alors que la ville restait pleine.
+    - **Vitesse** : la recherche des voisins, des élèves et des rencontres coûte moins, et au-delà de 1 800 habitants chacun vit six heures d'un coup au lieu de quatre. Comparé sur un an et demi depuis la même planète : même population, mêmes besoins.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 

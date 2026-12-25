@@ -818,7 +818,7 @@ export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, 
   if (!(gear & Gear.Shield)) return;
   const cx = sx + facing * H * 0.16, cy = sy + H * 0.2;
   if (gear & Gear.Knight) {
-    // Un long écu en pointe, coupé d'une bande claire.
+    // Un long écu en pointe, avec une bande ou un chevron clair.
     const w = H * 0.15, top = cy - H * 0.2;
     ctx.beginPath();
     ctx.moveTo(cx - w, top);
@@ -834,7 +834,7 @@ export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, 
     ctx.lineWidth = H * 0.1;
     ctx.beginPath();
     if (id % 2) ctx.moveTo(cx - w, top), ctx.lineTo(cx + w, cy + H * 0.16);
-    else ctx.moveTo(cx - w, cy - H * 0.04), ctx.lineTo(cx + w, cy - H * 0.04), ctx.moveTo(cx, top - H * 0.1), ctx.lineTo(cx, cy + H * 0.34);
+    else ctx.moveTo(cx - w * 1.2, cy + H * 0.14), ctx.lineTo(cx, cy - H * 0.06), ctx.lineTo(cx + w * 1.2, cy + H * 0.14);
     ctx.stroke();
     ctx.restore();
     return;

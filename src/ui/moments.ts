@@ -22,6 +22,7 @@ const KINDS: [RegExp, MomentKind][] = [
   [/à la guerre contre|^Bataille |assaut|siège|pille/, { icon: 'swords', tone: 'rude', weight: 7 }],
   [/incendie|en fumée|Le feu s'éteint enfin/, { icon: 'flame', tone: 'rude', weight: 6 }],
   [/c'est un (duché|comté)|comme (le vrai roi|la vraie reine)/, { icon: 'crown', tone: '', weight: 7 }],
+  [/carnaval|le monde à l’envers|cors sonnent|son signe :|sur tous les boucliers/, { icon: 'flag', tone: 'doux', weight: 6 }],
   [/a son château|le château de .+ (est achevé|sera refait)|dans son château|chevali(er|ère)|rançon|tombés? de cheval|trébuchet|traverse la cotte|haie de piques|cotte de mailles/, { icon: 'shield', tone: '', weight: 7 }],
   [/monastère|grand sanctuaire|reli(que|gion)|Paix !|exclue?\.|pieds nus|université|pèlerins/, { icon: 'landmark', tone: 'doux', weight: 7 }],
   [/tournoi|chevalier dans un pré/, { icon: 'flag', tone: 'doux', weight: 8 }],

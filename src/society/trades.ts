@@ -18,7 +18,7 @@ import { guildFull, guildSkill } from './charter';
 import { cloisterHour, monkPlaces } from './cloister';
 import { raiseWork, workWaits, yardWaits } from './works';
 import { betterWaits, raiseBetter } from './upgrades';
-import { bornToIt, castleWaits, knightPlaces, raiseCastle, rideOut } from './castles';
+import { bornToIt, castleWaits, knightPlaces, mounted, raiseCastle, rideOut } from './castles';
 import { forgeArms, metalOf, needsArms } from './war';
 import { pipedWater, raiseWaterwork, wantsAqueduct, wantsCanal, wantsDrains } from './water';
 
@@ -450,7 +450,7 @@ const FIRST: Record<Job, (n: string, t: Tribe, male: boolean) => string> = {
   [Job.Soldier]: (n, t, m) => `${n} n'aura plus d'autre métier que la guerre : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit et ${m ? 'le' : 'la'} fait s'exercer, en temps de paix aussi.`,
   [Job.Merchant]: (n, t) => `${n} ne cultive ni ne fabrique rien : acheter ici ce qui manque ailleurs suffit à vivre. La tribu ${t.name} découvre le métier de marchand.`,
   [Job.Weaver]: (n, t, m) => `Du matin au soir, ${n} croise des fils sur un cadre de bois : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est ${m ? 'son premier tisserand' : 'sa première tisserande'}.`,
-  [Job.Knight]: (n, t, m) => `${n} reçoit un cheval, une épée et une terre pour les nourrir, et jure de venir chaque fois qu’on l’appellera : la tribu ${t.name} a ${m ? 'son premier chevalier' : 'sa première chevalière'}.`,
+  [Job.Knight]: (n, t, m) => `${n} reçoit ${mounted(t) ? 'un cheval, une épée et une terre pour les nourrir' : 'une épée, une armure de fer et une terre pour vivre'}, et jure de venir chaque fois qu’on l’appellera : la tribu ${t.name} a ${m ? 'son premier chevalier' : 'sa première chevalière'}.${mounted(t) ? '' : ' Il n’y a pas de chevaux ici : on se battra à pied.'}`,
   [Job.Monk]: (n, t, m) => `${n} se rase la tête, donne ce qu’${m ? 'il' : 'elle'} a, et entre au monastère de ${t.city || `la tribu ${t.name}`} pour ne plus en sortir.`,
   [Job.Scholar]: (n, t, m) => `${n} pose des questions auxquelles personne ne sait répondre. Au lieu de s'en agacer, ${t.city || `la tribu ${t.name}`} ${m ? 'le' : 'la'} nourrit pour qu'${m ? 'il' : 'elle'} cherche : c'est ${m ? 'son premier savant' : 'sa première savante'}.`,
 };

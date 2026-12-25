@@ -693,7 +693,8 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
     if (k[i] >= KNOWS) {
       // On pratique : on garde la main, et ceux qui regardent apprennent.
       k[i] = Math.min(1, k[i] + 0.002);
-      if (shown && rng.chance(0.03)) teach(p, i, d.id as Skill, rng);
+      // (Une fois sur cent, trois leçons d'un coup : on apprend aussi vite, et le jeu cherche trois fois moins souvent qui regarde.)
+      if (shown && rng.chance(0.01)) teach(p, i, d.id as Skill, rng, 3);
       continue;
     }
     if (!d.rate || !needs.every((n) => n[i] >= KNOWS)) continue;

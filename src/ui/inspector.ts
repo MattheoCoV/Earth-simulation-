@@ -14,6 +14,8 @@ import type { Grinding } from '../society/mills';
 import { isGrand } from '../society/monuments';
 import { AGE_STEPS } from '../mind/inventions';
 import { TALL_HOMES, dwelling, homeWords } from '../render/buildings';
+import { crestSvg } from '../render/crest';
+import { crestWords } from '../society/court';
 import { BETTER_TEXT } from '../society/upgrades';
 import { MOTIF_NAMES, PIGMENT_NAMES } from '../render/materials';
 import { SPLIT } from '../society/factions';
@@ -219,7 +221,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
   apercu: /^(Elle refait|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
   gens: /^(Guidée par|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
@@ -345,6 +347,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (di.diets) rows.push(['L’assemblée du royaume', `${di.sitting ? 'Elle siège en ce moment' : `Réunie ${di.diets} fois`} : ceux qui prient, ceux qui se battent, et les villes${di.pledged ? '. La couronne a signé qu’elle ne prendrait pas d’impôt sans elle' : ''}`]);
   if (di.standing) rows.push(['Son armée', 'Des soldats payés toute l’année par l’impôt du royaume, même en temps de paix']);
   if (es.joust) rows.push(['Un tournoi', `${es.jousters} chevaliers joutent dans le pré clos, encore ${es.joust} jour${es.joust > 1 ? 's' : ''}`]);
+  const co = t.court;
+  if (co.crest) rows.push(['Son blason', `<span class="crest-row">${crestSvg(co.crest)}<span>${cap(crestWords(co.crest))}${co.crest.from >= 0 && v.tribes[co.crest.from] ? `. Il vient de son seigneur, de la tribu ${escapeHtml(v.tribes[co.crest.from].name)}` : ''}</span></span>`]);
+  if (co.chase >= 0) rows.push(['La forêt du seigneur', `${co.hunting ? 'On y court le cerf en ce moment' : 'Lui et ses chevaliers y chassent une fois l’an'}. Qui d’autre y prend un lièvre est un voleur`]);
+  if (co.watch) rows.push(['Son guet', 'La nuit, on couvre les braises, et chacun son tour marche dans les rues avec une lanterne']);
+  if (co.carnivals) rows.push(['Son carnaval', `À la fin de l’hiver, on fait un roi pour rire. Le dernier : ${escapeHtml(co.fool)}`]);
   const cl = t.cloister;
   if (cl.monks) rows.push([cl.monks > 1 ? 'Ses moines' : 'Son moine', `${cl.monks > 1 ? `Ils sont ${cl.monks} au monastère` : 'Il est seul au monastère'} : on y recopie des livres, on y soigne, et l’on y garde du grain pour les affamés`]);
   if (cl.relic) rows.push(['Sa relique', `${cap(escapeHtml(cl.relic))}${cl.pilgrims.length ? `. Des pèlerins viennent de ${cl.pilgrims.length} village${cl.pilgrims.length > 1 ? 's' : ''}` : ''}`]);
