@@ -20,8 +20,8 @@ import { countryAt, dressOf, ground, lookOf, type Country, type Monument, type M
 export type WorkKind = Extract<MonumentKind, 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices'>;
 
 /** Ce qu'une heure de travail ajoute à chacun, et ce qu'elle coûte en grain. */
-const HOURS: Record<WorkKind, number> = { vent: 1 / 1500, lices: 1 / 300, beffroi: 1 / 9000, monastere: 1 / 14000, sanctuaire: 1 / 150000 };
-const GRAIN: Record<WorkKind, number> = { vent: 0.001, lices: 0.001, beffroi: 0.002, monastere: 0.002, sanctuaire: 0.003 };
+const HOURS: Record<WorkKind, number> = { vent: 1 / 1500, lices: 1 / 300, beffroi: 1 / 9000, monastere: 1 / 14000, sanctuaire: 1 / 1400000 };
+const GRAIN: Record<WorkKind, number> = { vent: 0.001, lices: 0.001, beffroi: 0.002, monastere: 0.002, sanctuaire: 0.0012 };
 
 const FORM: Record<WorkKind, Record<Country, MonumentForm[]>> = {
   vent: { foret: ['moulinpivot'], froid: ['moulinpivot'], jungle: ['moulinpivot'], maquis: ['moulintour'], roche: ['moulintour'], savane: ['moulintour'], steppe: ['moulintour', 'moulinpivot'], desert: ['moulinperse'] },

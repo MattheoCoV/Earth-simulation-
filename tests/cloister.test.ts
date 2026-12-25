@@ -46,7 +46,7 @@ function land() {
   const month = (t: Tribe, tick: number) => dailyCloister(p, sim.world, sim.rng, sim.chronicle, tick, 30 - ((t.id * 23) % 30));
   const build = (t: Tribe, kind: 'monastere' | 'sanctuaire') => {
     const m = beginWork(p, sim.world, t, kind, (w) => w, '', sim.chronicle, 0)!;
-    m.built = 0.9999;
+    m.built = 1 - 1e-6;
     for (let k = 0; k < 20 && m.built < 1; k++) raiseWork(p, t, sim.chronicle, 12 * YEAR);
     return m;
   };

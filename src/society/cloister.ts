@@ -100,7 +100,7 @@ function found(p: People, world: World, t: Tribe, f: Faith, rng: Rng, chronicle:
   // Une maison déjà grande envoie quelques-uns des siens chez les voisins de même foi.
   const mother = p.tribes.find((o) => o !== t && o.population > 0 && sameFaith(o, t) && countJob(p, o, Job.Monk) >= 3 && (roadBetween(o, t) > 0.2 || o.overlord === t.id || t.overlord === o.id));
   const old = Math.max(0, p.age[chief] - 40) / 30, blood = t.atWar.length ? 0.4 : 0;
-  if (!rng.chance(0.012 * (0.4 + old + blood + will(p, t).generosity) * (mother ? 2.5 : 1) * (f.form === 'parole' ? 1.5 : 1))) return false;
+  if (!rng.chance(0.006 * (0.4 + old + blood + will(p, t).generosity) * (mother ? 2.5 : 1) * (f.form === 'parole' ? 1.5 : 1))) return false;
   const first = !p.monuments.some((m) => m.kind === 'monastere');
   const place = t.city || t.name;
   const why = mother
