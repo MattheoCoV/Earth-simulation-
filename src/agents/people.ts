@@ -42,6 +42,8 @@ import { ELDER, grandmother, yearlyRisk } from '../society/lifespan';
 import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, pipedWater, waterView } from '../society/water';
 import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
+import { dailyPlough, freshPlough } from '../society/plough';
+import { type Custom, type Rank, dailyCrown, freshCrown, monthlyCustom } from '../society/crown';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
 import { type Kit, dailyArms, freshArms } from '../society/arms';
 import { type Feud, freshFeuds } from '../society/feuds';
@@ -366,6 +368,18 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   millTold: boolean;
   millDry: number;
   unions: Union[];
+  /** Rang, héritage de la couronne, trahisons (voir society/crown.ts). */
+  rank: Rank;
+  rankTold: string;
+  crowned: number;
+  custom: Custom;
+  splits: number;
+  lapsed: boolean;
+  felon: number;
+  felonAt: number;
+  /** La terre d'ici, vue par un laboureur (voir society/plough.ts) : lourde, et arrosée l'été (0..1). */
+  heavy: number;
+  summer: number;
   wedAt: Record<number, number>;
   ruler: number;
   dynasty: number;
@@ -1156,6 +1170,7 @@ export function updatePeople(
     dailyStore(people, chronicle, tick, Math.floor(day));
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyHerd(people, world, climate, rng, chronicle, tick);
+    dailyPlough(people, world, Math.floor(day));
     dailyMills(people, world, climate, chronicle, tick, Math.floor(day));
     dailyWater(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyForest(people, world, climate, rng, chronicle, tick, Math.floor(day));
@@ -1177,6 +1192,8 @@ export function updatePeople(
     dailyBridges(people, world, rng, chronicle, tick, Math.floor(day));
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
     dailyLords(people, rng, chronicle, tick, Math.floor(day));
+    dailyCrown(people, W, rng, chronicle, tick, Math.floor(day));
+    monthlyCustom(people, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
     dailyGoods(people, world, rng, chronicle, tick, Math.floor(day));
     dailyScholars(people, world, rng, chronicle, tick, Math.floor(day));
@@ -1544,6 +1561,8 @@ export function freshTribeState() {
     ...freshTrades(),
     ...freshRealm(),
     ...freshLords(),
+    ...freshCrown(),
+    ...freshPlough(),
     ...freshFaith(),
     ...freshMonuments(),
     ...freshMills(),
@@ -1742,7 +1761,7 @@ export interface PeopleView {
   bridges: BridgeView[];
 }
 
-const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, lord: '', lineage: 0, kin: 0, franchise: false, lords: false, unions: [], vassals: [], kingdom: false, league: '', roads: [] };
+const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, lord: '', lineage: 0, kin: 0, franchise: false, lords: false, unions: [], vassals: [], kingdom: false, rank: '', custom: 'partage', league: '', roads: [] };
 const NO_SEA: SeaView = { port: 0, ships: 0, harbour: -1, sail: false, lanes: [], mother: -1, colonies: [], power: false };
 
 /** Ce que l'affichage reçoit d'une tribu. */

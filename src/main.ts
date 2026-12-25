@@ -805,6 +805,7 @@ function updateMapModes() {
   const useful: Partial<Record<MapMode, boolean>> = {
     monnaies: tribes.some((t) => t.money.weighed || t.money.coin >= 0),
     religions: faithZones(latest.people.tribes).length > 0,
+    royaumes: tribes.some((t) => t.realm.vassals.length > 0),
     produits: tribes.some((t) => t.goods.made.length > 0),
   };
   const key = JSON.stringify(useful) + mapMode;

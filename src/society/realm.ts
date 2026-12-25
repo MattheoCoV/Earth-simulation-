@@ -10,6 +10,7 @@ import { isFree } from './bondage';
 import { hasLaw } from './laws';
 import { sameFaith } from './faith';
 import { blendDay, breakWord, holdsHostage } from './pacts';
+import type { Custom, Rank } from './crown';
 import { newKing } from './lords';
 import { title, will } from './polity';
 import { honor } from './prestige';
@@ -134,7 +135,8 @@ export const followers = (v: Tribe) => (v.bond === 'province' || v.bond === 'all
 /** Ce que les vassaux fidèles ajoutent à une armée : ils n'envoient qu'une partie des leurs. */
 export function vassalHelp(p: People, t: Tribe): number {
   let s = 0;
-  for (const v of vassalsOf(p, t)) if (v.strain < 0.5) s += followers(v) * strength(p, v);
+  // Un duc vient avec les siens, mais il en garde une bonne part chez lui.
+  for (const v of vassalsOf(p, t)) if (v.strain < 0.5) s += followers(v) * (strength(p, v) + 0.6 * vassalHelp(p, v));
   return s;
 }
 
@@ -187,6 +189,7 @@ export function free(V: Tribe): void {
   V.kin = V.lineage = V.served = 0;
   V.franchise = false;
   V.blend = 0;
+  V.lapsed = false;
 }
 
 /**
@@ -229,6 +232,19 @@ export function conquers(p: People, A: Tribe, B: Tribe, sa: number, sb: number, 
   return sa > 1.2 * sb && rng.chance(0.35 + 0.5 * (1 - will(p, A).generosity));
 }
 
+/** Les vassaux de X entrent en guerre avec lui, puis les vassaux de ceux-là. */
+function follow(p: People, X: Tribe, enemy: Tribe, chronicle: Chronicle, tick: number): void {
+  for (const V of vassalsOf(p, X)) {
+    if (atWar(V, enemy) || sameRealm(p, V, enemy)) continue;
+    if (V.strain < 0.45) {
+      startWar(V, enemy, tick);
+      V.served++;
+      chronicle.add(tick, `La tribu ${V.name} envoie ses guerriers auprès de sa suzeraine, la tribu ${X.name}.`, V.id);
+      follow(p, V, enemy, chronicle, tick);
+    } else remember(X, V, 'lache', -0.3, 'ils n’ont pas répondu à notre appel', tick, 0.8);
+  }
+}
+
 /** Une guerre commence entre A et B : les suzerains protègent (ou non), les vassaux suivent (ou non). */
 export function callRealm(p: People, A: Tribe, B: Tribe, chronicle: Chronicle, tick: number): void {
   for (const [X, enemy] of [[B, A], [A, B]]) {
@@ -247,14 +263,7 @@ export function callRealm(p: People, A: Tribe, B: Tribe, chronicle: Chronicle, t
         chronicle.add(tick, `La tribu ${L.name} laisse sa vassale, la tribu ${X.name}, seule face à la tribu ${enemy.name}.`, L.id);
       }
     }
-    for (const V of vassalsOf(p, X)) {
-      if (atWar(V, enemy) || sameRealm(p, V, enemy)) continue;
-      if (V.strain < 0.45) {
-        startWar(V, enemy, tick);
-        V.served++;
-        chronicle.add(tick, `La tribu ${V.name} envoie ses guerriers auprès de sa suzeraine, la tribu ${X.name}.`, V.id);
-      } else remember(X, V, 'lache', -0.3, 'ils n’ont pas répondu à notre appel', tick, 0.8);
-    }
+    follow(p, X, enemy, chronicle, tick);
   }
 }
 
@@ -268,7 +277,9 @@ export function dailyRealm(p: People, world: World, rng: Rng, chronicle: Chronic
       t.kingdom = false;
       chronicle.add(tick, `Plus aucun village n'obéit à la tribu ${t.name} : ${t.rule === 'chef' ? "son royaume n'est plus qu'un souvenir" : "sa puissance n'est plus qu'un souvenir"}.`, t.id);
     }
-    if (!t.kingdom && (t.city || t.hallKind === 'palais') && vassalsOf(p, t).length >= 2) {
+    // Qui obéit à quelqu'un n'est pas roi, même avec ses propres vassaux : c'est un grand seigneur (voir crown.ts).
+    if (t.overlord >= 0) t.kingdom = false;
+    else if (!t.kingdom && (t.city || t.hallKind === 'palais') && vassalsOf(p, t).length >= 2) {
       t.kingdom = true;
       const chief = leaderOf(p, t);
       chronicle.add(tick, t.rule === 'chef' ? `${chief >= 0 ? cap(chiefName(p, chief)) : 'Son chef'} commande désormais plusieurs villages depuis ${t.city || `la grande maison de la tribu ${t.name}`} : c'est un royaume.` : `${title(p, t)} commande désormais plusieurs villages : c'est une république, et elle a des sujets.`, t.id);
@@ -456,7 +467,9 @@ function empire(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
 function wantsOut(p: People, V: Tribe, L: Tribe, chief: number, tick: number): number {
   // Un suzerain déjà en guerre, ou que d'autres vassaux lâchent, fait moins peur.
   const busy = L.atWar.length ? 0.6 : 1;
-  const ratio = (busy * (strength(p, L) + vassalHelp(p, L) - (V.strain < 0.5 ? 0.4 * strength(p, V) : 0))) / Math.max(1, strength(p, V));
+  // (Un duc compte aussi ses propres vassaux : c'est ce qui le rend dangereux.)
+  const own = strength(p, V) + vassalHelp(p, V);
+  const ratio = (busy * (strength(p, L) + vassalHelp(p, L) - (V.strain < 0.5 ? 0.4 * own : 0))) / Math.max(1, own);
   // On se souvient quelques années d'une défaite, et de ce qu'elle a coûté.
   const fresh = V.bond === 'conquête' ? 0.3 * Math.max(0, 1 - (tick - V.bondSince) / (8 * YEAR)) : 0;
   // Un gouverneur vient de la capitale : il pèse surtout sa propre ambition, plus grande quand la capitale est loin des yeux.
@@ -475,6 +488,8 @@ export function rupture(p: People, V: Tribe, L: Tribe, because: string, rng: Rng
   const why = because || (avgHunger(p, V) > 0.35 ? `les siens ont faim pendant que le grain part chez les autres` : V.bond === 'conquête' ? 'elle n’a jamais accepté sa défaite' : 'ce serment lui coûte plus qu’il ne lui rapporte');
   for (const o of [V, ...others]) {
     free(o);
+    o.felon = L.id;
+    o.felonAt = tick;
     remember(L, o, 'trahison', -0.6, 'ils ont rompu leur serment', tick, 1);
     // Un chef qui ne part pas en guerre tout de suite attend quelques années avant d'exiger de nouveau.
     L.demanded[o.id] = tick - 4 * YEAR;
@@ -687,6 +702,9 @@ export interface RealmView {
   unions: { id: number; names: string }[];
   vassals: number[];
   kingdom: boolean;
+  /** Rang lu dans ses liens, et comment la couronne passe aux enfants (voir crown.ts). */
+  rank: Rank;
+  custom: Custom;
   league: string;
   /** Chemins vers d'autres villages : numéro de la tribu et état (0..1). */
   roads: [number, number][];
@@ -709,6 +727,8 @@ export function realmView(p: People, t: Tribe): RealmView {
     unions: t.unions.map((u) => ({ id: u.with, names: `${p.names[u.a]} et ${p.names[u.b]}` })),
     vassals: vassalsOf(p, t).map((v) => v.id),
     kingdom: t.kingdom,
+    rank: t.rank,
+    custom: t.custom,
     league: t.league,
     roads: Object.entries(t.roads).filter(([id, r]) => r > 0.05 && p.tribes[Number(id)].population > 0).map(([id, r]) => [Number(id), r]),
   };

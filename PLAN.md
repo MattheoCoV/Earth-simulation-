@@ -376,6 +376,24 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
 64. **Des menus plus clairs.** Une carte illustrée pour chaque grand moment, une fiche de tribu en cinq onglets avec portraits, une chronique par année, tous les réglages dans un panneau, un seul bouton pour les cartes (monnaies, religions et produits n'y apparaissent que lorsqu'il y en a). Sur téléphone, le reste passe dans un menu.
 65. **La planète vue de loin.** Mer sans reflets blancs, hauts-fonds adoucis, nuages plus fins et absents des cartes à thème, pluie seulement quand on descend. Une nouvelle planète s'ouvre en entier, puis la caméra rejoint le premier camp.
 
+### Le Moyen Âge (demande de Mat du 25/12)
+
+Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan](https://claude.ai/artifact/YDj3LBicuJGXuRVDBQKTUu). Comme pour l'Antiquité, rien n'est écrit d'avance : le jeu reconnaît les formes quand elles apparaissent.
+
+66. **Rois, ducs et comtes** (`society/crown.ts`). Mat demandait si un royaume pouvait avoir des duchés : oui.
+    - Un roi qui a plus de trois vassaux directs ne peut plus tous les entendre. Il confie ceux d'une région à un seigneur sûr : c'est un duché (deux vassaux ou plus) ou un comté (un vassal, ou une ville). Le roi souffle, mais le duc devient fort, et ses vassaux le suivent d'abord lui. Au XIe siècle, en France, les pouvoirs se sont [émiettés](https://courses.lumenlearning.com/suny-worldhistory/chapter/feudalism/) de cette façon.
+    - Le rang se lit dans les liens et change avec eux. On dit alors le roi, la duchesse, le comte, la dame.
+    - Un seigneur mort sans famille rend sa terre au roi, et l'héritier paie pour la garder ([fief](https://en.wikipedia.org/wiki/Fief)). Qui trahit et perd la guerre perd aussi ses vassaux, comme Jean d'Angleterre perdit la Normandie en [1204](https://en.wikipedia.org/wiki/Crown_lands_of_France).
+    - Les enfants d'un roi se partagent d'abord son royaume, comme à [Verdun en 843](https://en.wikipedia.org/wiki/Treaty_of_Verdun). Une famille qui s'en souvient finit par tout laisser à un seul. Les autres reçoivent une terre ([apanage](https://en.wikipedia.org/wiki/Appanage)), ou prennent les armes avec un seigneur mécontent.
+    - Une cité où l'on vote n'a ni duc ni roi : elle peut entrer dans le Moyen Âge à sa façon.
+67. **Labourer autrement** (`society/plough.ts`).
+    - La charrue lourde retourne les terres humides, et n'apporte rien ailleurs. Au Danemark, les pays d'argile se sont couverts de villes [après l'an mil](https://ideas.repec.org/p/hes/wpaper/0070.html). Il faut du fer et des bœufs.
+    - Le [collier d'épaule](https://en.wikipedia.org/wiki/Horse_collar) laisse le cheval tirer sans s'étrangler. Les [trois champs](https://en.wikipedia.org/wiki/Three-field_system) ne marchent que là où il pleut l'été.
+    - L'âge « Moyen Âge » demande le fer, deux savoirs de la terre ou de l'eau, et une terre tenue par serment (ou une cité sans chef qui en commande d'autres). L'ampleur des récoltes est un choix du jeu.
+    - À voir : la carte « Royaumes » (une couleur par royaume, une nuance par grand vassal), et dans la fiche d'une tribu son rang, ses grands vassaux et la façon dont la couronne se transmet.
+
+À suivre : 68 châteaux et chevaliers, 69 armes nouvelles, 70 villes, guildes et foires, 71 foi et savoir, 72 vie et mentalités, 73 grandes crises, 74 assemblées et poudre.
+
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 
 ### L'aspect : 32 ou 64 bits, et une architecture par culture (Mat, 22/12)

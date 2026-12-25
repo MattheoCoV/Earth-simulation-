@@ -23,6 +23,7 @@ import type { Ore } from '../society/ores';
 import { type Need, PRESSING } from '../society/needs';
 import { ARTS } from '../society/scholars';
 import { LAWS, type LawKind } from '../society/laws';
+import { rankTitle } from '../society/crown';
 import { leaderTitle } from '../society/polity';
 import { elide } from '../core/french';
 import { tickToDate } from '../core/time';
@@ -216,7 +217,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 const LINES: Partial<Record<Tab, RegExp>> = {
   apercu: /^(Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
   village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Ses hameaux|Son hameau|Possède|Métiers|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
-  gens: /^(Guidée par|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Croyances|Un seul peuple \?)$/,
+  gens: /^(Guidée par|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Croyances|Un seul peuple \?)$/,
 };
 const tabOf = (label: string): Tab => (Object.entries(LINES) as [Tab, RegExp][]).find(([, re]) => re.test(label))?.[0] ?? 'monde';
 
@@ -269,7 +270,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const rows: [string, string][] = [];
   const g = t.polity;
   const she = v.sex[v.id.indexOf(v.leaders[id])] === 0;
-  if (t.chief) rows.push([g.rule === 'chef' ? 'Guidée par' : cap(leaderTitle(g.rule, !she)), v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
+  if (t.chief) rows.push([g.rule === 'chef' && !t.realm.rank ? 'Guidée par' : cap(leaderTitle(g.rule, !she, t.realm.rank)), v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
   if (g.rule === 'conseil') rows.push(['Qui décide', `Un conseil de ${g.seats} personnes, les plus écoutées de la cité`]);
   if (g.rule === 'citoyens') rows.push(['Qui décide', `Ses ${g.citizens} citoyens, qui se réunissent tous les neuf jours et élisent un magistrat pour un an${g.captives ? '. Les captifs n’ont pas de voix' : ''}`]);
   if (g.laws.length) rows.push([g.laws.length > 1 ? 'Ses lois' : 'Sa loi', `<ul class="laws">${g.laws.map((l) => `<li>${cap(LAWS[l.kind as LawKind].short)} <span class="sub">(an ${tickToDate(l.tick).year}, ${escapeHtml(l.by)})</span></li>`).join('')}</ul>`]);
@@ -373,6 +374,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (q.broken > 0.1) rows.push(['Sa parole', q.broken > 0.5 ? 'Plus personne ne s’y fie : elle a trahi ses alliés' : 'On s’en méfie un peu : elle n’a pas toujours tenu ses promesses']);
   if (r.unions.length) rows.push([r.unions.length > 1 ? 'Ses mariages' : 'Un mariage', listFr(r.unions.map((u) => `${u.names} (avec la tribu ${nameOf(u.id)})`))]);
   if (r.vassals.length) rows.push([r.empire ? `Empire de ${r.empire}` : r.kingdom && g.rule === 'chef' ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(nameOf))}, qui ${r.vassals.every((k) => ['fief', 'alliance'].includes(v.tribes[k].realm.bond)) ? `lui ${r.vassals.length > 1 ? 'envoient' : 'envoie'} des guerriers` : `lui ${r.vassals.length > 1 ? 'versent' : 'verse'} un tribut`}${r.relays ? '. Des relais portent ses ordres' : ''}`]);
+  const dukes = r.vassals.filter((k) => ['duché', 'comté'].includes(v.tribes[k].realm.rank));
+  if (dukes.length) rows.push(['Ses grands vassaux', `<ul class="laws">${dukes.map((k) => `<li>${rankTitle(v.tribes[k].realm.rank, nameOf(k))}${v.tribes[k].realm.vassals.length ? ` <span class="sub">(qui tient ${listFr(v.tribes[k].realm.vassals.map(nameOf))})</span>` : ''}</li>`).join('')}</ul>`]);
+  if (r.rank === 'royaume') rows.push(['La couronne', r.custom === 'aîné' ? 'Elle passe entière à un seul enfant' : 'Les enfants du roi se la partagent']);
   if (r.league) rows.push(['Sa ligue', `Ligue de ${r.league}, avec ${listFr(v.tribes.filter((o) => o.id !== id && o.population && o.realm.league === r.league).map((o) => o.name))}`]);
   const partners = v.tribes.filter((o) => o.id !== id && o.population && (t.sea.lanes.some(([k, u]) => k === o.id && u >= SEA_LANE) || o.sea.lanes.some(([k, u]) => k === id && u >= SEA_LANE)));
   if (partners.length) rows.push(['Par la mer', `Ses navires et ceux de ${listFr(partners.map((o) => o.name))} vont et viennent`]);
@@ -487,7 +491,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>${elide(t.city || `Tribu ${t.name}`)}</h2>
-    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.realm.empire ? ' · un empire' : t.realm.kingdom ? (r.lords ? ' · un royaume de seigneurs' : g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · cité de la tribu ${t.name}`) : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
+    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.realm.empire ? ' · un empire' : t.realm.kingdom ? (r.rank === 'royaume' ? ' · un royaume de seigneurs' : g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : r.rank && r.rank !== 'royaume' ? ` · ${r.rank === 'seigneurie' ? 'une' : 'un'} ${r.rank}` : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · cité de la tribu ${t.name}`) : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
     ${
       t.population
         ? `<div class="acts">
@@ -604,6 +608,7 @@ export function renderLegend(): string {
       ${row(icon('mountain', 16), 'Paysage : la planète telle qu’elle est.')}
       ${row(icon('flag', 16), 'Territoires : qui tient quelles terres.')}
       ${row(icon('handshake', 16), 'Diplomatie : guerres, alliances, amitiés et méfiances. Touchez une tribu pour voir le monde à travers elle.')}
+      ${row(icon('crown', 16), 'Royaumes : une couleur par royaume, une nuance pour chaque duc ou seigneur et ceux qui lui ont juré.')}
       ${row(icon('amphora', 16), 'Produits : le vin, l’ambre, l’ivoire ou les étoffes, et leur chemin de marché en marché. Une tribu est plus claire quand la vie y est plus douce.')}
       ${row(icon('pickaxe', 16), 'Ressources : où se trouvent le cuivre, l’étain, le fer et le sel. Qui n’en a pas doit en échanger, fonder un hameau de mineurs, ou se battre.')}
       ${row(icon('milestone', 16), 'Âges : plus c’est clair, plus la tribu est avancée.')}

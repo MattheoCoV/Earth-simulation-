@@ -9,6 +9,7 @@ import { describeTraits } from './personality';
 import type { Invention } from './invention-ids';
 import { isBound } from '../society/bondage';
 import { haul } from '../society/mills';
+import { ploughing } from '../society/plough';
 import { grainLoss, takeLevy } from '../society/trades';
 import { villagePlan } from '../render/village';
 import { waterways } from '../world/waterways';
@@ -35,12 +36,12 @@ const FIELD_PER_PERSON = 0.6;
 export const FIELD_LAND = 90;
 
 /**
- * De quoi travailler la terre, 0..1 : des haches polies pour défricher, des bêtes dont le fumier l'enrichit,
+ * De quoi travailler la terre, 0..1 dans l'Antiquité, jusqu'à 2 environ avec la charrue, le collier et les trois champs : des haches polies pour défricher, des bêtes dont le fumier l'enrichit,
  * du métal pour l'ouvrir (le fer, dont on peut faire des socs pour tous, mieux que les autres), un calendrier pour semer au bon moment.
  */
 export function tillage(t: Tribe): number {
   const has = (s: Invention) => t.found.includes(s);
-  return 0.2 + (has('polish') ? 0.25 : 0) + (t.herd >= 4 ? 0.2 : 0) + (has('iron') ? 0.3 : has('copper') || has('bronze') ? 0.2 : 0) + (has('count') ? 0.15 : 0);
+  return 0.2 + (has('polish') ? 0.25 : 0) + (t.herd >= 4 ? 0.2 : 0) + (has('iron') ? 0.3 : has('copper') || has('bronze') ? 0.2 : 0) + (has('count') ? 0.15 : 0) + ploughing(t);
 }
 
 /** Ce que la tribu peut semer en tout : un village bien équipé cultive bien plus grand, et plus loin s'il a des charrettes pour rentrer la récolte. */

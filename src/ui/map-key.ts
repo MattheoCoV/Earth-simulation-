@@ -1,6 +1,6 @@
 import type { TribeView } from '../agents/people';
 import { elide } from '../core/french';
-import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, faithZones, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
+import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, crownColorOf, crowns, faithZones, realmTitle, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
 import { oreSign } from '../render/ores';
 import { GOOD_COLOR, GOOD_NAMES, traded } from '../render/trade';
 import type { Good } from '../society/goods';
@@ -60,6 +60,15 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
     const rows = zones.slice(0, 8).map((z) => `<li>${sw(z.from.color)}${cap(elide(escapeHtml(z.name)))}<b>${z.users}</b></li>`);
     rows.push(`<li class="${others ? '' : 'none'}">${sw(BARTER_COLOR)}Les esprits de chacun<b>${others || ''}</b></li>`);
     return `<h2>Religions</h2><ul>${rows.join('')}</ul><p>${zones.length ? 'Chaque couleur est celle de la tribu où cette religion est née.' : 'Aucun esprit n’a encore de prêtres ni de temple à lui.'}</p>${acts}`;
+  }
+  if (mode === 'royaumes') {
+    const list = crowns(tribes);
+    const rows = list.slice(0, 5).flatMap(({ top, size, great }) => [
+      `<li>${sw(top.color)}${escapeHtml(realmTitle(top))}<b>${size}</b></li>`,
+      ...great.slice(0, 4).map((v) => `<li class="under">${sw(crownColorOf(tribes, v))}${escapeHtml(realmTitle(v))}${v.realm.vassals.length ? `<b>${v.realm.vassals.length + 1}</b>` : ''}</li>`),
+      ...(great.length > 4 ? [`<li class="under none">et ${great.length > 5 ? `${great.length - 4} autres` : 'un autre'}</li>`] : []),
+    ]);
+    return `<h2>Royaumes</h2><ul>${rows.join('')}</ul><p>${list.length ? 'Chaque royaume a sa couleur, et ses grands vassaux des nuances. Les nombres comptent les villages.' : 'Aucun village n’obéit encore à un autre.'}</p>${acts}`;
   }
   if (mode === 'produits') {
     const arrow = (g: Good) => `<svg width="26" height="8" aria-hidden="true"><path d="M2 4h18" stroke="rgb(${GOOD_COLOR[g].join(',')})" stroke-width="3" stroke-linecap="round"/><path d="M18 0l7 4-7 4z" fill="rgb(${GOOD_COLOR[g].join(',')})"/></svg>`;

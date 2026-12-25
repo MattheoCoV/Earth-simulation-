@@ -1,6 +1,7 @@
 import type { TribeView } from '../agents/people';
 import { elide } from '../core/french';
 import type { TieView } from '../society/diplomacy';
+import { rankTitle } from '../society/crown';
 import type { FaithView } from '../society/faith';
 import { MARKS } from '../society/money';
 import { ORE_NAMES } from '../society/ores';
@@ -10,13 +11,14 @@ import { specialty } from './trade';
  * Les cartes à thème : la même planète, mais le paysage s'efface pour ne montrer qu'une chose.
  * - territoires : qui tient quelles terres, chaque tribu à sa couleur ;
  * - diplomatie : qui est allié, en guerre, ami ou méfiant (tout le monde, ou vu par une seule tribu) ;
- * - ages : où en est chaque tribu, de la pierre taillée à l'Antiquité.
+ * - royaumes : chaque royaume a sa couleur, chacun de ses duchés une nuance ;
+ * - ages : où en est chaque tribu, de la pierre taillée au Moyen Âge.
  * - monnaies : avec quoi l'on paie, et jusqu'où circulent les pièces d'une cité.
  * - religions : le dieu ou la parole que suit chaque village ;
  * - produits : ce que chaque pays fait de mieux, et le chemin que cela parcourt ;
  * - ressources : où dorment le cuivre, l'étain, le fer et le sel, et qui en tire quelque chose.
  */
-export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'ages' | 'monnaies' | 'religions' | 'produits' | 'ressources';
+export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'royaumes' | 'ages' | 'monnaies' | 'religions' | 'produits' | 'ressources';
 export type Status = TieView['status'];
 type Rgb = [number, number, number];
 
@@ -24,6 +26,7 @@ export const MAP_MODES: { id: MapMode; label: string; icon: string }[] = [
   { id: 'normal', label: 'Paysage', icon: 'mountain' },
   { id: 'territoires', label: 'Territoires', icon: 'flag' },
   { id: 'diplomatie', label: 'Diplomatie', icon: 'handshake' },
+  { id: 'royaumes', label: 'Royaumes', icon: 'crown' },
   { id: 'ages', label: 'Âges', icon: 'milestone' },
   { id: 'monnaies', label: 'Monnaies', icon: 'coins' },
   { id: 'religions', label: 'Religions', icon: 'landmark' },
@@ -50,6 +53,7 @@ const PLAIN_COLOR: Rgb = [170, 158, 138];
 
 /** Un seul ton, du sombre au clair : plus c'est clair, plus la tribu est avancée. */
 export const AGE_COLORS: Rgb[] = [
+  [118, 72, 52],
   [142, 86, 56],
   [164, 102, 58],
   [186, 118, 60],
@@ -95,9 +99,28 @@ function realmColor(tribes: TribeView[], t: TribeView): Rgb {
   return top !== t || t.realm?.vassals.length ? top.color : PLAIN_COLOR;
 }
 
+const mix = (c: Rgb, to: Rgb, k: number): Rgb => c.map((v, i) => Math.round(v + (to[i] - v) * k)) as Rgb;
+/** Le domaine du roi garde sa couleur ; chaque grand vassal, avec les siens, en prend une nuance. */
+export function crownColorOf(tribes: TribeView[], t: TribeView): Rgb {
+  let top = t, branch = t;
+  for (let k = 0; k < tribes.length && top.realm.overlord >= 0; k++) (branch = top), (top = tribes[top.realm.overlord]);
+  if (top === t) return t.realm.vassals.length ? t.color : PLAIN_COLOR;
+  const k = top.realm.vassals.indexOf(branch.id);
+  return mix(top.color, k % 2 ? [255, 250, 240] : [40, 32, 26], 0.22 + 0.14 * (Math.floor(k / 2) % 3));
+}
+
+/** Les royaumes et les empires, le plus grand d'abord, avec leurs grands vassaux. */
+export function crowns(tribes: TribeView[]): { top: TribeView; size: number; great: TribeView[] }[] {
+  const count = (t: TribeView): number => t.realm.vassals.reduce((s, id) => s + count(tribes[id]), 1);
+  return tribes
+    .filter((t) => t.population > 0 && t.realm.overlord < 0 && t.realm.vassals.length)
+    .map((top) => ({ top, size: count(top), great: top.realm.vassals.map((id) => tribes[id]).sort((a, b) => count(b) - count(a)) }))
+    .sort((a, b) => b.size - a.size);
+}
+
 /** « Empire de Brolgat », « Royaume de Nou », ou simplement le nom de la tribu. */
 export const realmTitle = (t: TribeView) =>
-  elide(t.realm?.empire ? `Empire de ${t.realm.empire}` : t.realm?.kingdom ? (t.polity.rule === 'chef' ? `Royaume de ${t.name}` : `République de ${t.city || t.name}`) : t.name);
+  elide(t.realm?.empire ? `Empire de ${t.realm.empire}` : t.realm?.kingdom ? (t.polity.rule === 'chef' ? `Royaume de ${t.name}` : `République de ${t.city || t.name}`) : rankTitle(t.realm?.rank ?? '', t.name));
 
 /** Plus on trouve de belles choses à son marché, plus une tribu est claire. */
 export const comfortColor = (comfort: number): Rgb => {
@@ -115,6 +138,7 @@ export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ag
     if (mode === 'ages') c = AGE_COLORS[Math.min(AGE_COLORS.length - 1, Math.max(0, ages.indexOf(t.age)))];
     else if (mode === 'monnaies') c = t.money.coin >= 0 ? tribes[t.money.coin].color : t.money.weighed ? SILVER_COLOR : BARTER_COLOR;
     else if (mode === 'religions') c = t.faiths[0]?.share >= FAITHFUL ? tribes[t.faiths[0].from].color : BARTER_COLOR;
+    else if (mode === 'royaumes') c = crownColorOf(tribes, t);
     else if (mode === 'produits') c = t.id === focus ? SELF_COLOR : comfortColor(t.goods.comfort);
     else if (mode === 'ressources') c = t.id === focus ? SELF_COLOR : PLAIN_COLOR;
     else if (mode === 'diplomatie') {
@@ -138,6 +162,7 @@ export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t:
       return own ? `${t.name} · ${own}` : t.name;
     };
   if (mode === 'ressources') return (t) => `${t.name}${t.stock.lodes.length ? ` · ${t.stock.lodes.map((o) => ORE_NAMES[o]).join(', ')}` : ''}`;
+  if (mode === 'royaumes') return realmTitle;
   if (mode === 'diplomatie') {
     if (focus < 0) return realmTitle;
     const seen = new Map((tribes[focus]?.ties ?? []).map((t) => [t.id, t.status] as const));

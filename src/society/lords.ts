@@ -7,7 +7,7 @@ import { isVillage, scribes } from './cohesion';
 import { allied, atWar, remember, strength } from './diplomacy';
 import { title, will } from './polity';
 import { honor } from './prestige';
-import { canRule, moveHome, rupture, sameRealm, submit, vassalsOf } from './realm';
+import { canRule, moveHome, realmOf, rupture, sameRealm, submit, vassalsOf } from './realm';
 
 /**
  * Tenir les autres par la famille ou par les armes, plutôt que par le grain.
@@ -87,6 +87,7 @@ export function entrust(V: Tribe, lord: number): void {
   V.lord = lord;
   V.lineage = 1;
   V.kin = 1;
+  V.lapsed = false;
   V.strain = Math.min(V.strain, 0.1);
 }
 
@@ -100,7 +101,7 @@ export function dailyLords(p: People, rng: Rng, chronicle: Chronicle, tick: numb
     if (!isVillage(t)) continue;
     const L = t.overlord >= 0 ? p.tribes[t.overlord] : null;
     // Un village vaincu, ou né du sien : le roi s'y sent chez lui.
-    if (L && (t.bond === 'conquête' || (t.bond === 'serment' && t.stem === L.id))) grant(p, t, L, rng, chronicle, tick);
+    if (L && (t.bond === 'conquête' || (t.bond === 'serment' && (t.stem === L.id || t.lapsed)))) grant(p, t, L, rng, chronicle, tick);
     if (!L) cousins(p, t, rng, chronicle, tick);
     if (L && t.bond === 'alliance') vote(p, t, L, rng, chronicle, tick);
     if (t.rule === 'chef') wedding(p, t, rng, chronicle, tick);
@@ -109,7 +110,7 @@ export function dailyLords(p: People, rng: Rng, chronicle: Chronicle, tick: numb
 }
 
 /** Un roi a-t-il de quoi donner des villages aux siens ? */
-const reigns = (t: Tribe) => canRule(t) && t.rule === 'chef' && (t.kingdom || t.hallKind === 'palais');
+const reigns = (t: Tribe) => canRule(t) && t.rule === 'chef' && (t.kingdom || t.rank === 'duché' || t.hallKind === 'palais');
 
 /** Un village soumis est confié à quelqu'un de la famille : c'est la façon de gouverner de ceux qui n'écrivent pas. */
 function grant(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
@@ -169,7 +170,8 @@ export function newKing(V: Tribe): void {
 }
 
 function kingdom(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
-  const fiefs = vassalsOf(p, t).filter((v) => v.bond === 'fief');
+  // Les seigneurs d'un duc comptent aussi : ils tiennent leur terre du royaume (voir crown.ts).
+  const fiefs = realmOf(p, t).filter((v) => v !== t && v.bond === 'fief'), direct = fiefs.filter((v) => v.overlord === t.id);
   if (!t.lords) {
     if (fiefs.length < LORDS) return;
     t.lords = true;
@@ -182,7 +184,8 @@ function kingdom(p: People, t: Tribe, chronicle: Chronicle, tick: number): void 
     if (fiefs.length || t.overlord < 0) chronicle.add(tick, `Les seigneurs de la tribu ${t.name} sont devenus maîtres chez eux : ${fiefs.length ? 'un seul vient encore à la cour' : 'plus aucun ne vient à la cour'}.`, t.id);
     return;
   }
-  const strong = fiefs.reduce((a, b) => (strength(p, b) > strength(p, a) ? b : a));
+  if (!direct.length) return;
+  const strong = direct.reduce((a, b) => (strength(p, b) > strength(p, a) ? b : a));
   if (t.hollow || strong.kin > 0.45 || strength(p, strong) < strength(p, t)) return;
   t.hollow = true;
   chronicle.add(tick, `La tribu ${strong.name} a maintenant plus de guerriers que la tribu ${t.name}, dont elle tient son village. On salue encore le roi, mais c'est chez son seigneur que l'on va demander justice.`, strong.id);

@@ -2,6 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import type { Rank } from './crown';
 import { isWise } from './faith';
 import { freshMoney } from './money';
 import { freshBondage, isCaptive, isFree } from './bondage';
@@ -78,13 +79,23 @@ export function shake(t: Tribe, amount: number): void {
   t.crisis = Math.min(1, t.crisis + amount);
 }
 
+/** Comment on appelle la personne qui mène, selon le rang de sa terre. */
+const RANK_WORDS: Record<Rank, [string, string]> = {
+  '': ['le chef', 'la cheffe'],
+  seigneurie: ['le seigneur', 'la dame'],
+  comté: ['le comte', 'la comtesse'],
+  duché: ['le duc', 'la duchesse'],
+  royaume: ['le roi', 'la reine'],
+};
+
 /** « le chef Oum de la tribu Bral », « le conseil de Brolgat », « l'assemblée de Brolgat ». */
 export function head(p: People, t: Tribe, place = true): string {
   const c = leaderOf(p, t);
   const of = place ? (t.city && t.rule !== 'chef' ? ` de ${t.city}` : ` de la tribu ${t.name}`) : '';
   if (t.rule === 'conseil') return `le conseil${of}`;
   if (t.rule === 'citoyens') return `l'assemblée${of}`;
-  return c < 0 ? `le chef${of}` : `${p.sex[c] ? 'le chef' : 'la cheffe'} ${p.names[c]}${of}`;
+  const words = RANK_WORDS[t.rank];
+  return c < 0 ? `${words[0]}${of}` : `${words[p.sex[c] ? 0 : 1]} ${p.names[c]}${of}`;
 }
 export const title = (p: People, t: Tribe) => {
   const s = head(p, t);
@@ -92,8 +103,8 @@ export const title = (p: People, t: Tribe) => {
 };
 
 /** Le titre de la personne qui mène la tribu, pour sa fiche. */
-export const leaderTitle = (rule: Rule, male: boolean) =>
-  rule === 'conseil' ? (male ? 'premier du conseil' : 'première du conseil') : rule === 'citoyens' ? (male ? 'magistrat élu' : 'magistrate élue') : male ? 'chef de la tribu' : 'cheffe de la tribu';
+export const leaderTitle = (rule: Rule, male: boolean, rank: Rank = '') =>
+  rule === 'conseil' ? (male ? 'premier du conseil' : 'première du conseil') : rule === 'citoyens' ? (male ? 'magistrat élu' : 'magistrate élue') : rank ? RANK_WORDS[rank][male ? 0 : 1].replace(/^l[ea] /, '') : male ? 'chef de la tribu' : 'cheffe de la tribu';
 
 const adults = (p: People, t: Tribe) => (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.tribe[i] === t.id && p.age[i] >= 18 && isFree(p, i));
 

@@ -69,6 +69,7 @@ export const DEEDS: DeedDef[] = [
   { id: 'village', group: 'batir', title: 'Rester', hint: 'Une tribu fonde un village.', icon: 'house', test: first('Village') },
   { id: 'grandvillage', group: 'batir', title: 'Trop de monde pour se connaître', hint: 'Un village dépasse 150 habitants.', icon: 'house', test: some((t) => t.population >= 150) },
   { id: 'moulin', group: 'batir', title: 'L’eau travaille', hint: 'Un moulin tourne au bord d’une rivière.', icon: 'circle-dot', test: some((t) => t.mill >= 0.7) },
+  { id: 'charrue', group: 'batir', title: 'La terre retournée', hint: 'Une charrue lourde ouvre les terres humides.', icon: 'wheat', test: found('plough') },
   { id: 'port', group: 'batir', title: 'Prendre la mer', hint: 'Une tribu a un port et des navires.', icon: 'sailboat', test: some((t) => t.port >= 0.7 && t.ships > 0) },
   { id: 'rempart', group: 'batir', title: 'Derrière le mur', hint: 'Un village s’entoure d’un rempart.', icon: 'shield', test: some((t) => t.wall >= 0.7) },
   { id: 'cite', group: 'batir', title: 'La cité', hint: 'Un village devient une cité.', icon: 'landmark', test: some((t) => t.city !== '') },
@@ -83,6 +84,7 @@ export const DEEDS: DeedDef[] = [
   { id: 'loi', group: 'monde', title: 'Écrit pour tous', hint: 'Une cité grave sa première loi.', icon: 'scale', test: some((t) => t.laws.length > 0) },
   { id: 'monnaie', group: 'monde', title: 'Ça se compte', hint: 'Une cité frappe sa monnaie.', icon: 'coins', test: some((t) => t.coin === t.id) },
   { id: 'royaume', group: 'monde', title: 'Une couronne', hint: 'Un royaume réunit plusieurs villages.', icon: 'crown', test: some((t) => t.kingdom) },
+  { id: 'duche', group: 'monde', title: 'Le vassal du roi', hint: 'Un duc reçoit le serment d’autres seigneurs.', icon: 'crown', test: some((t) => t.rank === 'duché') },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

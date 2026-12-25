@@ -76,6 +76,8 @@ const coast = (c: Ctx) => {
 const POTTER = 2, SMITH = 3, SAILOR = 7;
 const metal = (c: Ctx) => c.tribe.found.includes('copper') || c.tribe.found.includes('bronze') || c.tribe.found.includes('iron');
 const knownHere = (c: Ctx, s: Invention) => c.tribe.found.includes(s);
+/** Une cité, ou des gens qui écrivent : assez de monde et de loisir pour changer une façon de labourer vieille de mille ans. */
+const learned = (c: Ctx) => (c.tribe.city || knownHere(c, 'writing') ? 1 : 0.05);
 /** Un métier du feu (potier ou artisan), ou quelqu'un qui n'a pas de métier et fait un peu de tout. Voir Job dans trades.ts. */
 const atKiln = (c: Ctx) => c.p.job[c.i] === 0 || c.p.job[c.i] === 2 || c.p.job[c.i] === 3;
 
@@ -522,6 +524,45 @@ export const INVENTIONS: Def[] = [
     first: (w, t) => `Après le feu, dans les cendres, il ne reste debout que le four du potier. ${w} aplatit de l'argile, la cuit, et en couvre un toit : la tribu ${t} sait faire des tuiles.`,
     lost: 'cuire des tuiles',
   },
+  {
+    id: 'plough',
+    verb: 'labourer à la charrue lourde',
+    thing: 'des charrues lourdes',
+    // Un soc de fer, des bœufs, et un avant-train que l'on imagine mieux quand on a déjà des roues.
+    needs: ['iron', 'sow'],
+    during: ['Sow', 'Work'],
+    where: (c) => (c.tribe.herd >= 6 && c.tribe.population >= 80 ? c.tribe.heavy : 0) * (knownHere(c, 'wheel') ? 1 : 0.2) * learned(c),
+    rate: 1.2e-05,
+    deed: 'a retourné la terre lourde',
+    first: (w, t) => `La terre d'ici colle au soc et se referme derrière. ${w} forge une lame qui coupe, une planche qui retourne, et pose le tout sur des roues : la tribu ${t} laboure enfin ses terres lourdes.`,
+    lost: 'labourer à la charrue lourde',
+  },
+  {
+    id: 'collar',
+    verb: 'atteler un cheval au collier',
+    thing: 'des colliers d’épaule pour les chevaux',
+    needs: ['horse', 'cord'],
+    during: ['Tend', 'Work'],
+    // Il faut avoir vu un cheval s'étrangler dans un harnais fait pour les bœufs.
+    where: (c) => (c.tribe.horses >= 4 && isVillage(c.tribe) ? 1 : 0) * (knownHere(c, 'wheel') || knownHere(c, 'plough') ? 1 : 0) * (knownHere(c, 'weave') ? 1 : 0.4) * learned(c),
+    rate: 5e-06,
+    deed: 'a mis un collier au premier cheval de trait',
+    first: (w, t) => `Le cheval s'étrangle dès qu'il tire. ${w} rembourre un cadre de bois et le pose sur ses épaules : dans la tribu ${t}, un cheval fait maintenant plus vite le travail des bœufs.`,
+    lost: 'atteler un cheval au collier',
+  },
+  {
+    id: 'rotation',
+    verb: 'tourner sur trois champs',
+    thing: 'la rotation sur trois champs',
+    needs: ['sow'],
+    during: ['Sow'],
+    // Des pluies d'été pour les pois et l'avoine, des années comptées, et assez de monde pour que la terre au repos fasse envie.
+    where: (c) => (c.tribe.population >= 100 && knownHere(c, 'count') && knownHere(c, 'iron') ? c.tribe.summer * Math.min(1, c.tribe.population / Math.max(1, c.tribe.capacity)) * learned(c) : 0),
+    rate: 8e-06,
+    deed: 'a partagé la terre en trois',
+    first: (w, t) => `La moitié des champs dort chaque année. ${w} propose de couper la terre en trois : du blé, puis des pois et de l'avoine, puis du repos. La tribu ${t} récolte plus sans défricher.`,
+    lost: 'tourner sur trois champs',
+  },
 ];
 
 const BY_ID = new Map(INVENTIONS.map((d) => [d.id, d]));
@@ -629,7 +670,7 @@ export function mourn(p: People, dead: number, tribe: Tribe, rng: Rng, chronicle
 }
 
 /**
- * Les âges de la préhistoire, puis l'Antiquité (une ville et l'écriture, avec ou sans métal).
+ * Les âges de la préhistoire, puis l'Antiquité (une ville et l'écriture, avec ou sans métal) et le Moyen Âge (une terre mieux travaillée, tenue par serment).
  * Chaque âge a ses conditions ; une tribu peut en sauter un (on cultive sans avoir connu l'arc),
  * et redescendre si elle perd ses savoirs.
  */
@@ -708,6 +749,16 @@ export const AGE_STEPS: AgeStep[] = [
       ['l’écriture', has('writing')],
     ],
     text: (t) => `Une cité et des signes sur l'argile : la tribu ${t} entre dans l'Antiquité. Ce qu'elle compte, promet et décide peut maintenant durer plus longtemps que ceux qui l'ont vécu.`,
+  },
+  {
+    // Ni une date ni une arme : une terre mieux travaillée, et un pouvoir qui passe par des serments (ou une cité qui s'en passe).
+    name: 'Moyen Âge',
+    needs: [
+      ['le fer', has('iron')],
+      ['deux savoirs parmi la charrue lourde, le collier d’épaule, les trois champs et le moulin à eau', (t) => countOf(['plough', 'collar', 'rotation', 'watermill'])(t) >= 2],
+      ['une terre tenue par serment (seigneurie, comté, duché ou royaume de seigneurs), ou une cité sans chef qui commande à d’autres villages', (t) => t.rank !== '' || (t.kingdom && t.rule !== 'chef')],
+    ],
+    text: (t) => `La charrue ou le moulin nourrissent plus de monde, et chacun tient sa place d'un serment ou d'une charte : la tribu ${t} entre dans le Moyen Âge.`,
   },
 ];
 

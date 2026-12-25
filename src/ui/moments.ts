@@ -10,12 +10,13 @@ export interface MomentKind {
   weight: number;
 }
 const KINDS: [RegExp, MomentKind][] = [
-  [/c'est l'empire|s'est effondré|c'est un royaume|achève .+(merveille|bâti de tel)/, { icon: 'crown', tone: '', weight: 9 }],
+  [/c'est l'empire|s'est effondré|c'est un royaume|se partagent le royaume|achève .+(merveille|bâti de tel)/, { icon: 'crown', tone: '', weight: 9 }],
   [/est devenu une cité|invente l'écriture/, { icon: 'landmark', tone: '', weight: 9 }],
-  [/entre dans (un nouvel âge|le (Paléo|Méso|Néo|Chalco)|l'âge du bronze|l'Antiquité)/, { icon: 'milestone', tone: '', weight: 8 }],
+  [/entre dans (un nouvel âge|le (Paléo|Méso|Néo|Chalco)|l'âge du bronze|l'Antiquité|le Moyen Âge)/, { icon: 'milestone', tone: '', weight: 8 }],
   [/a disparu\./, { icon: 'skull', tone: 'rude', weight: 8 }],
   [/à la guerre contre|^Bataille |assaut|siège|pille/, { icon: 'swords', tone: 'rude', weight: 7 }],
   [/incendie|en fumée|Le feu s'éteint enfin/, { icon: 'flame', tone: 'rude', weight: 6 }],
+  [/c'est un (duché|comté)|comme (le vrai roi|la vraie reine)/, { icon: 'crown', tone: '', weight: 7 }],
   [/fièvre/, { icon: 'biohazard', tone: 'rude', weight: 5 }],
   [/sécheresse|La pluie revient/, { icon: 'thermometer-sun', tone: 'rude', weight: 4 }],
   [/hiver terrible|grand froid/, { icon: 'thermometer-snowflake', tone: 'rude', weight: 4 }],
