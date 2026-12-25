@@ -62,7 +62,7 @@ export class Welcome {
     this.el.innerHTML = `<div class="sheet">
       <img src="./icones/icone-512.png" alt="" width="150" height="150">
       <h1>Earth simulation</h1>
-      <p>Une planète, quelques tribus, et l’histoire qu’elles se font toutes seules. À quel moment veux-tu arriver ?</p>
+      <p>Une planète, quelques tribus, et l’histoire qu’elles se font toutes seules. À quel moment voulez-vous arriver ?</p>
       <div class="starts">${row('', 'flame', 'Avant le premier feu', 1, 'Une planète neuve et quelques bandes de chasseurs. Personne ne sait ce qui va leur arriver.')}${startRows()}</div>
       <p class="sub">Les autres planètes ont déjà vécu, sans que personne y touche. On peut en changer à tout moment avec le bouton Planètes.</p>
     </div>`;

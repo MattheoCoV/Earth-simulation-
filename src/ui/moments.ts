@@ -133,7 +133,7 @@ export class Moments {
 
   /** Une nouvelle de la famille que l'on suit. */
   kin(n: { tick: number; text: string; icon: string; weight: number }): void {
-    this.offer({ icon: n.icon, tone: n.icon === 'skull' ? 'rude' : 'doux', head: `${dateLabel(n.tick)} · Ta famille`, text: escapeHtml(n.text), tribe: -1, weight: n.weight });
+    this.offer({ icon: n.icon, tone: n.icon === 'skull' ? 'rude' : 'doux', head: `${dateLabel(n.tick)} · Votre famille`, text: escapeHtml(n.text), tribe: -1, weight: n.weight });
   }
 
   private offer(c: Card): void {
@@ -148,7 +148,7 @@ export class Moments {
       this.next = null;
       this.shownAt = now;
       this.el.className = `moment ${c.tone}`;
-      this.el.innerHTML = `<span class="sign">${icon(c.icon, 20)}</span><div><p class="head">${c.head}</p><p>${c.text}</p>${c.tribe >= 0 || c.tone === 'page' ? `<button class="see">${c.tribe >= 0 ? 'Aller voir' : 'Ouvrir le carnet'}</button>` : ''}</div><button class="shut" aria-label="Fermer">${icon('x', 16)}</button>`;
+      this.el.innerHTML = `<span class="sign">${icon(c.icon, 20)}</span><div><p class="head">${c.head}</p><p>${c.text.replace(/ ([:;!?»])/g, '\u00a0$1')}</p>${c.tribe >= 0 || c.tone === 'page' ? `<button class="see">${c.tribe >= 0 ? 'Aller voir' : 'Ouvrir le carnet'}</button>` : ''}</div><button class="shut" aria-label="Fermer">${icon('x', 16)}</button>`;
       this.el.hidden = false;
       this.onShow?.(c.icon, c.tone);
       // Redémarre l'entrée en scène.
