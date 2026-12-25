@@ -45,6 +45,7 @@ export interface StockView {
   horsesHome: number;
   horsesAway: number;
   rams: boolean;
+  engines: boolean;
   /** Métal et sel en réserve, gisements à portée, et le métal qui arrête ses forges ('' : aucun). */
   ores: Record<Ore, number>;
   lodes: Ore[];
@@ -54,14 +55,14 @@ export interface StockView {
 export const NO_STOCK: StockView = {
   materials: { wood: { have: 0, goal: 0 }, stone: { have: 0, goal: 0 }, clay: { have: 0, goal: 0 } },
   food: 0, grain: 0, carried: 0, foodDays: 0, grainDays: 0, foodFull: 0, grainFull: 0, jars: 0, hides: 0, clothed: 0, spareTools: 0, equipped: 0, adults: 0,
-  kit: noKit(), kitAway: noKit(), armsHome: 0, armsAway: 0, horsesHome: 0, horsesAway: 0, rams: false, ores: { copper: 0, tin: 0, iron: 0, salt: 0 }, lodes: [], missing: '',
+  kit: noKit(), kitAway: noKit(), armsHome: 0, armsAway: 0, horsesHome: 0, horsesAway: 0, rams: false, engines: false, ores: { copper: 0, tin: 0, iron: 0, salt: 0 }, lodes: [], missing: '',
 };
 
 export function stockView(p: People, t: Tribe): StockView {
   const v: StockView = {
     ...NO_STOCK,
     materials: { wood: { have: t.wood, goal: wanted(t, 'wood') }, stone: { have: t.stone, goal: wanted(t, 'stone') }, clay: { have: t.clay, goal: wanted(t, 'clay') } },
-    food: t.store, grain: t.grain, jars: Math.floor(t.jars), spareTools: Math.floor(t.tools), rams: t.found.includes('ram'),
+    food: t.store, grain: t.grain, jars: Math.floor(t.jars), spareTools: Math.floor(t.tools), rams: t.found.includes('ram'), engines: t.found.includes('trebuchet'),
     kit: { ...t.kit }, kitAway: noKit(), ores: { ...t.ores }, lodes: t.lodes, missing: missingOre(t),
   };
   for (const i of p.members[t.id] ?? []) {

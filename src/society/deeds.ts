@@ -88,6 +88,8 @@ export const DEEDS: DeedDef[] = [
   { id: 'royaume', group: 'monde', title: 'Une couronne', hint: 'Un royaume réunit plusieurs villages.', icon: 'crown', test: some((t) => t.kingdom) },
   { id: 'duche', group: 'monde', title: 'Le vassal du roi', hint: 'Un duc reçoit le serment d’autres seigneurs.', icon: 'crown', test: some((t) => t.rank === 'duché') },
   { id: 'chevalier', group: 'monde', title: 'Une épée au matin', hint: 'Un seigneur fait un chevalier.', icon: 'swords', test: person((p, i) => p.job[i] === 12) },
+  { id: 'arbalete', group: 'monde', title: 'Un mois pour apprendre', hint: 'Des gens à pied s’arment d’arbalètes.', icon: 'target', test: some((t) => t.kit.crossbows >= 4) },
+  { id: 'trebuchet', group: 'monde', title: 'Des pierres dans le ciel', hint: 'Un trébuchet tire sur un rempart.', icon: 'swords', test: (s) => s.people.armies.find((a) => a.engine)?.tribe ?? null },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

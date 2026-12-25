@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
-import type { CampThing } from '../render/armies';
-import { Gear } from '../society/war';
+import { slinging, THROW, type CampThing } from '../render/armies';
+import { Gear, facingOf } from '../society/war';
 import { Batch, merge, tint } from './batch';
 import { Heights, hash } from './heights';
 
@@ -25,6 +25,12 @@ export class Armies3D {
   private readonly horseLeg: Batch;
   private readonly tent: Batch;
   private readonly ram: Batch;
+  private readonly frame: Batch;
+  private readonly beam: Batch;
+  private readonly crate: Batch;
+  private readonly stone: Batch;
+  private readonly crossbow: Batch;
+  private readonly pike: Batch;
   private readonly block: Batch;
   private readonly hearth: Batch;
   private readonly flame: Batch;
@@ -71,9 +77,23 @@ export class Armies3D {
     ram.push(tint(new THREE.CylinderGeometry(0.02, 0.36, 0.22, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.9).translate(0, 0.72, 0), 142, 112, 78));
     this.ram = part(merge(ram), 32);
     this.block = part(cartShape(), 60);
+    // Un trébuchet de hauteur 1 : deux chevalets, un long bras qui tourne, une caisse de terre, une pierre.
+    const frame: THREE.BufferGeometry[] = [];
+    for (const x of [-0.17, 0.17]) {
+      frame.push(box(0.07, 0.07, 1.25, x, 0.04, 0, [92, 66, 40]));
+      for (const s of [-1, 1]) frame.push(tint(new THREE.BoxGeometry(0.055, 0.9, 0.055).translate(0, 0.45, 0).rotateX(-s * 0.46).translate(x, 0.02, s * 0.38), 128, 94, 58));
+      frame.push(box(0.045, 0.045, 0.42, x, 0.42, 0, [112, 80, 48]));
+    }
+    frame.push(tint(new THREE.CylinderGeometry(0.03, 0.03, 0.46, 6).rotateZ(Math.PI / 2).translate(0, 0.8, 0), 70, 60, 52), box(0.4, 0.05, 0.05, 0, 0.05, 0.55, [92, 66, 40]), box(0.4, 0.05, 0.05, 0, 0.05, -0.55, [92, 66, 40]));
+    this.frame = part(merge(frame), 24);
+    this.beam = part(merge([box(0.06, 0.07, 1.16, 0, 0, 0.32, [164, 126, 80]), box(0.075, 0.085, 0.06, 0, 0, 0.5, [70, 60, 52])]), 24);
+    this.crate = part(merge([box(0.22, 0.24, 0.24, 0, -0.17, 0, [116, 84, 52]), box(0.2, 0.03, 0.22, 0, -0.045, 0, [96, 76, 52])]), 24);
+    this.stone = part(tint(new THREE.IcosahedronGeometry(0.06, 0), 136, 132, 126), 24);
+    this.crossbow = part(merge([box(0.045, 0.05, 0.5, 0, 0, 0.12, [116, 82, 48]), tint(new THREE.TorusGeometry(0.24, 0.02, 4, 7, Math.PI * 0.7).rotateX(Math.PI / 2).rotateY(-Math.PI * 0.35 + Math.PI / 2 - Math.PI / 2).translate(0, 0, 0.1), 150, 150, 156), box(0.42, 0.008, 0.008, 0, 0.02, 0.2, [232, 222, 200])]), 800);
+    this.pike = part(merge([tint(new THREE.CylinderGeometry(0.02, 0.026, 2.7, 5).translate(0, 0.75, 0), 132, 96, 58), tint(new THREE.ConeGeometry(0.045, 0.22, 4).translate(0, 2.2, 0), 206, 204, 200)]), 1500);
     this.hearth = part(merge([0, 1, 2, 3, 4, 5].map((k) => tint(new THREE.IcosahedronGeometry(0.05, 0).translate(Math.cos(k * 1.05) * 0.16, 0.02, Math.sin(k * 1.05) * 0.16), 128, 122, 114))), 100);
     this.flame = new Batch(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 200);
-    this.batches = [this.spear, this.shield, this.helmet, this.heaume, this.ecu, this.housse, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.block, this.hearth, this.flame];
+    this.batches = [this.spear, this.shield, this.helmet, this.heaume, this.ecu, this.housse, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.frame, this.beam, this.crate, this.stone, this.crossbow, this.pike, this.block, this.hearth, this.flame];
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
@@ -93,7 +113,14 @@ export class Armies3D {
     const { m, t, r } = this;
     if (work === null) m.copy(torso).multiply(t.makeTranslation(0.23, 0.1, 0.16));
     else m.copy(torso).multiply(t.makeTranslation(0.2, 0.26, 0.15 + work * 0.14)).multiply(r.makeRotationX(1.3));
-    if (gear & Gear.Bow) this.bow.add(m.copy(torso).multiply(t.makeTranslation(-0.17, 0.3, 0.46)));
+    if (gear & Gear.Crossbow) {
+      const load = work !== null && Math.sin(time * 0.0042 + id) < 0;
+      this.crossbow.add(m.copy(torso).multiply(t.makeTranslation(0.05, load ? 0.05 : 0.33, 0.3)).multiply(r.makeRotationX(load ? 1.45 : work === null ? 0.5 : 0)));
+    } else if (gear & Gear.Pike) {
+      // Basse face aux chevaux, le talon en terre ; droite sinon.
+      const brace = facingOf(gear) !== null ? 1.12 - 0.22 * hash(id, 12) + (work ?? 0) * 0.04 : 0;
+      this.pike.add(m.copy(torso).multiply(t.makeTranslation(0.2, 0.08, 0.16)).multiply(r.makeRotationX(brace)));
+    } else if (gear & Gear.Bow) this.bow.add(m.copy(torso).multiply(t.makeTranslation(-0.17, 0.3, 0.46)));
     else this.spear.add(m);
     if (gear & Gear.Shield) {
       m.copy(torso).multiply(t.makeTranslation(-0.13, 0.16, 0.21));
@@ -144,7 +171,17 @@ export class Armies3D {
         const c = tribes[o.tribe].color;
         this.tent.add(this.m.compose(p, q, s), 205 + c[0] * 0.2, 190 + c[1] * 0.2, 155 + c[2] * 0.2);
       } else if (o.kind === 'bélier') this.ram.add(this.m.compose(p, q, s.setScalar(0.11)));
-      else if (o.kind === 'barricade') this.block.add(this.m.compose(p, q, s.setScalar(0.07)));
+      else if (o.kind === 'trébuchet') {
+        const S = 0.17, { arm, stone } = slinging(time, o.seed), { m, t, r } = this;
+        const base = new THREE.Matrix4().compose(p, q, s.setScalar(S));
+        this.frame.add(base);
+        // Le bras pointe vers l'arrière et le bas quand il est couché, vers le haut et l'avant quand il est dressé.
+        const a = Math.PI * (1.17 - 0.75 * arm);
+        this.beam.add(m.copy(base).multiply(t.makeTranslation(0, 0.8, 0)).multiply(r.makeRotationX(-a)));
+        this.crate.add(m.copy(base).multiply(t.makeTranslation(0, 0.8 - Math.sin(a) * 0.24, -Math.cos(a) * 0.24)));
+        if (stone >= 0) this.stone.add(m.copy(base).multiply(t.makeTranslation(0, (4 * stone * (1 - stone) * 0.16) / S + (1 - stone) * 1.6, (stone * THROW) / S)));
+        else if (arm < 0.6) this.stone.add(m.copy(base).multiply(t.makeTranslation(0, Math.max(0.05, 0.8 + Math.sin(a) * 0.86 - 0.1), Math.cos(a) * 0.86 + 0.25)));
+      } else if (o.kind === 'barricade') this.block.add(this.m.compose(p, q, s.setScalar(0.07)));
       else {
         this.hearth.add(this.m.compose(p, q, s.setScalar(0.07)));
         const f = 0.85 + 0.15 * Math.sin(time * 0.02 + o.seed);

@@ -637,7 +637,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const action = v.action[k] as Action;
   // Devant l'assemblée, celui qui parle est debout.
   const pose = (action === Action.Assemble && speed <= 0.002 && v.leaders[v.tribe[k]] === id) || (action === Action.Work && v.gear[k] & Gear.Mounted && speed <= 0.002) ? 'stand' : poseOf(action, speed);
-  const gear = v.gear[k], knight = (gear & Gear.Knight) > 0;
+  const gear = v.gear[k], knight = (gear & Gear.Knight) > 0, mail = (gear & (Gear.Knight | Gear.Mail)) > 0;
   const facing = (action !== Action.Fight && speed > CHARGE ? 0 : sideOf(gear)) || (s.vx[k] < -0.0005 ? -1 : s.vx[k] > 0.0005 ? 1 : hash(id, 1) < 0.5 ? -1 : 1);
   const skin = SKIN[(hash(id, 2) * SKIN.length) | 0];
   const skinCss = rgb(skin);
@@ -715,7 +715,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const headX = shoulderX + facing * lean * H * 0.12, headY = shoulderY - H * 0.16;
 
   // Jambes.
-  ctx.strokeStyle = knight ? 'rgb(128,130,136)' : rgb(skin.map((c) => c - 30) as [number, number, number]);
+  ctx.strokeStyle = mail ? 'rgb(128,130,136)' : rgb(skin.map((c) => c - 30) as [number, number, number]);
   ctx.lineWidth = lw;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -747,7 +747,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   ctx.strokeStyle = body;
   ctx.lineWidth = Math.max(2, H * 0.3);
   ctx.stroke();
-  if (v.clothes[k] && !knight) {
+  if (v.clothes[k] && !mail) {
     ctx.strokeStyle = 'rgb(132,96,62)';
     ctx.lineWidth = Math.max(2, H * 0.27);
     ctx.beginPath();
@@ -757,7 +757,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   }
 
   // Bras et ce qu'il tient.
-  ctx.strokeStyle = knight ? 'rgb(150,152,158)' : skinCss;
+  ctx.strokeStyle = mail ? 'rgb(150,152,158)' : skinCss;
   ctx.lineWidth = lw;
   ctx.beginPath();
   let hand: [number, number];

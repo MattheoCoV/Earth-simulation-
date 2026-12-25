@@ -45,7 +45,7 @@ export interface ShownBattle {
 
 /** Une tente, un feu ou un bélier d'un camp de siège. */
 export interface CampThing {
-  kind: 'tente' | 'feu' | 'bélier' | 'barricade';
+  kind: 'tente' | 'feu' | 'bélier' | 'trébuchet' | 'barricade';
   x: number;
   y: number;
   /** Où il est tourné (angle sur la carte). */
@@ -134,6 +134,11 @@ export class ArmyTracker {
         if (k % 4 === 1) out.push({ kind: 'feu', x: a.x + Math.cos(ang + 1) * r * 1.15, y: a.y + Math.sin(ang + 1) * r, angle: 0, tribe: a.tribe, seed: a.id * 17 + k });
       }
       const assault = a.state === 'bataille' && [...this.battles.values()].some((b) => b.live && b.view.kind === 'assaut' && b.view.a === a.tribe);
+      if (a.engine && (a.state === 'siège' || assault)) {
+        // Entre les tentes et le rempart, un peu de côté.
+        const r = T.reach + 0.26, side = 0.24;
+        out.push({ kind: 'trébuchet', x: T.campX - Math.cos(toward) * r - Math.sin(toward) * side, y: T.campY - Math.sin(toward) * r + Math.cos(toward) * side, angle: toward - side / r, tribe: a.tribe, seed: a.id });
+      }
       if (a.ram && (a.state === 'siège' || assault)) out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * (T.reach + 0.1), y: T.campY - Math.sin(toward) * (T.reach + 0.1), angle: toward, tribe: a.tribe, seed: a.id });
     }
     // Une ville où l'on se bat entre soi : des charrettes renversées en travers de trois rues.
@@ -277,6 +282,77 @@ function caption(ctx: CanvasRenderingContext2D, text: string, x: number, y: numb
   ctx.fillText(text, x, y);
 }
 
+/**
+ * Le tir d'un trébuchet : la caisse tombe, le bras se lève, la pierre part ; puis on le redescend au treuil.
+ * `arm` : 0 couché, 1 dressé vers l'avant. `stone` : où en est la pierre en vol (0..1), -1 si elle ne vole pas.
+ */
+export function slinging(time: number, seed: number): { arm: number; stone: number } {
+  const u = (time / 9000 + hash(seed, 5)) % 1;
+  if (u < 0.5) return { arm: 0, stone: -1 };
+  const f = Math.min(1, (u - 0.5) / 0.07);
+  const sway = u > 0.57 ? Math.exp(-(u - 0.57) * 30) * Math.sin((u - 0.57) * 160) * 0.12 : 0;
+  const down = u > 0.75 ? (u - 0.75) / 0.25 : 0;
+  return { arm: f * f * (1 - down) + sway, stone: u > 0.56 && u < 0.74 ? (u - 0.56) / 0.18 : -1 };
+}
+/** Jusqu'où vole la pierre, en cases : dans le rempart. */
+export const THROW = 0.3;
+
+function drawTrebuchet(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: CampThing, time: number): void {
+  const H = 0.13 * z, d = Math.cos(t.angle) < 0 ? -1 : 1, { arm, stone } = slinging(time, t.seed);
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, H * 0.62, H * 0.13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const line = (pts: number[], w: number, c: string) => {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = Math.max(1, w * H);
+    ctx.beginPath();
+    for (let k = 0; k < pts.length; k += 2) k ? ctx.lineTo(x + d * pts[k] * H, y - pts[k + 1] * H) : ctx.moveTo(x + d * pts[k] * H, y - pts[k + 1] * H);
+    ctx.stroke();
+  };
+  const dark = 'rgb(84,60,36)', wood = 'rgb(126,92,56)', light = 'rgb(158,120,76)';
+  // Le châssis du fond, les poutres au sol, le bras, puis le châssis de devant.
+  line([-0.34, 0.07, 0.02, 0.8, 0.4, 0.07], 0.05, dark);
+  line([-0.6, 0.02, 0.5, 0.02], 0.07, dark);
+  const a = Math.PI * (1.17 - 0.75 * arm), px = 0, py = 0.78, ux = Math.cos(a), uy = Math.sin(a);
+  const tip = [px + ux * 0.86, py + uy * 0.86], tail = [px - ux * 0.24, py - uy * 0.24];
+  line([...tail, ...tip], 0.05, light);
+  // La caisse pleine de terre, toujours d'aplomb sous le bout court.
+  ctx.fillStyle = 'rgb(112,82,50)';
+  ctx.strokeStyle = 'rgb(58,42,28)';
+  ctx.lineWidth = Math.max(0.8, H * 0.025);
+  const bx = x + d * tail[0] * H, by = y - tail[1] * H;
+  ctx.beginPath();
+  ctx.moveTo(bx - H * 0.13, by + H * 0.04);
+  ctx.lineTo(bx + H * 0.13, by + H * 0.04);
+  ctx.lineTo(bx + H * 0.1, by + H * 0.3);
+  ctx.lineTo(bx - H * 0.1, by + H * 0.3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // La fronde et sa pierre.
+  if (stone < 0 && arm < 0.6) {
+    const sx = tip[0] + 0.3, sy = Math.max(0.05, tip[1] - 0.12 + arm);
+    line([...tip, sx, sy], 0.016, 'rgb(214,200,166)');
+    ctx.fillStyle = 'rgb(150,146,140)';
+    ctx.beginPath();
+    ctx.arc(x + d * sx * H, y - sy * H, H * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  line([-0.4, 0, 0, 0.82, 0.36, 0], 0.055, wood);
+  line([-0.2, 0.4, 0.19, 0.4], 0.04, wood);
+  if (stone >= 0) {
+    const far = stone * THROW * z, up = 4 * stone * (1 - stone) * 0.16 * z + (1 - stone) * 1.5 * H;
+    ctx.fillStyle = 'rgb(120,116,110)';
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(t.angle) * far, y + Math.sin(t.angle) * far - up, H * 0.06, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 // --- De près, sur la carte 2D : les tentes, et ce que porte un soldat ---
 
 export function drawCampThing(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: CampThing, tribes: TribeView[], time: number): void {
@@ -330,7 +406,8 @@ export function drawCampThing(ctx: CanvasRenderingContext2D, x: number, y: numbe
       ctx.quadraticCurveTo(x + s * 0.4 * k, y - s * k, x + s * 0.6 * k, y);
       ctx.fill();
     }
-  } else if (t.kind === 'barricade') {
+  } else if (t.kind === 'trébuchet') drawTrebuchet(ctx, x, y, z, t, time);
+  else if (t.kind === 'barricade') {
     // Une charrette couchée sur le flanc, une roue en l'air, des planches et des sacs contre elle.
     const L = 0.08 * z, h = 0.038 * z, lean = 0.35 * Math.sin(t.angle);
     ctx.save();
@@ -536,12 +613,50 @@ function drawBow(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: numbe
   ctx.stroke();
 }
 
+/** Une arbalète : un arc court et dur couché sur son fût, tenu à l'épaule pour tirer, la tête en bas pour la tendre. */
+function drawCrossbow(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, time: number, id: number): void {
+  const load = fighting && thrustOf(id, time * 0.35) < 0;
+  ctx.save();
+  ctx.translate(sx + facing * H * (load ? 0.26 : 0.12), sy + H * (load ? 0.28 : fighting ? 0 : 0.2));
+  ctx.scale(facing, 1);
+  ctx.rotate(load ? Math.PI / 2 : fighting ? -0.04 : 0.5);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgb(112,78,44)';
+  ctx.lineWidth = Math.max(1.2, H * 0.075);
+  ctx.beginPath();
+  ctx.moveTo(-H * 0.06, 0);
+  ctx.lineTo(H * 0.42, 0);
+  ctx.stroke();
+  // L'arc est à plat : on ne le voit que de trois quarts.
+  ctx.strokeStyle = 'rgb(150,150,154)';
+  ctx.lineWidth = Math.max(1, H * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(H * 0.27, -H * 0.19);
+  ctx.quadraticCurveTo(H * 0.5, 0, H * 0.27, H * 0.19);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(236,226,204,0.9)';
+  ctx.lineWidth = Math.max(0.6, H * 0.02);
+  ctx.beginPath();
+  ctx.moveTo(H * 0.27, -H * 0.19);
+  ctx.lineTo(H * (load ? 0.25 : 0.08), 0);
+  ctx.lineTo(H * 0.27, H * 0.19);
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** Lance ou arc, bouclier aux couleurs de la tribu, et l'enseigne de celui qui mène. (sx, sy) : l'épaule. */
 export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, color: [number, number, number], gear: number, time: number, id: number): void {
+  if (gear & Gear.Crossbow) return drawCrossbow(ctx, sx, sy, H, facing, fighting, time, id);
   if (gear & Gear.Bow) return drawBow(ctx, sx, sy, H, facing, fighting, time, id);
   const thrust = fighting ? thrustOf(id, time) * H * 0.16 : 0;
   const metal = gear & Gear.Helmet ? 'rgb(206,190,150)' : 'rgb(150,146,140)';
-  const [ax, ay, bx, by] = fighting
+  // Une pique fait trois fois la hauteur d'un homme : tenue basse face aux chevaux, droite comme un arbre sinon.
+  const pike = (gear & Gear.Pike) > 0, brace = facingOf(gear) !== null && pike;
+  const [ax, ay, bx, by] = brace
+    ? [sx - facing * H * 0.5 + facing * thrust * 0.4, sy + H * 0.55, sx + facing * H * 1.75 + facing * thrust * 0.4, sy - H * (0.3 + 0.35 * hash(id, 12))]
+    : pike
+    ? [sx - facing * H * 0.2, sy + H * 0.74, sx - facing * H * 0.1, sy - H * 1.7]
+    : fighting
     ? [sx - facing * H * 0.35 + facing * thrust, sy + H * 0.2, sx + facing * H * 0.85 + facing * thrust, sy + H * 0.02]
     : [sx - facing * H * 0.2, sy + H * 0.74, sx - facing * H * 0.14, sy - H * 0.55];
   ctx.strokeStyle = 'rgb(110,80,46)';

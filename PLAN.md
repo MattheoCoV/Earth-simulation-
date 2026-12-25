@@ -399,7 +399,14 @@ Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan]
     - **Quarante jours** : passé ce délai, le vassal rentre chez lui, même au milieu d'un siège, sauf si son suzerain paie.
     - **Rançon** : un chevalier à terre n'est pas tué. On le garde à table, on écrit aux siens ; faute d'argent pendant cinq ans, il part sur parole.
 
-À suivre : 69 armes nouvelles, 70 villes, guildes et foires, 71 foi et savoir, 72 vie et mentalités, 73 grandes crises, 74 assemblées et poudre.
+69. **Les armes du Moyen Âge** (`society/arms.ts`, `society/war.ts`).
+    - **Arbalète** : lente, mais elle traverse le bouclier et la cotte, et un mois suffit pour apprendre. La première fois qu'un inconnu à pied abat un chevalier, les seigneurs crient à la honte.
+    - **Cotte de mailles** : presque aucune lame ne passe. Elle coûte un hiver de forge.
+    - **Piquiers** : l'idée ne vient qu'à des gens à pied qui voient arriver des chevaliers. Devant une haie de piques, les chevaux s'arrêtent.
+    - **Trébuchet** : monté devant le rempart en une semaine, avec les arbres du pays. Le mur s'écroule en deux mois au lieu de tenir une saison, et les châteaux de pierre ne sont plus sûrs.
+    - Qui a des chevaliers ne fait plus de chars.
+
+À suivre : 70 villes, guildes et foires, 71 foi et savoir, 72 vie et mentalités, 73 grandes crises, 74 assemblées et poudre.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 

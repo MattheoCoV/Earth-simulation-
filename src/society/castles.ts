@@ -206,9 +206,9 @@ export function rideOut(p: People, i: number, t: Tribe, W: number, tick: number)
 // --- À la guerre ---
 
 /** Le village est pris : le château tient-il encore ? */
-export function holdsOut(B: Tribe, ram: boolean, rng: Rng): boolean {
+export function holdsOut(B: Tribe, ram: boolean, rng: Rng, engine = false): boolean {
   if (!B.keep) return false;
-  return rng.chance(B.keep === 2 ? (ram ? 0.6 : 0.85) : ram ? 0.15 : 0.35);
+  return rng.chance(B.keep === 2 ? (engine ? 0.35 : ram ? 0.6 : 0.85) : engine ? 0.03 : ram ? 0.15 : 0.35);
 }
 
 /** Le vainqueur est dans la place : une tour de bois brûle, des murs de pierre changent seulement de maître. */

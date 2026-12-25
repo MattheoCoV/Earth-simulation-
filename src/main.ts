@@ -322,6 +322,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     selectedPerson = -1;
     selectedTribe = -1;
     mapTribe = -1;
+    // Sans cela, la caméra d'une planète reprise repartait vers la tribu que l'on regardait sur la précédente.
+    watching = -1;
     following = -1;
     inspectorEl.hidden = true;
     loadingEl.hidden = true;

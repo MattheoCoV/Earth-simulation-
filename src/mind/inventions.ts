@@ -73,7 +73,7 @@ const coast = (c: Ctx) => {
 };
 
 /** Job.Potter, Job.Smith et Job.Sailor (voir trades.ts). */
-const POTTER = 2, SMITH = 3, SAILOR = 7;
+const POTTER = 2, SMITH = 3, SAILOR = 7, SCRIBE = 4, KNIGHT = 12;
 const metal = (c: Ctx) => c.tribe.found.includes('copper') || c.tribe.found.includes('bronze') || c.tribe.found.includes('iron');
 const knownHere = (c: Ctx, s: Invention) => c.tribe.found.includes(s);
 /** Une cité, ou des gens qui écrivent : assez de monde et de loisir pour changer une façon de labourer vieille de mille ans. */
@@ -562,6 +562,83 @@ export const INVENTIONS: Def[] = [
     deed: 'a partagé la terre en trois',
     first: (w, t) => `La moitié des champs dort chaque année. ${w} propose de couper la terre en trois : du blé, puis des pois et de l'avoine, puis du repos. La tribu ${t} récolte plus sans défricher.`,
     lost: 'tourner sur trois champs',
+  },
+  {
+    id: 'mail',
+    verb: 'tresser des cottes de mailles',
+    thing: 'des cottes de mailles',
+    needs: ['iron'],
+    during: ['Work'],
+    // Des mois d'anneaux rivés un par un : personne ne s'y met sans quelqu'un d'assez riche pour attendre.
+    where: (c) => (c.p.job[c.i] === SMITH && isVillage(c.tribe) ? 1 : 0) * (c.tribe.rank || c.tribe.kingdom ? 1 : 0.1) * learned(c),
+    rate: 1.2e-05,
+    deed: 'a tressé la première cotte de mailles',
+    first: (w, t) => `${w} rive un anneau de fer dans quatre autres, et recommence pendant tout un hiver. Au printemps, une lame glisse dessus sans mordre : la tribu ${t} a sa première cotte de mailles.`,
+    lost: 'tresser des mailles',
+  },
+  {
+    id: 'crossbow',
+    verb: 'faire des arbalètes',
+    thing: 'des arbalètes',
+    needs: ['bow', 'iron'],
+    during: ['Work', 'Defend'],
+    // On cherche à percer ce qui arrête les flèches, ou à armer des gens qui n'ont pas appris l'arc.
+    where: (c) => (isVillage(c.tribe) && c.tribe.population >= 60 ? 1 : 0) * (c.tribe.atWar.length || c.tick - c.tribe.attackedAt < 24 * 360 * 20 ? 1 : 0.25) * learned(c),
+    rate: 3e-06,
+    deed: 'a fait la première arbalète',
+    first: (w, t) => `${w} couche un arc court et très dur sur un morceau de bois, avec un crochet pour garder la corde tendue. C'est lent, mais un enfant pourrait viser : la tribu ${t} a ses premières arbalètes.`,
+    lost: 'faire des arbalètes',
+  },
+  {
+    id: 'pike',
+    verb: 'tenir une haie de piques',
+    thing: 'des piquiers en rangs serrés',
+    needs: ['spear', 'iron'],
+    during: ['Defend', 'Fight'],
+    // Il faut avoir vu venir des chevaux, à pied, et n'avoir nulle part où courir.
+    where: (c) => (c.p.armies.some((a) => a.tribe !== c.tribe.id && c.tribe.atWar.includes(a.tribe) && a.mounted >= 4 && a.men.some((i) => c.p.job[i] === KNIGHT)) ? 1 : 0),
+    rate: 3e-05,
+    deed: 'a appris aux siens à tenir devant les chevaux',
+    first: (w, t) => `Un cheval ne se jette pas sur une pointe. ${w} fait couper des hampes deux fois plus longues, les plante en terre, épaule contre épaule, et interdit de reculer : les gens à pied de la tribu ${t} peuvent maintenant attendre des chevaliers.`,
+    lost: 'tenir une haie de piques',
+  },
+  {
+    id: 'trebuchet',
+    verb: 'bâtir des trébuchets',
+    thing: 'des trébuchets',
+    needs: ['ram', 'build'],
+    during: ['Besiege'],
+    where: (c) => (knownHere(c, 'iron') ? 1 : 0) * (knownHere(c, 'wheel') ? 1 : 0.3) * (c.tribe.age >= 7 ? 1 : 0.1) * learned(c),
+    rate: 1.5e-05,
+    deed: 'a bâti le premier trébuchet',
+    first: (w, t) => `${w} regarde un puits à balancier, puis le rempart. Un long bras, une caisse pleine de terre d'un côté, une fronde de l'autre : l'armée de la tribu ${t} a son premier trébuchet.`,
+    lost: 'bâtir des trébuchets',
+  },
+  {
+    id: 'windmill',
+    verb: 'bâtir des moulins à vent',
+    thing: 'des moulins à vent',
+    needs: ['quern', 'build'],
+    during: ['Harvest', 'Work'],
+    // Il faut connaître la meule et la voile, ou avoir vu tourner un moulin sur l'eau, et ne pas avoir de rivière qui suffise.
+    where: (c) => (c.tribe.population >= 90 && isVillage(c.tribe) ? 1 : 0) * (knownHere(c, 'watermill') || knownHere(c, 'sail') ? 1 : 0.15) * (c.tribe.mill >= 0.7 ? 0.3 : 1) * (knownHere(c, 'iron') ? 1 : 0.1) * learned(c),
+    rate: 4e-06,
+    deed: 'a fait moudre le vent',
+    first: (w, t) => `Le vent arrache la toile d'un étal et la fait tourner au bout de sa corde. ${w} en met quatre sur un essieu, et une meule au bout : la tribu ${t} sait bâtir des moulins à vent.`,
+    lost: 'bâtir des moulins à vent',
+  },
+  {
+    id: 'powder',
+    verb: 'faire de la poudre et des canons',
+    thing: 'la poudre à canon',
+    needs: ['iron', 'writing'],
+    during: ['Work'],
+    // Du salpêtre gratté sur les murs, du soufre, du charbon : il faut des savants qui notent, des cloches ou du bronze déjà coulés, et beaucoup d'essais.
+    where: (c) => (c.p.job[c.i] === SMITH || c.p.job[c.i] === SCRIBE ? 1 : 0) * (c.tribe.city && c.tribe.age >= 8 && c.tribe.population >= 150 ? 1 : 0) * (knownHere(c, 'bronze') ? 1 : 0.4),
+    rate: 1.5e-06,
+    deed: 'a fait parler la poudre',
+    first: (w, t) => `Du salpêtre gratté sur un vieux mur, du soufre, du charbon. ${w} approche une braise : on retrouve ses sourcils, mais pas le mortier. La tribu ${t} connaît la poudre.`,
+    lost: 'faire de la poudre',
   },
 ];
 

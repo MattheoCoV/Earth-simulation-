@@ -13,7 +13,7 @@ import type { World } from '../world/world';
 import { isVillage } from './cohesion';
 import { allied, atWar, avgHunger, balance, covet, remember } from './diplomacy';
 import { stirring } from './epics';
-import { addKit, dropKit, guardOf, kitPower, kitWords, noKit, takeKit, TEAM, volley, type Kit } from './arms';
+import { addKit, boltShare, dropKit, guardOf, kitPower, kitWords, noKit, takeKit, TEAM, volley, type Kit } from './arms';
 import { metalOf, smelt } from './ores';
 import { adopt, gain } from './pacts';
 import { enslave, firstCaptives, isCaptive, keepWounded, release, takeCaptives } from './bondage';
@@ -96,6 +96,8 @@ export interface Army {
   passed?: number[];
   /** Un vassal venu servir son suzerain : le jour où il est parti de chez lui (voir castles.ts). */
   called?: number;
+  /** Le jour où son trébuchet a été monté, devant le rempart. */
+  engine?: number;
 }
 
 export interface Battle {
@@ -140,6 +142,10 @@ export function freshWar() {
 
 const TOLD_HORSES = 1;
 const TOLD_IRON = 2;
+const TOLD_BOLT = 4;
+/** Il faut du bois, une douzaine de bras et plus d'une semaine pour monter un trébuchet sur place. */
+const ENGINE_DAYS = 9;
+const ENGINE_CREW = 10;
 
 /** Une campagne au plus par an ; il faut assez de monde pour que ce soit une armée. */
 const CAMPAIGN_REST = 360 * TICKS_PER_DAY;
@@ -709,12 +715,13 @@ function comeHome(p: People, a: Army, chronicle: Chronicle, tick: number): void 
 
 /** Force d'un camp : chacun vaut ce qu'il vaut, mieux armé ou à cheval, et l'on se bat mieux derrière quelqu'un qu'on respecte. */
 function might(p: People, armies: Army[], foes?: Army[]): number {
-  // Des lances serrées arrêtent une partie des chevaux et des chars.
+  // Des lances serrées arrêtent une partie des chevaux et des chars ; de longues piques plantées en terre, presque tous.
   const pikes = foes ? pikesOf(p, foes) : 0;
   let s = 0;
   for (const a of armies) {
     let own = 0, n = 0;
-    for (const i of a.men) if (fit(p, i)) (own += fighter(p, i) * (1 - 0.4 * p.hunger[i])), n++;
+    // Un chevalier arrêté devant les piques n'est plus qu'un homme à pied, lourd et bien armé.
+    for (const i of a.men) if (fit(p, i)) (own += fighter(p, i) * (pikes > 1 && p.job[i] === Job.Knight ? 0.6 : 1) * (1 - 0.4 * p.hunger[i])), n++;
     const lead = p.alive[a.captain] ? 1 + 0.05 * Math.min(3, p.prestige[a.captain]) : 1;
     s += own * equipment(p.tribes[a.tribe], n, a.armed, a.mounted * (1 - 0.5 * pikes)) * kitPower(a.kit, n, pikes) * lead;
   }
@@ -724,7 +731,7 @@ function might(p: People, armies: Army[], foes?: Army[]): number {
 const muster = (p: People, armies: Army[]) => armies.reduce((s, a) => s + a.men.filter((i) => fit(p, i)).length, 0);
 /** Tout ce que ce camp a d'armes, et la part de ses gens qui tiennent une lance. */
 const kitOf = (armies: Army[]) => armies.reduce((k, a) => (addKit(k, a.kit), k), noKit());
-const pikesOf = (p: People, armies: Army[]) => Math.min(1, armies.reduce((s, a) => s + a.kit.spears, 0) / Math.max(1, muster(p, armies)));
+const pikesOf = (p: People, armies: Army[]) => Math.min(1, armies.reduce((s, a) => s + a.kit.spears, 0) / Math.max(1, muster(p, armies))) * (armies.some((a) => p.tribes[a.tribe].found.includes('pike')) ? 1.8 : 1);
 
 /** L'armée est là, au complet. Se soumettre, sortir se battre, ou fermer les portes ? */
 function confront(p: People, a: Army, B: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number): void {
@@ -784,7 +791,13 @@ function siegeDay(p: People, a: Army, B: Tribe, world: World, climate: Climate, 
   for (const o of host) o.food += ((forage + larders) * o.men.length) / Math.max(1, men);
   // Béliers et échelles : le rempart s'use.
   const ram = host.some((o) => p.tribes[o.tribe].found.includes('ram'));
-  B.wall = Math.max(0, B.wall - 0.0015 * (ram ? 4 : 1) * Math.min(2, men / 25));
+  if (!a.engine && days >= ENGINE_DAYS && men >= ENGINE_CREW && Math.max(B.wall, keepWorth(B)) >= 0.3 && host.some((o) => p.tribes[o.tribe].found.includes('trebuchet'))) {
+    a.engine = tick;
+    chronicle.add(tick, `Devant ${homeOf(B)}, les gens de la tribu ${A.name} ont abattu des arbres et monté un trébuchet. Les premières pierres passent par-dessus le rempart.`, A.id);
+  }
+  const before = B.wall;
+  B.wall = Math.max(0, B.wall - 0.0015 * (a.engine ? 11 : ram ? 4 : 1) * Math.min(2, men / 25));
+  if (a.engine && before >= 0.35 && B.wall < 0.35) chronicle.add(tick, `Après ${Math.round((tick - a.engine) / TICKS_PER_DAY)} jours de pierres, un pan du rempart ${ofHome(B)} s'écroule.`, A.id);
 
   const sa = might(p, host), sb = home ? might(p, [home]) * 1.1 : 0;
   if (!home || sb < 0.15 * sa) return capture(p, a, B, sa, sb, 'faute de défenseurs', rng, chronicle, tick);
@@ -817,13 +830,13 @@ function siegeDay(p: People, a: Army, B: Tribe, world: World, climate: Climate, 
 
   // --- Monter à l'assaut ? ---
   if (tick < a.patience) return;
-  const ratio = sa / Math.max(1, sb * rampart(B, ram));
+  const ratio = sa / Math.max(1, sb * rampart(B, ram, !!a.engine));
   const nerve = 1.15 - 0.45 * (1 - timid);
   if (ratio > nerve && rng.chance(0.2 + 0.3 * (1 - timid))) engage(p, 'assaut', A, B, host, [home], a.side, world, tick);
 }
 
 /** Ce qu'un rempart ajoute à ceux qui sont derrière ; béliers et échelles en reprennent plus de la moitié. */
-const rampart = (B: Tribe, ram: boolean) => 1 + 1.4 * Math.max(B.wall, 0.8 * keepWorth(B)) * (ram ? 0.4 : 1);
+const rampart = (B: Tribe, ram: boolean, engine = false) => 1 + 1.4 * Math.max(B.wall, 0.8 * keepWorth(B)) * (engine ? 0.28 : ram ? 0.4 : 1);
 
 /** Des alliés arrivent : si l'ennemi campe devant les murs, on tombe sur lui pendant que les assiégés sortent. */
 function relieve(p: People, r: Army, B: Tribe, world: World, chronicle: Chronicle, tick: number): void {
@@ -882,7 +895,7 @@ function fight(p: People, b: Battle, world: World, rng: Rng, chronicle: Chronicl
   const sideA = b.sideA.map((id) => p.armies.find((a) => a.id === id)).filter((a): a is Army => !!a);
   const sideB = b.sideB.map((id) => p.armies.find((a) => a.id === id)).filter((a): a is Army => !!a);
   const ram = sideA.some((o) => p.tribes[o.tribe].found.includes('ram'));
-  const cover = b.kind === 'assaut' ? rampart(B, ram) : 1;
+  const cover = b.kind === 'assaut' ? rampart(B, ram, sideA.some((o) => !!o.engine)) : 1;
   const sa = might(p, sideA, sideB), sb = might(p, sideB, sideA) * 1.1;
   const before = { a: sideA[0] ? sideA[0].captain : -1, b: sideB[0] ? sideB[0].captain : -1 };
   if (tick === b.start || b.kind === 'assaut') {
@@ -890,8 +903,10 @@ function fight(p: People, b: Battle, world: World, rng: Rng, chronicle: Chronicl
     const kitA = kitOf(sideA), kitB = kitOf(sideB), nA = muster(p, sideA), nB = muster(p, sideB);
     const ride = (side: Army[], n: number) => 1 - 0.4 * Math.min(1, side.reduce((s, o) => s + o.mounted, 0) / Math.max(1, n));
     const long = b.kind === 'assaut' ? 0.35 : 1;
-    b.deadB += strike(p, sideB, A, (long * volley(kitA, kitB, nB) * ride(sideB, nB)) / cover, rng, tick);
-    b.deadA += strike(p, sideA, B, long * volley(kitB, kitA, nA) * ride(sideA, nA) * Math.sqrt(cover), rng, tick);
+    b.deadB += strike(p, sideB, A, (long * volley(kitA, kitB, nB) * ride(sideB, nB)) / cover, rng, tick, boltShare(kitA));
+    b.deadA += strike(p, sideA, B, long * volley(kitB, kitA, nA) * ride(sideA, nA) * Math.sqrt(cover), rng, tick, boltShare(kitB));
+    tellBolts(p, sideB, A, chronicle, tick);
+    tellBolts(p, sideA, B, chronicle, tick);
   }
   b.deadB += strike(p, sideB, A, (BLOWS * sa) / cover, rng, tick);
   b.deadA += strike(p, sideA, B, BLOWS * sb * cover, rng, tick);
@@ -925,17 +940,26 @@ function fight(p: People, b: Battle, world: World, rng: Rng, chronicle: Chronicl
   settle(p, b, A, B, sideA, sideB, world, rng, chronicle, tick, before);
 }
 
-/** Des coups tombent sur ce camp. Renvoie le nombre de morts. */
-function strike(p: People, side: Army[], by: Tribe, hits: number, rng: Rng, tick: number): number {
+/** La première fois qu'un inconnu à pied abat un chevalier de loin, tout le monde en parle. */
+function tellBolts(p: People, side: Army[], by: Tribe, chronicle: Chronicle, tick: number): void {
+  if (by.warTold & TOLD_BOLT || !by.found.includes('crossbow')) return;
+  const hit = side.flatMap((a) => a.men).find((i) => p.job[i] === Job.Knight && p.woundedAt[i] === tick && p.health[i] <= 0.3);
+  if (hit === undefined) return;
+  by.warTold |= TOLD_BOLT;
+  chronicle.add(tick, `Un trait court part d'un rang de gens à pied et traverse la cotte de ${p.names[hit]}. Il faut quinze ans pour faire un chevalier, et un mois pour faire un arbalétrier : chez les seigneurs, on dit que cette arme est une honte.`, by.id);
+}
+
+/** Des coups tombent sur ce camp (`bolt` : la part de carreaux d'arbalète). Renvoie le nombre de morts. */
+function strike(p: People, side: Army[], by: Tribe, hits: number, rng: Rng, tick: number, bolt = 0): number {
   const standing = side.flatMap((a) => a.men.filter((i) => fit(p, i)));
-  const guard = guardOf(kitOf(side), standing.length);
+  const guard = guardOf(kitOf(side), standing.length, bolt);
   let dead = 0;
   for (let n = Math.floor(hits) + (rng.chance(hits % 1) ? 1 : 0); n > 0 && standing.length; n--) {
     const i = standing[rng.int(standing.length)];
     if (!fit(p, i) || (guard > 0 && rng.chance(guard))) continue;
     p.health[i] = rng.chance(0.16) ? 0 : p.health[i] - (0.3 + rng.next() * 0.5) * (knowsArt(p.tribes[p.tribe[i]], 'corps', 2) ? 0.75 : 1);
     // Sous la cotte de mailles, un chevalier tombe plus souvent assommé que mort.
-    if (p.health[i] <= 0 && p.job[i] === Job.Knight && rng.chance(0.7)) p.health[i] = 0.12;
+    if (p.health[i] <= 0 && p.job[i] === Job.Knight && rng.chance(0.7 - 0.5 * bolt)) p.health[i] = 0.12;
     p.woundedAt[i] = tick;
     p.woundedBy[i] = by.id;
     if (p.health[i] <= 0) dead++;
@@ -1066,7 +1090,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   }
   // Pris d'assaut, le village tombe avant le château ; par la faim, les deux ouvrent ensemble.
   const starved = how.startsWith('par') || how === 'sans combat';
-  const held = !starved && holdsOut(B, host.some((o) => p.tribes[o.tribe].found.includes('ram')), rng);
+  const held = !starved && holdsOut(B, host.some((o) => p.tribes[o.tribe].found.includes('ram')), rng, !!a.engine);
   if (!held && conquers(p, A, B, sa, sb, rng)) {
     // Qui a résisté paie aussi de sa personne ; ceux qui se sont soumis sans combattre n'ont pas connu cela.
     // (Une cité qui en fait des alliés les laisse libres.)
@@ -1312,6 +1336,8 @@ export interface ArmyView {
   sail: boolean;
   /** Elle a des béliers pour battre la porte. */
   ram: boolean;
+  /** Un trébuchet tire sur le rempart. */
+  engine: boolean;
   /** Ce qu'il lui reste à parcourir, pour le tracer (x, y, x, y…). */
   ahead: number[];
 }
@@ -1359,6 +1385,7 @@ export function armyViews(p: People, tick: number): ArmyView[] {
       fleet,
       sail: p.tribes[a.tribe].found.includes('sail'),
       ram: p.tribes[a.tribe].found.includes('ram'),
+      engine: !!a.engine,
       ahead: moving ? a.path.filter((s) => s.at > a.gone).flatMap((s) => [s.x, s.y]) : [],
     };
   });
@@ -1376,7 +1403,7 @@ export const battleViews = (p: People, tick: number): BattleView[] => p.battles.
 export const fightsToWatch = (p: People, tick: number): readonly { id: number; start: number; end: number }[] => (p.seaFights.length ? [...p.battles, ...navalBattles(p, tick)] : p.battles);
 
 /** Ce que porte un soldat, en bits. Du 9e au 16e : la direction où il regarde (voir facingOf). */
-export const Gear = { Armed: 1, Mounted: 2, Aboard: 4, Helmet: 8, Captain: 16, Shield: 32, Bow: 64, Chariot: 128, Knight: 1 << 16 } as const;
+export const Gear = { Armed: 1, Mounted: 2, Aboard: 4, Helmet: 8, Captain: 16, Shield: 32, Bow: 64, Chariot: 128, Knight: 1 << 16, Mail: 1 << 17, Crossbow: 1 << 18, Pike: 1 << 19 } as const;
 
 /** La direction où il regarde (angle sur la carte), ou null s'il regarde où il marche. */
 export const facingOf = (gear: number): number | null => ((gear >> 8) & 255 ? (((gear >> 8) & 255) - 1) * (Math.PI / 127) : null);
@@ -1389,11 +1416,14 @@ export function gearOf(p: People, tick: number): Map<number, number> {
     const aboard = moving && along(a, a.gone)[2];
     const b = lineOf(p, a, tick);
     const s = b?.sideA.includes(a.id) ? 1 : -1;
-    const { riders, cars } = horsed(a), archers = Math.floor(a.kit.bows + a.kit.slings);
+    const { riders, cars } = horsed(a), bolts = Math.floor(a.kit.crossbows), archers = bolts + Math.floor(a.kit.bows + a.kit.slings), pikes = p.tribes[a.tribe].found.includes('pike');
     a.men.forEach((i, k) => {
       // Les cavaliers et les chars devant, les archers derrière : ils ont les deux mains prises.
       const rides = k < riders, car = !rides && k < riders + cars, bow = !rides && !car && i !== a.captain && k >= a.men.length - archers;
       let g = Gear.Armed | (rides ? Gear.Mounted : car ? Gear.Chariot : 0) | (bow ? Gear.Bow : k < a.kit.shields ? Gear.Shield : 0) | (aboard ? Gear.Aboard : 0) | (k < a.armed && metal && metal !== 'copper' ? Gear.Helmet : 0) | (i === a.captain ? Gear.Captain : 0) | (p.job[i] === Job.Knight ? Gear.Knight | Gear.Helmet | (car || bow ? 0 : Gear.Shield) : 0);
+      if (k < a.kit.mail) g |= Gear.Mail;
+      if (bow && k >= a.men.length - bolts) g |= Gear.Crossbow;
+      if (pikes && !rides && !car && !bow) g = (g | Gear.Pike) & ~Gear.Shield;
       if (!moving) {
         // Face à l'ennemi, vers le village assiégé, ou vers le dehors du rempart.
         const out = a.state === 'garnison' ? -1 : 1;
