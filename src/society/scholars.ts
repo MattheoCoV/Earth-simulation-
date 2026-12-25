@@ -95,7 +95,7 @@ const scholarsOf = (p: People, t: Tribe) => (p.members[t.id] ?? []).filter((i) =
 // --- Ce que cela change ---
 
 /** La part de la fièvre et des petits maux qui reste, quand on sait les soigner. */
-export const cure = (t: Tribe) => (t.spirits ? 0.93 : 1) * (t.healers ? 0.7 : 1) * (1 - 0.1 * artSteps(t, 'corps'));
+export const cure = (t: Tribe) => (t.spirits ? 0.93 : 1) * (t.healers ? 0.7 : 1) * (1 - 0.1 * artSteps(t, 'corps')) * (1 - 0.8 * Math.min(1, t.modern.fx.sante));
 /** Semer le bon jour. */
 export const calendar = (t: Tribe) => (knowsArt(t, 'ciel', 1) ? 1.06 : 1);
 /** Chance qu'une heure de chantier en vaille deux. */

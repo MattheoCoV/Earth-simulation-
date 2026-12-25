@@ -19,7 +19,7 @@ import { Gear } from '../society/war';
 import { stageOf } from '../society/roamers';
 import { drawStall, stalls } from './market';
 import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawSails, drawWheel, hasSails, sailTurn, wheelSpot, wheelTurn } from './mills';
-import { MONUMENT_SIZE, STELE, bodyColor, drawStele } from './civic';
+import { sizeOfMonument, STELE, bodyColor, drawStele } from './civic';
 import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawMorion, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
 import { RED_HAIR, redHaired } from './looks';
@@ -297,8 +297,8 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
         draw: () => {
           // Une ruine : la pluie a emporté les couleurs, et le haut est tombé.
           if (m.ruin) ctx.filter = 'saturate(0.45) brightness(0.88)';
-          drawBuilding(ctx, m.culture, m.form, colors, x, y, MONUMENT_SIZE[m.kind] * z, 0.35, m.ruin ? Math.min(0.8, m.built) : m.built);
-          if (hasSails(m.form) && m.built >= 1 && !m.ruin) drawSails(ctx, x, y, MONUMENT_SIZE[m.kind] * z, m.form, sailTurn(m.x, v.tribes[m.tribe].besieged >= 0, s.time));
+          drawBuilding(ctx, m.culture, m.form, colors, x, y, sizeOfMonument(m) * z, 0.35, m.ruin ? Math.min(0.8, m.built) : m.built);
+          if (hasSails(m.form) && m.built >= 1 && !m.ruin) drawSails(ctx, x, y, sizeOfMonument(m) * z, m.form, sailTurn(m.x, v.tribes[m.tribe].besieged >= 0, s.time));
           ctx.filter = 'none';
         },
       });

@@ -1,3 +1,8 @@
+import type { FeatDone } from '../modern/feats';
+import { benchOf, shiftWords, workShift } from '../modern/industry';
+import { dailyModern } from '../modern/life';
+import type { Line } from '../modern/lines';
+import { freshModern, type ModernState } from '../modern/state';
 import { TRIBE_COLORS } from '../society/colors';
 import { cohesion, isVillage } from '../society/cohesion';
 import { Job, JOB_NAMES, abandonTrades, dailyTrades, digWell, freshTrades, grainFor, jobsLine, performRaise, performWork, type Site } from '../society/trades';
@@ -199,6 +204,8 @@ export enum Cause {
   Birth,
   Pest,
   Far,
+  Work,
+  Smoke,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -214,9 +221,11 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Sea]: 'en mer',
   [Cause.Pest]: 'de la peste',
   [Cause.Far]: 'd’un mal venu de loin',
+  [Cause.Work]: 'au travail',
+  [Cause.Smoke]: 'd’avoir trop respiré la fumée',
 };
 
-export interface Tribe extends VoyageState, ExchangeState, FirearmState, PatronState, ReformState, WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
+export interface Tribe extends ModernState, VoyageState, ExchangeState, FirearmState, PatronState, ReformState, WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
   id: number;
   name: string;
   color: [number, number, number];
@@ -666,6 +675,14 @@ export class People {
   /** Les chants que l'on se passe de peuple en peuple (voir society/epics.ts). */
   epics: Epic[] = [];
   monuments: Monument[] = [];
+  /** Voies ferrées, fils et autoroutes (voir modern/lines.ts), les exploits déjà faits, et la fumée que le ciel a gardée. */
+  lines: Line[] = [];
+  feats: FeatDone[] = [];
+  carbon = 0;
+  heatTold = 0;
+  /** Ceux qu'un accident du travail, ou le brouillard des usines, vient de prendre (voir modern/life.ts). */
+  readonly lostAtWork = new Set<number>();
+  readonly lostToSmoke = new Set<number>();
   /** Les chevaliers que l'on garde contre rançon (voir society/castles.ts). */
   heldKnights: HeldKnight[] = [];
   count = 0;
@@ -741,6 +758,9 @@ export class People {
   readonly prestige: Float32Array;
   /** Métier (voir society/trades.ts), 0 = aucun : vit de la chasse, de la cueillette et des champs. */
   readonly job: Uint8Array;
+  /** Pour qui travaille dans un bâtiment des temps modernes : son métier (rang dans CRAFT_IDS, plus un) et lequel (rang dans monuments, -1 : aucun). */
+  readonly craft: Uint8Array;
+  readonly bench: Int32Array;
   /** Où il vit : la case de sa ferme ou de son hameau, ou -1 au village (voir society/country.ts). */
   readonly post: Int32Array;
   /** L'armée dont on fait partie (-1 : aucune). */
@@ -847,6 +867,8 @@ export class People {
     this.generation = new Uint16Array(capacity);
     this.kWarm = f();
     this.job = new Uint8Array(capacity);
+    this.craft = new Uint8Array(capacity);
+    this.bench = new Int32Array(capacity).fill(-1);
     this.post = new Int32Array(capacity).fill(-1);
     this.army = new Int32Array(capacity).fill(-1);
     this.status = new Uint8Array(capacity);
@@ -1127,7 +1149,8 @@ function morningCalls(p: People, world: World, climate: Climate, tick: number, W
 /** Rien ne le presse, et il est chez lui : sa journée peut se vivre d'un coup. */
 function quietAtHome(p: People, i: number, t: Tribe, W: number): boolean {
   if (p.army[i] >= 0 || p.joust[i] || p.health[i] <= 0 || p.action[i] === Action.Explore) return false;
-  if (!atHome(p, i, t, W, Math.max(CAMP_RADIUS, t.reach))) return false;
+  // (Son travail est peut-être de l'autre côté de la ville, ou à la mine : c'est encore chez lui.)
+  if (!atHome(p, i, t, W, Math.max(CAMP_RADIUS, t.reach)) && p.job[i] !== Job.Worker) return false;
   return !isApart(t, i) && !(t.outlaws.length && isOutlaw(t, i)) && !(t.hunting && inHunt(t, i)) && !p.homeward.has(i);
 }
 
@@ -1250,6 +1273,8 @@ export function updatePeople(
     let cause: Cause | -1 = -1;
     if (people.lostAtSea.size && people.lostAtSea.delete(i)) cause = Cause.Sea;
     else if (people.lostFar.size && people.lostFar.delete(i)) cause = Cause.Far;
+    else if (people.lostAtWork.size && people.lostAtWork.delete(i)) cause = Cause.Work;
+    else if (people.lostToSmoke.size && people.lostToSmoke.delete(i)) cause = Cause.Smoke;
     else if (people.lostInFire.size && people.lostInFire.delete(i)) cause = Cause.Fire;
     else if (people.lostInBirth.size && people.lostInBirth.delete(i)) cause = Cause.Birth;
     else if (people.health[i] <= 0) {
@@ -1266,7 +1291,7 @@ export function updatePeople(
       if (people.age[i] > 50) witness(tribe, 'ancetres', leaderOf(people, tribe) === i ? 1.5 : 0.5);
       if (cause === Cause.Fight) foughtDeath(people, i, tribe, tick);
       // Ce qu'une catastrophe coûte : les morts de faim, de soif, de froid, de fièvre ou dans les flammes.
-      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea && cause !== Cause.Birth && cause !== Cause.Far) tribe.deaths++;
+      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea && cause !== Cause.Birth && cause !== Cause.Far && cause !== Cause.Work && cause !== Cause.Smoke) tribe.deaths++;
       if (tribe.plague > 0) tribe.plagueDeaths++;
       people.alive[i] = 0;
       // Ceux que la mer garde n'ont pas de tombe.
@@ -1278,7 +1303,7 @@ export function updatePeople(
       tribe.population--;
       // Les morts d'une bataille sont comptés avec elle (voir society/war.ts) ; un chef a droit à sa ligne.
       // Ceux de la peste aussi : il y en a trop (voir society/plague.ts).
-      if ((cause !== Cause.Fight && cause !== Cause.Pest && cause !== Cause.Far) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
+      if ((cause !== Cause.Fight && cause !== Cause.Pest && cause !== Cause.Far && cause !== Cause.Smoke && (cause !== Cause.Work || people.prestige[i] > 1)) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
         tick,
         `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} à ${Math.floor(people.age[i])} ans.`,
         tribe.id,
@@ -1342,6 +1367,8 @@ export function updatePeople(
     if (people.homeward.has(i)) continue;
 
     if (wholeDay) dailyRound(people, i, tribe, world, climate, fire, rng, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
+    // Au temps des usines, on sait le matin ce que l'on fera de sa journée : inutile d'y réfléchir (voir modern/industry.ts).
+    if (people.job[i] === Job.Worker && people.hunger[i] < 0.75 && people.thirst[i] < 0.75 && !(wildHeat > 0) && toWork(people, i, tribe, wholeDay, wholeDay || !night, worked, W, H)) continue;
 
     // --- Perception et mémoire ---
     if (act !== Action.Sleep && (act === Action.Explore || hours > 1 || (i + tick) % 3 === 0)) perceive(people, i, world, climate, tile, day);
@@ -1493,6 +1520,7 @@ export function updatePeople(
     dailyEpics(people, rng, chronicle, tick, Math.floor(day));
     dailyCompanions(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyMonuments(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyModern(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
 
@@ -1504,6 +1532,35 @@ export function updatePeople(
     // Une fois par jour, à midi chez elle, chaque tribu décide si elle déplace son camp.
     if (local === 12) maybeMoveCamp(people, tribe, world, climate, chronicle, tick, Math.floor(day));
   }
+}
+
+/** Il va à son travail, et il y travaille. Faux quand ce n'est pas l'heure, ou qu'il n'y a plus de travail. */
+function toWork(p: People, i: number, t: Tribe, wholeDay: boolean, day: boolean, hours: number, W: number, H: number): boolean {
+  const b = benchOf(p, i);
+  if (!b || !day || t.besieged >= 0) return false;
+  const a = hash(i, 79) * Math.PI * 2, r = (0.3 + 0.7 * hash(i, 83)) * 0.12;
+  const x = (b.x + Math.cos(a) * r + W) % W, y = Math.min(H - 0.01, Math.max(0, b.y + 0.05 + Math.sin(a) * r * 0.6));
+  p.targetX[i] = x;
+  p.targetY[i] = y;
+  const far = dist(p.x[i], p.y[i], x, y, W);
+  // Heure par heure, on fait le chemin ; il est court en ville, et une charrette ou un train mène plus loin.
+  if (!wholeDay && far > 0.02) {
+    const step = Math.max(0.12, far * 0.5) * hours;
+    if (far > step) {
+      let dx = x - p.x[i];
+      dx -= Math.round(dx / W) * W;
+      p.x[i] = (p.x[i] + (dx * step) / far + W) % W;
+      p.y[i] += ((y - p.y[i]) * step) / far;
+      p.action[i] = Action.Wander;
+      p.reason[i] = 'part au travail';
+      return true;
+    }
+  }
+  p.x[i] = x;
+  p.y[i] = y;
+  p.action[i] = Action.Work;
+  p.reason[i] = shiftWords(p, i);
+  return workShift(p, i, hours);
 }
 
 /** Un petit passe sa journée près de sa mère si elle est au village, sinon entre les maisons. */
@@ -1890,6 +1947,7 @@ export function freshTribeState() {
     capacity: 0,
     askedAt: -1e9,
     heldBack: {},
+    ...freshModern(),
     ...freshTrades(),
     ...freshRealm(),
     ...freshLords(),

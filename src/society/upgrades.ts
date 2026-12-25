@@ -38,6 +38,8 @@ const SOLID = 5000, STOREY = 20000, MANSION = 60000;
 const HOURS: Record<Exclude<Better, '' | 'maisons'>, number> = { muraille: 700000, pavage: 200000, grange: 60000, logis: 250000, marteaux: 30000 };
 /** Combien de gens de plus loge une maison à étages, et un hôtel (avec ses apprentis et ses servantes). */
 const MORE_STOREY = 2, MORE_MANSION = 4;
+/** Un immeuble des temps modernes, à la place d'une maison (voir modern/life.ts). */
+const MORE_FLAT = 7;
 
 const TOLD = { solid: 1, storey: 2, tall: 4, mansion: 8, muraille: 16, pavage: 32, grange: 64, logis: 128, marteaux: 256 };
 
@@ -149,7 +151,7 @@ function rebuildHome(p: People, t: Tribe, chronicle: Chronicle, tick: number): v
 }
 
 function lodge(t: Tribe): void {
-  t.rooms = MORE_STOREY * Math.floor(t.storeys + 1e-9) + (MORE_MANSION - MORE_STOREY) * Math.floor(t.mansions + 1e-9);
+  t.rooms = MORE_STOREY * Math.floor(t.storeys + 1e-9) + (MORE_MANSION - MORE_STOREY) * Math.floor(t.mansions + 1e-9) + MORE_FLAT * Math.floor(t.modern.flats + 1e-9);
   countRoofs(t);
 }
 

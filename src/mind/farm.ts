@@ -75,10 +75,11 @@ export function performSow(p: People, i: number, tribe: Tribe, rng: Rng): void {
 /** Récolter ce qui a mûri : le grain va dans les réserves, le reste dans les provisions. */
 export function performHarvest(p: People, i: number, tribe: Tribe, day = 0): void {
   if (tribe.crop < 1 || tribe.field <= 0) return;
-  const take = Math.min(0.08, tribe.field);
+  // Une faux, puis une moissonneuse, puis un tracteur : la même personne rentre bien plus de grain dans sa journée.
+  const take = Math.min(0.08 * (1 + 4 * tribe.modern.fx.bras), tribe.field);
   tribe.field -= take;
   // Ce qu'on sait du champ (choisir les bonnes graines, désherber) multiplie la récolte.
-  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill)) * saltLoss(tribe) * soilLoss(tribe) * (tribe.flowing ? 1 + 0.3 * tribe.canal : 1) * calendar(tribe) * cropBoon(tribe);
+  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill)) * saltLoss(tribe) * soilLoss(tribe) * (tribe.flowing ? 1 + 0.3 * tribe.canal : 1) * calendar(tribe) * cropBoon(tribe) * (1 + tribe.modern.fx.champs);
   // Moudre le grain le rend plus nourrissant ; compter les lunes aide à semer au bon moment.
   if (p.know.grind[i] >= KNOWS) food *= 1.3;
   if (tribe.found.includes('count')) food *= 1.15;
@@ -116,6 +117,8 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
       if (soaked > 0.15) (tribe.field *= 1 - 0.009 * soaked), (tribe.grain *= 1 - 0.0015 * soaked);
       // Un âge de glace : des gelées en plein été noircissent une partie des pousses.
       if (climate.chill > 1 && tribe.crop < 1) tribe.field *= 1 - 0.0006 * climate.chill;
+      // Une planète qui chauffe : des étés qui grillent les champs des pays déjà chauds.
+      else if (climate.chill < -0.8 && tribe.crop < 1 && climate.temperature[tile] > 24) tribe.field *= 1 + 0.0008 * climate.chill;
       // Mûr et pas récolté : les grains tombent, les bêtes mangent.
       if (tribe.crop >= 1) tribe.field *= 0.985;
       if (tribe.field < 0.01) (tribe.field = 0), (tribe.crop = 0);

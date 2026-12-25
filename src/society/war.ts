@@ -1,3 +1,5 @@
+import { firepower } from '../modern/army';
+import { wreck } from '../modern/yards';
 import { Action, dist, leaderOf, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import { stout } from './upgrades';
@@ -396,7 +398,7 @@ const ableMen = (p: People, t: Tribe, W: number) => {
 /** Ce que vaudrait l'armée qu'une tribu peut envoyer. */
 function sortie(p: People, t: Tribe, share: number, W: number): number {
   const men = ableMen(p, t, W);
-  return share * men.reduce((s, i) => s + fighter(p, i), 0) * equipment(t, men.length * share) * kitPower(t.kit, men.length * share);
+  return share * men.reduce((s, i) => s + fighter(p, i), 0) * equipment(t, men.length * share) * kitPower(t.kit, men.length * share) * firepower(t);
 }
 
 /** Ceux qui défendraient le village. En plaine, les hommes sortent ; d'un rempart, tout le monde jette des pierres. */
@@ -411,7 +413,7 @@ const defenders = (p: People, B: Tribe, W: number) =>
 /** Ce qu'un guetteur compte de forces en face, vassaux et mercenaires présents compris. */
 function holding(p: People, B: Tribe, W: number): number {
   const men = defenders(p, B, W);
-  return men.reduce((s, i) => s + fighter(p, i), 0) * equipment(B, men.length) * kitPower(B.kit, men.length);
+  return men.reduce((s, i) => s + fighter(p, i), 0) * equipment(B, men.length) * kitPower(B.kit, men.length) * firepower(B);
 }
 
 /** Peut-elle mettre assez de monde en route pour une campagne ? Sinon, elle envoie une petite troupe piller. */
@@ -738,7 +740,7 @@ function might(p: People, armies: Army[], foes?: Army[]): number {
     // Un chevalier arrêté devant les piques n'est plus qu'un homme à pied, lourd et bien armé.
     for (const i of a.men) if (fit(p, i)) (own += fighter(p, i) * (pikes > 1 && p.job[i] === Job.Knight ? 0.6 : 1) * (1 - 0.4 * p.hunger[i])), n++;
     const lead = p.alive[a.captain] ? 1 + 0.05 * Math.min(3, p.prestige[a.captain]) : 1;
-    s += own * equipment(p.tribes[a.tribe], n, a.armed, a.mounted * (1 - 0.5 * pikes)) * kitPower(a.kit, n, pikes) * lead;
+    s += own * equipment(p.tribes[a.tribe], n, a.armed, a.mounted * (1 - 0.5 * pikes)) * kitPower(a.kit, n, pikes) * firepower(p.tribes[a.tribe]) * lead;
   }
   return s;
 }
@@ -1182,6 +1184,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   B.wall *= 0.6;
   B.granary *= 0.6;
   wreckShops(B, 0.4, 'pillage', rng, chronicle, tick);
+  wreck(p, B, 0.3, rng, chronicle, tick, 'après le passage de l’ennemi');
   for (const o of host) {
     const share = o.men.length / Math.max(1, host.reduce((s, x) => s + x.men.length, 0));
     o.loot = { ...o.loot, grain: o.loot.grain + taken * share, herd: o.loot.herd + herd * share, horses: o.loot.horses + horses * share };

@@ -1,3 +1,4 @@
+import { wreck } from '../modern/yards';
 import { type People, type Tribe, leaderOf, tileAt } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
@@ -106,6 +107,7 @@ function burn(p: People, t: Tribe, world: World, dry: number, water: number, rng
   addHomes(t, -taken);
   burnBetter(t, taken / Math.max(1, n));
   wreckShops(t, (1.2 * taken) / Math.max(1, n), 'feu', rng, chronicle, tick);
+  if (t.modern.open) wreck(p, t, (0.35 * taken) / Math.max(1, n), rng, chronicle, tick, 'noircie');
   t.tileRoofs = Math.max(0, t.tileRoofs - 0.25 * taken * clay);
   t.blazeHomes += taken;
   t.wood *= 1 - 0.2 * t.blaze;

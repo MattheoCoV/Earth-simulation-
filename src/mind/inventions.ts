@@ -1,3 +1,4 @@
+import { ERAS, anyMet, keysMet } from '../modern/eras';
 import { Action, FireFirst, dist, type People, type Tribe } from '../agents/people';
 import { isVillage } from '../society/cohesion';
 import { atHome } from '../society/country';
@@ -1002,6 +1003,8 @@ export const AGE_STEPS: AgeStep[] = [
     ],
     text: (t) => `Des livres pour tout le monde, des armes que l'on apprend en un mois, des gens qui signent leurs tableaux et d'autres qui regardent la mer autrement : la tribu ${t} entre dans la Renaissance.`,
   },
+  // Après la Renaissance, les âges se lisent dans un tableau (voir modern/eras.ts).
+  ...ERAS.map((e): AgeStep => ({ name: e.name, needs: [[e.wants[0], (t) => keysMet(t, e)], [e.wants[1], (t) => anyMet(t, e)]], text: e.text })),
 ];
 
 export const AGES = AGE_STEPS.map((a) => a.name);

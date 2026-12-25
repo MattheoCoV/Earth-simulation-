@@ -1,3 +1,4 @@
+import { firepower } from '../modern/army';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import { exchangeCaptives, isCaptive } from './bondage';
 import { head, title, will } from './polity';
@@ -145,7 +146,7 @@ export function strength(p: People, t: Tribe): number {
     s += fighter(p, i);
     n++;
   }
-  return s * equipment(t, n) * kitPower(t.kit, n);
+  return s * equipment(t, n) * kitPower(t.kit, n) * firepower(t);
 }
 
 /** Force avec les alliés (qui viendraient en partie aider). */

@@ -49,6 +49,8 @@ export enum Job {
   Scholar,
   Knight,
   Monk,
+  /** Employé dans un bâtiment des temps modernes : son vrai métier est dans la colonne `craft` (voir modern/crafts.ts). */
+  Worker,
 }
 
 export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant, Job.Weaver, Job.Scholar, Job.Knight, Job.Monk];
@@ -69,6 +71,7 @@ export const JOB_NAMES: Record<Job, [string, string, string]> = {
   [Job.Scholar]: ['savant', 'savante', 'savants'],
   [Job.Knight]: ['chevalier', 'chevalière', 'chevaliers'],
   [Job.Monk]: ['moine', 'moniale', 'moines'],
+  [Job.Worker]: ['ouvrier', 'ouvrière', 'ouvriers'],
 };
 
 /** Pourquoi il ou elle travaille (affiché dans sa fiche). */
@@ -87,6 +90,7 @@ export const JOB_REASONS: Record<Job, string> = {
   [Job.Scholar]: 'lit, observe et note, nourri par le grenier',
   [Job.Knight]: 's’exerce à cheval, la lance sous le bras',
   [Job.Monk]: 'vit au monastère : bêche, prie et recopie des livres',
+  [Job.Worker]: 'travaille',
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
@@ -190,7 +194,7 @@ export function grainLoss(p: People, t: Tribe): number {
   // Un gardien surveille, des sceaux disent qui a pris quoi.
   const kept = (countJob(p, t, Job.Keeper) ? 0.0012 : 0.002) * (t.found.includes('seal') ? 0.7 : 1);
   const exposed = Math.max(0, 1 - safe / t.grain);
-  return (kept + 0.006 * exposed) * gnawed(t);
+  return (kept + 0.006 * exposed) * gnawed(t) * (1 - 0.7 * Math.min(1, t.modern.fx.garde));
 }
 
 /** Une récolte rentre : le chef en met une part de côté, et bien plus quand ce sont des captifs ou des serviteurs qui moissonnent. */
@@ -461,6 +465,7 @@ const FIRST: Record<Job, (n: string, t: Tribe, male: boolean) => string> = {
   [Job.Merchant]: (n, t) => `${n} ne cultive ni ne fabrique rien : acheter ici ce qui manque ailleurs suffit à vivre. La tribu ${t.name} découvre le métier de marchand.`,
   [Job.Weaver]: (n, t, m) => `Du matin au soir, ${n} croise des fils sur un cadre de bois : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est ${m ? 'son premier tisserand' : 'sa première tisserande'}.`,
   [Job.Knight]: (n, t, m) => `${n} reçoit ${mounted(t) ? 'un cheval, une épée et une terre pour les nourrir' : 'une épée, une armure de fer et une terre pour vivre'}, et jure de venir chaque fois qu’on l’appellera : la tribu ${t.name} a ${m ? 'son premier chevalier' : 'sa première chevalière'}.${mounted(t) ? '' : ' Il n’y a pas de chevaux ici : on se battra à pied.'}`,
+  [Job.Worker]: () => '',
   [Job.Monk]: (n, t, m) => `${n} se rase la tête, donne ce qu’${m ? 'il' : 'elle'} a, et entre au monastère de ${t.city || `la tribu ${t.name}`} pour ne plus en sortir.`,
   [Job.Scholar]: (n, t, m) => `${n} pose des questions auxquelles personne ne sait répondre. Au lieu de s'en agacer, ${t.city || `la tribu ${t.name}`} ${m ? 'le' : 'la'} nourrit pour qu'${m ? 'il' : 'elle'} cherche : c'est ${m ? 'son premier savant' : 'sa première savante'}.`,
 };
@@ -510,9 +515,9 @@ function dailyCity(p: People, t: Tribe, members: number[], rng: Rng, chronicle: 
 
 function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, tick: number): void {
   // On quitte son métier trop vieux ou trop faible pour le faire.
-  for (const i of members) if (p.job[i] && (p.health[i] < 0.3 || p.age[i] > 70 || !(isFree(p, i) || isHired(p, i)))) p.job[i] = Job.None;
-  // (Les soldats payés vivent de leur solde, pas du grenier : ils ne prennent la place de personne.)
-  const workers = members.filter((i) => p.alive[i] && p.job[i] && !isHired(p, i));
+  for (const i of members) if (p.job[i] && p.job[i] !== Job.Worker && (p.health[i] < 0.3 || p.age[i] > 70 || !(isFree(p, i) || isHired(p, i)))) p.job[i] = Job.None;
+  // (Les soldats payés vivent de leur solde, pas du grenier : ils ne prennent la place de personne. Les ouvriers des temps modernes non plus : voir modern/industry.ts.)
+  const workers = members.filter((i) => p.alive[i] && p.job[i] && p.job[i] !== Job.Worker && !isHired(p, i));
   const slots = jobSlots(t);
   // Le grain manque : le métier le moins utile retourne aux champs (un à la fois, avec un peu de marge).
   if (workers.length > slots + 1) {

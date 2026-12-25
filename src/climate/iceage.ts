@@ -1,3 +1,4 @@
+import { warmth } from '../modern/life';
 import type { Simulation } from '../core/simulation';
 import { hash } from '../core/hash';
 import { DAYS_PER_YEAR } from '../core/time';
@@ -33,7 +34,8 @@ const DEPTH = 8;
 /** Combien le froid pèse à cette latitude : un peu à l'équateur, beaucoup aux pôles. */
 export const coldWeight = (lat: number) => 0.55 + Math.abs(lat) / 90;
 /** L'air froid porte moins d'eau : dans les pays chauds, un âge de glace est d'abord un âge sec. */
-export const dryness = (chill: number) => 1 - 0.04 * chill;
+/** (Et une planète qui chauffe est plus sèche aussi, là où il faisait déjà chaud.) */
+export const dryness = (chill: number) => 1 - 0.04 * Math.abs(chill);
 
 const ramp = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 /** Les degrés perdus ce jour-là, sous nos latitudes. */
@@ -82,13 +84,29 @@ export function hastenThaw(ice: IceAge, day: number): boolean {
   return true;
 }
 
+/** Ce que l'on remarque, degré après degré. */
+const HEAT: [number, string][] = [
+  [0.5, 'Un savant compare les carnets de son grand-père aux siens : les hirondelles reviennent huit jours plus tôt. Il écrit que la fumée des usines garde la chaleur comme une vitre. On lui demande si c’est une mauvaise nouvelle.'],
+  [1, 'La planète a gagné un degré. Le glacier que l’on montrait aux enfants a reculé d’une heure de marche, et l’on vendange en été.'],
+  [1.8, 'Près de deux degrés de plus. Des champs que l’on semait depuis mille ans craquent en juin, la mer entre dans les caves des ports, et ceux qui n’ont jamais eu d’usine sont les premiers à partir.'],
+  [2.8, 'Trois degrés, bientôt. On ne dit plus « un été chaud » : on dit « un été ».'],
+];
+function tellHeat(s: Simulation): void {
+  const next = HEAT[s.people.heatTold];
+  if (!next || warmth(s.people) < next[0]) return;
+  s.people.heatTold++;
+  s.chronicle.add(s.tick, next[1], -1);
+}
+
 const plural = (n: number, one: string, more: string) => (n > 1 ? `${n} ${more}` : one);
 
 /** Une fois par semaine, avant le climat : combien fait-il froid, et qu'en raconte-t-on ? */
 export function weeklyIce(s: Simulation, day: number): void {
   if ((!s.ice || s.ice.over) && comesAlone(s.seed, day)) startIce(s, day);
   const ice = s.ice;
-  s.climate.chill = chillAt(ice, day);
+  // La fumée des usines fait le contraire d'un âge de glace (voir modern/life.ts) : moins de chill que rien, c'est une planète qui chauffe.
+  s.climate.chill = chillAt(ice, day) - warmth(s.people);
+  tellHeat(s);
   if (!ice || ice.over) return;
   const y = (day - ice.start) / DAYS_PER_YEAR, tell = (text: string, tribe = -1) => s.chronicle.add(s.tick, text, tribe);
   const alive = s.people.tribes.filter((t) => t.population > 0);
@@ -103,7 +121,7 @@ export function weeklyIce(s: Simulation, day: number): void {
     tell('Une nuit, un bruit de tonnerre vient du nord, sans un nuage : la glace craque. L’âge de glace touche à sa fin.');
   } else if (y >= lasts(ice)) {
     ice.over = true;
-    s.climate.chill = 0;
+    s.climate.chill = -warmth(s.people);
     const kept = alive.filter((t) => ice.folk.includes(t.id)).length, lost = ice.folk.length - kept;
     tell(`L’âge de glace est fini, après ${Math.round(y)} ans. ${kept ? `${plural(kept, 'Un peuple l’a traversé', 'peuples l’ont traversé')}` : 'Aucun de ceux qui l’ont vu venir n’est encore là'}${lost && kept ? `, ${plural(lost, 'un autre n’en a pas vu la fin', 'autres n’en ont pas vu la fin')}` : ''}.`);
   }

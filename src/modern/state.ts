@@ -1,0 +1,86 @@
+import { CRAFT_IDS, EDIFICE_IDS, FX_IDS, STUFF_IDS, TECH_IDS, type Craft, type EdificeId, type Fx, type Stuff, type TechId } from './ids';
+import type { Load } from './recipes';
+import type { Monument } from '../society/monuments';
+import type { People, Tribe } from '../agents/people';
+
+/** Tout ce qu'une tribu retient des temps modernes, dans un seul champ : une vieille planète l'ajoute d'un bloc (voir core/save.ts). */
+export interface Modern {
+  /** Au moins une technologie connue : sinon, rien de tout cela n'est calculé. */
+  open: boolean;
+  /** Chaque technologie connue, et à quel point la ville s'en sert vraiment (0 : dans un livre, 1 : partout) ; quand elle l'a apprise. */
+  known: Partial<Record<TechId, number>>;
+  at: Partial<Record<TechId, number>>;
+  /** Ce que cherchent ses savants, et le travail déjà fait. */
+  study: TechId | '';
+  done: number;
+  /** Ce que tout cela change, additionné une fois par mois. */
+  fx: Record<Fx, number>;
+  stock: Record<Stuff, number>;
+  /** Ce qu'elle voudrait avoir devant elle, ce qu'elle a fait et usé le mois dernier. */
+  want: Record<Stuff, number>;
+  made: Partial<Record<Load, number>>;
+  used: Partial<Record<Load, number>>;
+  /** D'où vient ce qu'elle ne fait pas (numéro de tribu). */
+  from: Partial<Record<Stuff, number>>;
+  /** Ce qui arrête ses ateliers en ce moment, le plus gênant d'abord. */
+  lack: Load[];
+  /** Courant produit et demandé le mois dernier. */
+  power: number;
+  load: number;
+  /** Bras que l'on peut enlever aux champs, places offertes, gens embauchés. */
+  hands: number;
+  places: number;
+  staff: number;
+  /** Comment on vit (0 : comme avant, 1 : très bien), et à quoi l'on s'est habitué. */
+  level: number;
+  usual: number;
+  /** Fumée au-dessus de la ville (0..1). */
+  smog: number;
+  /** Naissances permises par la place qu'il reste sur la planète (voir life.ts). */
+  brake: number;
+  /** Logis dans des immeubles, en personnes. */
+  flats: number;
+  /** Ce que la chronique a déjà raconté ici, et quand une crise a commencé (-1 : aucune). */
+  told: string[];
+  slump: number;
+}
+
+const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.map((k) => [k, 0])) as Record<K, number>;
+
+export const freshModern = () => ({
+  modern: {
+    open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1,
+  } as Modern,
+});
+
+export type ModernState = ReturnType<typeof freshModern>;
+
+/** Ce qu'un bâtiment des temps modernes a de plus qu'un monument (voir society/monuments.ts). */
+export interface Works {
+  id: EdificeId;
+  /** Combien y travaillent, métier par métier (dans l'ordre de `staff`), et combien il en faudrait. */
+  men: number[];
+  full: number;
+  /** Heures faites depuis le début du mois ; à quel point il a tourné le mois dernier (0..1). */
+  hours: number;
+  run: number;
+  /** Usure (0 : neuf, 1 : il ferme). */
+  wear: number;
+  /** Ce qu'il fait, ou ce qui lui manque, en deux mots ('' : rien à dire). */
+  stop: Load | 'bras' | 'courant' | 'savoir' | '';
+}
+export type Building = Monument & { works: Works };
+
+const isBuilding = (m: Monument): m is Building => m.works !== undefined;
+/** Les bâtiments modernes de cette tribu, debout ou en chantier. */
+export const buildingsOf = (p: People, t: Tribe): Building[] => (t.modern.open ? (p.monuments.filter((m) => m.tribe === t.id && !m.ruin && isBuilding(m)) as Building[]) : []);
+
+export const knows = (t: Tribe, id: TechId) => t.modern.known[id] !== undefined;
+export const useOf = (t: Tribe, id: TechId) => t.modern.known[id] ?? 0;
+export const techCount = (t: Tribe) => Object.keys(t.modern.known).length;
+/** Le rang d'un métier dans la colonne `craft` des habitants (0 : aucun). */
+export const craftCode = (c: Craft) => CRAFT_IDS.indexOf(c) + 1;
+export const craftOf = (code: number): Craft | null => CRAFT_IDS[code - 1] ?? null;
+
+export { CRAFT_IDS, EDIFICE_IDS, STUFF_IDS, TECH_IDS };

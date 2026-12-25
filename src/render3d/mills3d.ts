@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PeopleView, TribeView } from '../agents/people';
-import { MONUMENT_SIZE } from '../render/civic';
+import { sizeOfMonument } from '../render/civic';
 import { BEAST_MILL, BEAST_RING, BEAST_SIZE, MILL_SIZE, SAILS, WHEEL, YARD_TURN, beastTurn, hasSails, sailTurn, wheelSpot, wheelTurn } from '../render/mills';
 import { Batch, merge, tint } from './batch';
 import type { Heights } from './heights';
@@ -72,7 +72,7 @@ export class Mills3D {
         if (!hasSails(m.form) || m.built < 1 || m.ruin) continue;
         const x = m.x - Math.round((m.x - cx) / this.width) * this.width, reach = Math.max(4, dist * 2.5);
         if (Math.abs(x - cx) > reach || Math.abs(m.y - cy) > reach) continue;
-        const S = SAILS[m.form], size = MONUMENT_SIZE[m.kind], turn = sailTurn(m.x, tribes[m.tribe].besieged >= 0, time);
+        const S = SAILS[m.form], size = sizeOfMonument(m), turn = sailTurn(m.x, tribes[m.tribe].besieged >= 0, time);
         this.q.setFromAxisAngle(this.up, YARD_TURN);
         this.p.set(x + Math.sin(YARD_TURN) * S.z * size, groundUnder(this.heights, x, m.y, size) + S.y * size, m.y + Math.cos(YARD_TURN) * S.z * size);
         this.q.multiply(this.spin.setFromAxisAngle(S.upright ? this.up : this.face, S.upright ? -turn : turn));

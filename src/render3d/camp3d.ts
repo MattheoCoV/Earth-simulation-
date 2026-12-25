@@ -19,7 +19,7 @@ import { salted } from '../render/canals';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
 import { GRANARY, STATUES, HALL, WELL, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
-import { MONUMENT_SIZE, STELE, STELE_HEIGHT } from '../render/civic';
+import { sizeOfMonument, STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
 import { tileIndex, type World } from '../world/world';
 
@@ -293,7 +293,7 @@ export class Camp3D {
     for (const m of o.monuments) {
       const x = wrap(m.x), y = m.y;
       if (!near || m.built < 0.02 || Math.hypot(x - cx, y - cy) > Math.max(4, o.dist * 5)) continue;
-      const size = MONUMENT_SIZE[m.kind], h = size * 0.7;
+      const size = sizeOfMonument(m), h = size * 0.7;
       const low = Math.min(heights.at(x, y), heights.at(x - h, y - h), heights.at(x + h, y - h), heights.at(x - h, y + h), heights.at(x + h, y + h));
       p.set(x, Math.max(0.003, low), y);
       q.setFromAxisAngle(up, 0.35);
