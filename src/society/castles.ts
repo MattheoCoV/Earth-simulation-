@@ -9,6 +9,7 @@ import { atWar, remember } from './diplomacy';
 import { around, STONY } from './materials';
 import { countryAt, dressOf, ground, type Country, type Monument, type MonumentForm } from './monuments';
 import { title, will } from './polity';
+import { metalOf } from './ores';
 import { honor } from './prestige';
 import { vassalsOf } from './realm';
 import { Job, countJob } from './trades';
@@ -91,6 +92,8 @@ const lordly = (t: Tribe) => t.rule === 'chef' && t.rank !== '' && isVillage(t);
 /** De quoi un seigneur a-t-il peur ? (0 : de rien) */
 function fear(p: People, t: Tribe, W: number, tick: number): number {
   let f = t.atWar.length ? 1 : tick - t.attackedAt < 20 * YEAR ? 0.7 : 0;
+  // Le roi est loin, et chacun se garde lui-même.
+  if (t.overlord >= 0 || t.lords) f = Math.max(f, 0.3);
   // Des vassaux mécontents, un roi que l'on n'aime plus, des paysans en colère.
   for (const v of vassalsOf(p, t)) f = Math.max(f, v.strain);
   f = Math.max(f, t.strain, t.grudge);
@@ -165,7 +168,7 @@ export function dailyCastles(p: People, world: World, rng: Rng, chronicle: Chron
 }
 
 function begin(p: People, world: World, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
-  if (t.population < 50 || t.grain < 10 * t.population || !t.found.includes('iron')) return;
+  if (t.population < 50 || t.grain < 10 * t.population || !(metalOf(t) || t.found.includes('writing'))) return;
   const f = fear(p, t, world.width, tick);
   if (f < 0.25 || !rng.chance(0.12 * f)) return;
   const at = ground(p, world, t);

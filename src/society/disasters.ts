@@ -35,7 +35,10 @@ export function tellAnomalies(p: People, anomalies: Anomalies, chronicle: Chroni
       chronicle.add(tick, `Une grande sécheresse frappe la région de la tribu ${t.name} : la pluie ne vient plus, l'herbe jaunit et le gibier s'en va.`, t.id);
     } else if (now.a.kind === 'pluie') {
       witness(t, 'nourriture', 0.6);
-      chronicle.add(tick, `Il pleut chez la tribu ${t.name}, et cela ne s’arrête plus. ${t.field > 0 || t.tilled > 0 ? 'Les blés se couchent dans la boue, le sel ne sèche pas, et le foin moisit.' : 'Le bois ne prend plus, et rien ne sèche.'}`, t.id);
+      // Chez qui ne sème pas, l'herbe est belle : on ne le raconte qu'une fois.
+      const id = now.a.id, fields = t.field > 0 || t.tilled > 0;
+      if (!fields && p.tribes.some((o) => o !== t && o.population > 0 && o.hardship.some((h) => h.id === id))) continue;
+      chronicle.add(tick, `Il pleut chez la tribu ${t.name}, et cela ne s’arrête plus. ${fields ? 'Les blés se couchent dans la boue, le sel ne sèche pas, et le foin moisit.' : 'Le bois ne prend plus, et rien ne sèche.'}`, t.id);
     } else {
       witness(t, 'feu', 0.5);
       chronicle.add(tick, `Un hiver terrible s'abat sur la tribu ${t.name} : un froid comme personne n'en a connu.`, t.id);
