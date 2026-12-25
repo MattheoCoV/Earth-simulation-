@@ -13,7 +13,7 @@ import { dancer, feasting } from '../society/festival';
 import { AT_VILLAGE, countryHome, farmWork, hamletWork, motherAway, roadReason } from '../society/country';
 import { localHour } from '../climate/sun';
 import { pipedWater } from '../society/water';
-import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
+import { JOB_REASONS, Job, SITE_TEXT, grainFor } from '../society/trades';
 import { HAUL_REASONS, hasTimber, hauls, shortest } from '../society/materials';
 import { isVillage } from '../society/cohesion';
 import { nearestStone } from './tools';
@@ -318,7 +318,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   // --- Métier ---
   if (!night && job) {
-    if (atCamp) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, JOB_REASONS[job]);
+    if (atCamp || (job === Job.Knight && homeD < tribe.reach + 0.3)) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, JOB_REASONS[job]);
     else add(0.4 + 0.2 * dr - hungry * 0.3 - thirsty * 0.4, Action.GoCamp, 'rentre travailler au village', () => jitter(rng, tribe.campX, tribe.campY, 0.15));
   }
 

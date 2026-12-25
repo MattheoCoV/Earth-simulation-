@@ -57,7 +57,7 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     if (scribes(p, t)) bonds.push([90, 'ses scribes']);
     const shared = Math.max(0, ...Object.values(t.flock));
     if (shared > 0.35) bonds.push([25 * shared, 'sa religion']);
-    const great = p.monuments.filter((m) => m.tribe === t.id && m.built >= 1 && !m.ruin).length;
+    const great = p.monuments.filter((m) => m.tribe === t.id && m.built >= 1 && !m.ruin && m.kind !== 'chateau').length;
     if (great) bonds.push([15 * great, great > 1 ? 'ses monuments' : 'son monument']);
     if (t.market > 0.1) bonds.push([20 * t.market, 'son marché']);
     if (t.comfort > 0.2) bonds.push([25 * t.comfort, 'la vie douce qu’on y mène']);

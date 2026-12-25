@@ -113,7 +113,7 @@ export const citizens = (p: People, t: Tribe) => adults(p, t).filter((i) => p.or
 
 /** Le poids de ceux qui ne gouvernent pas, tel qu'il devrait être aujourd'hui. */
 function weight(p: People, t: Tribe): number {
-  const men = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 16 && p.age[i] <= 48 && (p.sex[i] === 1 || p.job[i] === Job.Soldier) && !isCaptive(p, i));
+  const men = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 16 && p.age[i] <= 48 && (p.sex[i] === 1 || p.job[i] === Job.Soldier || p.job[i] === Job.Knight) && !isCaptive(p, i));
   const out = p.armies.reduce((s, a) => s + (a.tribe === t.id ? a.armed : 0), 0);
   // Une hache de pierre vaut celle du chef. Le bronze est rare : quelques-uns ont des armes, les autres non. Le fer en redonne à tous.
   const armed = !metalOf(t) ? 0.6 : men.length ? Math.min(1, (t.arms + out) / men.length) : 0;

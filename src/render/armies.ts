@@ -409,7 +409,7 @@ export function sideOf(gear: number): number {
 }
 
 /** Un cheval de profil, sous son cavalier. H : taille d'un adulte. */
-export function drawHorse(ctx: CanvasRenderingContext2D, x: number, y: number, H: number, facing: number, moving: boolean, time: number, id: number): void {
+export function drawHorse(ctx: CanvasRenderingContext2D, x: number, y: number, H: number, facing: number, moving: boolean, time: number, id: number, cloth: [number, number, number] | null = null): void {
   const coat = ['rgb(112,74,46)', 'rgb(78,54,38)', 'rgb(150,112,74)', 'rgb(176,164,146)'][Math.floor(hash(id, 41) * 4)];
   const f = facing, L = H * 1.05;
   ctx.strokeStyle = coat;
@@ -443,6 +443,35 @@ export function drawHorse(ctx: CanvasRenderingContext2D, x: number, y: number, H
   ctx.lineTo(x + f * L * 0.55, y - H * 1.01);
   ctx.moveTo(x - f * L * 0.5, y - H * 0.56);
   ctx.quadraticCurveTo(x - f * L * 0.68, y - H * 0.44, x - f * L * 0.64, y - H * 0.18);
+  ctx.stroke();
+  if (!cloth) return;
+  // La housse du cheval d'un chevalier, aux couleurs de son seigneur, bordée de clair.
+  const flap = moving ? Math.sin(time * 0.018 + id) * H * 0.04 : 0, hem = y - H * 0.16;
+  ctx.fillStyle = `rgb(${cloth.join(',')})`;
+  ctx.strokeStyle = 'rgba(20,14,10,0.65)';
+  ctx.lineWidth = Math.max(0.8, H * 0.03);
+  ctx.beginPath();
+  ctx.moveTo(x - f * L * 0.5, y - H * 0.6);
+  ctx.quadraticCurveTo(x, y - H * 0.74, x + f * L * 0.36, y - H * 0.72);
+  ctx.lineTo(x + f * L * 0.6, y - H * 0.98);
+  ctx.lineTo(x + f * L * 0.7, y - H * 0.8);
+  ctx.lineTo(x + f * L * 0.52, y - H * 0.5);
+  ctx.lineTo(x + f * L * 0.5 + flap, hem);
+  ctx.lineTo(x + f * L * 0.1, hem + H * 0.02);
+  ctx.lineTo(x + f * L * 0.06, y - H * 0.34);
+  ctx.lineTo(x - f * L * 0.06, y - H * 0.34);
+  ctx.lineTo(x - f * L * 0.1, hem + H * 0.02);
+  ctx.lineTo(x - f * L * 0.54 + flap, hem);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgb(240,230,208)';
+  ctx.lineWidth = Math.max(1, H * 0.045);
+  ctx.beginPath();
+  ctx.moveTo(x + f * L * 0.48 + flap, hem - H * 0.04);
+  ctx.lineTo(x + f * L * 0.12, hem - H * 0.02);
+  ctx.moveTo(x - f * L * 0.12, hem - H * 0.02);
+  ctx.lineTo(x - f * L * 0.51 + flap, hem - H * 0.04);
   ctx.stroke();
 }
 
@@ -554,6 +583,28 @@ export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, 
   }
   if (!(gear & Gear.Shield)) return;
   const cx = sx + facing * H * 0.16, cy = sy + H * 0.2;
+  if (gear & Gear.Knight) {
+    // Un long écu en pointe, coupé d'une bande claire.
+    const w = H * 0.15, top = cy - H * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(cx - w, top);
+    ctx.quadraticCurveTo(cx, top - H * 0.06, cx + w, top);
+    ctx.quadraticCurveTo(cx + w, cy + H * 0.1, cx, cy + H * 0.32);
+    ctx.quadraticCurveTo(cx - w, cy + H * 0.1, cx - w, top);
+    ctx.closePath();
+    ctx.fillStyle = `rgb(${color.join(',')})`;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgb(244,236,216)';
+    ctx.lineWidth = H * 0.1;
+    ctx.beginPath();
+    if (id % 2) ctx.moveTo(cx - w, top), ctx.lineTo(cx + w, cy + H * 0.16);
+    else ctx.moveTo(cx - w, cy - H * 0.04), ctx.lineTo(cx + w, cy - H * 0.04), ctx.moveTo(cx, top - H * 0.1), ctx.lineTo(cx, cy + H * 0.34);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   ctx.fillStyle = `rgb(${color.join(',')})`;
   ctx.beginPath();
   ctx.ellipse(cx, cy, H * 0.15, H * 0.19, 0, 0, Math.PI * 2);
@@ -580,5 +631,25 @@ export function drawHelmet(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.lineWidth = Math.max(1, r * 0.45);
   ctx.beginPath();
   ctx.arc(x, y - r * 0.1, r * 1.35, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+}
+
+/** Le heaume d'un chevalier : un seau d'acier, une fente pour les yeux. */
+export function drawGreatHelm(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, facing: number): void {
+  ctx.fillStyle = 'rgb(172,174,178)';
+  ctx.strokeStyle = 'rgb(52,52,56)';
+  ctx.lineWidth = Math.max(0.8, r * 0.2);
+  ctx.beginPath();
+  ctx.moveTo(x - r * 1.05, y + r * 1.15);
+  ctx.lineTo(x - r * 1.0, y - r * 0.95);
+  ctx.quadraticCurveTo(x, y - r * 1.35, x + r * 1.0, y - r * 0.95);
+  ctx.lineTo(x + r * 1.05, y + r * 1.15);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.lineWidth = Math.max(1, r * 0.32);
+  ctx.beginPath();
+  ctx.moveTo(x - facing * r * 0.1, y - r * 0.1);
+  ctx.lineTo(x + facing * r * 1.0, y - r * 0.1);
   ctx.stroke();
 }

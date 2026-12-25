@@ -392,7 +392,14 @@ Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan]
     - L'âge « Moyen Âge » demande le fer, deux savoirs de la terre ou de l'eau, et une terre tenue par serment (ou une cité sans chef qui en commande d'autres). L'ampleur des récoltes est un choix du jeu.
     - À voir : la carte « Royaumes » (une couleur par royaume, une nuance par grand vassal), et dans la fiche d'une tribu son rang, ses grands vassaux et la façon dont la couronne se transmet.
 
-À suivre : 68 châteaux et chevaliers, 69 armes nouvelles, 70 villes, guildes et foires, 71 foi et savoir, 72 vie et mentalités, 73 grandes crises, 74 assemblées et poudre.
+68. **Châteaux et chevaliers** (`society/castles.ts`, dessins dans `render/monument-shapes.ts`). Un rempart antique protège une cité ; un château protège une famille. C'est ce que le Moyen Âge a de nouveau.
+    - Un seigneur qui tient sa terre d'un serment (ou un roi qui en reçoit) et qui a peur (guerre, vassaux ou paysans en colère, voisin qui vient de bâtir le sien) fait lever une **motte** en quelques semaines, puis, des années plus tard, un château qui dure. Onze formes selon le pays : donjon, brique, double enceinte, murs plissés de la steppe, tour à étages, tours de terre, coupoles, nid d'aigle… Les paysans y donnent des journées, et cela les fâche.
+    - Le village peut tomber sans que le château tombe : le vainqueur pille et s'en va, il ne règne pas. Une tour de bois, elle, brûle souvent. Un vassal qui a un château obéit moins ; une révolte y réussit moins.
+    - **Chevaliers** : une terre, un cheval, une cuirasse. Ils s'exercent autour du village et partent en tête. L'enfant d'un chevalier est écuyer de 14 à 20 ans, puis adoubé si la terre peut en nourrir un de plus.
+    - **Quarante jours** : passé ce délai, le vassal rentre chez lui, même au milieu d'un siège, sauf si son suzerain paie.
+    - **Rançon** : un chevalier à terre n'est pas tué. On le garde à table, on écrit aux siens ; faute d'argent pendant cinq ans, il part sur parole.
+
+À suivre : 69 armes nouvelles, 70 villes, guildes et foires, 71 foi et savoir, 72 vie et mentalités, 73 grandes crises, 74 assemblées et poudre.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 

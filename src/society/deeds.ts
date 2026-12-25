@@ -74,7 +74,9 @@ export const DEEDS: DeedDef[] = [
   { id: 'rempart', group: 'batir', title: 'Derrière le mur', hint: 'Un village s’entoure d’un rempart.', icon: 'shield', test: some((t) => t.wall >= 0.7) },
   { id: 'cite', group: 'batir', title: 'La cité', hint: 'Un village devient une cité.', icon: 'landmark', test: some((t) => t.city !== '') },
   { id: 'aqueduc', group: 'batir', title: 'L’eau sur des arches', hint: 'Un aqueduc arrive en ville.', icon: 'landmark', test: some((t) => t.aqueduct >= 0.7) },
-  { id: 'monument', group: 'batir', title: 'Pour qu’on s’en souvienne', hint: 'Un monument est achevé.', icon: 'landmark', test: (s) => s.people.monuments.find((m) => m.built >= 1 && !m.ruin)?.tribe ?? null },
+  { id: 'chateau', group: 'batir', title: 'Tout en haut de la butte', hint: 'Un seigneur a son château.', icon: 'shield', test: some((t) => t.keep >= 1) },
+  { id: 'donjon', group: 'batir', title: 'Pierre sur pierre', hint: 'Un château de bois est refait en pierre ou en brique.', icon: 'landmark', test: some((t) => t.keep === 2) },
+  { id: 'monument', group: 'batir', title: 'Pour qu’on s’en souvienne', hint: 'Un monument est achevé.', icon: 'landmark', test: (s) => s.people.monuments.find((m) => m.built >= 1 && !m.ruin && m.kind !== 'chateau')?.tribe ?? null },
 
   { id: 'troc', group: 'monde', title: 'Contre quelques peaux', hint: 'Deux tribus font du troc.', icon: 'handshake', test: some((t) => Object.values(t.trades).some((n) => n > 0)) },
   { id: 'dix', group: 'monde', title: 'Dix peuples', hint: 'Dix tribus vivent en même temps.', icon: 'globe', test: (s) => (alive(s.people).length >= 10 ? -1 : null) },
@@ -85,6 +87,7 @@ export const DEEDS: DeedDef[] = [
   { id: 'monnaie', group: 'monde', title: 'Ça se compte', hint: 'Une cité frappe sa monnaie.', icon: 'coins', test: some((t) => t.coin === t.id) },
   { id: 'royaume', group: 'monde', title: 'Une couronne', hint: 'Un royaume réunit plusieurs villages.', icon: 'crown', test: some((t) => t.kingdom) },
   { id: 'duche', group: 'monde', title: 'Le vassal du roi', hint: 'Un duc reçoit le serment d’autres seigneurs.', icon: 'crown', test: some((t) => t.rank === 'duché') },
+  { id: 'chevalier', group: 'monde', title: 'Une épée au matin', hint: 'Un seigneur fait un chevalier.', icon: 'swords', test: person((p, i) => p.job[i] === 12) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

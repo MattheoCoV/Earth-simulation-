@@ -18,7 +18,7 @@ import { Gear } from '../society/war';
 import { drawStall, stalls } from './market';
 import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawWheel, wheelSpot, wheelTurn } from './mills';
 import { MONUMENT_SIZE, STELE, UNDYED, drawStele } from './civic';
-import { thrustOf, drawArms, drawCampThing, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
+import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
 
 /** En dessous de ce zoom (pixels par case), on montre les tribus ; au-dessus, chaque habitant. */
@@ -636,8 +636,8 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const speed = Math.hypot(s.vx[k], s.vy[k]);
   const action = v.action[k] as Action;
   // Devant l'assemblée, celui qui parle est debout.
-  const pose = action === Action.Assemble && speed <= 0.002 && v.leaders[v.tribe[k]] === id ? 'stand' : poseOf(action, speed);
-  const gear = v.gear[k];
+  const pose = (action === Action.Assemble && speed <= 0.002 && v.leaders[v.tribe[k]] === id) || (action === Action.Work && v.gear[k] & Gear.Mounted && speed <= 0.002) ? 'stand' : poseOf(action, speed);
+  const gear = v.gear[k], knight = (gear & Gear.Knight) > 0;
   const facing = (action !== Action.Fight && speed > CHARGE ? 0 : sideOf(gear)) || (s.vx[k] < -0.0005 ? -1 : s.vx[k] > 0.0005 ? 1 : hash(id, 1) < 0.5 ? -1 : 1);
   const skin = SKIN[(hash(id, 2) * SKIN.length) | 0];
   const skinCss = rgb(skin);
@@ -691,7 +691,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   }
 
   if (gear & Gear.Mounted) {
-    drawHorse(ctx, x, y, H, facing, pose === 'walk', s.time, id);
+    drawHorse(ctx, x, y, H, facing, pose === 'walk', s.time, id, knight ? t.color : null);
     y -= H * 0.42;
   } else if (gear & Gear.Chariot) {
     drawChariot(ctx, x, y, H, facing, pose === 'walk', t.color, s.time, id);
@@ -715,7 +715,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const headX = shoulderX + facing * lean * H * 0.12, headY = shoulderY - H * 0.16;
 
   // Jambes.
-  ctx.strokeStyle = rgb(skin.map((c) => c - 30) as [number, number, number]);
+  ctx.strokeStyle = knight ? 'rgb(128,130,136)' : rgb(skin.map((c) => c - 30) as [number, number, number]);
   ctx.lineWidth = lw;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -747,7 +747,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   ctx.strokeStyle = body;
   ctx.lineWidth = Math.max(2, H * 0.3);
   ctx.stroke();
-  if (v.clothes[k]) {
+  if (v.clothes[k] && !knight) {
     ctx.strokeStyle = 'rgb(132,96,62)';
     ctx.lineWidth = Math.max(2, H * 0.27);
     ctx.beginPath();
@@ -757,7 +757,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   }
 
   // Bras et ce qu'il tient.
-  ctx.strokeStyle = skinCss;
+  ctx.strokeStyle = knight ? 'rgb(150,152,158)' : skinCss;
   ctx.lineWidth = lw;
   ctx.beginPath();
   let hand: [number, number];
@@ -842,7 +842,8 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   ctx.beginPath();
   ctx.arc(headX - facing * hr * 0.2, headY - hr * 0.25, hr * 0.92, Math.PI * 0.95, Math.PI * 2.05);
   ctx.fill();
-  if (gear & Gear.Helmet) drawHelmet(ctx, headX, headY, hr, facing, (gear & Gear.Captain) > 0);
+  if (knight) drawGreatHelm(ctx, headX, headY, hr, facing);
+  else if (gear & Gear.Helmet) drawHelmet(ctx, headX, headY, hr, facing, (gear & Gear.Captain) > 0);
 }
 
 // --- 3. Lueurs (par-dessus la nuit) ---

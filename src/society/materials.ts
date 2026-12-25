@@ -51,6 +51,9 @@ export function siteCost(world: World, t: Tribe): Cost {
       return { wood: 0.025, stone: 0.005 };
     case 'rempart':
       return stony ? { wood: 0.01, stone: 0.02 } : { wood: 0.02, clay: 0.01 };
+    case 'château':
+      // La motte : des troncs et de la terre. Le donjon : de la pierre, ou de la brique.
+      return t.keep ? (stony ? { stone: 0.035, wood: 0.005 } : { clay: 0.035, wood: 0.01 }) : { wood: 0.02, clay: 0.01 };
     case 'monument':
       return stony ? { stone: 0.03 } : { clay: 0.03 };
     case '':

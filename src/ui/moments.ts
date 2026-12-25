@@ -17,6 +17,7 @@ const KINDS: [RegExp, MomentKind][] = [
   [/à la guerre contre|^Bataille |assaut|siège|pille/, { icon: 'swords', tone: 'rude', weight: 7 }],
   [/incendie|en fumée|Le feu s'éteint enfin/, { icon: 'flame', tone: 'rude', weight: 6 }],
   [/c'est un (duché|comté)|comme (le vrai roi|la vraie reine)/, { icon: 'crown', tone: '', weight: 7 }],
+  [/a son château|le château de .+ (est achevé|sera refait)|dans son château|chevali(er|ère)|rançon|tombés? de cheval/, { icon: 'shield', tone: '', weight: 7 }],
   [/fièvre/, { icon: 'biohazard', tone: 'rude', weight: 5 }],
   [/sécheresse|La pluie revient/, { icon: 'thermometer-sun', tone: 'rude', weight: 4 }],
   [/hiver terrible|grand froid/, { icon: 'thermometer-snowflake', tone: 'rude', weight: 4 }],

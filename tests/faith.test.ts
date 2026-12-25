@@ -123,7 +123,7 @@ describe('monuments', () => {
   });
 
   it('chaque pays a ses monuments : pas de pyramide lisse ni de sphinx hors du désert', () => {
-    const kinds: MonumentKind[] = ['tombeau', 'dieu', 'phare', 'theatre', 'bibliotheque', 'gardien', 'stade'];
+    const kinds: Exclude<MonumentKind, 'chateau'>[] = ['tombeau', 'dieu', 'phare', 'theatre', 'bibliotheque', 'gardien', 'stade'];
     const lands: Country[] = ['desert', 'maquis', 'savane', 'jungle', 'steppe', 'foret', 'froid', 'roche'];
     const culture = { tradition: 'ronde' as const, motif: 0, pigment: 0, from: -1 };
     const of = (c: Country) => new Set(kinds.flatMap((k) => Array.from({ length: 30 }, (_, id) => formFor(k, c, culture, id))));

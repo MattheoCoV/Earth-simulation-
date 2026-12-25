@@ -14,6 +14,7 @@ import { LEVY_CAP, hasLaw, wrong } from './laws';
 import { head, shake, title, vacancy, will } from './polity';
 import { freedArms, leaveMill, raiseMill, wantsMill } from './mills';
 import { building, raiseMonument } from './monuments';
+import { bornToIt, castleWaits, knightPlaces, raiseCastle, rideOut } from './castles';
 import { forgeArms, metalOf, needsArms } from './war';
 import { pipedWater, raiseWaterwork, wantsAqueduct, wantsCanal, wantsDrains } from './water';
 
@@ -39,9 +40,10 @@ export enum Job {
   Merchant,
   Weaver,
   Scholar,
+  Knight,
 }
 
-export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant, Job.Weaver, Job.Scholar];
+export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant, Job.Weaver, Job.Scholar, Job.Knight];
 
 /** Nom du métier : au masculin, au féminin, au pluriel. */
 export const JOB_NAMES: Record<Job, [string, string, string]> = {
@@ -57,6 +59,7 @@ export const JOB_NAMES: Record<Job, [string, string, string]> = {
   [Job.Merchant]: ['marchand', 'marchande', 'marchands'],
   [Job.Weaver]: ['tisserand', 'tisserande', 'tisserands'],
   [Job.Scholar]: ['savant', 'savante', 'savants'],
+  [Job.Knight]: ['chevalier', 'chevalière', 'chevaliers'],
 };
 
 /** Pourquoi il ou elle travaille (affiché dans sa fiche). */
@@ -73,10 +76,11 @@ export const JOB_REASONS: Record<Job, string> = {
   [Job.Merchant]: 'pèse, compte et marchande devant la porte du village',
   [Job.Weaver]: 'croise les fils sur son métier, nourri par le grenier',
   [Job.Scholar]: 'lit, observe et note, nourri par le grenier',
+  [Job.Knight]: 's’exerce à cheval, la lance sous le bras',
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
-export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin' | 'canal' | 'égouts' | 'aqueduc';
+export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin' | 'canal' | 'égouts' | 'aqueduc' | 'château';
 
 /** Un chantier en mots : ce que fait celui qui y travaille, et son nom dans la fiche de tribu. */
 export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
@@ -89,6 +93,7 @@ export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
   port: ['bâtit les pontons du port', 'Un port, bâti'],
   canal: ['creuse et cure les canaux des champs', 'Des canaux, creusés'],
   égouts: ['pose les briques des égouts', 'Des égouts, posés'],
+  château: ['porte la terre et les pierres du château', 'Un château, bâti'],
   aqueduc: ['bâtit les arches de l’aqueduc', 'Un aqueduc, bâti'],
 };
 
@@ -180,7 +185,7 @@ export function takeLevy(t: Tribe, food: number, free = true): void {
 }
 
 /** Une heure de travail à son métier. */
-export function performWork(p: People, i: number, t: Tribe, world: World, rng: Rng): void {
+export function performWork(p: People, i: number, t: Tribe, world: World, rng: Rng, tick = 0): void {
   honor(p, i, 0.00015);
   switch (p.job[i] as Job) {
     case Job.Potter:
@@ -215,6 +220,10 @@ export function performWork(p: People, i: number, t: Tribe, world: World, rng: R
       break;
     case Job.Soldier:
       honor(p, i, 0.0001);
+      break;
+    case Job.Knight:
+      honor(p, i, 0.0002);
+      rideOut(p, i, t, world.width, tick);
       break;
     case Job.Sailor:
       // Au large, un filet nourrit deux ou trois personnes.
@@ -251,6 +260,8 @@ export function performRaise(p: People, i: number, t: Tribe, world: World, chron
     if (t.granary >= 1) t.site = '';
   } else if (t.site === 'monument') {
     raiseMonument(p, t, chronicle, tick);
+  } else if (t.site === 'château') {
+    raiseCastle(p, t, chronicle, tick);
   } else if (t.site === 'moulin') {
     raiseMill(p, t, chronicle, tick);
   } else if (t.site === 'canal' || t.site === 'égouts' || t.site === 'aqueduc') {
@@ -301,6 +312,8 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
   // Des pirogues, la mer devant soi et de quoi nourrir des marins : autant avoir un port.
   if (t.harbour >= 0 && t.population >= 35 && each > 6 && t.found.includes('boat') && t.port < (t.site === 'port' || !(t.told & TOLD_PORT) ? 1 : 0.7)) return 'port';
   const faith = t.beliefs.reduce((m, b) => Math.max(m, b.strength), 0);
+  // Le seigneur d'abord : c'est lui qui commande les journées de travail.
+  if (castleWaits(p, t)) return 'château';
   // Un rempart : tout de suite si l'on est attaqué, sinon quand il y a beaucoup à défendre.
   const danger = t.atWar.length > 0 || tick - t.attackedAt < 24 * 360 * 20;
   const wallTo = t.site === 'rempart' || !(t.told & TOLD_WALL) ? 1 : 0.7;
@@ -341,6 +354,10 @@ function need(p: People, t: Tribe, job: Job, tick: number): number {
     case Job.Soldier:
       // Une armée de métier coûte cher : il faut un chef qui prélève, du métal à leur donner, et des gens à tenir ou à craindre.
       return t.levy > 0 && metalOf(t) && (t.kingdom || t.empire || t.atWar.length || tick - t.attackedAt < 24 * 360 * 10) ? (t.atWar.length ? 1.15 : 0.7 + t.levy) * share(t.kingdom || t.empire ? 10 : 16) : 0;
+    case Job.Knight: {
+      const room = knightPlaces(t);
+      return have < room ? 1.05 - (0.4 * have) / room : 0;
+    }
     case Job.Merchant:
       return t.market > 0.12 ? (0.5 + 0.5 * t.market) * share(40) : 0;
     case Job.Weaver:
@@ -368,6 +385,8 @@ function gift(p: People, i: number, job: Job): number {
     case Job.Guard:
     case Job.Soldier:
       return p.age[i] <= 45 ? 1 - p.caution[i] + 0.5 * p.drive[i] + 0.3 * p.health[i] : -1;
+    case Job.Knight:
+      return p.age[i] <= 38 ? 1 - p.caution[i] + 0.5 * p.drive[i] + 0.3 * p.health[i] + 0.2 * p.prestige[i] + (bornToIt(p, i) ? 0.8 : 0) - (p.sex[i] ? 0 : 0.5) : -1;
     case Job.Scribe:
       return p.know.writing[i] >= KNOWS ? p.know.writing[i] + 0.5 * p.caution[i] : -1;
     case Job.Sailor:
@@ -395,6 +414,7 @@ const FIRST: Record<Job, (n: string, t: Tribe, male: boolean) => string> = {
   [Job.Soldier]: (n, t, m) => `${n} n'aura plus d'autre métier que la guerre : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit et ${m ? 'le' : 'la'} fait s'exercer, en temps de paix aussi.`,
   [Job.Merchant]: (n, t) => `${n} ne cultive ni ne fabrique rien : acheter ici ce qui manque ailleurs suffit à vivre. La tribu ${t.name} découvre le métier de marchand.`,
   [Job.Weaver]: (n, t, m) => `Du matin au soir, ${n} croise des fils sur un cadre de bois : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est ${m ? 'son premier tisserand' : 'sa première tisserande'}.`,
+  [Job.Knight]: (n, t, m) => `${n} reçoit un cheval, une épée et une terre pour les nourrir, et jure de venir chaque fois qu’on l’appellera : la tribu ${t.name} a ${m ? 'son premier chevalier' : 'sa première chevalière'}.`,
   [Job.Scholar]: (n, t, m) => `${n} pose des questions auxquelles personne ne sait répondre. Au lieu de s'en agacer, ${t.city || `la tribu ${t.name}`} ${m ? 'le' : 'la'} nourrit pour qu'${m ? 'il' : 'elle'} cherche : c'est ${m ? 'son premier savant' : 'sa première savante'}.`,
 };
 
@@ -474,7 +494,7 @@ function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, 
 }
 
 /** Dans la disette, on garde en dernier le gardien du grain, puis les gardes si l'on est en guerre. */
-const usefulness = (t: Tribe, job: number) => (job === Job.Keeper ? 5 : job === Job.Guard || job === Job.Soldier ? (t.atWar.length ? 4 : 0.5) : job === Job.Scribe ? 4.5 : job === Job.Smith ? 3 : job === Job.Sailor ? 2.5 : job === Job.Potter ? 2 : 1);
+const usefulness = (t: Tribe, job: number) => (job === Job.Keeper ? 5 : job === Job.Knight ? 4 : job === Job.Guard || job === Job.Soldier ? (t.atWar.length ? 4 : 0.5) : job === Job.Scribe ? 4.5 : job === Job.Smith ? 3 : job === Job.Sailor ? 2.5 : job === Job.Potter ? 2 : 1);
 
 function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   const chief = t.chief;
@@ -516,7 +536,8 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
     return;
   }
   // Sinon les affamés se révoltent, d'autant moins volontiers qu'il y a des gardes.
-  const guards = countJob(p, t, Job.Guard) + countJob(p, t, Job.Soldier);
+  // Un château sert aussi à cela : on ne force pas la porte de celui qui dort en haut de sa butte.
+  const guards = countJob(p, t, Job.Guard) + countJob(p, t, Job.Soldier) + 2 * countJob(p, t, Job.Knight) + 3 * t.keep;
   if (!rng.chance((0.02 * (t.grudge - 0.35)) / (1 + 0.5 * guards))) return;
   t.levy = t.reserved = 0;
   t.grudge = 0.05;

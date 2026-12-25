@@ -1,5 +1,5 @@
 import type { MonumentForm } from '../society/monuments';
-import { Mat } from './materials';
+import { Mat, type Tint } from './materials';
 import { B, C, D, O, P, R, S, T, W, type Shape, type V3 } from './shape';
 
 /**
@@ -37,6 +37,40 @@ const face = (s: Shape, x: number, y: number, z: number, k: number) => {
   for (const e of [-1, 1]) s.box(x + e * 0.1 * k, y + 0.24 * k, z, 0.09 * k, 0.045 * k, 0.02, D, Mat.Plain);
   return s.box(x, y + 0.33 * k, z, 0.36 * k, 0.05 * k, 0.06 * k, P, Mat.Plain).box(x, y + 0.13 * k, z, 0.09 * k, 0.2 * k, 0.09 * k, P, Mat.Plain).box(x, y + 0.055 * k, z, 0.2 * k, 0.035 * k, 0.02, D, Mat.Plain);
 };
+
+/** Des créneaux tout autour d'un toit plat. */
+const battlements = (s: Shape, x: number, y: number, z: number, w: number, d: number, tint: Tint = P, mat = Mat.Stone) => {
+  const n = Math.max(2, Math.round(w / 0.15)), m = Math.max(2, Math.round(d / 0.15));
+  for (const e of [-1, 1]) {
+    for (let k = 0; k < n; k++) s.box(x - w / 2 + ((k + 0.5) / n) * w, y, z + e * (d / 2 - 0.025), (w / n) * 0.56, 0.08, 0.05, tint, mat);
+    for (let k = 0; k < m; k++) s.box(x + e * (w / 2 - 0.025), y, z - d / 2 + ((k + 0.5) / m) * d, 0.05, 0.08, (d / m) * 0.56, tint, mat);
+  }
+  return s;
+};
+/** Une tour ronde crénelée. */
+const tower = (s: Shape, x: number, z: number, r: number, h: number, tint: Tint, mat: Mat) => {
+  s.lathe(x, 0, z, [[r * 1.08, 0], [r, h * 0.3], [r * 0.96, h - 0.06], [r * 1.1, h - 0.02], [r * 1.1, h], [0, h]], 11, tint, mat);
+  ring(6, r * 0.96, (a, b) => s.box(x + a, h, z + b, 0.06, 0.07, 0.06, tint, mat));
+  return s;
+};
+/** Un mur crénelé d'un point à l'autre, à partir de la hauteur y ; `gap` laisse la place d'une porte au milieu. */
+function wall(s: Shape, a: [number, number], b: [number, number], h: number, gap: number | null = null, y = 0): Shape {
+  if (gap) {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), k = (1 - gap / len) / 2;
+    const at = (t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    wall(s, a, at(k), h, null, y);
+    return wall(s, at(1 - k), b, h, null, y);
+  }
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len, t = 0.045;
+  const c: V3 = [(a[0] + b[0]) / 2, y + h / 2, (a[1] + b[1]) / 2];
+  const at = (p: [number, number], e: number, v: number): V3 => [p[0] - uz * t * e, y + v, p[1] + ux * t * e];
+  for (const e of [-1, 1]) s.poly([at(a, e, 0), at(b, e, 0), at(b, e, h), at(a, e, h)], c, P, Mat.Stone);
+  s.poly([at(a, -1, h), at(b, -1, h), at(b, 1, h), at(a, 1, h)], c, P, Mat.Stone);
+  for (const p of [a, b]) s.poly([at(p, -1, 0), at(p, 1, 0), at(p, 1, h), at(p, -1, h)], c, P, Mat.Stone);
+  const n = Math.max(1, Math.round(len / 0.17));
+  for (let k = 0; k < n; k++) s.box(a[0] + ux * len * ((k + 0.5) / n), y + h, a[1] + uz * len * ((k + 0.5) / n), 0.075, 0.07, 0.075, P, Mat.Stone);
+  return s;
+}
 
 export const MONUMENTS: Record<MonumentForm, () => Shape> = {
   // --- Tombeaux ---
@@ -211,6 +245,142 @@ export const MONUMENTS: Record<MonumentForm, () => Shape> = {
     s.lathe(0.3, y, -0.62, [[0.19, 0], [0.16, 0.34], [0.12, 0.34]], 12, P, Mat.Stone).box(0.3, y + 0.12, -0.45, 0.07, 0.12, 0.05, D, Mat.Plain);
     s.box(-0.28, y, -0.62, 0.36, 0.2, 0.26, P, Mat.Stone).gable(-0.28, y + 0.2, -0.62, 0.44, 0.34, 0.24, T, Mat.Thatch).box(-0.28, y, -0.485, 0.1, 0.15, 0.01, D, Mat.Plain);
     return s.lathe(0.02, y, -0.5, [[0.07, 0], [0.06, 0.05], [0.025, 0.06], [0.02, 0.2], [0, 0.2]], 5, O, Mat.Plain);
+  },
+
+  // --- Châteaux : d'abord ce qui se lève en quelques semaines, puis ce qui dure (voir society/castles.ts) ---
+  motte: () => {
+    // Une butte d'herbe, une tour de bois en haut, une cour close de pieux au pied, et la passerelle entre les deux.
+    const s = S().lathe(-0.36, 0, -0.18, [[0.6, 0], [0.5, 0.16], [0.36, 0.44], [0.32, 0.5], [0, 0.5]], 20, R, Mat.Turf);
+    ring(16, 0.31, (x, z) => s.pole([x - 0.36, 0.44, z - 0.18], [x - 0.36, 0.66, z - 0.18], 0.028, B));
+    s.box(-0.36, 0.5, -0.18, 0.3, 0.46, 0.3, B, Mat.Logs).box(-0.36, 0.96, -0.18, 0.4, 0.14, 0.4, B, Mat.Planks).door(-0.36, 0.52, -0.03, 0.09, 0.16, T);
+    for (const e of [-0.1, 0.1]) s.box(-0.36 + e, 0.74, -0.028, 0.045, 0.09, 0.01, D, Mat.Plain);
+    s.frustum(-0.36, 1.1, -0.18, 0.46, 0.22, 0.46, 0.04, 0.04, B, Mat.Planks).banner(-0.36, 1.3, -0.18, 0.3, 0.16, 0.14);
+    const court: [number, number][] = [];
+    for (let k = 0; k <= 26; k++) {
+      const a = -0.95 + (k / 26) * 4.05;
+      court.push([0.42 + Math.sin(a) * 0.56, 0.16 + Math.cos(a) * 0.52]);
+    }
+    court.forEach(([x, z], k) => (k === 8 || k === 9 ? s : s.pole([x, 0, z], [x, 0.24 + 0.03 * (k % 3), z], 0.034, B)));
+    s.box(0.6, 0, -0.06, 0.4, 0.17, 0.26, W, Mat.Daub).gable(0.6, 0.17, -0.06, 0.48, 0.34, 0.2, B, Mat.Planks).box(0.24, 0, 0.36, 0.22, 0.14, 0.2, W, Mat.Daub).gable(0.24, 0.14, 0.36, 0.3, 0.28, 0.16, B, Mat.Planks);
+    s.poly([[0.02, 0.06, 0.02], [0.12, 0.06, -0.06], [-0.14, 0.5, -0.16], [-0.2, 0.5, -0.06]], [0, -1, 0], B, Mat.Planks);
+    return s;
+  },
+  ribat: () => {
+    // Quatre murs de terre, une tour ronde à chaque coin, une porte étroite.
+    const s = S();
+    for (const e of [-1, 1]) s.frustum(0, 0, e * 0.56, 1.2, 0.44, 0.16, 1.2, 0.11, W, Mat.Adobe).frustum(e * 0.6, 0, 0, 0.16, 0.44, 1.12, 0.11, 1.12, W, Mat.Adobe);
+    for (const x of [-0.6, 0.6]) for (const z of [-0.56, 0.56]) tower(s, x, z, 0.17, 0.62, W, Mat.Adobe);
+    s.frustum(0, 0, 0.58, 0.36, 0.6, 0.24, 0.32, 0.2, W, Mat.Adobe).door(0, 0, 0.7, 0.13, 0.26, T).box(-0.2, 0, -0.32, 0.6, 0.24, 0.28, W, Mat.Adobe).box(0.34, 0, 0.1, 0.24, 0.2, 0.4, W, Mat.Adobe);
+    return s.banner(0, 0.58, 0.58, 0.42, 0.16, 0.18);
+  },
+  tourguet: () => {
+    // Une tour de pierres sèches, étroite et haute, dont le sommet déborde, et la maison forte à son pied.
+    const s = S().lathe(0, 0, 0, [[0.95, 0], [0.8, 0.1], [0, 0.12]], 14, P, Mat.Stone);
+    s.frustum(-0.16, 0.1, -0.1, 0.42, 1.06, 0.42, 0.3, 0.3, P, Mat.Stone).box(-0.16, 1.16, -0.1, 0.4, 0.16, 0.4, P, Mat.Stone).frustum(-0.16, 1.32, -0.1, 0.46, 0.16, 0.46, 0.04, 0.04, P, Mat.Stone);
+    for (const y of [0.46, 0.74, 1.2]) s.box(-0.16, y, 0.11 - y * 0.05, 0.06, 0.1, 0.02, D, Mat.Plain);
+    s.ladder([-0.16, 0.1, 0.42], [-0.16, 0.46, 0.12], 0.1).box(0.36, 0.1, 0, 0.5, 0.32, 0.5, P, Mat.Stone).box(0.36, 0.42, 0, 0.56, 0.05, 0.56, P, Mat.Plain).door(0.36, 0.1, 0.25, 0.12, 0.2, T);
+    return s.banner(0.36, 0.46, 0.2, 0.4, 0.16, 0.18);
+  },
+  donjon: () => {
+    // Un donjon carré à quatre tourelles, au milieu d'une cour close de murs et de tours rondes.
+    const s = S();
+    for (const e of [-1, 1]) wall(s, [-0.78, e * 0.66], [0.78, e * 0.66], 0.34, e < 0 ? null : 0.3), wall(s, [e * 0.78, -0.66], [e * 0.78, 0.66], 0.34);
+    for (const x of [-0.78, 0.78]) for (const z of [-0.66, 0.66]) tower(s, x, z, 0.16, 0.5, P, Mat.Stone);
+    for (const e of [-1, 1]) tower(s, e * 0.17, 0.68, 0.12, 0.54, P, Mat.Stone);
+    s.box(0, 0.26, 0.66, 0.26, 0.24, 0.14, P, Mat.Stone).box(0, 0, 0.7, 0.18, 0.26, 0.06, D, Mat.Plain);
+    s.frustum(-0.12, 0, -0.16, 0.66, 1.0, 0.6, 0.6, 0.54, P, Mat.Stone);
+    battlements(s, -0.12, 1.0, -0.16, 0.6, 0.54);
+    for (const x of [-0.4, 0.16]) for (const z of [-0.42, 0.1]) s.frustum(x, 0, z, 0.16, 1.18, 0.16, 0.14, 0.14, P, Mat.Stone).frustum(x, 1.18, z, 0.18, 0.18, 0.18, 0.01, 0.01, R, Mat.Planks);
+    for (const y of [0.34, 0.66]) for (const x of [-0.24, 0]) s.box(x, y, 0.145 - y * 0.03, 0.05, 0.12, 0.02, D, Mat.Plain);
+    s.box(0.52, 0, 0.06, 0.26, 0.2, 0.6, P, Mat.Stone).gable(0.52, 0.2, 0.06, 0.36, 0.7, 0.2, R, Mat.Planks);
+    return s.banner(-0.12, 1.02, -0.16, 0.42, 0.2, 0.18);
+  },
+  briques: () => {
+    // Quatre ailes de brique autour d'une cour, de grands toits raides, une tour de garde.
+    const s = S();
+    for (const e of [-1, 1]) {
+      s.box(0, 0, e * 0.52, 1.24, 0.5, 0.26, T, Mat.Adobe).box(e * 0.62, 0, 0, 0.26, 0.5, 1.04, T, Mat.Adobe);
+      const roof = S().gable(0, 0.5, 0, 0.36, 1.3, 0.36, R, Mat.Planks, { end: [T, Mat.Adobe] });
+      s.add(roof.turn().move(0, 0, e * 0.52)).gable(e * 0.62, 0.5, 0, 0.36, 1.1, 0.36, R, Mat.Planks, { end: [T, Mat.Adobe] });
+    }
+    for (const x of [-0.66, 0.66]) for (const z of [-0.56, 0.56]) s.box(x, 0, z, 0.24, 0.74, 0.24, T, Mat.Adobe).frustum(x, 0.74, z, 0.28, 0.32, 0.28, 0.01, 0.01, R, Mat.Planks);
+    s.box(-0.24, 0, -0.52, 0.3, 1.16, 0.3, T, Mat.Adobe).frustum(-0.24, 1.16, -0.52, 0.34, 0.4, 0.34, 0.01, 0.01, R, Mat.Planks);
+    s.box(0, 0, 0.66, 0.26, 0.42, 0.06, W, Mat.Daub).door(0, 0, 0.69, 0.15, 0.3, null);
+    for (const x of [-0.44, -0.28, 0.28, 0.44]) s.box(x, 0.24, 0.652, 0.06, 0.13, 0.01, W, Mat.Plain);
+    return s.box(0, 0, 0.92, 0.2, 0.04, 0.5, B, Mat.Planks).banner(0.5, 0, 0.84, 0.7).banner(-0.5, 0, 0.84, 0.7);
+  },
+  courtines: () => {
+    // Deux enceintes concentriques, la seconde plus haute que la première, et des tours rondes partout.
+    const s = S().lathe(0, 0, 0, [[1.02, 0], [0.92, 0.1], [0, 0.12]], 22, W, Mat.Adobe), N = 8, M = 4;
+    const at = (k: number, n: number, r: number, o = 0): [number, number] => [Math.sin((k / n) * 6.2832 + o) * r, Math.cos((k / n) * 6.2832 + o) * r];
+    for (let k = 0; k < N; k++) wall(s, at(k, N, 0.82, 0.35), at(k + 1, N, 0.82, 0.35), 0.4, k === N - 1 ? 0.24 : null), tower(s, ...at(k, N, 0.82, 0.35), 0.13, 0.52, P, Mat.Stone);
+    for (let k = 0; k < M; k++) wall(s, at(k, M, 0.48, 0.6), at(k + 1, M, 0.48, 0.6), 0.66), tower(s, ...at(k, M, 0.48, 0.6), 0.16, 0.98, P, Mat.Stone);
+    s.box(0, 0.1, -0.02, 0.3, 0.34, 0.3, P, Mat.Stone).gable(0, 0.44, -0.02, 0.36, 0.36, 0.2, T, Mat.Planks);
+    return s.box(0, 0, 0.81, 0.16, 0.26, 0.09, D, Mat.Plain).banner(...([at(0, M, 0.48, 0.6)[0], 0.98, at(0, M, 0.48, 0.6)[1]] as V3), 0.42, 0.2, 0.2);
+  },
+  kochk: () => {
+    // Des murs de terre plissés comme des tuyaux d'orgue, sur un talus, et le logis au-dessus.
+    const s = S().frustum(0, 0, 0, 1.7, 0.26, 1.4, 1.36, 1.06, W, Mat.Adobe).box(0, 0.26, 0, 1.24, 0.6, 0.94, W, Mat.Adobe);
+    for (let k = 0; k < 9; k++) for (const e of [-1, 1]) s.drum(-0.6 + k * 0.15, 0.26, e * 0.48, 0.08, 0.64, 7, W, Mat.Daub);
+    for (let k = 0; k < 6; k++) for (const e of [-1, 1]) s.drum(e * 0.63, 0.26, -0.36 + k * 0.145, 0.08, 0.64, 7, W, Mat.Daub);
+    s.box(0, 0.86, 0, 0.6, 0.24, 0.5, W, Mat.Adobe).dome(0, 1.1, 0, 0.24, 0.2, 12, T, Mat.Plain, 4);
+    battlements(s, 0, 0.86, 0, 1.24, 0.94, W, Mat.Daub);
+    s.poly([[-0.12, 0, 0.98], [0.12, 0, 0.98], [0.12, 0.28, 0.55], [-0.12, 0.28, 0.55]], [0, -1, 0], O, Mat.Daub).box(0, 0.26, 0.52, 0.2, 0.42, 0.12, W, Mat.Daub).box(0, 0.26, 0.585, 0.12, 0.28, 0.01, D, Mat.Plain);
+    return s.banner(-0.5, 0.86, 0.36, 0.42, 0.16, 0.16).banner(0.5, 0.86, 0.36, 0.42, 0.16, 0.16);
+  },
+  tenshu: () => {
+    // Un socle de grosses pierres en pente, des étages blancs de plus en plus petits, des toits qui se relèvent.
+    const s = S().frustum(0, 0, 0, 1.66, 0.36, 1.4, 1.2, 0.96, P, Mat.Stone);
+    let y = 0.36;
+    for (const [w, d, h] of [[0.94, 0.74, 0.25], [0.72, 0.56, 0.23], [0.5, 0.38, 0.2]]) {
+      s.box(0, y, 0, w, h, d, O, Mat.Daub);
+      for (const e of [-0.28, 0, 0.28]) s.box(e * w, y + 0.09, d / 2 + 0.004, 0.07, 0.09, 0.01, D, Mat.Plain);
+      s.frustum(0, y + h, 0, w + 0.18, 0.08, d + 0.18, w - 0.14, d - 0.12, T, Mat.Planks);
+      for (const x of [-1, 1]) for (const z of [-1, 1]) s.pole([(x * (w + 0.12)) / 2, y + h + 0.02, (z * (d + 0.12)) / 2], [(x * (w + 0.24)) / 2, y + h + 0.06, (z * (d + 0.24)) / 2], 0.016, T);
+      y += h + 0.08;
+    }
+    s.gable(0, y, 0, 0.42, 0.48, 0.17, T, Mat.Planks, { end: [O, Mat.Daub] });
+    for (const z of [-0.22, 0.22]) s.pole([0, y + 0.14, z], [0, y + 0.25, z * 1.25], 0.02, T);
+    return s.poly([[0.42, 0, 0.98], [0.66, 0, 0.98], [0.5, 0.36, 0.4], [0.3, 0.36, 0.4]], [0, -1, 0], O, Mat.Stone).banner(-0.74, 0, 0.72, 0.62, 0.12, 0.36).banner(-0.56, 0, 0.78, 0.62, 0.12, 0.36);
+  },
+  casbah: () => {
+    // Des tours de terre qui se resserrent vers le ciel, le haut couvert de dessins, des cours en escalier.
+    const s = S().box(0, 0, 0, 1.3, 0.56, 1.0, W, Mat.Adobe).box(-0.1, 0.56, -0.12, 0.8, 0.26, 0.6, W, Mat.Adobe);
+    for (const [x, z, h] of [[-0.66, 0.5, 0.92], [0.66, 0.5, 0.92], [-0.66, -0.5, 1.04], [0.66, -0.5, 1.04], [0.24, -0.1, 1.22]]) {
+      s.frustum(x, 0, z, 0.32, h, 0.32, 0.22, 0.22, W, Mat.Adobe).band([x - 0.1, h - 0.24, z + 0.128], [x + 0.1, h - 0.24, z + 0.128], 0.14, [x, h, z]);
+      for (const e of [-1, 1]) for (const f of [-1, 1]) s.frustum(x + e * 0.08, h, z + f * 0.08, 0.07, 0.11, 0.07, 0.02, 0.02, O, Mat.Daub);
+    }
+    s.band([-0.48, 0.38, 0.503], [0.48, 0.38, 0.503], 0.12, [0, 0, 0]).door(0, 0, 0.5, 0.15, 0.28, T);
+    for (const x of [-0.32, 0.32]) s.box(x, 0.18, 0.502, 0.05, 0.1, 0.01, D, Mat.Plain);
+    return s.box(0, 0, 0.78, 1.3, 0.16, 0.06, W, Mat.Adobe).banner(0.24, 1.2, -0.1, 0.34, 0.16, 0.16);
+  },
+  coupoles: () => {
+    // Une grande salle de pierre, quatre tours rondes coiffées de coupoles, une enceinte à petites tours rondes.
+    const s = S();
+    ring(12, 0.94, (x, z, a, k) => {
+      const b = a + 0.5236;
+      wall(s, [x, z], [Math.sin(b) * 0.94, Math.cos(b) * 0.94], 0.22, k === 11 ? 0.24 : null);
+      if (k % 2) s.drum(x, 0, z, 0.1, 0.28, 9, P, Mat.Stone).dome(x, 0.28, z, 0.1, 0.11, 9, O, Mat.Plain, 3);
+    });
+    s.box(0, 0, 0, 0.74, 0.62, 0.62, P, Mat.Stone);
+    battlements(s, 0, 0.62, 0, 0.74, 0.62);
+    for (const x of [-0.38, 0.38]) for (const z of [-0.32, 0.32]) s.lathe(x, 0, z, [[0.17, 0], [0.14, 0.74]], 12, P, Mat.Stone).dome(x, 0.74, z, 0.15, 0.22, 12, T, Mat.Plain, 4);
+    s.box(0.08, 0.62, -0.1, 0.24, 0.42, 0.24, P, Mat.Stone);
+    battlements(s, 0.08, 1.04, -0.1, 0.24, 0.24);
+    s.box(0, 0, 0.312, 0.14, 0.24, 0.02, D, Mat.Plain);
+    for (const x of [-0.2, 0.2]) s.box(x, 0.32, 0.312, 0.07, 0.13, 0.02, D, Mat.Plain);
+    return s.banner(0.08, 1.06, -0.1, 0.36, 0.16, 0.16);
+  },
+  nidaigle: () => {
+    // Un piton de roche, et des murs qui en suivent le bord jusqu'à la tour du sommet.
+    const s = S().frustum(0, 0, 0, 1.8, 0.4, 1.4, 1.3, 0.96, P, Mat.Plain).frustum(-0.16, 0.4, -0.1, 1.0, 0.34, 0.8, 0.72, 0.56, P, Mat.Plain).frustum(0.66, 0, 0.36, 0.6, 0.3, 0.6, 0.3, 0.3, P, Mat.Plain);
+    wall(s, [-0.58, 0.42], [0.58, 0.42], 0.24, null, 0.38), wall(s, [0.58, 0.42], [0.58, -0.4], 0.24, null, 0.38), wall(s, [-0.58, 0.42], [-0.6, -0.4], 0.24, null, 0.38);
+    for (const [x, z] of [[-0.58, 0.42], [0.58, 0.42], [0.58, -0.4]]) s.drum(x, 0.34, z, 0.13, 0.42, 10, P, Mat.Stone).cone(x, 0.78, z, 0.17, 0.2, 10, R, Mat.Plain, 0.02);
+    s.box(-0.3, 0.74, -0.1, 0.32, 0.6, 0.34, P, Mat.Stone);
+    battlements(s, -0.3, 1.34, -0.1, 0.32, 0.34);
+    s.box(0.06, 0.74, -0.12, 0.42, 0.26, 0.34, P, Mat.Stone).gable(0.06, 1.0, -0.12, 0.5, 0.42, 0.2, R, Mat.Planks);
+    s.poly([[0.1, 0, 1.0], [0.28, 0, 1.0], [0.16, 0.4, 0.46], [0.02, 0.4, 0.46]], [0, -1, 0], O, Mat.Stone).box(0.1, 0.38, 0.45, 0.13, 0.17, 0.06, D, Mat.Plain);
+    return s.banner(-0.3, 1.36, -0.1, 0.3, 0.16, 0.14);
   },
 
   // --- Feux pour les marins (la flamme est à 1,4 de haut dans les deux) ---

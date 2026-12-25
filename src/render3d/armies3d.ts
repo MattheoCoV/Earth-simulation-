@@ -14,6 +14,9 @@ export class Armies3D {
   private readonly spear: Batch;
   private readonly shield: Batch;
   private readonly helmet: Batch;
+  private readonly heaume: Batch;
+  private readonly ecu: Batch;
+  private readonly housse: Batch;
   private readonly bow: Batch;
   private readonly car: Batch;
   private readonly pole: Batch;
@@ -37,6 +40,10 @@ export class Armies3D {
     this.spear = part(merge([tint(new THREE.CylinderGeometry(0.022, 0.022, 1.3, 5).translate(0, 0.1, 0), 122, 88, 52), tint(new THREE.ConeGeometry(0.05, 0.2, 4).translate(0, 0.84, 0), 206, 198, 184)]), 1500);
     this.shield = part(merge([tint(new THREE.CylinderGeometry(0.2, 0.2, 0.035, 10).rotateX(Math.PI / 2), 255, 255, 255), tint(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 6).rotateX(Math.PI / 2).translate(0, 0, 0.02), 120, 100, 70)]), 1500);
     this.helmet = part(merge([tint(new THREE.SphereGeometry(0.125, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55), 196, 160, 96), tint(new THREE.BoxGeometry(0.035, 0.09, 0.24).translate(0, 0.13, -0.02), 150, 48, 38)]).translate(0, 0.48, 0), 1500);
+    // Le chevalier : un heaume d'acier, un long écu en pointe, une housse sur son cheval.
+    this.heaume = part(merge([tint(new THREE.CylinderGeometry(0.125, 0.14, 0.27, 9).translate(0, 0.5, 0.01), 176, 178, 184), box(0.17, 0.028, 0.02, 0, 0.53, 0.137, [30, 28, 28]), box(0.025, 0.2, 0.02, 0, 0.48, 0.142, [206, 186, 120])]), 400);
+    this.ecu = part(ecuShape(), 400);
+    this.housse = part(housseShape(), 400);
     this.bow = part(merge([tint(new THREE.TorusGeometry(0.36, 0.018, 4, 9, Math.PI * 0.8).rotateZ(-Math.PI * 0.4).rotateY(-Math.PI / 2).translate(0, 0, -0.18), 128, 88, 48), tint(new THREE.CylinderGeometry(0.006, 0.006, 0.68, 3).translate(0, 0, -0.07), 232, 222, 200)]), 800);
     // Un char : une caisse ouverte derrière, un timon, deux roues à rayons.
     const car = [box(0.62, 0.05, 0.5, 0, 0.36, 0, [120, 86, 52]), box(0.62, 0.36, 0.05, 0, 0.54, 0.25, [255, 255, 255]), box(0.05, 0.28, 0.4, -0.3, 0.5, 0.05, [255, 255, 255]), box(0.05, 0.28, 0.4, 0.3, 0.5, 0.05, [255, 255, 255]), box(0.05, 0.05, 1.3, 0, 0.42, 0.85, [96, 68, 42])];
@@ -66,7 +73,7 @@ export class Armies3D {
     this.block = part(cartShape(), 60);
     this.hearth = part(merge([0, 1, 2, 3, 4, 5].map((k) => tint(new THREE.IcosahedronGeometry(0.05, 0).translate(Math.cos(k * 1.05) * 0.16, 0.02, Math.sin(k * 1.05) * 0.16), 128, 122, 114))), 100);
     this.flame = new Batch(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 200);
-    this.batches = [this.spear, this.shield, this.helmet, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.block, this.hearth, this.flame];
+    this.batches = [this.spear, this.shield, this.helmet, this.heaume, this.ecu, this.housse, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.block, this.hearth, this.flame];
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
@@ -90,9 +97,10 @@ export class Armies3D {
     else this.spear.add(m);
     if (gear & Gear.Shield) {
       m.copy(torso).multiply(t.makeTranslation(-0.13, 0.16, 0.21));
-      this.shield.add(m, ...color);
+      (gear & Gear.Knight ? this.ecu : this.shield).add(m, ...color);
     }
-    if (gear & Gear.Helmet) this.helmet.add(torso);
+    if (gear & Gear.Knight) this.heaume.add(torso);
+    else if (gear & Gear.Helmet) this.helmet.add(torso);
     if (gear & Gear.Captain) {
       m.copy(torso).multiply(t.makeTranslation(0.05, 0, -0.17));
       this.pole.add(m);
@@ -102,10 +110,11 @@ export class Armies3D {
   }
 
   /** Un cheval, au repère de son cavalier posé au sol. */
-  horse(ground: THREE.Matrix4, moving: boolean, time: number, id: number): void {
+  horse(ground: THREE.Matrix4, moving: boolean, time: number, id: number, cloth: [number, number, number] | null = null): void {
     const { m, t, r } = this;
     const c = COATS[Math.floor(hash(id, 41) * COATS.length)];
     this.horseBody.add(ground, ...c);
+    if (cloth) this.housse.add(ground, ...cloth);
     for (let k = 0; k < 4; k++) {
       const step = moving ? Math.sin(time * 0.011 + id + (k === 0 || k === 3 ? 0 : Math.PI)) * 0.5 : 0;
       m.copy(ground).multiply(t.makeTranslation(k % 2 ? 0.1 : -0.1, 0.56, k < 2 ? 0.36 : -0.38)).multiply(r.makeRotationX(step));
@@ -149,6 +158,29 @@ export class Armies3D {
     for (const b of this.batches) b.dispose();
     this.mat.dispose();
   }
+}
+
+/** Un écu en pointe, barré de clair, tourné vers +z. */
+function ecuShape(): THREE.BufferGeometry {
+  const plate = (pts: [number, number][], z: number, c: [number, number, number]) => {
+    const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)))).translate(0, 0, z);
+    return tint(g, ...c);
+  };
+  const edge: [number, number][] = [[-0.17, 0.2], [0, 0.24], [0.17, 0.2], [0.16, -0.02], [0.09, -0.24], [0, -0.38], [-0.09, -0.24], [-0.16, -0.02]];
+  return merge([plate(edge, 0, [255, 255, 255]), plate([[-0.168, 0.12], [-0.168, 0.02], [0.135, -0.15], [0.158, -0.05]], 0.008, [250, 246, 232]), plate(edge, -0.02, [90, 66, 44])]);
+}
+
+/** La housse d'un cheval de guerre : l'encolure, les flancs et la croupe, jusqu'aux genoux. */
+function housseShape(): THREE.BufferGeometry {
+  const white: [number, number, number] = [255, 255, 255], parts: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    parts.push(tint(new THREE.BoxGeometry(0.02, 0.52, 0.5).rotateZ(side * 0.1).translate(side * 0.21, 0.52, 0.32), ...white), tint(new THREE.BoxGeometry(0.02, 0.52, 0.5).rotateZ(side * 0.1).translate(side * 0.21, 0.52, -0.34), ...white));
+    parts.push(tint(new THREE.BoxGeometry(0.025, 0.05, 1.18).rotateZ(side * 0.1).translate(side * 0.237, 0.28, -0.01), 246, 238, 218));
+  }
+  parts.push(tint(new THREE.CylinderGeometry(0.185, 0.205, 1.12, 9, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0.63, 0), ...white));
+  parts.push(tint(new THREE.BoxGeometry(0.4, 0.5, 0.02).translate(0, 0.53, -0.6), ...white), tint(new THREE.BoxGeometry(0.4, 0.44, 0.02).translate(0, 0.52, 0.58), ...white));
+  parts.push(tint(new THREE.CylinderGeometry(0.1, 0.17, 0.46, 7).rotateX(0.7).translate(0, 0.88, 0.6), ...white));
+  return merge(parts);
 }
 
 /** Une charrette couchée sur le flanc, une roue en l'air, des planches et un sac contre elle : une rue barrée (longueur 1, le long de z). */

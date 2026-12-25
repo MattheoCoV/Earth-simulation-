@@ -24,7 +24,7 @@ import { Job, countJob } from './trades';
  * Il faut des années de travail, du grain pour nourrir ceux qui portent les pierres, et la patience de ceux qui paient.
  * Quand la cité meurt, le monument reste. Ceux qui passent plus tard se demandent qui l'a bâti.
  */
-export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade';
+export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau';
 
 /**
  * Ce que l'on bâtit dépend du pays, comme dans l'histoire : la pierre nue et le sable donnent des pyramides et des obélisques,
@@ -87,13 +87,27 @@ const FORMS = {
   statues: ['les guerriers de pierre', "Une coupe à la main, ils regardent vers l'aube."],
   stade: ['le stade', 'La piste fait six cents pieds, et tout le monde voit enfin l’arrivée.', 'terrasse'],
   hippodrome: ['l’hippodrome', 'Les chevaux y tournent autour de deux bornes, au ras de la pierre.', 'feutre'],
+  // Les châteaux ont leurs propres règles (voir castles.ts).
+  motte: ['le château', 'Une butte, une palissade, une tour de bois.', 'tertre'],
+  ribat: ['le château', 'Quatre murs de terre et une tour à chaque coin.', 'terrasse'],
+  tourguet: ['le château', 'Une tour de pierres sèches, haute et étroite.', 'tertre'],
+  donjon: ['le château', 'Son donjon se voit de tout le pays.', 'longue'],
+  briques: ['le château', 'Ses toits raides dépassent les sapins.', 'longue'],
+  courtines: ['le château', 'Deux enceintes, l’une dans l’autre.', 'terrasse'],
+  kochk: ['le château', 'Ses murs plissés se voient d’un bout à l’autre de la plaine.', 'terrasse'],
+  tenshu: ['le château', 'Sa tour blanche s’envole au-dessus des arbres.'],
+  casbah: ['le château', 'Ses tours de terre changent de couleur avec le soir.', 'terrasse'],
+  coupoles: ['le château', 'Ses coupoles se voient de loin dans l’herbe jaune.', 'ronde'],
+  nidaigle: ['le château', 'Il tient au rocher comme un nid.', 'tertre'],
   arene: ['le cercle de lutte', 'On s’assoit tout autour, sur la terre levée, et personne n’est mal placé.', 'ronde'],
 } satisfies Record<string, Look>;
 export type MonumentForm = keyof typeof FORMS;
-export const MONUMENT_FORMS = Object.keys(FORMS) as MonumentForm[];
+/** Les formes de château (voir castles.ts) et celles des autres monuments. */
+export const CASTLE_FORMS: MonumentForm[] = ['motte', 'ribat', 'tourguet', 'donjon', 'briques', 'courtines', 'kochk', 'tenshu', 'casbah', 'coupoles', 'nidaigle'];
+export const MONUMENT_FORMS = (Object.keys(FORMS) as MonumentForm[]).filter((f) => !CASTLE_FORMS.includes(f));
 
 /** Ce que chaque pays bâtit pour chaque besoin ; quand il y a deux façons, chaque peuple a la sienne. */
-const BUILDS: Record<Exclude<MonumentKind, 'phare'>, Record<Country, MonumentForm[]>> = {
+const BUILDS: Record<Exclude<MonumentKind, 'phare' | 'chateau'>, Record<Country, MonumentForm[]>> = {
   tombeau: { desert: ['pyramide'], maquis: ['mausolee'], savane: ['aiguilles'], jungle: ['degres'], steppe: ['kourgane'], foret: ['tertre'], froid: ['navire'], roche: ['falaise'] },
   dieu: { desert: ['pylones'], maquis: ['ziggourat', 'colonnes'], savane: ['enceinte'], jungle: ['cinqtours'], steppe: ['cerfs'], foret: ['cromlech'], froid: ['boisdebout'], roche: ['terrasses'] },
   theatre: { desert: ['centcolonnes'], maquis: ['gradins'], savane: ['palabres'], jungle: ['balle'], steppe: ['grandetente'], foret: ['grandehalle'], froid: ['grandehalle'], roche: ['gradins'] },
@@ -121,12 +135,16 @@ const seaside = (world: World, x: number, y: number) => {
 };
 
 /** La forme que ce peuple donne à ce monument dans ce pays. */
-export function formFor(kind: MonumentKind, country: Country, culture: Culture, id: number): MonumentForm {
+export function formFor(kind: Exclude<MonumentKind, 'chateau'>, country: Country, culture: Culture, id: number): MonumentForm {
   if (kind === 'phare') return country === 'desert' || country === 'maquis' || country === 'savane' || country === 'roche' ? 'phare' : 'bucher';
   const ways = BUILDS[kind][country];
   return ways[Math.floor(hash((culture.from >= 0 ? culture.from : id) * 23 + 11, kind.length) * ways.length)];
 }
 const lookOf = (f: MonumentForm): Look => FORMS[f] as Look;
+/** Les couleurs et les matériaux que prend cette forme. */
+export const dressOf = (f: MonumentForm, c: Culture): Culture => ({ ...c, tradition: lookOf(f)[2] ?? c.tradition, pigment: PAINT[f] ?? c.pigment });
+/** Une brique est rouge partout, des tuiles vernies sont bleues ou noires : ici, la couleur vient de la matière. */
+const PAINT: Partial<Record<MonumentForm, number>> = { briques: 0, kochk: 4, tenshu: 1 };
 
 export interface Monument {
   /** À quoi il sert, et la forme que son pays et son peuple lui ont donnée. */
@@ -166,7 +184,7 @@ export function freshMonuments() {
   };
 }
 
-export const monumentsOf = (p: People, t: Tribe) => p.monuments.filter((m) => m.tribe === t.id && !m.ruin);
+export const monumentsOf = (p: People, t: Tribe) => p.monuments.filter((m) => m.tribe === t.id && !m.ruin && m.kind !== 'chateau');
 const has = (p: People, t: Tribe, kind: MonumentKind) => p.monuments.some((m) => m.tribe === t.id && m.kind === kind && m.built >= 1 && !m.ruin);
 /** Un feu en haut d'une tour : moins de navires se perdent. */
 export const lighthouse = (p: People, t: Tribe) => has(p, t, 'phare');
@@ -194,7 +212,7 @@ export function raiseMonument(p: People, t: Tribe, chronicle: Chronicle, tick: n
 
 /** Ce qui compte pour cette cité : pour qui l'on bâtit, et pourquoi. */
 interface Wish {
-  kind: MonumentKind;
+  kind: Exclude<MonumentKind, 'chateau'>;
   to: string;
   why: string;
   who: number;
@@ -218,7 +236,7 @@ function wish(p: People, t: Tribe): Wish[] {
 }
 
 /** Un terrain sec hors les murs, au sud-ouest ou à l'ouest, à l'écart des autres monuments. */
-function ground(p: People, world: World, t: Tribe): [number, number] | null {
+export function ground(p: People, world: World, t: Tribe): [number, number] | null {
   const waters = waterways(world);
   // Pas sur le chemin d'un voisin, qui part de la porte du sud.
   const paths = Object.keys(t.roads).map((id) => p.tribes[Number(id)]).filter((o) => o?.population > 0);
@@ -281,7 +299,7 @@ export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chr
     let form = formFor(w.kind, countryAt(world, t.campX, t.campY), t.culture, t.id);
     if (form === 'moais' && !seaside(world, spot[0], spot[1])) form = 'tetes';
     const name = `${lookOf(form)[0]} de ${w.to}`;
-    p.monuments.push({ kind: w.kind, form, tribe: t.id, x: spot[0], y: spot[1], built: 0, began: tick, done: 0, name, who: w.who, culture: { ...t.culture, tradition: lookOf(form)[2] ?? t.culture.tradition }, wonder: false, closed: false, ruin: false });
+    p.monuments.push({ kind: w.kind, form, tribe: t.id, x: spot[0], y: spot[1], built: 0, began: tick, done: 0, name, who: w.who, culture: dressOf(form, t.culture), wonder: false, closed: false, ruin: false });
     chronicle.add(tick, `${w.why}. Le chantier ${of(name)} commence : il faudra des années.`, t.id);
   }
 }

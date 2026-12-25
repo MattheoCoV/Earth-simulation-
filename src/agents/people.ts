@@ -43,6 +43,7 @@ import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, pipe
 import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
 import { dailyPlough, freshPlough } from '../society/plough';
+import { type HeldKnight, dailyCastles, freshCastles, heldForRansom, squireOf } from '../society/castles';
 import { type Custom, type Rank, dailyCrown, freshCrown, monthlyCustom } from '../society/crown';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
 import { type Kit, dailyArms, freshArms } from '../society/arms';
@@ -380,6 +381,11 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   /** La terre d'ici, vue par un laboureur (voir society/plough.ts) : lourde, et arrosée l'été (0..1). */
   heavy: number;
   summer: number;
+  /** Son château et ses chevaliers (voir society/castles.ts, qui explique chaque valeur). */
+  castle: number;
+  keep: 0 | 1 | 2;
+  castleAt: number;
+  knightTold: number;
   wedAt: Record<number, number>;
   ruler: number;
   dynasty: number;
@@ -502,6 +508,8 @@ export class People {
   /** Les chants que l'on se passe de peuple en peuple (voir society/epics.ts). */
   epics: Epic[] = [];
   monuments: Monument[] = [];
+  /** Les chevaliers que l'on garde contre rançon (voir society/castles.ts). */
+  heldKnights: HeldKnight[] = [];
   count = 0;
   /** L'affichage regarde de près, au ralenti : chacun est suivi heure par heure (voir strideFor). */
   closeUp = false;
@@ -1128,7 +1136,7 @@ export function updatePeople(
       if (q > 0 && (BRIEF.has(people.action[i]) || (WALKING.has(people.action[i]) && arrivedAt(people, i)))) think(here);
       if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, here, chronicle, tick, step))
         if (people.action[i] === Action.MakeClothes) performMakeClothes(people, i, rng);
-        else if (people.action[i] === Action.Work) performWork(people, i, tribe, world, rng);
+        else if (people.action[i] === Action.Work) performWork(people, i, tribe, world, rng, tick);
         else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) {
           performRaise(people, i, tribe, world, chronicle, tick);
           // Qui sait tracer un angle droit et monter une poulie va plus vite.
@@ -1194,6 +1202,7 @@ export function updatePeople(
     dailyLords(people, rng, chronicle, tick, Math.floor(day));
     dailyCrown(people, W, rng, chronicle, tick, Math.floor(day));
     monthlyCustom(people, rng, chronicle, tick, Math.floor(day));
+    dailyCastles(people, world, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
     dailyGoods(people, world, rng, chronicle, tick, Math.floor(day));
     dailyScholars(people, world, rng, chronicle, tick, Math.floor(day));
@@ -1563,6 +1572,7 @@ export function freshTribeState() {
     ...freshLords(),
     ...freshCrown(),
     ...freshPlough(),
+    ...freshCastles(),
     ...freshFaith(),
     ...freshMonuments(),
     ...freshMills(),
@@ -1751,7 +1761,7 @@ export interface PeopleView {
   clothes: Uint8Array;
   tool: Uint8Array;
   /** Ce que porte un soldat, en bits (voir Gear dans society/war.ts), 0 pour les autres. */
-  gear: Uint16Array;
+  gear: Uint32Array;
   generation: Uint16Array;
   leaders: number[];
   tribes: TribeView[];
@@ -1919,7 +1929,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     torch: new Uint8Array(n),
     clothes: new Uint8Array(n),
     tool: new Uint8Array(n),
-    gear: new Uint16Array(n),
+    gear: new Uint32Array(n),
     armies: armyViews(p, tick),
     battles: battleViews(p, tick),
     seaFights: seaFightViews(p),
@@ -2080,8 +2090,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.family.push(full ? familyLine(p, i, children) : '');
     v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
     v.fame.push(full ? p.fame[i] ?? '' : '');
-    v.job.push(!full ? '' : JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
-    v.status.push(!full ? '' : statusLine(p, i, tick) || hostageLine(p, i));
+    v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
+    v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
     v.bound[k] = p.status[i];
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;

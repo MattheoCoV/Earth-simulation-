@@ -8,6 +8,7 @@ import { isVillage, scribes } from './cohesion';
 import { allied, atWar, avgHunger, balance, declareWar, endWar, remember, startWar, strength, traded } from './diplomacy';
 import { isFree } from './bondage';
 import { hasLaw } from './laws';
+import { keepWorth } from './castles';
 import { sameFaith } from './faith';
 import { blendDay, breakWord, holdsHostage } from './pacts';
 import type { Custom, Rank } from './crown';
@@ -468,7 +469,8 @@ function wantsOut(p: People, V: Tribe, L: Tribe, chief: number, tick: number): n
   // Un suzerain déjà en guerre, ou que d'autres vassaux lâchent, fait moins peur.
   const busy = L.atWar.length ? 0.6 : 1;
   // (Un duc compte aussi ses propres vassaux : c'est ce qui le rend dangereux.)
-  const own = strength(p, V) + vassalHelp(p, V);
+  // (Et derrière les murs d'un château, on se sent plus fort qu'on n'est.)
+  const own = (strength(p, V) + vassalHelp(p, V)) * (1 + 0.5 * keepWorth(V));
   const ratio = (busy * (strength(p, L) + vassalHelp(p, L) - (V.strain < 0.5 ? 0.4 * own : 0))) / Math.max(1, own);
   // On se souvient quelques années d'une défaite, et de ce qu'elle a coûté.
   const fresh = V.bond === 'conquête' ? 0.3 * Math.max(0, 1 - (tick - V.bondSince) / (8 * YEAR)) : 0;

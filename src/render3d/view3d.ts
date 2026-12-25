@@ -487,7 +487,7 @@ export class View3D {
     // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
     for (const a of f.people?.armies ?? []) if (a.state === 'siège') clearings.push([a.x, a.y, 0.36]);
     for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
-    for (const m of f.people?.monuments ?? []) if (m.built > 0.02) clearings.push([m.x, m.y, 0.3]);
+    for (const m of f.people?.monuments ?? []) if (m.built > 0.02) clearings.push([m.x, m.y, m.kind === 'chateau' ? 0.42 : 0.3]);
     flora.setCamps(clearings);
     flora.setFields(farmed.map(([, p]) => p.key).join('|'), () => farmed.flatMap(([t, p]) => p.plots.flatMap((f) => points(f.verts, t)).concat(p.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y])))
       .concat(p.outskirts.flatMap((o) => [-0.07, 0, 0.07].flatMap((dx) => [-0.07, 0, 0.07].map((dy): [number, number] => [t.campX + o.x + dx, t.campY + o.y + dy]))))));
