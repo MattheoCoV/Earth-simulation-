@@ -74,38 +74,53 @@ export function travelTales(p: People, alive: Tribe[], rng: Rng, chronicle: Chro
   }
 }
 
+/** Un carreau où passent des gens de plusieurs tribus. */
+const MIXED = -1;
+
 /** Toutes les trois heures : qui croise qui, entre tribus voisines ? */
 export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
   const tribes = p.tribes.filter((t) => t.population > 0);
-  // Où sont les gens de chacune : on écarte d'un coup ceux qui en sont loin.
-  const boxes = tribes.map((t) => {
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const j of p.members[t.id] ?? []) {
-      const x = p.x[j], y = p.y[j];
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (y < y0) y0 = y;
-      if (y > y1) y1 = y;
+  // Une grille large comme la vue : chaque carreau dit de quelle tribu on y trouve du monde (MIXED : de plusieurs).
+  // Presque tout le monde n'a autour de soi que les siens : on écarte d'un coup des carreaux entiers.
+  const cells = new Map<number, number>();
+  const out = tribes.map((t) => {
+    const folk: number[] = [], at: number[] = [], mine = new Set<number>();
+    // Un luth ou un bâton de marche : on laisse passer ceux qui voyagent (voir roamers.ts).
+    // Des soldats en campagne ne se promènent pas : leurs rencontres sont dans war.ts.
+    for (const k of p.members[t.id] ?? []) {
+      if (p.age[k] < 8 || p.army[k] >= 0 || isApart(t, k)) continue;
+      const c = Math.floor(p.x[k] / SIGHT + 4) * 65536 + Math.floor(p.y[k] / SIGHT + 4);
+      folk.push(k);
+      if (at[at.length - 1] !== c) mine.add(c);
+      at.push(c);
     }
-    return { x0: x0 - SIGHT, x1: x1 + SIGHT, y0: y0 - SIGHT, y1: y1 + SIGHT };
+    for (const c of mine) cells.set(c, cells.has(c) ? MIXED : t.id);
+    return { folk, at, mine };
+  });
+  const crossed = (c: number, id: number) => {
+    for (let dx = -65536; dx <= 65536; dx += 65536)
+      for (let dy = -1; dy <= 1; dy++) {
+        const o = cells.get(c + dx + dy);
+        if (o !== undefined && o !== id) return true;
+      }
+    return false;
+  };
+  const near = out.map(({ folk, at, mine }, a) => {
+    const busy = new Set([...mine].filter((c) => crossed(c, tribes[a].id)));
+    return busy.size ? folk.filter((_, n) => busy.has(at[n])) : [];
   });
   for (let a = 0; a < tribes.length; a++) {
+    if (!near[a].length) continue;
     for (let b = a + 1; b < tribes.length; b++) {
+      if (!near[b].length) continue;
       const A = tribes[a], B = tribes[b];
       if (dist(A.campX, A.campY, B.campX, B.campY, W) > 9) continue;
       let meetings = 0;
-      const near = boxes[a], { x0, x1, y0, y1 } = boxes[b];
-      if (near.x0 > x1 || near.x1 < x0 || near.y0 > y1 || near.y1 < y0) continue;
-      // Un luth ou un bâton de marche : on laisse passer ceux qui voyagent (voir roamers.ts).
-      const inside = (o: Tribe, b: typeof near) => (p.members[o.id] ?? []).filter((k) => !isApart(o, k) && p.x[k] >= b.x0 && p.x[k] <= b.x1 && p.y[k] >= b.y0 && p.y[k] <= b.y1);
-      const ma = inside(A, boxes[b]), mb = ma.length ? inside(B, near) : [];
-      for (const i of ma) {
+      for (const i of near[a]) {
         if (meetings >= 4) break;
-        for (const j of mb) {
+        for (const j of near[b]) {
           // On se voit de loin dans la plaine (une case fait des dizaines de km : c'est « dans les parages »).
           if (Math.abs(p.x[j] - p.x[i]) > SIGHT || Math.abs(p.y[j] - p.y[i]) > SIGHT) continue;
-          // Des soldats en campagne ne se promènent pas : leurs rencontres sont dans war.ts.
-          if (p.age[i] < 8 || p.age[j] < 8 || p.army[i] >= 0 || p.army[j] >= 0) continue;
           meet(p, i, j, A, B, rng, chronicle, tick, W);
           meetings++;
           break;

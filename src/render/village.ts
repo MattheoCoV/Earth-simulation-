@@ -105,9 +105,17 @@ function seats(tradition: Tradition, seed: number): Home[] {
     // La grande rue, du feu à la porte du sud.
     return !(Math.abs(x) < 0.085 && y > 0);
   };
+  // Les maisons déjà posées, rangées par carreaux plus larges que deux maisons : on ne regarde que les voisines.
+  const GRID = 0.2, plots = new Map<number, Home[]>(), plot = (x: number, y: number) => Math.floor(x / GRID + 512) * 1024 + Math.floor(y / GRID + 512);
   const put = (x: number, y: number, rot: number, gap: number, size = 0.84 + 0.3 * rnd() ** 1.5) => {
     const h = { x, y, rot, size };
-    if (free(x, y) && !out.some((o) => clash(o, h, tradition, gap))) out.push(h);
+    if (!free(x, y)) return;
+    const c = plot(x, y);
+    for (let dx = -1024; dx <= 1024; dx += 1024) for (let dy = -1; dy <= 1; dy++) if (plots.get(c + dx + dy)?.some((o) => clash(o, h, tradition, gap))) return;
+    out.push(h);
+    const mine = plots.get(c);
+    if (mine) mine.push(h);
+    else plots.set(c, [h]);
   };
   /** Le k-ième endroit en s'éloignant du feu, un peu au hasard. */
   const spin = rnd() * 6.28;
