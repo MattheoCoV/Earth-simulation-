@@ -47,6 +47,7 @@ import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, to
 import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
 import { type EstatesView, NO_ESTATES, dailyEstates, estatesView, freshEstates } from '../society/estates';
 import { type PlagueView, NO_PLAGUE, dailyPlague, freshPlague, isPenitent, plagueView } from '../society/plague';
+import { type DietView, NO_DIET, dailyDiet, dietView, freshDiet } from '../society/diet';
 import { type CloisterView, NO_CLOISTER, cloisterView, dailyCloister, freshCloister } from '../society/cloister';
 import { dailyWorks, freshWorks } from '../society/works';
 import { type HeldKnight, dailyCastles, freshCastles, heldForRansom, squireOf } from '../society/castles';
@@ -392,6 +393,7 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   /** Son château et ses chevaliers (voir society/castles.ts, qui explique chaque valeur). */
   castle: number;
   keep: 0 | 1 | 2;
+  bastions: boolean;
   castleAt: number;
   knightTold: number;
   /** Ouvrage en chantier et moulins à vent (works.ts, mills.ts) ; charte, guildes, foires et lettres (charter.ts). */
@@ -423,6 +425,12 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   famine: number;
   famineDead: number;
   revoltAt: number;
+  diet: number;
+  dietAt: number;
+  diets: number;
+  pledged: boolean;
+  standing: boolean;
+  arrears: number;
   joust: number;
   jousters: number[];
   joustAt: number;
@@ -1260,6 +1268,7 @@ export function updatePeople(
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
     dailyLords(people, rng, chronicle, tick, Math.floor(day));
     dailyCrown(people, W, rng, chronicle, tick, Math.floor(day));
+    dailyDiet(people, rng, chronicle, tick, Math.floor(day));
     monthlyCustom(people, rng, chronicle, tick, Math.floor(day));
     dailyCastles(people, world, rng, chronicle, tick, Math.floor(day));
     dailyEstates(people, rng, chronicle, tick, Math.floor(day));
@@ -1643,6 +1652,7 @@ export function freshTribeState() {
     ...freshEstates(),
     ...freshChivalry(),
     ...freshPlague(),
+    ...freshDiet(),
     ...freshFaith(),
     ...freshMonuments(),
     ...freshMills(),
@@ -1946,6 +1956,8 @@ export interface TribeView {
   estates: EstatesView;
   /** La peste, la quarantaine, la famine, et les bras qui manquent. */
   plague: PlagueView;
+  /** L'assemblée du royaume, la grande charte et l'armée payée. */
+  diet: DietView;
   /** Ses canaux, ses égouts, son aqueduc, et ce que l'eau lui coûte. */
   water: WaterView;
   /** Ce que valent encore les bois d'alentour (-1 : ce n'est pas un village), et ses pentes nues, 0..1 (voir society/forest.ts). */
@@ -2087,6 +2099,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       cloister: NO_CLOISTER,
       estates: NO_ESTATES,
       plague: NO_PLAGUE,
+      diet: NO_DIET,
       water: NO_WATER,
       songs: [],
       pets: NO_PETS,
@@ -2121,6 +2134,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.cloister = cloisterView(p, t);
     v2.estates = estatesView(p, t);
     v2.plague = plagueView(p, t);
+    v2.diet = dietView(t);
     v2.water = waterView(t);
     v2.goods = goodsView(p, t);
     v2.moving = movingView(p, t, tick);

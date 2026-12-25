@@ -10,6 +10,8 @@ export interface MomentKind {
   weight: number;
 }
 const KINDS: [RegExp, MomentKind][] = [
+  [/assemblée du royaume|L’assemblée (accorde|écoute)|personne ne rentre avant|Cinq mois sans solde/, { icon: 'scale', tone: '', weight: 8 }],
+  [/canon|poudre|pointus comme une étoile/, { icon: 'flame', tone: 'rude', weight: 8 }],
   [/\bpeste\b|quarantaine|des morts qui dansent/, { icon: 'biohazard', tone: 'rude', weight: 9 }],
   [/famine|Il pleut chez|Le soleil revient/, { icon: 'wheat', tone: 'rude', weight: 7 }],
   [/faux et leurs fourches|plus de terre que de bras|demandent le double/, { icon: 'users', tone: 'rude', weight: 8 }],

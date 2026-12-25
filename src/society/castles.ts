@@ -65,6 +65,8 @@ export function freshCastles() {
     /** Son château dans la liste de ce qui est bâti (-1 : aucun), et ce qu'il vaut : 0 rien, 1 du bois, 2 de la pierre. */
     castle: -1,
     keep: 0 as 0 | 1 | 2,
+    /** Des remparts bas, épais et en pointe, pour le temps des canons. */
+    bastions: false,
     castleAt: -1e9,
     /** La dernière fois qu'on a dit combien ses chevaliers étaient, et si l'on a raconté l'adoubement d'un enfant. */
     knightTold: 0,
@@ -144,6 +146,13 @@ export function dailyCastles(p: People, world: World, rng: Rng, chronicle: Chron
   dailyRansoms(p, rng, chronicle, tick, day);
   for (const t of p.tribes) {
     const m = castleOf(p, t);
+    // Qui a vu des canons, ou en a, rebâtit ses murs autrement.
+    if (!t.bastions && t.city && t.wall >= 0.7 && t.opus < 0 && t.stone >= 30 && t.population >= 120 && (day + t.id * 7) % 30 === 0 && t.found.includes('powder') && p.tribes.some((o) => o !== t && o.population > 0 && o.kit.cannons >= 1) && rng.chance(0.03)) {
+      t.bastions = true;
+      t.stone -= 30;
+      const first = !p.tribes.some((o) => o !== t && o.bastions);
+      chronicle.add(tick, `${t.city} abat ses hautes tours, qui ne servaient plus qu’à tomber. À leur place, des murs bas, épais comme une maison et pointus comme une étoile : les boulets s’y enfoncent dans la terre${first ? '. Personne n’avait encore fortifié ainsi' : ''}.`, t.id);
+    }
     if (m?.ruin || (m && t.population <= 0)) (t.castle = -1), (t.keep = 0);
     if (t.population <= 0 || (day + t.id * 7) % 30) continue;
     dub(p, t, chronicle, tick);
@@ -206,9 +215,9 @@ export function rideOut(p: People, i: number, t: Tribe, W: number, tick: number)
 // --- À la guerre ---
 
 /** Le village est pris : le château tient-il encore ? */
-export function holdsOut(B: Tribe, ram: boolean, rng: Rng, engine = false): boolean {
+export function holdsOut(B: Tribe, ram: boolean, rng: Rng, engine: 0 | 1 | 2 = 0): boolean {
   if (!B.keep) return false;
-  return rng.chance(B.keep === 2 ? (engine ? 0.35 : ram ? 0.6 : 0.85) : engine ? 0.03 : ram ? 0.15 : 0.35);
+  return rng.chance(B.keep === 2 ? (engine === 2 ? (B.bastions ? 0.5 : 0.08) : engine ? 0.35 : ram ? 0.6 : 0.85) : engine === 2 ? 0 : engine ? 0.03 : ram ? 0.15 : 0.35);
 }
 
 /** Le vainqueur est dans la place : une tour de bois brûle, des murs de pierre changent seulement de maître. */

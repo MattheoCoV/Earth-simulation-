@@ -218,7 +218,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
   apercu: /^(Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Les bras manquent|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
   gens: /^(Guidée par|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
@@ -253,7 +253,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.water.aqueduct >= 0.7) has.push('un aqueduc');
   if (t.water.drains >= 0.7) has.push('des égouts');
   if (t.hall >= 0.7) has.push(t.hallKind === 'temple' ? 'un temple' : 'la grande maison du chef');
-  if (t.wall >= 0.7) has.push('un rempart');
+  if (t.wall >= 0.7) has.push(t.diet.bastions ? 'des remparts en étoile, faits pour les canons' : 'un rempart');
   if (t.sea.port >= 0.7) has.push('un port');
   if (t.sea.ships) has.push(`${t.sea.ships} ${t.sea.sail ? `navire${t.sea.ships > 1 ? 's' : ''} à voile` : `grande${t.sea.ships > 1 ? 's' : ''} pirogue${t.sea.ships > 1 ? 's' : ''}`}`);
   if (t.piracy.galleys) has.push(`${t.piracy.galleys} navire${t.piracy.galleys > 1 ? 's' : ''} de guerre`);
@@ -336,6 +336,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const es = t.estates;
   if (es.serfs || (t.realm.rank && es.fight + es.pray > 0)) rows.push(['Les trois ordres', `${es.pray} ${es.pray > 1 ? 'prient' : 'prie'}, ${es.fight} se ${es.fight > 1 ? 'battent' : 'bat'}, ${Math.max(0, t.population - es.pray - es.fight)} travaillent${es.serfs ? `, dont ${es.serfs} serf${es.serfs > 1 ? 's' : ''} attaché${es.serfs > 1 ? 's' : ''} à la terre` : ''}`]);
   if (pl.scarce > 0.2) rows.push(['Les bras manquent', pl.statute ? 'Depuis la peste, il y a trop de terre et trop peu de monde. Une loi interdit aux paysans de demander plus, et ils ne l’ont pas oubliée' : 'Depuis la peste, il y a trop de terre et trop peu de monde : qui travaille peut choisir son maître et son prix']);
+  const di = t.diet;
+  if (di.diets) rows.push(['L’assemblée du royaume', `${di.sitting ? 'Elle siège en ce moment' : `Réunie ${di.diets} fois`} : ceux qui prient, ceux qui se battent, et les villes${di.pledged ? '. La couronne a signé qu’elle ne prendrait pas d’impôt sans elle' : ''}`]);
+  if (di.standing) rows.push(['Son armée', 'Des soldats payés toute l’année par l’impôt du royaume, même en temps de paix']);
   if (es.joust) rows.push(['Un tournoi', `${es.jousters} chevaliers joutent dans le pré clos, encore ${es.joust} jour${es.joust > 1 ? 's' : ''}`]);
   const cl = t.cloister;
   if (cl.monks) rows.push([cl.monks > 1 ? 'Ses moines' : 'Son moine', `${cl.monks > 1 ? `Ils sont ${cl.monks} au monastère` : 'Il est seul au monastère'} : on y recopie des livres, on y soigne, et l’on y garde du grain pour les affamés`]);

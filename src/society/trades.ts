@@ -368,6 +368,7 @@ function need(p: People, t: Tribe, job: Job, tick: number): number {
       return t.port >= 0.5 ? 0.85 * share(25) : 0;
     case Job.Soldier:
       // Une armée de métier coûte cher : il faut un chef qui prélève, du métal à leur donner, et des gens à tenir ou à craindre.
+      if (t.standing && metalOf(t)) return 1.2 * share(9);
       return t.levy > 0 && metalOf(t) && (t.kingdom || t.empire || t.atWar.length || tick - t.attackedAt < 24 * 360 * 10) ? (t.atWar.length ? 1.15 : 0.7 + t.levy) * share(t.kingdom || t.empire ? 10 : 16) : 0;
     case Job.Knight: {
       const room = knightPlaces(t);
@@ -534,7 +535,7 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
     const can = t.population >= 50 && t.granary > 0.5 && tick > t.levyBan;
     // Un conseil et des citoyens prélèvent aussi, moins, et pour tous : des murs, des navires, du grain pour les mauvais jours.
     const share = t.rule === 'citoyens' ? 0.1 : greed > 0.5 ? Math.min(0.3, 0.05 + 0.5 * (greed - 0.5)) : t.rule === 'conseil' ? 0.08 : 0;
-    t.levy = can ? Math.min(share, hasLaw(t, 'impot') ? LEVY_CAP : 1) * (1 - 0.5 * t.scarce) : 0; // quand les bras manquent, on ne prend plus ce que l'on veut
+    t.levy = can ? Math.min(share, hasLaw(t, 'impot') ? LEVY_CAP : 1) * (1 - 0.5 * t.scarce) * (t.pledged ? 0.7 : 1) : 0; // quand les bras manquent, on ne prend plus ce que l'on veut
     if (!before && t.levy > 0) {
       const again = t.told & TOLD_LEVY;
       t.told |= TOLD_LEVY;

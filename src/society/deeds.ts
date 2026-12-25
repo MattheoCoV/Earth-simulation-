@@ -106,6 +106,9 @@ export const DEEDS: DeedDef[] = [
   { id: 'peste', group: 'monde', title: 'Des rats morts', hint: 'Une maladie inconnue suit les marchands.', icon: 'biohazard', test: some((t) => t.pest > 0) },
   { id: 'quarantaine', group: 'monde', title: 'Quarante jours', hint: 'Une ville ferme ses portes à la peste.', icon: 'shield', test: some((t) => t.shut > 0) },
   { id: 'fourches', group: 'monde', title: 'Où était le seigneur ?', hint: 'Des serfs montent au château.', icon: 'users', test: some((t) => t.revoltAt > 0) },
+  { id: 'assemblee', group: 'monde', title: 'Assis avec les siens', hint: 'Un royaume réunit son assemblée.', icon: 'users', test: some((t) => t.diets > 0) },
+  { id: 'charte-roi', group: 'monde', title: 'Le roi signe', hint: 'Des seigneurs font promettre quelque chose à leur roi, par écrit.', icon: 'scale', test: some((t) => t.pledged) },
+  { id: 'canon', group: 'monde', title: 'Une cloche couchée', hint: 'Un canon tire pour la première fois.', icon: 'flame', test: some((t) => t.kit.cannons >= 1) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

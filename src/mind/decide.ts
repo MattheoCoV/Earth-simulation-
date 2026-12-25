@@ -7,6 +7,7 @@ import { KNOWS, fireValue } from './learning';
 import { homesNeeded, roofless } from '../society/homes';
 import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
+import { sitsInDiet } from '../society/diet';
 import { hasPest, isPenitent, procession } from '../society/plague';
 import { gallery } from '../society/chivalry';
 import { boonDay } from '../society/estates';
@@ -306,6 +307,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const hour = localHour(ctx.day * 24, x, W), spot = hour >= 10 && hour < 17 ? gallery(p, tribe, i, W) : null;
     if (spot) add(1.05 - hungry * 0.6 - thirsty * 0.7, Action.Assemble, 'regarde les chevaliers jouter', spot);
   }
+
+  // --- L'assemblée du royaume ---
+  if (tribe.diet > 0 && atCamp && !away && sitsInDiet(p, tribe, i, localHour(ctx.day * 24, x, W))) add(1.15 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, i === tribe.chief ? 'demande de l’argent au royaume' : 'siège à l’assemblée du royaume', () => seat(tribe, i));
 
   // --- Deux camps dans la rue ---
   if (tribe.riot && !child && atCamp && !away) {

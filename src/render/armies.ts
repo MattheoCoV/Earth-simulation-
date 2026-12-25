@@ -45,7 +45,7 @@ export interface ShownBattle {
 
 /** Une tente, un feu ou un bélier d'un camp de siège. */
 export interface CampThing {
-  kind: 'tente' | 'feu' | 'bélier' | 'trébuchet' | 'barricade';
+  kind: 'tente' | 'feu' | 'bélier' | 'trébuchet' | 'canon' | 'barricade';
   x: number;
   y: number;
   /** Où il est tourné (angle sur la carte). */
@@ -134,7 +134,14 @@ export class ArmyTracker {
         if (k % 4 === 1) out.push({ kind: 'feu', x: a.x + Math.cos(ang + 1) * r * 1.15, y: a.y + Math.sin(ang + 1) * r, angle: 0, tribe: a.tribe, seed: a.id * 17 + k });
       }
       const assault = a.state === 'bataille' && [...this.battles.values()].some((b) => b.live && b.view.kind === 'assaut' && b.view.a === a.tribe);
-      if (a.engine && (a.state === 'siège' || assault)) {
+      if (a.guns && (a.state === 'siège' || assault)) {
+        // En batterie : côte à côte, la gueule vers le rempart.
+        const r = T.reach + 0.24, n = Math.min(5, a.guns);
+        for (let k = 0; k < n; k++) {
+          const side = 0.17 + k * 0.1;
+          out.push({ kind: 'canon', x: T.campX - Math.cos(toward) * r - Math.sin(toward) * side, y: T.campY - Math.sin(toward) * r + Math.cos(toward) * side, angle: toward - (side * 0.8) / r, tribe: a.tribe, seed: a.id * 7 + k });
+        }
+      } else if (a.engine && (a.state === 'siège' || assault)) {
         // Entre les tentes et le rempart, un peu de côté.
         const r = T.reach + 0.26, side = 0.24;
         out.push({ kind: 'trébuchet', x: T.campX - Math.cos(toward) * r - Math.sin(toward) * side, y: T.campY - Math.sin(toward) * r + Math.cos(toward) * side, angle: toward - side / r, tribe: a.tribe, seed: a.id });
@@ -297,6 +304,84 @@ export function slinging(time: number, seed: number): { arm: number; stone: numb
 /** Jusqu'où vole la pierre, en cases : dans le rempart. */
 export const THROW = 0.3;
 
+/**
+ * Le tir d'un canon : la flamme, le recul, puis la fumée qui s'en va ; on le remet en place et l'on recharge longtemps.
+ * `flash` et `smoke` 0..1 (-1 : pas de fumée), `back` : le recul.
+ */
+export function cannonade(time: number, seed: number): { flash: number; smoke: number; back: number; ball: number } {
+  const u = ((time / 11000 + hash(seed, 9)) % 1) * 11;
+  return { flash: u < 0.14 ? 1 - u / 0.14 : 0, smoke: u < 3.2 ? u / 3.2 : -1, back: u < 0.12 ? u / 0.12 : Math.max(0, 1 - (u - 0.12) / 2.5), ball: u < 0.3 ? u / 0.3 : -1 };
+}
+
+function drawCannon(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: CampThing, time: number): void {
+  const H = 0.062 * z, c = Math.cos(t.angle), s = Math.sin(t.angle), { flash, smoke, back, ball } = cannonade(time, t.seed);
+  const at = (along: number, up: number, side = 0): [number, number] => [x + (c * along - s * side) * H, y + (s * along + c * side) * H * 0.75 - up * H];
+  const line = (a: [number, number], b: [number, number], w: number, col: string) => {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(1, w * H);
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.stroke();
+  };
+  const k = -0.28 * back;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, H * 0.75, H * 0.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const wheel = (side: number) => {
+    const [wx, wy] = at(k + 0.05, 0.24, side);
+    ctx.strokeStyle = 'rgb(96,68,40)';
+    ctx.lineWidth = Math.max(1, H * 0.08);
+    ctx.beginPath();
+    ctx.ellipse(wx, wy, H * 0.24 * (0.35 + 0.65 * Math.abs(c)), H * 0.25, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+  // Une roue, l'affût, le tube, l'autre roue ; devant, deux paniers pleins de terre.
+  wheel(s > 0 ? 0.24 : -0.24);
+  line(at(k - 0.75, 0.05), at(k + 0.15, 0.3), 0.14, 'rgb(112,80,48)');
+  line(at(k - 0.4, 0.34), at(k + 0.62, 0.48), 0.24, 'rgb(64,60,58)');
+  line(at(k - 0.4, 0.38), at(k + 0.55, 0.52), 0.07, 'rgb(132,124,112)');
+  line(at(k + 0.6, 0.47), at(k + 0.68, 0.49), 0.3, 'rgb(48,45,44)');
+  wheel(s > 0 ? -0.24 : 0.24);
+  for (const side of [-0.52, 0.52]) {
+    const [gx, gy] = at(0.55, 0, side);
+    ctx.fillStyle = 'rgb(150,116,72)';
+    ctx.fillRect(gx - H * 0.17, gy - H * 0.42, H * 0.34, H * 0.42);
+    ctx.strokeStyle = 'rgba(70,50,30,0.8)';
+    ctx.lineWidth = Math.max(0.6, H * 0.03);
+    for (const h of [0.12, 0.26]) line([gx - H * 0.17, gy - H * h], [gx + H * 0.17, gy - H * h], 0.03, 'rgba(84,60,36,0.9)');
+    ctx.fillStyle = 'rgb(92,70,48)';
+    ctx.beginPath();
+    ctx.ellipse(gx, gy - H * 0.42, H * 0.17, H * 0.07, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (smoke >= 0)
+    for (let i = 0; i < 6; i++) {
+      const [px, py] = at(0.8 + (0.35 * i + 0.8 * Math.sqrt(smoke)) * (0.6 + 0.4 * hash(t.seed, i)), 0.5 + smoke * 0.9 + 0.1 * (i % 3), (hash(t.seed + i, 2) - 0.5) * smoke * 1.4);
+      ctx.fillStyle = `rgba(226,222,214,${0.62 * (1 - smoke) ** 1.3})`;
+      ctx.beginPath();
+      ctx.arc(px, py, H * (0.14 + 0.42 * Math.sqrt(smoke)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  if (flash > 0) {
+    const [fx, fy] = at(0.95, 0.52);
+    ctx.fillStyle = `rgba(255,214,120,${flash})`;
+    ctx.beginPath();
+    ctx.arc(fx, fy, H * 0.34 * flash, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (ball >= 0) {
+    ctx.fillStyle = 'rgb(40,38,38)';
+    ctx.beginPath();
+    ctx.arc(x + (c * ball * 0.24) * z, y + s * ball * 0.24 * z - H * 0.5, H * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawTrebuchet(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: CampThing, time: number): void {
   const H = 0.13 * z, d = Math.cos(t.angle) < 0 ? -1 : 1, { arm, stone } = slinging(time, t.seed);
   ctx.save();
@@ -406,7 +491,8 @@ export function drawCampThing(ctx: CanvasRenderingContext2D, x: number, y: numbe
       ctx.quadraticCurveTo(x + s * 0.4 * k, y - s * k, x + s * 0.6 * k, y);
       ctx.fill();
     }
-  } else if (t.kind === 'trébuchet') drawTrebuchet(ctx, x, y, z, t, time);
+  } else if (t.kind === 'canon') drawCannon(ctx, x, y, z, t, time);
+  else if (t.kind === 'trébuchet') drawTrebuchet(ctx, x, y, z, t, time);
   else if (t.kind === 'barricade') {
     // Une charrette couchée sur le flanc, une roue en l'air, des planches et des sacs contre elle.
     const L = 0.08 * z, h = 0.038 * z, lean = 0.35 * Math.sin(t.angle);
@@ -644,8 +730,41 @@ function drawCrossbow(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: 
   ctx.restore();
 }
 
+/** Un bâton à feu : un tube de fer au bout d'une perche, que l'on tient sous le bras ; une flamme, puis un nuage. */
+function drawGun(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, time: number, id: number): void {
+  const u = fighting ? (time / 5200 + hash(id, 17)) % 1 : 0.5, y = sy + H * (fighting ? 0.1 : 0.22), tip = sx + facing * H * 0.72, ty = y - H * (fighting ? 0.04 : 0.32);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgb(118,84,50)';
+  ctx.lineWidth = Math.max(1, H * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(sx - facing * H * 0.34, y + H * (fighting ? 0.06 : 0.3));
+  ctx.lineTo(tip, ty);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgb(70,68,70)';
+  ctx.lineWidth = Math.max(1.4, H * 0.1);
+  ctx.beginPath();
+  ctx.moveTo(sx + facing * H * 0.36, y + (ty - y) * 0.6);
+  ctx.lineTo(tip, ty);
+  ctx.stroke();
+  if (!fighting || u > 0.3) return;
+  const s = u / 0.3;
+  ctx.fillStyle = `rgba(228,224,216,${0.7 * (1 - s)})`;
+  for (let k = 0; k < 3; k++) {
+    ctx.beginPath();
+    ctx.arc(tip + facing * H * (0.15 + 0.3 * s + 0.16 * k), ty - H * 0.25 * s * (1 + 0.3 * k), H * (0.08 + 0.22 * s), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (s < 0.12) {
+    ctx.fillStyle = 'rgb(255,206,110)';
+    ctx.beginPath();
+    ctx.arc(tip + facing * H * 0.1, ty, H * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 /** Lance ou arc, bouclier aux couleurs de la tribu, et l'enseigne de celui qui mène. (sx, sy) : l'épaule. */
 export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, color: [number, number, number], gear: number, time: number, id: number): void {
+  if (gear & Gear.Gun) return drawGun(ctx, sx, sy, H, facing, fighting, time, id);
   if (gear & Gear.Crossbow) return drawCrossbow(ctx, sx, sy, H, facing, fighting, time, id);
   if (gear & Gear.Bow) return drawBow(ctx, sx, sy, H, facing, fighting, time, id);
   const thrust = fighting ? thrustOf(id, time) * H * 0.16 : 0;

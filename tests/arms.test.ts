@@ -57,7 +57,7 @@ describe('lances, arcs, boucliers', () => {
 
   it('rien ne se crée ni ne se perd quand on emporte, partage ou ramasse', () => {
     const { A, B } = front(60, 40);
-    A.kit = { spears: 40, bows: 30, slings: 10, shields: 20, armour: 5, chariots: 3, crossbows: 0, mail: 0 };
+    A.kit = { spears: 40, bows: 30, slings: 10, shields: 20, armour: 5, chariots: 3, crossbows: 0, mail: 0, guns: 0, cannons: 0 };
     A.horses = 20;
     const out = takeKit(A, 20, false);
     expect(out).toMatchObject({ spears: 20, bows: 8, shields: 20, armour: 5, chariots: 3 });
