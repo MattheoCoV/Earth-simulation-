@@ -502,7 +502,7 @@ Un dixième âge. Recherches et notes : [Renaissance et grandes découvertes](ht
 94. **L'échange entre les mondes** (`society/exchange.ts`). [Plantes nouvelles](https://www.kellogg.northwestern.edu/faculty/qian/resources/NunnQianJEP.pdf) qui nourrissent plus de monde, écorce contre la fièvre, [prix qui montent](https://en.wikipedia.org/wiki/Price_revolution) avec l'argent lointain, [compagnies](https://www.worldhistory.org/Dutch_East_India_Company), comptoirs, colonies. Le métal qui manque aux forges peut venir de l'autre rive. Un peuple resté à part perd une grande partie des siens, de maladies qu'il n'avait jamais rencontrées : la chronique le dit comme un malheur.
 95. **Mécènes et artistes** (`society/patrons.ts`) : maîtres, élèves, œuvres signées qui ont chacune leur sujet, statues dans la ville, théâtre. Palais, scène et observatoire ont trois formes selon le pays.
 96. **Les idées** (`society/reform.ts`) : la longue-vue, la Terre qui tourne, le procès ; puis [la page imprimée](https://www.worldhistory.org/article/1632/the-printing-revolution-in-renaissance-europe/) qui coupe une foi en deux, les nuits d'émeute, l'exil ou l'édit de tolérance. Fois inventées, aucune religion réelle.
-97. **Autour** : fiche de tribu, seize pages de carnet, luth.
+97. **Autour** : fiche de tribu, seize pages de carnet, luth, et un quatrième départ tout prêt, « Le temps des caravelles » (an 236).
     - Défauts corrigés en regardant : dans une ville du bord de mer, des bâtiments se posaient au milieu de l'eau (ils reviennent au sec tout seuls sur les planètes déjà commencées), et les navires s'amarraient dans les rues quand la ville avait grandi.
 
 ### L'aspect : 32 ou 64 bits, et une architecture par culture (Mat, 22/12)
