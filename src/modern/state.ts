@@ -65,11 +65,15 @@ export interface Works {
   /** Combien y travaillent, métier par métier (dans l'ordre de `staff`), et combien il en faudrait. */
   men: number[];
   full: number;
+  /** Places vraiment offertes ce mois-ci : un entrepôt plein renvoie du monde. */
+  open?: number;
   /** Heures faites depuis le début du mois ; à quel point il a tourné le mois dernier (0..1). */
   hours: number;
   run: number;
   /** Usure (0 : neuf, 1 : il ferme). */
   wear: number;
+  /** Mois passés sans rien avoir à faire. */
+  idle?: number;
   /** Ce qu'il fait, ou ce qui lui manque, en deux mots ('' : rien à dire). */
   stop: Load | 'bras' | 'courant' | 'savoir' | '';
 }

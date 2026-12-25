@@ -59,7 +59,8 @@ export function employ(p: People, t: Tribe): void {
     const full = plan.reduce((s, [, n]) => s + n, 0);
     m.places += full;
     // À court de bras, chacun en a un peu ; un entrepôt plein renvoie du monde.
-    const give = Math.min(left, Math.max(1, Math.ceil(full * Math.min(1, 0.35 + rank))));
+    const open = Math.max(1, Math.ceil(full * Math.min(1, 0.15 + 1.3 * rank))), give = Math.min(left, open);
+    b.works.open = open;
     let rest = give;
     seats.set(b, plan.map(([c, n], k) => {
       const w = k === plan.length - 1 ? Math.min(n, rest) : Math.min(rest, Math.max(1, Math.round((n * give) / full)));
@@ -115,13 +116,16 @@ export function employ(p: People, t: Tribe): void {
 /** Ce bâtiment est-il utile ce mois-ci ? (0 : ses réserves débordent, 1 : on l'attend) */
 function rankOf(t: Tribe, b: Building): number {
   const m = t.modern, id = b.works.id;
-  let need = -1;
-  for (const r of OF[id] ?? []) {
-    if (r.current) need = Math.max(need, m.load > 0 ? Math.min(1.3, m.load / Math.max(1, m.power)) : 0.3);
-    for (const s of Object.keys(r.gives) as Load[]) need = Math.max(need, 1 - have(t, s) / Math.max(1, wantOf(t, s)));
-  }
   // Un service (école, hôpital, gare) n'a pas de stock : il tourne toujours.
-  return need < 0 ? 0.9 : Math.max(0, need);
+  if (!OF[id]) return 0.9;
+  let need = 0;
+  for (const r of OF[id] ?? []) {
+    if (r.needs && useOf(t, r.needs) < 0.15) continue;
+    if (r.current) need = Math.max(need, m.load > 0 ? Math.min(1.3, m.load / Math.max(1, m.power)) : 0.3);
+    // Il garde un quart d'avance : c'est là qu'il s'arrête.
+    for (const s of Object.keys(r.gives) as Load[]) need = Math.max(need, 1.25 - have(t, s) / Math.max(1, wantOf(t, s)));
+  }
+  return need;
 }
 const OF: Partial<Record<string, Recipe[]>> = {};
 for (const id of RECIPE_IDS) (OF[RECIPES[id].at] ??= []).push(RECIPES[id]);
@@ -197,7 +201,9 @@ export function produce(p: People, world: World, t: Tribe, chronicle: Chronicle,
     }
     // Un service rendu ne demande que des gens (et de la lumière).
     w.run = tried ? (turned / tried) * (men / w.full) * there : (men / Math.max(1, w.full)) * there * fit * lit;
-    w.stop = men < 0.4 * w.full && stop !== 'savoir' ? 'bras' : stop;
+    w.stop = men < 0.6 * (w.open ?? w.full) && stop !== 'savoir' ? 'bras' : stop;
+    w.idle = tried && turned < 0.05 * tried ? (w.idle ?? 0) + 1 : 0;
+    if (w.idle >= IDLE && list.some((o) => o !== b && !o.ruin && o.works.id === w.id)) shut(p, t, b, chronicle, tick);
     smoke += (e.smoke ?? 0) * 0.3 * w.run;
   }
   m.power = power;
@@ -207,6 +213,18 @@ export function produce(p: People, world: World, t: Tribe, chronicle: Chronicle,
   m.smog += 0.25 * (Math.min(1, (smoke * (1 - Math.min(0.85, m.fx.propre))) / (6 + t.population / 180)) - m.smog);
 }
 
+/** Quatre ans sans une commande, et l'on ferme pour de bon. La friche reste là, et l'on rebâtira dessus. */
+const IDLE = 48;
+function shut(p: People, t: Tribe, b: Building, chronicle: Chronicle, tick: number): void {
+  b.ruin = true;
+  b.works.run = 0;
+  b.works.men.fill(0);
+  if (p.tribes.some((o) => o.modern.told.includes('friche'))) return;
+  t.modern.told.push('friche');
+  const e = EDIFICES[b.works.id], place = t.city || `la tribu ${t.name}`;
+  chronicle.add(tick, `Quatre ans sans une commande : ${place} ferme ${e.names[1]} de trop. Les vitres tombent une à une, un bouleau pousse dans la cour, et des enfants y trouvent le plus beau terrain de jeu de la ville.`, t.id);
+}
+
 /** Du puits à la boutique : dans quel ordre on fait tourner les ateliers. */
 /** (Le courant : d'abord ce qui ne brûle rien, le charbon en dernier.) */
 const STAGES: Record<string, number> = { mine: 0, derrick: 0, solaire: 1, eoliennes: 1, barrage: 1.1, reacteur: 1.2, nucleaire: 1.3, centrale: 1.4, hautfourneau: 2, acierie: 2, raffinerie: 2, cimenterie: 2, usinechimique: 3, fabpuces: 4, usine: 4 };
@@ -214,7 +232,9 @@ const STAGE = (b: Building) => (b.built < 1 ? 9 : (STAGES[b.works.id] ?? 6));
 
 /** Une même équipe se partage entre ce qui manque : plus un stock est bas, plus on s'y met. */
 function shareOf(t: Tribe, id: string, r: Recipe, under: string[]): number {
-  const lackOf = (o: Recipe) => (o.current ? 1 : Math.max(0.05, ...(Object.keys(o.gives) as Load[]).map((s) => 1 - have(t, s) / Math.max(1, wantOf(t, s)))));
+  // Une ligne à qui il manque sa matière ne garde personne : on se met à l'autre façon de faire.
+  const starved = (o: Recipe) => (Object.entries(o.takes) as [Load, number][]).some(([s, q]) => have(t, s) < 0.5 * q);
+  const lackOf = (o: Recipe) => (o.current ? 1 : Math.max(0.05, ...(Object.keys(o.gives) as Load[]).map((s) => 1.25 - have(t, s) / Math.max(1, wantOf(t, s))))) * (starved(o) ? 0.06 : 1);
   let all = 0;
   for (const o of recipesAt(id)) if (o.craft === r.craft && !(o.needs && useOf(t, o.needs) < 0.15) && !(o.seam && !under.includes(o.seam))) all += lackOf(o);
   return all ? lackOf(r) / all : 0;

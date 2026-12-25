@@ -2,6 +2,7 @@ import type { People, Tribe } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
+import { note } from '../events/ledger';
 import { KNOWS } from '../mind/learning';
 import { atWar } from '../society/diplomacy';
 import { markets } from '../society/money';
@@ -149,6 +150,7 @@ export function learnTech(p: People, t: Tribe, id: TechId, who: number, from: Tr
   m.at[id] = tick;
   const first = !p.tribes.some((o) => o !== t && o.modern.known[id] !== undefined);
   if (first) {
+    note(p, 'technique', id, tick, t.id, who);
     if (who >= 0) honor(p, who, 1.2, `a trouvé ${d.name}`);
     chronicle.add(tick, d.tale(who >= 0 ? p.names[who] : 'Quelqu’un', place), t.id);
   } else if (KEY.has(id)) {

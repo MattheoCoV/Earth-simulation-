@@ -4,6 +4,7 @@ import { isVillage } from '../society/cohesion';
 import { atHome } from '../society/country';
 import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
+import { note } from '../events/ledger';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { honor } from '../society/prestige';
@@ -831,6 +832,8 @@ function discover(p: People, i: number, tribe: Tribe, d: Def, chronicle: Chronic
   if (!GUILD.has(d.id)) teach(p, i, d.id as Skill, rng);
   if (tribe.found.includes(d.id)) return;
   tribe.found.push(d.id);
+  // Déjà connu ailleurs sans que le registre le dise : une vieille planète. On ne lui invente pas de premier.
+  if (!p.tribes.some((o) => o !== tribe && o.found.includes(d.id))) note(p, 'savoir', d.id, tick, tribe.id, i);
   honor(p, i, 0.4, d.deed);
   chronicle.add(tick, d.first(who(p, i), tribe.name), tribe.id);
 }

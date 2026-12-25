@@ -157,7 +157,7 @@ export const EDIFICES: Record<EdificeId, Edifice> = {
   },
   hopital: {
     names: ['l’hôpital', 'un hôpital', 'hôpitaux'], era: 12, tech: 'anesthesie', district: 'faubourg', per: 700, from: 120, most: 2,
-    cost: { bois: 30, pierre: 80 }, days: 1600, staff: { medecin: 3, infirmier: 5 }, power: 20, pull: { maladie: 1.6 }, gives: { sante: 0.25, hygiene: 0.2 }, wide: 0.25,
+    cost: { bois: 30, pierre: 80 }, days: 1600, staff: { medecin: 4, infirmier: 8 }, power: 20, pull: { maladie: 1.6 }, gives: { sante: 0.25, hygiene: 0.2 }, wide: 0.25,
     first: (c) => `Des pavillons séparés, de grandes fenêtres, une odeur de propre qui fait peur. À l’hôpital de ${c}, pour la première fois, on a plus de chances de sortir debout.`,
     does: 'On y opère, on y accouche, on y isole les fièvres. Il use des remèdes.',
   },
@@ -261,7 +261,7 @@ export const EDIFICES: Record<EdificeId, Edifice> = {
   },
   bureaux: {
     names: ['le gratte-ciel', 'un gratte-ciel', 'gratte-ciel'], era: 13, tech: 'gratteciel', district: 'centre', per: 450, from: 300, most: 6,
-    cost: { acier: 50, ciment: 50, machines: 2 }, days: 2600, staff: { commis: 8, ingenieur: 2 }, power: 40, pull: { place: 1.3, commerce: 0.9 }, gives: { tresor: 0.2, logis: 0.12 }, wide: 0.2,
+    cost: { acier: 50, ciment: 50, machines: 2 }, days: 2600, staff: { commis: 13, ingenieur: 3 }, power: 40, pull: { place: 1.3, commerce: 0.9 }, gives: { tresor: 0.2, logis: 0.12 }, wide: 0.2,
     first: (c) => `Les monteurs déjeunent assis sur une poutre, les pieds dans le vide. Le premier gratte-ciel de ${c} fait trente étages, et l’on voit d’en haut qu’il manque des arbres.`,
     does: 'Des bureaux empilés. Beaucoup de monde et d’argent sur très peu de terrain.',
   },
@@ -293,7 +293,7 @@ export const EDIFICES: Record<EdificeId, Edifice> = {
   },
   supermarche: {
     names: ['le supermarché', 'un supermarché', 'supermarchés'], era: 14, tech: 'autoroutes', district: 'faubourg', per: 700, from: 160, most: 3,
-    cost: { acier: 25, ciment: 40 }, days: 1000, staff: { commis: 5, chauffeur: 3 }, power: 25, pull: { confort: 1, commerce: 1 }, gives: { confort: 0.08, tresor: 0.12, garde: 0.1 }, wide: 0.27,
+    cost: { acier: 25, ciment: 40 }, days: 1000, staff: { commis: 8, chauffeur: 4 }, power: 25, pull: { confort: 1, commerce: 1 }, gives: { confort: 0.08, tresor: 0.12, garde: 0.1 }, wide: 0.27,
     first: (c) => `Un hangar, un parking, un chariot dont une roue tire à gauche. Au supermarché de ${c}, on trouve des fraises en hiver, et l’on oublie ce que l’on était venu chercher.`,
     does: 'Tout, tout le temps, pour tous. Les petites boutiques ferment.',
   },

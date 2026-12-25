@@ -1,5 +1,6 @@
 import { NO_BLOCKS, type Block } from '../modern/blocks';
 import type { FeatDone } from '../modern/feats';
+import type { First } from '../events/ledger';
 import { benchOf, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
 import type { Line } from '../modern/lines';
@@ -680,6 +681,8 @@ export class People {
   /** Voies ferrées, fils et autoroutes (voir modern/lines.ts), les exploits déjà faits, et la fumée que le ciel a gardée. */
   lines: Line[] = [];
   feats: FeatDone[] = [];
+  /** Qui a trouvé quoi le premier (voir events/ledger.ts). */
+  ledger: First[] = [];
   carbon = 0;
   heatTold = 0;
   /** Ceux qu'un accident du travail, ou le brouillard des usines, vient de prendre (voir modern/life.ts). */
@@ -2179,6 +2182,7 @@ export interface PeopleView {
   /** Voies ferrées, télégraphes, autoroutes ; exploits déjà faits ; degrés gagnés par la planète (voir modern/). */
   lines: Line[];
   feats: FeatDone[];
+  ledger: First[];
   warmth: number;
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
@@ -2264,6 +2268,8 @@ export interface TribeView {
   /** Ce qu'elle sait faire (petites découvertes) et son âge (Paléolithique…). */
   found: string;
   age: string;
+  /** Rang de cet âge (0 : Paléolithique inférieur). */
+  ageRank: number;
   /** Chaque savoir de la tribu, et la part de ses gens qui le portent (0..1). */
   skills: { thing: string; share: number }[];
   /** Le prochain âge et ce qui lui manque (null : rien de plus avant l'Antiquité). */
@@ -2378,6 +2384,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     monuments: p.monuments,
     lines: p.lines,
     feats: p.feats,
+    ledger: p.ledger,
     warmth: warmth(p),
     family: [],
     knows: [],
@@ -2446,6 +2453,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       sick: 0,
       found: '',
       age: '',
+      ageRank: 0,
       skills: [],
       next: null,
       capacity: 0,
@@ -2556,6 +2564,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.farms = t.farms.map(({ x, y, homes }) => ({ x, y, homes }));
     v2.found = foundLine(t);
     v2.age = AGES[t.age];
+    v2.ageRank = t.age;
     v2.skills = tribeSkills(p, t);
     v2.next = nextAge(t);
     v2.capacity = Math.round(t.capacity);

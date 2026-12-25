@@ -33,6 +33,7 @@ import { drawTerritory, territoryOutlines, type Outline } from './render/territo
 import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
+import { LorePanel } from './ui/lore/panel';
 import { Moments } from './ui/moments';
 import { CarnetPanel } from './ui/carnet';
 import { PowersBar } from './ui/powers-bar';
@@ -422,6 +423,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     stopCinema();
     battleBanner.clear();
     history.clear();
+    lore.clear();
     resumed = msg.page ?? null;
     if (resumed) {
       chronicle.restore(resumed.chronicle);
@@ -479,6 +481,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     }
     history.addEvents(msg.events);
     history.record(msg.tick, msg.people.tribes);
+    lore.update(msg.people, msg.tick);
     renderTribes();
     if (mapTribe >= 0 && !msg.people.tribes[mapTribe]?.population) mapTribe = -1;
     updateMapKey();
@@ -1302,6 +1305,12 @@ chronicle.onPick = (id) => {
 
 const historyEl = document.querySelector<HTMLElement>('#history')!;
 const history = new HistoryView(historyEl);
+const loreEl = document.querySelector<HTMLElement>('#lore')!;
+const lore = new LorePanel(loreEl);
+lore.onPick = (id) => {
+  focusTribe(id, true);
+  openTribe(id);
+};
 const historyBtn = document.querySelector<HTMLButtonElement>('#history-btn')!;
 historyBtn.innerHTML = `${icon('chart-line', 20)}<span class="label">Histoire</span>`;
 historyBtn.addEventListener('click', () => history.toggle());
@@ -1406,6 +1415,7 @@ const tool = (id: string, sign: string, label: string, title = '') => {
 };
 tool('#chronicle-btn', 'book-open', 'Chronique', 'Ce qui est arrivé, année par année');
 tool('#history-btn', 'chart-line', 'Histoire', 'Les courbes de chaque tribu');
+tool('#lore-btn', 'library', 'Savoirs', 'L’arbre des techniques, l’encyclopédie, l’économie et les peuples côte à côte').addEventListener('click', () => lore.toggle());
 tool('#family-btn', 'heart', 'Famille', 'Suivre une famille, de génération en génération').addEventListener('click', () => family.toggle());
 tool('#carnet-btn', 'notebook-pen', 'Carnet', 'Tout ce qu’il y a à voir naître sur une planète').addEventListener('click', () => carnet.toggle());
 tool('#new-world', 'globe', 'Planètes', 'Reprendre une planète, ou en commencer une autre').addEventListener('click', () => void planets.toggle());
@@ -1438,7 +1448,7 @@ document.addEventListener('click', (e) => {
   const tight = window.matchMedia('(max-width: 1640px)');
   const el = (id: string) => document.querySelector<HTMLElement>(id)!;
   const side: [HTMLElement, string][] = [
-    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'],
+    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'], [loreEl, 'tout'],
     [planetsEl, 'droite'], [settingsEl, 'droite'], [inspectorEl, 'droite'],
   ];
   const close = (p: HTMLElement) => {
@@ -1447,7 +1457,7 @@ document.addEventListener('click', (e) => {
     if (p === inspectorEl) p.querySelector<HTMLButtonElement>('.close')?.click();
     p.hidden = true;
   };
-  const buttons: [HTMLElement, string][] = [[el('#chronicle'), '#chronicle-btn'], [carnetEl, '#carnet-btn'], [el('#family'), '#family-btn'], [historyEl, '#history-btn'], [planetsEl, '#new-world'], [settingsEl, '#settings-btn']];
+  const buttons: [HTMLElement, string][] = [[el('#chronicle'), '#chronicle-btn'], [carnetEl, '#carnet-btn'], [el('#family'), '#family-btn'], [historyEl, '#history-btn'], [loreEl, '#lore-btn'], [planetsEl, '#new-world'], [settingsEl, '#settings-btn']];
   for (const [p, at] of side)
     new MutationObserver(() => {
       const b = buttons.find(([x]) => x === p);
