@@ -1,4 +1,5 @@
 import { CRAFT_IDS, EDIFICE_IDS, FX_IDS, STUFF_IDS, TECH_IDS, type Craft, type EdificeId, type Fx, type Stuff, type TechId } from './ids';
+import type { Grip, Mission } from './abroad';
 import type { Block } from './blocks';
 import type { Load } from './recipes';
 import type { Monument } from '../society/monuments';
@@ -44,6 +45,11 @@ export interface Modern {
   /** Ce que la chronique a déjà raconté ici, et quand une crise a commencé (-1 : aucune). */
   told: string[];
   slump: number;
+  /** Ses étudiants à l'étranger, quand elle en a envoyé, jusqu'à quand elle profite de ce qu'ils rapportent, et le traité qu'on lui impose (voir abroad.ts). */
+  mission: Mission | null;
+  sent: number;
+  tutor: number;
+  grip: Grip | null;
   /** Les bâtiments que ses maisons contournent (voir blocks.ts). */
   blocks: Block[];
 }
@@ -53,7 +59,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, blocks: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, blocks: [],
   } as Modern,
 });
 

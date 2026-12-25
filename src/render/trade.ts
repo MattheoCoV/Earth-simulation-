@@ -32,7 +32,7 @@ export const GOOD_COLOR: Record<Ware, [number, number, number]> = {
 /** On en fait un peu partout : sur la carte entière, leurs chemins restent discrets. */
 const COMMON: Good[] = ['étoffe', 'bière'];
 
-const bare = (the: string) => the.replace(/^(le |la |les |l’)/, '');
+const bare = (the: string) => the.replace(/^(le |la |les |l’)/, '').replace(/ et (le |la |les |l’)/, ' et ');
 export const GOOD_NAMES = { ...Object.fromEntries(GOOD_LIST.map((g) => [g, bare(GOODS[g].the)])), ...Object.fromEntries((Object.keys(STUFF) as Stuff[]).map((s) => [s, bare(STUFF[s].the)])) } as Record<Ware, string>;
 /** Ce qu'une ville moderne fait venir d'ailleurs, et de chez qui. */
 export const imports = (t: TribeView) => Object.entries(t.modern?.from ?? {}) as [Stuff, number][];
@@ -79,16 +79,34 @@ export function traded(tribes: TribeView[]): { good: Ware; users: number }[] {
   return [...works, ...GOOD_LIST.map((good) => ({ good, users: tribes.filter((t) => t.population > 0 && t.goods.bought.some((b) => b.good === good)).length }))].filter((g) => g.users > 0).sort((a, b) => b.users - a.users);
 }
 
-/** À côté du nom d'une tribu : ce qu'on ne trouve que dans son pays, sinon ses étoffes. */
-export function specialty(t: TribeView): string {
+/** À côté du nom d'une tribu : ce que les autres lui achètent le plus si elle a des usines, ce qu'on ne trouve que dans son pays, sinon ses étoffes. */
+export function specialty(t: TribeView, tribes: TribeView[] = []): string {
+  if (t.modern?.open) {
+    const sold = new Map<Stuff, number>();
+    for (const o of tribes) if (o.population > 0) for (const [s, id] of imports(o)) if (id === t.id) sold.set(s, (sold.get(s) ?? 0) + STUFF[s].price);
+    if (sold.size) return [...sold].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([s]) => GOOD_NAMES[s]).join(', ');
+  }
   const own = t.goods.made.map((m) => m.good), rare = own.filter((g) => !COMMON.includes(g));
   return (rare.length ? rare : own.slice(0, 1)).slice(0, 3).map((g) => GOOD_NAMES[g]).join(', ');
+}
+
+/** Entre deux villes d'usines, tout voyage : sur la carte entière, on ne dessine que les marchandises les plus chères de chaque route. */
+export const LANES = 5;
+function dearest(all: Leg[]): Leg[] {
+  const many = new Map<string, number>(), worth = (l: Leg) => (l.good in STUFF ? STUFF[l.good as Stuff].price : 99);
+  return [...all].sort((a, b) => worth(b) - worth(a)).filter((l) => {
+    const key = `${l.from.id}-${l.to.id}`, n = many.get(key) ?? 0;
+    many.set(key, n + 1);
+    return n < LANES;
+  });
 }
 
 export function drawTrade(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, tribes: TribeView[], W: number, focus: number): void {
   // Les produits rares par-dessus les autres.
   const plain = (l: Leg) => focus < 0 && (COMMON as Ware[]).includes(l.good);
-  const all = legs(tribes, focus).sort((a, b) => Number(plain(b)) - Number(plain(a))), z = cam.zoom, lane = new Map<string, number>();
+  const every = legs(tribes, focus), all = (focus < 0 ? dearest(every) : every).sort((a, b) => Number(plain(b)) - Number(plain(a))), z = cam.zoom, lane = new Map<string, number>(), lanes = new Map<string, number>();
+  const pairOf = ({ from, to }: Leg) => (from.id < to.id ? `${from.id}-${to.id}` : `${to.id}-${from.id}`);
+  for (const l of all) lanes.set(pairOf(l), (lanes.get(pairOf(l)) ?? 0) + 1);
   ctx.save();
   ctx.lineCap = 'round';
   for (const leg of all) {
@@ -101,9 +119,9 @@ export function drawTrade(ctx: CanvasRenderingContext2D, project: Project, cam: 
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), gap = Math.min(len / 4, Math.max(7, z * 0.7));
     if (len < 14) continue;
     // Plusieurs produits sur le même chemin : chacun sa courbe, côte à côte.
-    const pair = from.id < to.id ? `${from.id}-${to.id}` : `${to.id}-${from.id}`, n = lane.get(pair) ?? 0;
+    const pair = pairOf(leg), n = lane.get(pair) ?? 0;
     lane.set(pair, n + 1);
-    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, bend = (0.12 + 0.05 * n) * len + 5 * n;
+    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, bend = 0.12 * len + n * Math.min(0.05 * len + 5, Math.max(4, (0.5 * len) / lanes.get(pair)!));
     const x0 = a[0] + ux * gap, y0 = a[1] + uy * gap, x1 = b[0] - ux * gap, y1 = b[1] - uy * gap;
     const mx = (x0 + x1) / 2 - uy * bend, my = (y0 + y1) / 2 + ux * bend;
     const color = `rgba(${GOOD_COLOR[good].join(',')},${faint ? 0.6 : 0.95})`;

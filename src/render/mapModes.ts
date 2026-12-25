@@ -170,7 +170,7 @@ export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t:
   if (mode === 'monnaies') return (t) => `${t.name} · ${t.money.coin >= 0 ? MARKS[t.money.mark].name.replace('la pièce ', '') : t.money.weighed ? 'argent pesé' : 'troc'}`;
   if (mode === 'produits')
     return (t) => {
-      const own = specialty(t);
+      const own = specialty(t, tribes);
       return own ? `${t.name} · ${own}` : t.name;
     };
   if (mode === 'ressources')

@@ -3,7 +3,7 @@ import { elide } from '../core/french';
 import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, crownColorOf, crowns, faithZones, realmTitle, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
 import { seenBy, type Atlas } from '../render/chart';
 import { oreSign, seamsAsked } from '../render/ores';
-import { GOOD_COLOR, GOOD_NAMES, imports, traded, type Ware } from '../render/trade';
+import { GOOD_COLOR, GOOD_NAMES, imports, LANES, traded, type Ware } from '../render/trade';
 import { STUFF } from '../modern/stuff';
 import { MARKS } from '../society/money';
 import { ORES, ORE_NAMES } from '../society/ores';
@@ -81,8 +81,9 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
       ];
       return `<h2>${sw(SELF_COLOR)}Marché de ${escapeHtml(f.name)}</h2>${rows.length ? `<ul>${rows.join('')}</ul><p>Les nombres disent dans combien d’autres villages on en trouve.</p>` : '<p>Elle n’a encore rien à vendre ni à acheter.</p>'}${acts}`;
     }
+    const crowded = alive.some((t) => imports(t).length > LANES);
     const rows = traded(tribes).map((g) => `<li>${arrow(g.good)}${cap(GOOD_NAMES[g.good])}<b>${g.users}</b></li>`);
-    return `<h2>Produits</h2>${rows.length ? `<ul>${rows.join('')}</ul>` : ''}<p>${rows.length ? 'Une flèche va du vendeur à l’acheteur, le nombre dit combien de villages en achètent.' : 'Aucun marché ne se passe encore de belles choses. Près de chaque nom : ce que son pays donne.'}</p>${acts}`;
+    return `<h2>Produits</h2>${rows.length ? `<ul${rows.length > 9 ? ' class="two"' : ''}>${rows.join('')}</ul>` : ''}<p>${rows.length ? `Une flèche va du vendeur à l’acheteur, le nombre dit combien de villages en achètent.${crowded ? ` Entre deux villes qui s’échangent de tout, on ne voit ici que les ${LANES} marchandises les plus chères.` : ''}` : 'Aucun marché ne se passe encore de belles choses. Près de chaque nom : ce que son pays donne.'}</p>${acts}`;
   }
   if (mode === 'connu') {
     const seen = seenBy(atlases, focus), own = !!f && atlases.some((a) => a.tribe === focus), part = seen ? Math.max(1, Math.round((100 * seen.reduce((s, v) => s + (v ? 1 : 0), 0)) / seen.length)) : 0;

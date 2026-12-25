@@ -4,6 +4,7 @@ import { decode, encode, loadSim, saveSim } from '../src/core/save';
 import { Simulation } from '../src/core/simulation';
 import { nextAge } from '../src/mind/inventions';
 import { KNOWS } from '../src/mind/learning';
+import { abroad, latecomer } from '../src/modern/abroad';
 import { EDIFICES } from '../src/modern/edifices';
 import { FIRST_ERA } from '../src/modern/eras';
 import type { EdificeId, TechId } from '../src/modern/ids';
@@ -13,7 +14,7 @@ import { missingFor, research, TEMPO } from '../src/modern/research';
 import { buildingsOf, craftOf, freshModern, useOf, type Building } from '../src/modern/state';
 import { TECHS } from '../src/modern/techs';
 import { begin, have, wreck } from '../src/modern/yards';
-import { PULLS } from '../src/modern/ids';
+import { PULLS, TECH_IDS } from '../src/modern/ids';
 import { Job } from '../src/society/trades';
 import { waterways } from '../src/world/waterways';
 
@@ -114,6 +115,75 @@ describe('chercher', () => {
     teach(t, 1, 'methode', 'gravitation', 'pendule', 'manufacture');
     expect(nextAge(t)!.missing).toEqual([]);
     expect(FIRST_ERA).toBe(10);
+  });
+});
+
+describe('rattraper', () => {
+  /** La même ville, et une voisine qui a cinq âges d'avance. */
+  function pair() {
+    const s = town(), { p, t } = s;
+    const o = structuredClone({ ...t, modern: { ...freshModern().modern, open: true } }) as Tribe;
+    Object.assign(o, { id: 1, name: 'Avance', city: 'Avance', age: 14, chief: -1, population: 900, relations: { 0: 0.4 }, allies: [] });
+    for (const id of TECH_IDS) if (TECHS[id].era <= 13) o.modern.known[id] = 1;
+    p.tribes.push(o);
+    p.members[1] = [];
+    t.relations[1] = 0.4;
+    t.modern.open = true;
+    return { ...s, o };
+  }
+
+  it('plus le voisin a d’avance, plus vite on copie ce qu’il ne regarde même plus', () => {
+    expect(latecomer(0)).toBe(1);
+    expect(latecomer(5)).toBeGreaterThan(3);
+    const months = (age: number) => {
+      const { p, t, o, sim } = pair();
+      o.age = age;
+      t.allies.push(1);
+      let k = 1;
+      for (; k < 4000 && Object.keys(t.modern.known).length < 5; k++) research(p, t, calm, sim.rng, sim.chronicle, k * MONTH);
+      return k;
+    };
+    expect(months(15)).toBeLessThan(0.6 * months(10));
+  });
+
+  it('des étudiants partent vraiment, vivent là-bas, et rentrent avec de quoi apprendre plus vite', () => {
+    const { p, t, o, sim } = pair(), { chronicle, rng } = sim, before = t.population, there = o.population;
+    let k = 0;
+    while (!t.modern.mission && k < 2000) abroad(p, t, [[o, 0.8]], rng, chronicle, ++k * MONTH);
+    const { who, back } = t.modern.mission!;
+    expect(who.length).toBeGreaterThanOrEqual(3);
+    expect(who.every((i) => p.tribe[i] === 1)).toBe(true);
+    expect([t.population, o.population]).toEqual([before - who.length, there + who.length]);
+    // L'un d'eux s'est marié là-bas.
+    p.partner[who[0]] = who[0];
+    // Une planète gardée puis reprise pendant leur absence ne les perd pas.
+    const again = loadSim(saveSim(sim)).sim.people.tribes[0].modern;
+    expect(again.mission).toEqual(t.modern.mission);
+    abroad(p, t, [[o, 0.8]], rng, chronicle, back + 1);
+    expect(t.modern.mission).toBeNull();
+    const home = who.filter((i) => p.tribe[i] === 0);
+    expect(p.tribe[who[0]]).toBe(1);
+    expect(home.length).toBeGreaterThanOrEqual(who.length - 2);
+    expect(home.every((i) => p.know.writing[i] >= KNOWS)).toBe(true);
+    expect(t.modern.tutor).toBeGreaterThan(back + 5 * 12 * MONTH);
+    expect(chronicle.events.some((e) => /malles de plans/.test(e.text))).toBe(true);
+  });
+
+  it('un traité forcé prend l’argent, monte les gens, et se déchire quand on est devenu fort', () => {
+    const { p, t, o, sim } = pair(), { chronicle, rng } = sim;
+    t.modern.grip = { by: 1, since: 0 };
+    t.modern.sent = 0;
+    t.age = 11;
+    const [had, his] = [t.silver, o.silver];
+    abroad(p, t, [[o, 0.8]], rng, chronicle, MONTH);
+    expect(t.silver).toBeLessThan(had);
+    expect(o.silver - his).toBeCloseTo(had - t.silver, 5);
+    expect(t.grudge).toBeGreaterThan(0);
+    expect(t.modern.grip).not.toBeNull();
+    t.age = 13;
+    abroad(p, t, [[o, 0.8]], rng, chronicle, 72 * MONTH);
+    expect(t.modern.grip).toBeNull();
+    expect(chronicle.events.some((e) => /déchire le traité/.test(e.text))).toBe(true);
   });
 });
 

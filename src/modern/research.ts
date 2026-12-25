@@ -9,6 +9,7 @@ import { markets } from '../society/money';
 import { honor } from '../society/prestige';
 import { topOf } from '../society/realm';
 import { Job } from '../society/trades';
+import { latecomer, tutored } from './abroad';
 import { FIRST_ERA } from './eras';
 import { EDIFICES } from './edifices';
 import { TECH_IDS, type Craft, type Stuff, type TechId } from './ids';
@@ -95,6 +96,7 @@ export function teachersOf(p: People, t: Tribe): [Tribe, number][] {
   const top = topOf(p, t);
   for (const o of p.tribes) if (o.modern.open && o.population > 0 && o !== t) {
     if (topOf(p, o) === top) add(o, 0.6);
+    else if (t.modern.grip?.by === o.id || t.modern.mission?.to === o.id) add(o, 0.6);
     else if (atWar(t, o)) add(o, 0.25);
     else if (t.allies.includes(o.id)) add(o, 0.5);
   }
@@ -102,8 +104,8 @@ export function teachersOf(p: People, t: Tribe): [Tribe, number][] {
 }
 
 /** Une fois par mois. */
-export function research(p: People, t: Tribe, pulls: Record<Pull, number>, rng: Rng, chronicle: Chronicle, tick: number): void {
-  const m = t.modern, mine = buildingsOf(p, t), teachers = teachersOf(p, t), spirit = bold(t);
+export function research(p: People, t: Tribe, pulls: Record<Pull, number>, rng: Rng, chronicle: Chronicle, tick: number, teachers = teachersOf(p, t)): void {
+  const m = t.modern, mine = buildingsOf(p, t), spirit = bold(t);
   // Ce que l'on sait entre peu à peu dans la vie : vite chez les curieux, là où l'on sait lire et où l'argent circule.
   const pace = (0.012 + 0.03 * spirit) * (1 + m.fx.nouvelles * 0.5 + m.fx.savoir * 0.15);
   for (const id of TECH_IDS) {
@@ -117,9 +119,9 @@ export function research(p: People, t: Tribe, pulls: Record<Pull, number>, rng: 
   if (!m.study) return;
   const d = TECHS[m.study];
   // Même sans savant, des artisans finissent par copier ce qu'ils voient passer.
-  const copy = copied(teachers, m.study);
-  const wit = minds.reduce((s, k) => s + k.wit, 0) ** 0.85 * (1 + m.fx.savoir) * (0.55 + 0.9 * literacy(p, t)) + (copy > 0 ? 0.6 + 0.0015 * t.population : 0);
-  m.done += (TEMPO.pace * wit * (1 + 3.5 * copy) * (0.85 + 0.3 * spirit)) / (HARDER[d.era - FIRST_ERA] ?? 1);
+  const copy = copied(teachers, m.study), late = copy > 0 ? latecomer(lead(teachers, m.study) - d.era) * tutored(t, tick) : 1;
+  const wit = minds.reduce((s, k) => s + k.wit, 0) ** 0.85 * (1 + m.fx.savoir) * (0.55 + 0.9 * literacy(p, t)) + (copy > 0 ? (0.6 + 0.0015 * t.population) * late : 0);
+  m.done += (TEMPO.pace * wit * (1 + 3.5 * copy * late) * (0.85 + 0.3 * spirit)) / (HARDER[d.era - FIRST_ERA] ?? 1);
   if (m.done < d.effort) return;
   for (const [s, v] of Object.entries(d.tries ?? {})) m.stock[s as Stuff] -= v;
   const from = teachers.filter(([o]) => knows(o, m.study as TechId)).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
@@ -129,6 +131,8 @@ export function research(p: People, t: Tribe, pulls: Record<Pull, number>, rng: 
   m.study = '';
 }
 
+/** L'âge du plus avancé de ceux qui savent déjà cela. */
+const lead = (teachers: [Tribe, number][], id: TechId) => teachers.reduce((a, [o, k]) => (k > 0.12 && knows(o, id) ? Math.max(a, o.age) : a), 0);
 /** Combien il est facile de copier ceci (0 : personne d'autre ne le sait, 1 : tout le monde autour). */
 const copied = (teachers: [Tribe, number][], id: TechId) => 1 - teachers.reduce((s, [o, k]) => s * (1 - k * (o.modern.known[id] ?? 0)), 1);
 

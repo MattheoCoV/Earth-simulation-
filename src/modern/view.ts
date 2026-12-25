@@ -50,6 +50,11 @@ export interface ModernView {
   /** Canons, chars, avions et drones que l'armée peut sortir, et si les obus et le carburant suivent. */
   park: Park;
   short: boolean;
+  /** Ses étudiants partis au loin (combien, chez qui), ce qu'ils ont rapporté, et à qui un traité l'oblige (-1 : personne). */
+  away: number;
+  host: number;
+  tutor: boolean;
+  grip: number;
   /** De quoi dessiner ce qui roule : ce que l'on utilise vraiment. */
   cars: number;
   steam: number;
@@ -61,7 +66,7 @@ export interface ModernView {
 
 export const NO_MODERN: ModernView = {
   open: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, places: 0, staff: 0, trades: [],
-  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, short: false, cars: 0, steam: 0, fast: false, planes: 0, has: {},
+  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, short: false, away: 0, host: -1, tutor: false, grip: -1, cars: 0, steam: 0, fast: false, planes: 0, has: {},
 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -117,6 +122,10 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     uniform: uniformOf(t),
     park: uniformOf(t) ? parkOf(t, armed(t)) : NO_PARK,
     short: !!uniformOf(t) && supply(t) < 0.4,
+    away: m.mission?.who.length ?? 0,
+    host: m.mission?.to ?? -1,
+    tutor: tick < m.tutor,
+    grip: m.grip?.by ?? -1,
     cars: round(useOf(t, 'automobile') * Math.min(1, 0.25 + m.stock.automobiles / Math.max(1, m.want.automobiles))),
     steam: useOf(t, 'moteur') > 0.6 ? 0 : 1,
     fast: useOf(t, 'tgv') > 0.3,

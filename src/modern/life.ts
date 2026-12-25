@@ -8,6 +8,7 @@ import { shake } from '../society/polity';
 import { moveHome } from '../society/realm';
 import { Job } from '../society/trades';
 import type { World } from '../world/world';
+import { abroad } from './abroad';
 import { EDIFICES } from './edifices';
 import { FIRST_ERA } from './eras';
 import { dareFeats } from './feats';
@@ -16,7 +17,7 @@ import { consume, dealings, employ, produce, workRisk } from './industry';
 import { layLines, linesOf, rustLines } from './lines';
 import { pullsOf } from './needs';
 import { politics } from './regimes';
-import { forget, research } from './research';
+import { forget, research, teachersOf } from './research';
 import { buildingsOf, openTown, useOf } from './state';
 import { RUNS, TECHS } from './techs';
 import { fallout } from './warfare';
@@ -60,7 +61,9 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     }
     effects(p, t, tick);
     const pulls = pullsOf(p, t, tick);
-    research(p, t, pulls, rng, chronicle, tick);
+    const teachers = teachersOf(p, t);
+    abroad(p, t, teachers, rng, chronicle, tick);
+    research(p, t, pulls, rng, chronicle, tick, teachers);
     if (!m.open) continue;
     startYards(p, world, t, pulls, rng, tick);
     employ(p, t);

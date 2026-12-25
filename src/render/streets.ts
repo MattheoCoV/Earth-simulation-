@@ -10,7 +10,7 @@ import { FLAT, villagePlan } from './village';
  *
  * La simulation range au centre tous ceux qui sont « au village » : à trente autour d'un feu, c'est vrai ; à deux mille, c'est une foule en
  * boule au milieu d'une ville vide. Ici, chacun a sa maison (la même pour toute la famille), y rentre à la nuit et y dort derrière sa porte.
- * Le jour, on se croise devant chez soi et dans les rues, un sur dix est à la place ; le soir, un sur trois y revient.
+ * Le jour, on se croise devant chez soi, chez les voisins et dans les rues, un sur dix est à la place ; le soir, un sur trois y revient.
  * Rien de tout cela ne change la partie : c'est une affaire d'affichage.
  */
 const CITY = 120;
@@ -21,6 +21,8 @@ const STAY: ReadonlySet<number> = new Set([Action.Assemble, Action.Fight, Action
 
 interface Town {
   doors: [number, number][];
+  /** Les trois portes les plus proches de chaque porte. */
+  near: [number, number][][];
   hour: number;
   /** Tout le monde au centre : on est assiégé, la ville brûle ou se bat. */
   crowd: boolean;
@@ -52,6 +54,8 @@ export class Streets {
   private ty = new Float32Array(0);
   /** 1 : il rentre pour de bon, et l'on ne le voit plus une fois la porte passée. */
   private home = new Uint8Array(0);
+  /** Un plan ne change que quand la ville bâtit : ses portes et leurs voisines aussi. */
+  private known = new WeakMap<object, Pick<Town, 'doors' | 'near'>>();
   private seen: PeopleView | null = null;
   private seed = -1;
   private moved: Float32Array | null = null;
@@ -74,7 +78,7 @@ export class Streets {
       if (!town || town.crowd || v.gear[k] & Gear.Armed || STAY.has(v.action[k])) continue;
       // Chacun son heure : la ville ne se couche pas d'un coup.
       const own = hash(i, 301), up = town.hour >= 5.2 + 2.2 * own && town.hour < 20.2 + 3 * own, late = town.hour >= 17.5 && town.hour < 23;
-      const door = town.doors[doorOf(v.hearth[k], town.doors.length)];
+      const at = doorOf(v.hearth[k], town.doors.length), door = town.doors[at];
       if (!up) {
         [this.tx[i], this.ty[i]] = door;
         this.home[i] = v.torch[k] ? 0 : 1;
@@ -84,9 +88,11 @@ export class Streets {
       const mood = hash(i * 31 + Math.floor((tick + 6 * own) / 6), 302);
       if (mood < (late ? 0.3 : 0.1)) continue;
       if (mood > 1 - town.indoor) this.home[i] = 1;
-      const stroll = this.home[i] ? 0 : 0.45 * hash(i + Math.floor(tick / 6), 303) ** 1.6, a = hash(i, 304) * 6.283, r = this.home[i] ? 0 : 0.05 + 0.05 * hash(i, 305);
-      this.tx[i] = door[0] * (1 - stroll) + Math.cos(a) * r;
-      this.ty[i] = door[1] * (1 - stroll) + Math.sin(a) * r * FLAT;
+      // On ne va pas loin sans raison : au coin de la rue, chez un voisin.
+      const next = this.home[i] ? door : town.near[at][Math.floor(3 * hash(i + Math.floor(tick / 6), 306))] ?? door;
+      const stroll = this.home[i] ? 0 : 0.7 * hash(i + Math.floor(tick / 6), 303) ** 1.4, a = hash(i, 304) * 6.283, r = this.home[i] ? 0 : 0.05 + 0.05 * hash(i, 305);
+      this.tx[i] = door[0] + (next[0] - door[0]) * stroll + Math.cos(a) * r;
+      this.ty[i] = door[1] + (next[1] - door[1]) * stroll + Math.sin(a) * r * FLAT;
     }
   }
 
@@ -94,12 +100,18 @@ export class Streets {
     if (t.population < CITY || !t.village) return null;
     const plan = villagePlan(t, waters);
     if (plan.homes.length < 12) return null;
+    // Devant la porte, pas dans le mur.
+    let known = this.known.get(plan);
+    if (!known) {
+      const doors = plan.homes.map((h): [number, number] => [h.x + Math.sin(h.rot) * 0.055, h.y + Math.cos(h.rot) * 0.05]);
+      const way = (a: [number, number], b: [number, number]) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+      this.known.set(plan, (known = { doors, near: doors.map((d) => doors.filter((o) => o !== d).sort((a, b) => way(a, d) - way(b, d)).slice(0, 3)) }));
+    }
     return {
-      // Devant la porte, pas dans le mur.
-      doors: plan.homes.map((h): [number, number] => [h.x + Math.sin(h.rot) * 0.055, h.y + Math.cos(h.rot) * 0.05]),
+      ...known,
       hour: localHour(tick, t.campX, W),
       crowd: t.besieged >= 0 || !!t.factions.riot || t.blaze > 0,
-      indoor: t.population > 1200 ? 0.45 : t.population > 500 ? 0.3 : 0.12,
+      indoor: t.population > 1200 ? 0.5 : t.population > 500 ? 0.3 : 0.12,
     };
   }
 

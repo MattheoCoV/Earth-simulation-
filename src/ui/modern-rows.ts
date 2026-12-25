@@ -16,6 +16,11 @@ export function modernRows(t: TribeView, v: PeopleView): [string, string][] {
   const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1), name = (k: number) => escapeHtml(v.tribes[k]?.city || v.tribes[k]?.name || '');
   if (m.regime) rows.push(['Son régime', `${cap(REGIMES[m.regime][0])}. ${REGIMES[m.regime][1]}`]);
   if (m.study) rows.push(['Ses savants cherchent', `${cap(TECHS[m.study].name)}, à ${Math.round(m.progress * 100)} % du chemin`]);
+  if (m.away) rows.push(['Ses étudiants', `${m.away} jeunes gens apprennent chez les autres, à ${name(m.host)}`]);
+  else if (m.tutor) rows.push(['Ses conseillers', 'Ceux qui ont étudié au loin sont rentrés, et des ingénieurs étrangers montent les machines : on rattrape vite']);
+  if (m.grip >= 0) rows.push(['Un traité forcé', `Son port est ouvert aux marchands de ${name(m.grip)}, qui tient ses douanes. L’argent part, et la colère monte`]);
+  const under = v.tribes.filter((o) => o.population > 0 && o.modern.grip === t.id);
+  if (under.length) rows.push(['Ses concessions', `Elle tient les douanes de ${listFr(under.map((o) => name(o.id)))}`]);
   if (m.lack.length) rows.push(['Ses ateliers attendent', cap(listFr(m.lack.map((s) => stopWords(s).replace('manque ', '')))) + ', et l’on arrête des machines']);
   if (m.slump) rows.push(['La crise', 'Les commandes s’arrêtent, et les ateliers renvoient leur monde']);
   const count = (Object.entries(m.has) as [EdificeId, number][]).sort((a, b) => b[1] - a[1] || EDIFICES[b[0]].era - EDIFICES[a[0]].era);
