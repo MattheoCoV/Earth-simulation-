@@ -105,6 +105,8 @@ function pour(t: Tribe, amount: number): boolean {
 const MADE_IN: Partial<Record<Piece, Shop>> = { armour: 'tannerie', crossbows: 'armurerie', mail: 'armurerie', guns: 'fonderie', cannons: 'fonderie', arquebuses: 'fonderie', muskets: 'fonderie', pistols: 'fonderie' };
 /** Ce que cent adultes peuvent en faire en dix jours, le soir. */
 const PACE: Kit = { spears: 25, bows: 15, slings: 20, shields: 5, armour: 1.5, chariots: 0.3, crossbows: 2.5, mail: 0.6, guns: 1.2, cannons: 0.08, arquebuses: 1.8, muskets: 1.4, pistols: 0.6 };
+/** Ce que cent adultes tirent de la mine en dix jours, quand on le leur demande. */
+const DIG = 1.2;
 /** Ce que dix jours usent. */
 const WEAR = 0.01;
 
@@ -173,6 +175,8 @@ export function dailyArms(p: People, rng: Rng, chronicle: Chronicle, tick: numbe
     // Ce qui est parti avec l'armée compte : on ne refait pas les lances de ceux qui marchent.
     const out = noKit();
     for (const a of p.armies) if (a.tribe === t.id) for (const k of PIECES) out[k] += a.kit[k];
+    // La mine est à côté, et l'armurier réclame : on y envoie du monde. (Sans cela, les outils et les épées prenaient tout le fer.)
+    if (t.lodes.includes('iron') && metalOf(t) === 'iron' && t.ores.iron < 15 && PIECES.some((k) => IRON[k] && want[k] > t.kit[k] + out[k] + 0.5)) t.ores.iron += DIG * hands;
     for (const k of PIECES) {
       t.kit[k] *= 1 - WEAR;
       let n = Math.min(want[k] - t.kit[k] - out[k], PACE[k] * hands * (t.atWar.length ? 1.5 : 1));

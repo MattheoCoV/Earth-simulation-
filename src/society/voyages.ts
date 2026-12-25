@@ -647,6 +647,8 @@ function tradeThere(t: Tribe, e: Expedition, world: World, x: number, y: number,
   // Ce qui manque aux forges de chez soi se trouve peut-être ici.
   const ore = missingOre(t);
   if (ore && lodeNear(world, x, y, ore)) e.ore = ore;
+  // On remplit les cales au comptoir : le retour est aussi long que l’aller.
+  e.food = HOLD;
   e.until = tick + 12 * TICKS_PER_DAY;
   return true;
 }
