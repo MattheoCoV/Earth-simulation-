@@ -1,3 +1,4 @@
+import { stageOf } from '../society/roamers';
 import { raising } from '../society/homes';
 import { type HamletHome, farmHouses, hamletHomes } from '../render/hamlets';
 import * as THREE from 'three';
@@ -424,6 +425,10 @@ export class Camp3D {
       if (t.grain > 0.05) {
         const n = Math.max(1, Math.min(6, Math.round((t.grain / Math.max(1, t.population)) * 6)));
         for (let b = 0; b < n; b++) place(this.basket, x + BASKETS[0] + (b % 3) * 0.021, y + BASKETS[1] + Math.floor(b / 3) * 0.02, 0.018, 0.018, 0.018, b);
+      }
+      if (t.roam.play) {
+        const [px, py] = stageOf(t);
+        build('mysteres', x + px, y + py, size * 1.5, 0);
       }
       for (const w of wallParts(t, plan)) build(w.kind, x + w.x, y + w.y, w.size, w.rot);
       if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);

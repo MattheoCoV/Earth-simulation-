@@ -63,6 +63,10 @@ function wishes(p: People, t: Tribe): Wish[] {
     out.push({ kind: 'horloge', want: 0.7, first: `${place} fait bâtir une tour pour son horloge. Le travail commençait au soleil et finissait à la nuit ; il commence maintenant quand elle sonne.`, then: `${place} a maintenant son horloge, qui n’est jamais tout à fait d’accord avec les autres.` });
   if (t.found.includes('press') && n >= 130 && t.school >= 0.3)
     out.push({ kind: 'imprimerie', want: 0.9, first: `Un livre coûtait le prix d’une maison. À l’imprimerie de ${place}, il coûte celui d’un bon manteau, et des gens qui n’en avaient jamais touché en achètent un.`, then: `${place} a maintenant son imprimerie, et l’on y lit de tout, même ce qu’il ne faudrait pas.` });
+  if (t.lepers.length >= 2)
+    out.push({ kind: 'leproserie', want: 0.8, first: `On ne peut pas les laisser dormir contre le mur. ${place} bâtit pour ses lépreux une maison à l’écart, avec un puits, un jardin, et des voisins qui ont la même cloche.`, then: `Les lépreux de ${place} ont maintenant une maison à eux.` });
+  if (t.bank) out.push({ kind: 'banque', want: 0.8, first: `Les banquiers de ${place} quittent leur banc pour une maison. Les barreaux sont pour les voleurs, les fauteuils pour les rois.`, then: `Les banquiers de ${place} ont maintenant leur maison.` });
+  if (t.alchemist >= 0) out.push({ kind: 'laboratoire', want: 0.8, first: `Les voisins se plaignent de l’odeur : l’alchimiste de ${place} travaillera maintenant à l’écart, dans une tour qui supporte le feu.`, then: `L’alchimiste de ${place} a maintenant ses fourneaux, un peu plus loin des toits de paille.` });
   return out;
 }
 
@@ -85,7 +89,7 @@ export function dailySuburb(p: People, world: World, rng: Rng, chronicle: Chroni
     beginWork(p, world, t, pick.kind, (what) => `${what} de ${nameOf(t)}`, upper(before ? pick.then : `${pick.first} ${FIRST[form] ?? ''}`.trim()), chronicle, tick);
   }
 }
-const KINDS: ReadonlySet<SuburbKind> = new Set(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie']);
+const KINDS: ReadonlySet<SuburbKind> = new Set(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'leproserie', 'banque', 'laboratoire']);
 /** Ce que l'on voit, la première fois. */
 const FIRST: Partial<Record<MonumentForm, string>> = {
   caravanserail: 'Une seule porte, assez haute pour un chameau chargé, et on la ferme le soir.',
@@ -119,6 +123,9 @@ function use(p: People, t: Tribe, kind: SuburbKind): void {
       break;
     case 'imprimerie':
       t.silver += 0.008 * t.population;
+      break;
+    case 'banque':
+      if (t.bank) t.silver += 0.01 * t.population * t.market;
       break;
     case 'maisonguilde':
       t.grudge *= 0.98;

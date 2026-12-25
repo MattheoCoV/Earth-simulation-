@@ -10,6 +10,7 @@ import { believes } from '../society/beliefs';
 import { sitsInDiet } from '../society/diet';
 import { hasPest, isPenitent, procession } from '../society/plague';
 import { gallery } from '../society/chivalry';
+import { crowdAt } from '../society/roamers';
 import { boonDay } from '../society/estates';
 import { isBound, isCaptive } from '../society/bondage';
 import { called, seat } from '../society/polity';
@@ -309,6 +310,12 @@ export function decide(i: number, ctx: DecideContext): Choice {
   if (tribe.joust > 0 && !night && !child && i % 3 && homeD < 2.4) {
     const hour = localHour(ctx.day * 24, x, W), spot = hour >= 10 && hour < 17 ? gallery(p, tribe, i, W) : null;
     if (spot) add(1.05 - hungry * 0.6 - thirsty * 0.7, Action.Assemble, 'regarde les chevaliers jouter', spot);
+  }
+
+  // --- Les mystères --- (voir society/roamers.ts)
+  if (tribe.play > 0 && !night && i % 2 && homeD < 1.2) {
+    const hour = localHour(ctx.day * 24, x, W);
+    if (hour >= 9 && hour < 18) add(0.95 - hungry * 0.6 - thirsty * 0.7, Action.Assemble, 'regarde les guildes jouer les mystères sur leurs chariots', crowdAt(tribe, i, W));
   }
 
   // --- L'assemblée du royaume ---

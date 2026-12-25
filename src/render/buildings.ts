@@ -17,8 +17,8 @@ import { type Face, type V3, type Shape, B, C, D, O, P, R, S, T, W } from './sha
 /** Ce qu'on bâtit : abri d'un camp, maison d'un village, maison d'une cité, puis les bâtiments communs. */
 type Core = 'camp' | 'village' | 'cite' | 'grenier' | 'temple' | 'palais' | 'rempart';
 /** Puis ce qu'on bâtit hors les murs : la maison de chaque tradition, avec ce qu'il faut au métier de ses gens. */
-export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'marteaux' | TownKind | MonumentForm;
-export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'tissage', 'brasserie', 'armurerie', 'fonderie', 'moulin', 'marteaux', ...TOWN_KINDS];
+export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'marteaux' | 'mysteres' | TownKind | MonumentForm;
+export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'tissage', 'brasserie', 'armurerie', 'fonderie', 'moulin', 'marteaux', 'mysteres', ...TOWN_KINDS];
 
 /** Des cornes ou des perches croisées au bout d'un faîte. */
 const horns = (s: Shape, x: number, y: number, z: number, size: number, tint = B) =>
@@ -464,6 +464,29 @@ const OUTER: Record<Exclude<Kind, Core | TownKind | MonumentForm>, (t: Tradition
     s.add(lean(S(), t, -0.86, 0.1, 0.56, 0.9, 0.5));
     for (const z of [-0.18, 0.08, 0.34]) s.pole([-1.06, 0.2, z], [-0.7, z ? 0.34 : 0.24, z], 0.026).box(-1.04, 0.1, z, 0.12, 0.16, 0.11, D, Mat.Plain).box(-1.04, 0, z, 0.17, 0.09, 0.17, P, Mat.Stone);
     return s.pole([-0.62, 0.28, -0.3], [-0.62, 0.28, 0.5], 0.05);
+  },
+  // Deux chariots des guildes : le ciel peint d'étoiles sur l'un, la gueule de l'enfer sur l'autre.
+  mysteres: (t) => {
+    const s = S();
+    for (const [x, tint] of [[-0.62, T], [0.62, R]] as const) {
+      s.box(x, 0.24, 0, 0.92, 0.05, 0.6, B, Mat.Planks);
+      for (const e of [-1, 1]) for (const z of [-0.33, 0.33]) s.poly(Array.from({ length: 10 }, (_, k) => [x + e * 0.29 + 0.14 * Math.cos(k * 0.628), 0.14 + 0.14 * Math.sin(k * 0.628), z] as [number, number, number]), [x, 0.14, 0], B, Mat.Planks);
+      for (const e of [-1, 1]) for (const z of [-0.26, 0.26]) s.pole([x + e * 0.42, 0.29, z], [x + e * 0.42, 0.92, z], 0.02);
+      s.box(x, 0.29, -0.27, 0.84, 0.56, 0.02, tint, Mat.Felt).box(x, 0.12, 0.35, 0.92, 0.13, 0.015, tint, Mat.Motif0);
+      // Le ciel de toile a la forme des toits d'ici.
+      if (t === 'ronde') s.cone(x, 0.92, 0, 0.5, 0.34, 12, tint, Mat.Thatch);
+      else if (t === 'longue') s.gable(x, 0.92, 0, 0.94, 0.7, 0.3, tint, Mat.Felt);
+      else if (t === 'terrasse') s.box(x, 0.9, 0, 0.98, 0.04, 0.7, tint, Mat.Felt).box(x, 0.94, 0.33, 0.98, 0.1, 0.03, O, Mat.Motif0);
+      else if (t === 'pilotis') s.frustum(x, 0.9, 0, 1.06, 0.13, 0.8, 0.6, 0.4, tint, Mat.Leaf).frustum(x, 1.06, 0, 0.7, 0.16, 0.5, 0.3, 0.05, tint, Mat.Leaf);
+      else if (t === 'feutre') s.frustum(x, 0.92, 0, 0.96, 0.06, 0.68, 0.7, 0.56, tint, Mat.Felt).dome(x, 0.98, 0, 0.3, 0.2, 12, tint, Mat.Felt);
+      else s.frustum(x, 0.92, 0, 1.0, 0.24, 0.7, 0.2, 0.1, tint, Mat.Planks);
+      for (const e of [-1, 1]) s.pole([x + e * 0.42, 0.92, 0.26], [x + e * 0.42, 1.24, 0.26], 0.012).poly([[x + e * 0.42, 1.22, 0.26], [x + e * 0.42 + 0.17, 1.17, 0.26], [x + e * 0.42, 1.1, 0.26]], [x, 1.1, -1], O, Mat.Plain);
+    }
+    for (let k = 0; k < 7; k++) s.box(-0.95 + k * 0.11, 0.48 + 0.26 * hash(k, 91), -0.25, 0.035, 0.035, 0.015, O, Mat.Plain);
+    // La gueule : deux yeux, des dents, et du noir au fond.
+    s.box(0.62, 0.29, -0.25, 0.48, 0.32, 0.02, D, Mat.Plain);
+    for (let k = 0; k < 5; k++) s.frustum(0.44 + k * 0.09, 0.51, -0.235, 0.02, 0.1, 0.02, 0.07, 0.02, O, Mat.Plain);
+    return s.dome(0.48, 0.68, -0.25, 0.05, 0.05, 7, O, Mat.Plain, 2).dome(0.76, 0.68, -0.25, 0.05, 0.05, 7, O, Mat.Plain, 2);
   },
   // Des cuves de pierre pour tremper les peaux, d'autres peaux sur leurs cadres.
   tannerie: (t) => {

@@ -1,3 +1,4 @@
+import { childHeir } from './throne';
 import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -86,6 +87,7 @@ export function dailyCrown(p: People, W: number, rng: Rng, chronicle: Chronicle,
     if (now >= 0 && now !== before) {
       t.crowned = now;
       if (before >= 0 && !p.alive[before] && t.rule === 'chef') {
+        if (childHeir(p, t, before, now, chronicle, tick)) continue;
         if (t.overlord < 0 && t.lords) succession(p, t, before, now, W, rng, chronicle, tick);
         else if (t.bond === 'fief') inherit(p, t, before, now, chronicle, tick);
       }

@@ -1,3 +1,4 @@
+import { giveBack, robbedOf } from './throne';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -149,13 +150,15 @@ function relics(p: People, t: Tribe, f: Faith, chronicle: Chronicle, tick: numbe
 }
 
 /** Un vainqueur pieux ne vole pas : il « met à l'abri ». */
-export function takeRelic(B: Tribe, A: Tribe, chronicle: Chronicle, tick: number): void {
+export function takeRelic(p: People, B: Tribe, A: Tribe, chronicle: Chronicle, tick: number): void {
   if (!B.relic || mainFaith(A) < 0) return;
   const what = B.relic;
   B.relic = '';
+  if (!A.relic) robbedOf(B, A, what);
   remember(B, A, 'relique', -0.6, `ils ont pris ${what}`, tick, 1);
   if (!A.relic) A.relic = what;
   chronicle.add(tick, `Dans le sanctuaire ouvert, les guerriers de la tribu ${A.name} trouvent ${what}. « Ce n’est pas un vol », jurent-ils en repartant avec, « c’est une mise à l’abri. »`, A.id);
+  giveBack(p, A, B);
 }
 
 /** On donne aux moines dans les bonnes années ; ils rendent dans les mauvaises. */

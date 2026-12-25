@@ -94,7 +94,8 @@ export function head(p: People, t: Tribe, place = true): string {
   const of = place ? (t.city && t.rule !== 'chef' ? ` de ${t.city}` : ` de la tribu ${t.name}`) : '';
   if (t.rule === 'conseil') return `le conseil${of}`;
   if (t.rule === 'citoyens') return `l'assemblée${of}`;
-  const words = RANK_WORDS[t.rank];
+  // Celui qui gouverne pour un enfant n'est ni roi ni duc (voir throne.ts).
+  const words: [string, string] = c >= 0 && t.minor >= 0 && t.regent === c ? ['le régent', 'la régente'] : RANK_WORDS[t.rank];
   return c < 0 ? `${words[0]}${of}` : `${words[p.sex[c] ? 0 : 1]} ${p.names[c]}${of}`;
 }
 export const title = (p: People, t: Tribe) => {

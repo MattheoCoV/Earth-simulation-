@@ -45,6 +45,8 @@ import { type Union, dailyLords, freshLords } from '../society/lords';
 import { dailyPlough, freshPlough } from '../society/plough';
 import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
 import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
+import { type RoamView, type Roamer, NO_ROAM, apartHour, dailyRoamers, freshRoamers, isApart, isLeper, roamView } from '../society/roamers';
+import { NO_THRONE, type ThroneView, dailyThrone, freshThrone, throneView } from '../society/throne';
 import { dailyFriars, freshFriars } from '../society/friars';
 import { type HansaView, NO_HANSA, dailyHansa, freshHansa, hansaView } from '../society/hansa';
 import { NO_OUTLAWS, type OutlawView, dailyOutlaws, freshOutlaws, isOutlaw, outlawHour, outlawView } from '../society/outlaws';
@@ -471,6 +473,32 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   hansa: number;
   hansaAt: number;
   friars: boolean;
+  // Voyageurs, troubadours, mystères, alchimiste et lépreux (voir society/roamers.ts, qui explique chaque valeur).
+  roamers: Roamer[];
+  travels: number;
+  traveller: string;
+  play: number;
+  playAt: number;
+  alchemist: number;
+  alchemyAt: number;
+  spirits: boolean;
+  lepers: number[];
+  leperTold: boolean;
+  // Régence, dettes de la couronne, justice, bouffon et relique volée (voir society/throne.ts).
+  minor: number;
+  regent: number;
+  owed: number;
+  lender: number;
+  owedAt: number;
+  bank: boolean;
+  ruinedAt: number;
+  justice: '' | 'ordalie' | 'jury';
+  trials: number;
+  jester: number;
+  jesterAt: number;
+  stolen: string;
+  thief: number;
+  calledAt: number;
   preachedAt: number;
   // Blason, chasse, guet et carnaval (voir society/court.ts).
   crest: Crest | null;
@@ -1209,6 +1237,11 @@ export function updatePeople(
       continue;
     }
 
+    if (isApart(tribe, i)) {
+      apartHour(people, i, tribe, W, tick, hours);
+      continue;
+    }
+
     if (tribe.outlaws.length && isOutlaw(tribe, i)) {
       outlawHour(people, i, tribe, W, tick, hours);
       continue;
@@ -1349,6 +1382,8 @@ export function updatePeople(
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyFaith(people, rng, chronicle, tick, Math.floor(day));
     dailyCloister(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyRoamers(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyThrone(people, W, rng, chronicle, tick, Math.floor(day));
     dailyFriars(people, rng, chronicle, tick, Math.floor(day));
     dailyFestival(people, rng, chronicle, tick, Math.floor(day), W);
     dailyEpics(people, rng, chronicle, tick, Math.floor(day));
@@ -1725,6 +1760,8 @@ export function freshTribeState() {
     ...freshOutlaws(),
     ...freshHansa(),
     ...freshFriars(),
+    ...freshRoamers(),
+    ...freshThrone(),
     ...freshPlague(),
     ...freshDiet(),
     ...freshFaith(),
@@ -2039,6 +2076,8 @@ export interface TribeView {
   bandits: OutlawView;
   hanse: HansaView;
   friars: boolean;
+  roam: RoamView;
+  throne: ThroneView;
   rooms: number;
   /** Ses moines, ses reliques, ses pèlerins. */
   cloister: CloisterView;
@@ -2192,6 +2231,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       bandits: NO_OUTLAWS,
       hanse: NO_HANSA,
       friars: false,
+      roam: NO_ROAM,
+      throne: NO_THRONE,
       rooms: 0,
       cloister: NO_CLOISTER,
       estates: NO_ESTATES,
@@ -2230,6 +2271,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.bandits = outlawView(p, t);
     v2.hanse = hansaView(p, t);
     v2.friars = t.friars;
+    v2.roam = roamView(p, t);
+    v2.throne = throneView(p, t);
     v2.rooms = t.rooms;
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);
@@ -2296,7 +2339,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.fame.push(full ? p.fame[i] ?? '' : '');
     v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
     v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
-    v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : !p.status[i] && isPenitent(p, p.tribes[p.tribe[i]], i) ? PENITENT_LOOK : p.status[i];
+    v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : !p.status[i] && (isPenitent(p, p.tribes[p.tribe[i]], i) || isLeper(p.tribes[p.tribe[i]], i)) ? PENITENT_LOOK : p.status[i];
     v.torch[k] = p.torch[i] > 0 || (p.action[i] === Action.Assemble && p.reason[i] === WATCHING) ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
     v.tool[k] = p.tool[i] > 0 ? 1 : 0;

@@ -222,8 +222,8 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
   apercu: /^(Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
-  gens: /^(Guidée par|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
+  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  gens: /^(Guidée par|Son troubadour|Sur les routes|Son livre de voyage|Son alchimiste|L’enfant roi|Comment on juge|Son bouffon|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
   motte: 'une butte, une palissade et une tour de bois',
@@ -355,6 +355,18 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.bandits.band) rows.push(['Dans ses bois', `${t.bandits.band} hors-la-loi, menés par ${escapeHtml(t.bandits.lead)}. ${t.bandits.robbed ? `Ils ont dépouillé ${t.bandits.robbed} marchand${t.bandits.robbed > 1 ? 's' : ''}` : 'Ils n’ont encore dépouillé personne'}${t.bandits.kindly ? ', et les pauvres les cachent' : ''}`]);
   if (t.hanse.robber) rows.push(['Son seigneur est un brigand', 'Une chaîne barre la route sous son château, et il dépouille les marchands qui passent']);
   if (t.hanse.towns.length) rows.push(['Sa ligue de villes', `Avec ${escapeHtml(listFr(t.hanse.towns))}. Leurs marchands ne se font rien payer, et leurs milices se battent ensemble`]);
+  const ro = t.roam, th = t.throne;
+  for (const r of ro.away) rows.push([r.kind === 'poete' ? 'Son troubadour' : 'Sur les routes', `${escapeHtml(r.name)}, ${escapeHtml(r.where)}${r.towns ? `. ${r.towns} ville${r.towns > 1 ? 's' : ''} jusqu’ici` : ''}`]);
+  if (ro.travels) rows.push(['Son livre de voyage', `Celui ${/^[AEIOUYÉÈH]/i.test(ro.traveller) ? 'd’' : 'de '}${escapeHtml(ro.traveller)}. Les cartes qu’on en tire sont fausses, mais elles existent`]);
+  if (ro.play) rows.push(['Les mystères', 'Ses guildes jouent en ce moment des histoires sacrées, sur des chariots, devant la porte']);
+  if (ro.alchemist) rows.push(['Son alchimiste', `${escapeHtml(ro.alchemist)} cherche de l’or avec celui du seigneur${ro.spirits ? '. En attendant, on lui doit l’eau-de-vie' : ''}`]);
+  if (ro.lepers) rows.push(['Ses lépreux', `${ro.lepers} vi${ro.lepers > 1 ? 'vent' : 't'} hors de la porte, une cloche à la main`]);
+  if (th.minor) rows.push(['L’enfant roi', `${escapeHtml(th.minor)}, ${th.minorAge} ans. Quelqu’un gouverne à sa place, et doit rendre la couronne à ses 18 ans`]);
+  if (th.owed >= 1) rows.push(['Ce que doit la couronne', `${Math.round(th.owed)} pièces, à ${escapeHtml(th.lender)}`]);
+  if (th.bank) rows.push(['Sa banque', 'Des marchands y gardent l’argent des uns et le prêtent aux autres, même aux rois']);
+  if (th.justice) rows.push(['Comment on juge', th.justice === 'jury' ? 'Douze voisins jurent de dire vrai, et décident ensemble' : 'Au fer rouge : si la plaie est propre au bout de trois jours, on est innocent']);
+  if (th.jester) rows.push(['Son bouffon', `${escapeHtml(th.jester)}, qui a le droit de tout dire, à condition de faire rire`]);
+  if (th.stolen) rows.push(['Sa relique volée', `${cap(escapeHtml(th.stolen))}. ${th.thief ? `Elle est à ${escapeHtml(th.thief)}` : 'On ne sait plus où elle est'}, et personne ici ne l’oublie`]);
   if (t.friars) rows.push(['Ses frères mendiants', 'Ils ne possèdent rien, demandent du pain aux uns et le portent aux autres']);
   if (co.carnivals) rows.push(['Son carnaval', `À la fin de l’hiver, on fait un roi pour rire. Le dernier : ${escapeHtml(co.fool)}`]);
   const cl = t.cloister;

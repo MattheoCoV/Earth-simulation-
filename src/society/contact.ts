@@ -5,6 +5,7 @@ import { KNOWS, SKILLS, skillTables, type Skill } from '../mind/learning';
 import { INVENTIONS } from '../mind/inventions';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
 import { GUILD } from '../mind/invention-ids';
+import { isApart } from './roamers';
 import { isVillage } from './cohesion';
 import { knowsArt } from './scholars';
 import { trespass } from './territory';
@@ -95,7 +96,8 @@ export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: numb
       let meetings = 0;
       const near = boxes[a], { x0, x1, y0, y1 } = boxes[b];
       if (near.x0 > x1 || near.x1 < x0 || near.y0 > y1 || near.y1 < y0) continue;
-      const inside = (o: Tribe, b: typeof near) => (p.members[o.id] ?? []).filter((k) => p.x[k] >= b.x0 && p.x[k] <= b.x1 && p.y[k] >= b.y0 && p.y[k] <= b.y1);
+      // Un luth ou un bâton de marche : on laisse passer ceux qui voyagent (voir roamers.ts).
+      const inside = (o: Tribe, b: typeof near) => (p.members[o.id] ?? []).filter((k) => !isApart(o, k) && p.x[k] >= b.x0 && p.x[k] <= b.x1 && p.y[k] >= b.y0 && p.y[k] <= b.y1);
       const ma = inside(A, boxes[b]), mb = ma.length ? inside(B, near) : [];
       for (const i of ma) {
         if (meetings >= 4) break;

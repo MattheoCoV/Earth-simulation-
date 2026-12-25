@@ -34,6 +34,7 @@ import { STEPS, burnBooks, knowsArt } from './scholars';
 import { Job } from './trades';
 import { inHunt } from './court';
 import { isOutlaw } from './outlaws';
+import { isApart } from './roamers';
 import { SERVICE_DUE, holdsOut, keepWorth, mounted, paysToStay, sackCastle, takeKnights } from './castles';
 import { cutAqueduct, pipedWater } from './water';
 
@@ -381,7 +382,7 @@ const ableMen = (p: People, t: Tribe, W: number) => {
   for (const i of members) if (p.alive[i] && p.age[i] < 3 && p.mother[i] >= 0) nursing.add(p.mother[i]);
   return members.filter(
     (i) =>
-      p.alive[i] && p.army[i] < 0 && !isCaptive(p, i) && p.health[i] >= 0.6 && p.sick[i] <= 0 && p.age[i] >= 16 && p.age[i] <= 48 && p.pregnantSince[i] < 0 && !nursing.has(i) &&
+      p.alive[i] && p.army[i] < 0 && !isApart(t, i) && !isCaptive(p, i) && p.health[i] >= 0.6 && p.sick[i] <= 0 && p.age[i] >= 16 && p.age[i] <= 48 && p.pregnantSince[i] < 0 && !nursing.has(i) &&
       (p.sex[i] === 1 || p.job[i] === Job.Guard || p.job[i] === Job.Soldier || p.job[i] === Job.Knight) &&
       p.job[i] !== Job.Scribe && p.job[i] !== Job.Keeper && p.job[i] !== Job.Priest &&
       // Le paysan qu'on appelle quitte sa ferme et rattrape la colonne en route.
@@ -399,7 +400,7 @@ function sortie(p: People, t: Tribe, share: number, W: number): number {
 const defenders = (p: People, B: Tribe, W: number) =>
   (p.members[B.id] ?? []).filter(
     (i) =>
-      p.alive[i] && p.army[i] < 0 && !isCaptive(p, i) && p.health[i] >= 0.5 && p.age[i] >= 15 && p.age[i] <= 50 && p.pregnantSince[i] < 0 &&
+      p.alive[i] && p.army[i] < 0 && !isApart(p.tribes[p.tribe[i]], i) && !isCaptive(p, i) && p.health[i] >= 0.5 && p.age[i] >= 15 && p.age[i] <= 50 && p.pregnantSince[i] < 0 &&
       (p.sex[i] === 1 || p.job[i] === Job.Guard || p.job[i] === Job.Soldier || (B.wall >= 0.3 && p.caution[i] < 0.4)) &&
       dist(p.x[i], p.y[i], B.campX, B.campY, W) < 1.2,
   );
@@ -1150,7 +1151,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   const fine = GOOD_LIST.filter((g) => GOODS[g].price > 2 && enjoys(B, g));
   a.loot.goods = plunder(B, 0.6);
   const books = burnBooks(B, A, 0.6);
-  takeRelic(B, A, chronicle, tick);
+  takeRelic(p, B, A, chronicle, tick);
   if (hasWork(p, B, 'monastere') || hasWork(p, B, 'sanctuaire')) banish(p, A, `a laissé ses guerriers forcer le sanctuaire de ${B.city || `la tribu ${B.name}`}`, chronicle, tick, 0.5, rng);
   B.wall *= 0.6;
   B.granary *= 0.6;

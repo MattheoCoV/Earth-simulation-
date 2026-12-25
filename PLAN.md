@@ -456,6 +456,16 @@ Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan]
     - Un incendie ou un pillage peut arrêter un atelier jusqu'à ce qu'on le rebâtisse. Durées et parts sont des choix du jeu.
     - La forge, le four et la tannerie n'étaient que des dessins, présents d'un coup. On les voit maintenant monter, et chaque façon de bâtir a les siens. Une petite ville serrée peut manquer de place pour les montrer tous.
     - Une planète d'avant ces règles garde les ateliers des métiers qu'elle connaissait déjà.
+79. **Ceux qui passent** (`society/roamers.ts`). Demande de Mat du 25/12 : ajouter le plus de choses possible.
+    - **Grands voyageurs** : quelqu'un de curieux suit des marchands et marche vraiment de ville en ville, quelques mois dans chacune. Au retour, il rapporte ce qu'il a appris et dicte un livre ([la Rihla d'Ibn Battûta](https://wikipedia.com/wiki/The_Rihla)). **Troubadours** : de cour en cour, avec les chants de leur tribu.
+    - **Mystères** : au début de l'été, les guildes d'une ville jouent sur des chariots, devant la porte ([York](https://en.wikipedia.org/wiki/York_Mystery_Plays)). Le toit des chariots est celui du pays.
+    - **Alchimiste** : payé par un seigneur, il ne trouve jamais d'or, mais parfois l'eau-de-vie, ou la poudre à ses dépens. **Lépreux** : une cloche, une vie hors de la porte, puis [une maison à eux](https://blog.nationalarchives.gov.uk/living-with-leprosy-in-late-medieval-england).
+80. **Autour du trône** (`society/throne.ts`).
+    - **Enfant roi** : un régent gouverne jusqu'à ses 18 ans, puis rend la couronne ou non, selon son caractère ([Édouard V](https://en.wikipedia.com/wiki/Edward_V)).
+    - **Banques** : elles prêtent aux princes, et un prince qui ne rend rien les ruine ([les Bardi](https://en.wikipedia.org/wiki/Compagnia_dei_Bardi)).
+    - **Justice** : [le fer rouge](https://en.wikipedia.org/wiki/Trial_by_ordeal), puis douze voisins qui jurent. **Bouffon** : il peut faire baisser l'impôt, ou perdre sa place.
+    - **Relique volée** : les villes de même foi peuvent partir ensemble la reprendre.
+    - Nouveaux bâtiments, deux formes chacun selon le pays : maison des lépreux, banque, tour de l'alchimiste. Durées et chances sont des choix du jeu.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 

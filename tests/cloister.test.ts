@@ -98,7 +98,7 @@ describe('la foi au Moyen Âge', () => {
     let seen = 0;
     for (let h = 0; h < 600; h += 10) seen += caravans(v.tribes, sim.world.width, h, waterways(sim.world)).filter((q) => q.what === 'pelerin').length;
     expect(seen).toBeGreaterThan(0);
-    takeRelic(K, V, sim.chronicle, 5);
+    takeRelic(p, K, V, sim.chronicle, 5);
     expect(K.relic).toBe('');
     expect(V.relic).toContain('Isha');
     expect(told('mise à l’abri')).toBe(true);
