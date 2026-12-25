@@ -1042,6 +1042,8 @@ inspectorEl.addEventListener('click', (e) => {
     inspectorEl.scrollTop = 0;
     return;
   }
+  const page = (e.target as HTMLElement).closest<HTMLElement>('[data-lore]')?.dataset.lore;
+  if (page && selectedTribe >= 0) return lore.openOn(selectedTribe, page as 'arbre' | 'economie');
   const home = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
   if (home) {
     openTribe(Number(home.dataset.goto));

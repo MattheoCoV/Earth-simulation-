@@ -72,7 +72,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     dareFeats(p, t, rng, chronicle, tick);
   }
   // La fumée de toutes les villes finit dans le même ciel (voir climate/iceage.ts, qui fait le contraire).
-  p.carbon = Math.max(0, p.carbon + (smoke / 1000) * 0.00014 - p.carbon * 0.00004);
+  p.carbon = Math.max(0, p.carbon + (smoke / 1000) * 0.00007 - p.carbon * 0.00004);
 }
 /** Les degrés que la planète a gagnés. */
 export const warmth = (p: { carbon: number }) => 1.6 * Math.log2(1 + p.carbon);

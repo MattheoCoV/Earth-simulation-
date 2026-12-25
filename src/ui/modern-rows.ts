@@ -1,0 +1,30 @@
+import type { PeopleView, TribeView } from '../agents/people';
+import { CRAFTS } from '../modern/crafts';
+import { EDIFICES } from '../modern/edifices';
+import type { EdificeId } from '../modern/ids';
+import { LINES } from '../modern/lines';
+import { REGIMES } from '../modern/regimes';
+import { TECHS } from '../modern/techs';
+import { stopWords } from './lore/sheets';
+import { escapeHtml } from './chronicle';
+import { listFr } from '../core/french';
+
+/** Ce que la fiche d'une tribu dit des temps modernes : l'essentiel, le reste est dans le panneau « Savoirs ». */
+export function modernRows(t: TribeView, v: PeopleView): [string, string][] {
+  const m = t.modern, rows: [string, string][] = [];
+  if (!m.open) return rows;
+  const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1), name = (k: number) => escapeHtml(v.tribes[k]?.city || v.tribes[k]?.name || '');
+  if (m.regime) rows.push(['Son régime', `${cap(REGIMES[m.regime][0])}. ${REGIMES[m.regime][1]}`]);
+  if (m.study) rows.push(['Ses savants cherchent', `${cap(TECHS[m.study].name)}, à ${Math.round(m.progress * 100)} % du chemin`]);
+  if (m.lack.length) rows.push(['Ses ateliers attendent', cap(listFr(m.lack.map((s) => stopWords(s).replace('manque ', '')))) + ', et l’on arrête des machines']);
+  if (m.slump) rows.push(['La crise', 'Les commandes s’arrêtent, et les ateliers renvoient leur monde']);
+  const count = (Object.entries(m.has) as [EdificeId, number][]).sort((a, b) => b[1] - a[1] || EDIFICES[b[0]].era - EDIFICES[a[0]].era);
+  if (count.length) rows.push(['Ses grands bâtiments', cap(listFr([...count.slice(0, 7).map(([id, n]) => (n > 1 ? `${n} ${EDIFICES[id].names[2]}` : EDIFICES[id].names[1])), ...(count.length > 7 ? [`${count.length - 7} autres sortes`] : [])]))]);
+  if (m.staff) rows.push(['Ses ouvriers', `${m.staff} personnes ont une place${m.trades.length ? ` : ${listFr(m.trades.slice(0, 5).map(([c, n]) => `${n} ${n > 1 ? CRAFTS[c].names[2] : CRAFTS[c].names[0]}`))}${m.trades.length > 5 ? '…' : ''}` : ''}`]);
+  if (m.load > 1 || m.power > 1) rows.push(['Son courant', m.power >= m.load * 0.98 ? 'Il y en a pour tout le monde' : m.power < m.load * 0.4 ? 'Des coupures tous les soirs : on ressort les bougies' : 'Il en manque un peu, aux heures où tout le monde rentre']);
+  if (m.smog > 0.12) rows.push(['Son air', m.smog > 0.55 ? 'Jaune, épais, et il fait tousser les enfants' : m.smog > 0.3 ? 'On ne voit plus les étoiles, et le linge sèche gris' : 'Il sent un peu le charbon']);
+  if (m.rows + m.flats + m.towers > 0) rows.push(['Ses immeubles', cap(listFr([m.rows && `${m.rows} ${m.rows > 1 ? 'maisons' : 'maison'} en rangée`, m.flats && `${m.flats} ${m.flats > 1 ? 'logis' : 'logis'} dans des immeubles`, m.towers && `${m.towers} dans des tours`].filter(Boolean) as string[]))]);
+  const lines = v.lines.filter((l) => (l.a === t.id || l.b === t.id) && l.built >= 1);
+  if (lines.length) rows.push(['Ses lignes', `<ul class="laws">${lines.map((l) => `<li>${cap(LINES[l.kind].name)} vers ${name(l.a === t.id ? l.b : l.a)}${l.cut ? ' <span class="sub">(coupée)</span>' : ''}</li>`).join('')}</ul>`]);
+  return rows;
+}

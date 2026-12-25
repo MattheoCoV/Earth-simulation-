@@ -147,6 +147,14 @@ export function shiftWords(p: People, i: number): string {
   return c && b?.works ? `${c === 'batisseur' ? 'bâtit' : CRAFTS[c].does}${c === 'batisseur' ? ` ${EDIFICES[b.works.id].names[0]}` : ''}` : 'travaille';
 }
 
+/** « mécanicienne à l'usine », ou '' s'il n'a pas de métier moderne. */
+export function craftWords(p: People, i: number): string {
+  const c = p.job[i] === Job.Worker ? craftOf(p.craft[i]) : null, b = c && benchOf(p, i);
+  if (!c) return '';
+  const at = b?.works && b.built >= 1 ? EDIFICES[b.works.id].names[0].replace(/^le /, 'au ').replace(/^les /, 'aux ').replace(/^(la |l’)/, 'à $1') : '';
+  return `${CRAFTS[c].names[p.sex[i] ? 0 : 1]}${at ? ` ${at}` : ''}`;
+}
+
 // --- Produire ---
 
 /** Un mois de production dans une ville. */

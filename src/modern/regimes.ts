@@ -54,7 +54,7 @@ export function politics(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, ti
     shake(t, 0.4);
     chronicle.add(tick, once('revolution')
       ? `Le pain a doublé en un hiver, et la garde passe du côté de la foule. À ${place}, on prend la vieille prison à mains nues : elle ne contenait que sept personnes, mais ce n’est pas la question. ${old[0].toUpperCase()}${old.slice(1)} quitte la ville de nuit, en voiture fermée. Pour la première fois, un peuple entier a renvoyé son maître, et l’a écrit.`
-      : regime === 'dictature' ? `La police tire, puis ne tire plus. À ${place}, des gens montent sur les chars, y posent des fleurs, et décrochent le portrait. ${old[0].toUpperCase()}${old.slice(1)} ne commande plus rien.` : `Trois jours de barricades à ${place}, avec des pavés, des lits et une voiture à choux. Au quatrième matin, ${old} n’est plus là, et l’on vote dans une église froide.`, t.id);
+      : regime === 'dictature' ? `La police tire, puis ne tire plus. À ${place}, des gens montent sur les chars, y posent des fleurs, et décrochent le portrait. ${old[0].toUpperCase()}${old.slice(1)} ne commande plus rien.` : `Trois jours de barricades à ${place}, avec des pavés, des lits et une voiture à choux. Au quatrième matin, ${old} n’est plus là, et l’on vote dans une halle glacée.`, t.id);
     // Ceux qu'elle tenait de force regardent, et comprennent.
     for (const v of p.tribes) if (v.overlord === t.id && v.population > 0 && v.bond !== 'alliance' && rng.chance(0.35)) {
       free(v);

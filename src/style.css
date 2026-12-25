@@ -618,6 +618,7 @@ body:has(#history:not([hidden]), #lore:not([hidden]), #chronicle:not([hidden]), 
 #inspector .follow[aria-pressed='true'] { background: var(--panel-2); color: var(--accent); border-color: transparent; }
 
 /* Légende */
+#inspector .age .link-btn, #inspector > .link-btn, #inspector .tab-body > .link-btn { margin: 8px 0 0; min-height: 32px; font-size: 13.5px; gap: 7px; color: var(--accent); }
 #inspector .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
 #inspector .legend li { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 8px; }
 #inspector .legend .sign { display: grid; place-items: center; color: var(--accent); }

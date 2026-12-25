@@ -2,6 +2,7 @@ import type { ChronicleEvent } from '../events/chronicle';
 import type { TribeView } from '../agents/people';
 import { dateLabel, escapeHtml } from './chronicle';
 import { icon } from './icons';
+import { modernKind } from './modern-moments';
 
 /** Ce qu'un événement raconte : son icône, son ton, et combien il compte (pour choisir quand il en arrive dix à la fois). */
 export interface MomentKind {
@@ -75,7 +76,7 @@ const PLAIN: MomentKind = { icon: 'book-open', tone: '', weight: 3 };
 /** En dessous, ce n'est pas un grand moment : mieux vaut aucune carte qu'une carte pour rien. */
 export const WORTH_A_CARD = 3;
 
-export const momentKind = (text: string): MomentKind => KINDS.find(([re]) => re.test(text))?.[1] ?? PLAIN;
+export const momentKind = (text: string): MomentKind => modernKind(text) ?? KINDS.find(([re]) => re.test(text))?.[1] ?? PLAIN;
 
 interface Card {
   icon: string;

@@ -30,7 +30,8 @@ import { ARTS } from '../society/scholars';
 import { LAWS, type LawKind } from '../society/laws';
 import { rankTitle } from '../society/crown';
 import { leaderTitle } from '../society/polity';
-import { elide } from '../core/french';
+import { modernRows } from './modern-rows';
+import { elide, listFr } from '../core/french';
 import { tickToDate } from '../core/time';
 
 /** Comment une tribu moud son grain, pour sa fiche. */
@@ -223,8 +224,8 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
-  apercu: /^(Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses vignes|Son poisson gardé|Le grand compte|Secrets rapportés|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  apercu: /^(Son régime|Ses savants cherchent|Ses ateliers attendent|La crise|Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
+  village: /^(Ses grands bâtiments|Ses ouvriers|Son courant|Son air|Ses immeubles|Ses lignes|Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses vignes|Son poisson gardé|Le grand compte|Secrets rapportés|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
   gens: /^(Guidée par|Son troubadour|Son ambassade|Son espion|On complote|Goûte avant|Sur les routes|Son livre de voyage|Son alchimiste|L’enfant roi|Comment on juge|Son bouffon|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
@@ -338,7 +339,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const great = v.monuments.filter((k) => k.tribe === id && isGrand(k)), site = great.find((k) => k.built < 1 && !k.ruin), stand = great.filter((k) => k.built >= 1);
   if (stand.length) rows.push([stand.length > 1 ? 'Ses monuments' : stand[0].wonder ? 'Sa merveille' : 'Son monument', cap(listFr(stand.map((k) => `${escapeHtml(k.name)} (an ${tickToDate(k.done).year}${k.wonder && stand.length > 1 ? ', une merveille' : ''})`)))]);
   if (site) rows.push(['Monument', `${cap(escapeHtml(site.name))}, bâti à ${pct(site.built)}`]);
-  const works = v.monuments.filter((k) => k.tribe === id && !k.ruin && k.kind !== 'chateau' && !isGrand(k));
+  const works = v.monuments.filter((k) => k.tribe === id && !k.ruin && k.kind !== 'chateau' && !k.works && !isGrand(k));
   if (works.length) rows.push([works.length > 1 ? 'Ses ouvrages' : 'Son ouvrage', cap(listFr(works.map((k) => `${escapeHtml(k.name)}${k.built >= 1 ? ` (an ${tickToDate(k.done).year})` : `, en chantier à ${pct(k.built)}`}`)))]);
   const tw = t.town;
   if (tw.chartered) rows.push(['Sa charte', `La ville se gouverne elle-même et paie moins à son seigneur${tw.refuge ? `. ${tw.refuge} ${tw.refuge > 1 ? 'personnes y ont' : 'personne y a'} trouvé la liberté` : ''}`]);
@@ -415,7 +416,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     rows.push(['Sa monnaie', `${cap(MARKS[m.mark].name)}${own ? ', frappée ici' : `, de ${escapeHtml(maker.city || maker.name)}`}. Elle circule dans ${m.users} village${m.users > 1 ? 's' : ''}${worth}`]);
   } else if (m.weighed) rows.push(['Pour payer', 'De l’argent, pesé à chaque fois sur une balance']);
   if (m.market >= 0.08) rows.push(['Son marché', `${m.market > 0.6 ? 'On vient de loin y acheter et y vendre' : m.market > 0.3 ? 'Animé' : 'Quelques étals devant la porte'}`]);
-  rows.push(...wareRows(t, v));
+  rows.push(...modernRows(t, v), ...wareRows(t, v));
   if (m.hired) rows.push(['Soldats payés', `${m.hired} étranger${m.hired > 1 ? 's' : ''}, ${m.coin >= 0 ? 'payés en pièces' : 'payés en argent'}`]);
   const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
   if (r.bond === 'fief') {
@@ -538,6 +539,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     ? `<div class="age">
         <p><b>${t.age}</b>${next ? ` · vers ${/^[AÂEÉIOU]/.test(next.name) ? 'l’' : 'le '}${next.name}` : ''}</p>
         ${next ? `<span class="bar"><i style="width:${Math.round((next.done / next.total) * 100)}%"></i></span><p class="sub">${next.missing.length ? `Il lui manque ${listFr(next.missing)}.` : 'Elle a tout ce qu’il faut.'}</p>` : ''}
+        <button class="link-btn" data-lore="arbre">${icon('library', 15)}Ce qu’elle sait, sur l’arbre des savoirs</button>
       </div>`
     : '';
 
@@ -571,7 +573,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
       ${ageBlock}
       ${list('apercu')}
       ${members.length ? `<h3>En ce moment</h3><ul class="doing-now">${doingNow(v, members)}</ul>` : ''}`,
-    village: `${stockBlock(t, world)}${list('village') ? '<h3>Sa terre et ses murs</h3>' : ''}${list('village')}`,
+    village: `${t.modern.open ? `<button class="link-btn" data-lore="economie">${icon('factory', 15)}Toute son économie, ses ateliers, ses métiers</button>` : ''}${stockBlock(t, world)}${list('village') ? '<h3>Sa terre et ses murs</h3>' : ''}${list('village')}`,
     gens: `${
       members.length
         ? `<p class="people-mix">${icon('users', 15)}<span>${adults} adulte${adults > 1 ? 's' : ''}, ${kids} enfant${kids > 1 ? 's' : ''}, ${elders} ancien${elders > 1 ? 's' : ''} · ${men} homme${men > 1 ? 's' : ''} et ${womenAll} femme${womenAll > 1 ? 's' : ''}</span></p>
@@ -649,9 +651,6 @@ function armyText(a: ArmyView, v: PeopleView): string {
 }
 
 /** « a, b et c ». */
-function listFr(items: string[]): string {
-  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`;
-}
 
 /** Ce que veulent dire les signes de la carte et de la barre du haut. */
 export function renderLegend(): string {

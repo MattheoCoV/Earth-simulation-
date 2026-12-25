@@ -42,7 +42,11 @@ export const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /^Le feu s'éteint enfin/, icon: 'flame', label: 'Ville incendiée' },
   { re: /est devenu une cité/, icon: 'milestone', label: 'Une cité naît' },
   { re: /invente l'écriture/, icon: 'milestone', label: 'Écriture' },
-  { re: /entre dans (un nouvel âge|le (Paléolithique|Mésolithique|Néolithique|Chalcolithique)|l'âge du bronze|l'Antiquité|le Moyen Âge|la Renaissance)/, icon: 'milestone', label: 'Nouvel âge' },
+  { re: /entre dans (un nouvel âge|le (Paléolithique|Mésolithique|Néolithique|Chalcolithique)|l'âge du bronze|l'Antiquité|le Moyen Âge|la Renaissance|le siècle des (sciences|Lumières)|la révolution industrielle|l’âge (du moteur|atomique|numérique)|un âge que personne)/, icon: 'milestone', label: 'Nouvel âge' },
+  { re: /on prend la vieille prison|décrochent le portrait|Trois jours de barricades|une réponse à tout|des camions s’arrêtent devant/, icon: 'flag', label: 'Révolution' },
+  { re: /papiers qui valaient une maison/, icon: 'trending-down', label: 'Crise' },
+  { re: /^Le dernier rail|^Le train relie/, icon: 'train', label: 'Chemin de fer' },
+  { re: /un deuxième soleil/, icon: 'triangle-alert', label: 'La bombe' },
 ];
 
 type Measure = 'pops' | 'land' | 'skills';

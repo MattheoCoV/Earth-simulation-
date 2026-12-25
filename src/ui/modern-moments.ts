@@ -1,0 +1,41 @@
+import { EDIFICES } from '../modern/edifices';
+import { ERAS } from '../modern/eras';
+import { FEATS } from '../modern/feats';
+import { LINES } from '../modern/lines';
+import { TECHS, type Field } from '../modern/techs';
+import type { MomentKind } from './moments';
+
+/**
+ * Reconnaître une nouvelle des temps modernes sans écrire une règle par technologie : chaque ligne des tableaux porte déjà son récit.
+ * On garde de chacun le plus long morceau qui ne change pas, et l'on regarde si la nouvelle le contient.
+ */
+const FIELD_ICON: Record<Field, string> = { sciences: 'atom', énergie: 'zap', industrie: 'factory', transports: 'train', champs: 'wheat', bâtiment: 'house', santé: 'heart-pulse', armée: 'swords', nouvelles: 'book-open', société: 'users' };
+/** Rare dans une phrase, et jamais dans un nom. */
+const HOLE = '\u0001';
+const core = (text: string) => text.split(HOLE).reduce((a, b) => (b.length > a.length ? b : a), '');
+
+let known: [string, MomentKind][] | null = null;
+function table(): [string, MomentKind][] {
+  const out: [string, MomentKind][] = [], add = (text: string, k: MomentKind) => out.push([core(text), k]);
+  for (const e of ERAS) add(e.text(HOLE), { icon: 'milestone', tone: '', weight: 10 });
+  for (const f of FEATS) add(f.tale(HOLE, HOLE, (m) => m), { icon: 'trophy', tone: 'doux', weight: 10 });
+  for (const d of Object.values(TECHS)) add(d.tale(HOLE, HOLE), { icon: FIELD_ICON[d.field], tone: d.field === 'armée' ? 'rude' : 'doux', weight: 9 });
+  for (const e of Object.values(EDIFICES)) add(e.first(HOLE), { icon: e.district === 'industrie' || e.district === 'mine' ? 'factory' : 'landmark', tone: '', weight: 7 });
+  for (const l of Object.values(LINES)) add(l.first(HOLE, HOLE), { icon: 'train', tone: 'doux', weight: 9 }), add(l.then(HOLE, HOLE), { icon: 'train', tone: '', weight: 5 });
+  return out;
+}
+const MORE: [RegExp, MomentKind][] = [
+  [/papiers qui valaient une maison/, { icon: 'trending-down', tone: 'rude', weight: 9 }],
+  [/on prend la vieille prison|hisse son propre drapeau|décrochent le portrait|Trois jours de barricades|qui a une réponse à tout|des camions s’arrêtent devant le parlement/, { icon: 'flag', tone: 'rude', weight: 9 }],
+  [/première grève|^Grève à/, { icon: 'users', tone: 'rude', weight: 7 }],
+  [/coup de grisou/, { icon: 'pickaxe', tone: 'rude', weight: 8 }],
+  [/le brouillard est jaune|brouillard des usines/, { icon: 'wind', tone: 'rude', weight: 7 }],
+  [/réacteur de .+ s’emballe/, { icon: 'triangle-alert', tone: 'rude', weight: 10 }],
+  [/un deuxième soleil|efface la ville/, { icon: 'triangle-alert', tone: 'rude', weight: 11 }],
+  [/abat (ses|à son tour ses) remparts/, { icon: 'house', tone: 'doux', weight: 6 }],
+  [/ sans une commande : | a maintenant une? | connaît maintenant (la|le|les|l’)/, { icon: 'factory', tone: '', weight: 5 }],
+];
+export function modernKind(text: string): MomentKind | null {
+  known ??= table();
+  return known.find(([w]) => w.length > 14 && text.includes(w))?.[1] ?? MORE.find(([re]) => re.test(text))?.[1] ?? null;
+}

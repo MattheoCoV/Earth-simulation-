@@ -65,6 +65,14 @@ export const AGE_COLORS: Rgb[] = [
   [246, 210, 148],
   [251, 228, 182],
   [255, 250, 236],
+  // Après la Renaissance : du crème vers le bleu.
+  [226, 236, 230],
+  [188, 218, 220],
+  [148, 197, 208],
+  [110, 171, 197],
+  [82, 141, 185],
+  [78, 110, 176],
+  [104, 86, 172],
 ];
 
 /** Avec quoi l'on paie, tant qu'on n'utilise pas de pièces : l'argent pesé, ou le troc. */

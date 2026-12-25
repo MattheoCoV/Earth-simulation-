@@ -2,6 +2,8 @@ import { FireFirst, type People, type Tribe } from '../agents/people';
 import { TICKS_PER_DAY, TICKS_PER_YEAR } from '../core/time';
 import type { Invention } from '../mind/invention-ids';
 import type { Simulation } from '../core/simulation';
+import type { EdificeId, TechId } from '../modern/ids';
+import { warmth } from '../modern/life';
 import { ART_LIST, artSteps } from './scholars';
 import { isGrand } from './monuments';
 
@@ -33,6 +35,8 @@ const alive = (p: People) => p.tribes.filter((t) => t.population > 0);
 const some = (ok: (t: Tribe, p: People) => boolean) => (s: Simulation) => alive(s.people).find((t) => ok(t, s.people))?.id ?? null;
 const first = (f: keyof typeof FireFirst) => some((t) => (t.fireFirsts & FireFirst[f]) !== 0);
 const found = (...ids: Invention[]) => some((t) => ids.some((i) => t.found.includes(i)));
+const tech = (id: TechId) => some((t) => (t.modern.known[id] ?? 0) > 0.1);
+const built = (id: EdificeId) => (s: Simulation) => s.people.monuments.find((m) => m.works?.id === id && m.built >= 1)?.tribe ?? null;
 const people = (n: number) => (s: Simulation) => (alive(s.people).reduce((sum, t) => sum + t.population, 0) >= n ? -1 : null);
 const person = (ok: (p: People, i: number) => boolean) => (s: Simulation) => {
   const p = s.people;
@@ -166,6 +170,28 @@ export const DEEDS: DeedDef[] = [
   { id: 'soleil', group: 'savoir', title: 'Et pourtant', hint: 'Quelqu’un ose dire que la Terre tourne.', icon: 'telescope', test: some((t) => t.sun > 0) },
   { id: 'porte', group: 'monde', title: 'Une page sur la porte', hint: 'Une foi se coupe en deux.', icon: 'landmark', test: (s) => s.people.faiths.find((f) => f.branch !== undefined)?.from ?? null },
   { id: 'edit', group: 'monde', title: 'Les mêmes cimetières', hint: 'Une ville laisse chacun prier comme il veut.', icon: 'scale', test: some((t) => t.edict > 0) },
+  { id: 'essayons', group: 'savoir', title: '« Essayons »', hint: 'Une ville vérifie ce que disent les anciens livres.', icon: 'atom', test: tech('methode') },
+  { id: 'vapeur', group: 'savoir', title: 'Le feu qui pompe', hint: 'Une machine à vapeur se met en marche.', icon: 'flame', test: tech('vapeur') },
+  { id: 'usine', group: 'batir', title: 'Le sifflet remplace la cloche', hint: 'Une ville a sa première usine.', icon: 'factory', test: built('usine') },
+  { id: 'train', group: 'batir', title: 'Un clou doré', hint: 'Un train relie deux villes.', icon: 'train', test: (s) => s.people.lines.find((l) => l.kind === 'rail' && l.built >= 1)?.a ?? null },
+  { id: 'depeche', group: 'monde', title: 'Au prix du mot', hint: 'Deux villes se parlent par un fil.', icon: 'link', test: (s) => s.people.lines.find((l) => l.kind === 'fil' && l.built >= 1)?.a ?? null },
+  { id: 'vieille-prison', group: 'monde', title: 'Sept personnes dedans', hint: 'Un peuple renvoie son maître.', icon: 'flag', test: some((t) => t.modern.told.includes('revolution')) },
+  { id: 'urne', group: 'monde', title: 'Une boîte avec une fente', hint: 'Un parlement siège.', icon: 'scale', test: built('parlement') },
+  { id: 'greve', group: 'monde', title: 'Le matin où personne n’est venu', hint: 'Des ouvriers croisent les bras.', icon: 'users', test: some((t) => t.modern.told.includes('greve')) },
+  { id: 'jeudi', group: 'monde', title: 'Un jeudi', hint: 'Une bourse s’affole, et tout s’arrête.', icon: 'trending-down', test: some((t) => t.modern.told.includes('krach')) },
+  { id: 'ecole-partout', group: 'savoir', title: 'Tous les enfants, même les filles', hint: 'Une ville envoie tous ses enfants à l’école.', icon: 'book-open', test: tech('ecole') },
+  { id: 'ampoule', group: 'batir', title: 'D’un seul doigt', hint: 'Une ville s’éclaire à l’électricité.', icon: 'lightbulb', test: built('centrale') },
+  { id: 'sans-cheval', group: 'savoir', title: 'Elle roule toute seule', hint: 'Une automobile passe, et fait peur aux poules.', icon: 'gauge', test: tech('automobile') },
+  { id: 'voler', group: 'savoir', title: 'Douze secondes', hint: 'Quelqu’un vole.', icon: 'plane', test: tech('avion') },
+  { id: 'moisissure', group: 'vivre', title: 'Une assiette oubliée', hint: 'On ne meurt plus d’une écorchure.', icon: 'heart-pulse', test: tech('antibiotiques') },
+  { id: 'atome', group: 'savoir', title: 'Un gramme de métal', hint: 'Une ville tire son courant de l’atome.', icon: 'atom', test: built('nucleaire') },
+  { id: 'lune', group: 'savoir', title: 'Un petit pas', hint: 'Quelqu’un marche sur la Lune.', icon: 'moon', test: (s) => s.people.feats.find((f) => f.id === 'lune')?.tribe ?? null },
+  { id: 'internet', group: 'savoir', title: 'Surtout des chats', hint: 'Toutes les bibliothèques tiennent dans une poche.', icon: 'cpu', test: tech('internet') },
+  { id: 'jaune', group: 'monde', title: 'Le brouillard jaune', hint: 'Une ville étouffe dans sa propre fumée.', icon: 'wind', test: some((t) => t.modern.smog > 0.55) },
+  { id: 'un-degre', group: 'monde', title: 'Plus un hiver comme avant', hint: 'La planète a gagné un degré.', icon: 'thermometer-sun', test: (s) => (warmth(s.people) >= 1 ? -1 : null) },
+  { id: 'elles-reviennent', group: 'vivre', title: 'Elles reviennent', hint: 'Une ville rend sa place à la forêt.', icon: 'tree', test: tech('renaturation') },
+  { id: 'etoile-anneau', group: 'savoir', title: 'Une étoile dans un anneau', hint: 'On allume un petit soleil, et il tient.', icon: 'zap', test: tech('fusion') },
+  { id: 'metropole', group: 'batir', title: 'Des voisins sans nom', hint: 'Une ville passe deux mille habitants.', icon: 'house', test: some((t) => t.population >= 2000) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 
