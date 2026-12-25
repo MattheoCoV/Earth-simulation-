@@ -376,5 +376,6 @@ function starParts(up: [number, number, number][], plan: VillagePlan): ReturnTyp
   return out;
 }
 
-/** De la terre battue aux pavés. */
-export const streetColor = (dirt: [number, number, number], paved: number): [number, number, number] => dirt.map((c, k) => Math.round(c + ([150, 146, 140][k] - c) * paved)) as [number, number, number];
+/** De la terre battue aux pavés, puis à l'asphalte (au-delà de 1). */
+export const streetColor = (dirt: [number, number, number], paved: number): [number, number, number] =>
+  dirt.map((c, k) => (paved > 1 ? [92, 92, 96][k] + (dirt[0] < 150 ? 40 : 0) : Math.round(c + ([150, 146, 140][k] - c) * paved))) as [number, number, number];

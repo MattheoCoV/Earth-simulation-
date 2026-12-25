@@ -4,6 +4,7 @@ import { Action, type PeopleView, type TribeView } from '../agents/people';
 import type { Biome } from '../world/biomes';
 import type { Waterways } from '../world/waterways';
 import type { Kind } from './buildings';
+import { isModern } from './modern-shapes';
 import { homeKind } from './town-shapes';
 import { drawBuilding } from './building-sprites';
 import { blazeOf, blazing, burningHomes, hasTiles } from './cityfire';
@@ -18,7 +19,7 @@ import { DETAIL_FROM, hash } from './detail';
 import { Gear } from '../society/war';
 import { stageOf } from '../society/roamers';
 import { drawStall, stalls } from './market';
-import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawSails, drawWheel, hasSails, sailTurn, wheelSpot, wheelTurn } from './mills';
+import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawBlades, drawSails, drawWheel, hasSails, sailTurn, wheelSpot, wheelTurn } from './mills';
 import { sizeOfMonument, STELE, bodyColor, drawStele } from './civic';
 import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawMorion, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
@@ -121,7 +122,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     ctx.strokeStyle = rgb(t.color, z >= CAMP_ZOOM ? 0.45 : 0.8);
     ctx.stroke();
     ctx.setLineDash([]);
-    if (z >= CAMP_ZOOM && plan.lanes.length) drawLanes(ctx, streetsOf(plan), sx, sy, z, t.better.paved);
+    if (z >= CAMP_ZOOM && plan.lanes.length) drawLanes(ctx, streetsOf(plan), sx, sy, z, t.better.paved + (t.modern.cars > 0.2 ? 1 : 0));
     // Plantes nées des graines jetées autour du camp.
     if (z >= FIGURE_ZOOM && t.volunteer > 0.03) {
       const n = Math.round(t.volunteer * 40);
@@ -291,13 +292,14 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     for (const m of v.monuments) {
       const x = screenX(cam, m.x, worldW), y = screenY(cam, m.y);
       if (m.built < 0.02 || offscreen(cam, x, y, 0.5 * z)) continue;
-      const colors = tribePalette({ culture: m.culture, color: v.tribes[m.tribe].color }, s.biomeAt(m.x, m.y));
+      const colors = tribePalette({ culture: m.culture, color: v.tribes[m.tribe].color }, s.biomeAt(m.x, m.y), !!m.works);
       items.push({
         y,
         draw: () => {
           // Une ruine : la pluie a emporté les couleurs, et le haut est tombé.
           if (m.ruin) ctx.filter = 'saturate(0.45) brightness(0.88)';
           drawBuilding(ctx, m.culture, m.form, colors, x, y, sizeOfMonument(m) * z, 0.35, m.ruin ? Math.min(0.8, m.built) : m.built);
+          if (m.works?.id === 'eoliennes' && m.built >= 1 && !m.ruin) drawBlades(ctx, x, y, sizeOfMonument(m) * z, m.works.run < 0.05, s.time);
           if (hasSails(m.form) && m.built >= 1 && !m.ruin) drawSails(ctx, x, y, sizeOfMonument(m) * z, m.form, sailTurn(m.x, v.tribes[m.tribe].besieged >= 0, s.time));
           ctx.filter = 'none';
         },
@@ -334,10 +336,13 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
     if (offscreen(cam, sx, sy, (t.reach + 1.3) * z)) continue;
     if (z >= CAMP_ZOOM) {
-      const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), tiles = t.tiles > 0 ? tribePalette(t, s.biomeAt(t.campX, t.campY), true) : colors;
+      const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), tiles = t.tiles > 0 || t.modern.open ? tribePalette(t, s.biomeAt(t.campX, t.campY), true) : colors;
       const stand = (kind: Kind, bx: number, by: number, size: number, rot: number, built = 1, look = colors) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, look, sx + bx * z, sy + by * z, size * z, rot, built) });
       const size = HOME_SIZE;
-      plan.homes.forEach((h, n) => stand(homeKind(t, n), h.x, h.y, size * h.size, h.rot, 1, hasTiles(t, n) ? tiles : colors));
+      plan.homes.forEach((h, n) => {
+        const kind = homeKind(t, n);
+        stand(kind, h.x, h.y, size * h.size, h.rot, 1, hasTiles(t, n) || isModern(kind) ? tiles : colors);
+      });
       // La maison en chantier : sa charpente.
       const site = plan.next;
       if (site && raising(t)) items.push({ y: sy + site.y * z, draw: () => framework(ctx, sx + site.x * z, sy + site.y * z, size * site.size * z) });

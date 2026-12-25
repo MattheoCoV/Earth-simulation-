@@ -94,7 +94,7 @@ const bend = (a: [number, number], c: [number, number], b: [number, number]): Pa
   [0.25, 0.5, 0.75].map((f) => [(1 - f) ** 2 * a[0] + 2 * f * (1 - f) * c[0] + f * f * b[0], (1 - f) ** 2 * a[1] + 2 * f * (1 - f) * c[1] + f * f * b[1]]);
 
 /** Le même chemin, qui reste sur sa rive quand il ne fait que frôler l'eau, et qui la passe de face quand il va de l'autre côté. */
-function dodge(path: Path, water: Waterways): Path {
+export function dodge(path: Path, water: Waterways): Path {
   // Des points assez serrés pour voir la plus petite rivière, seulement près de l'eau.
   const fine: Path = [path[0]], own = [true], wet = [water.riverDistance(...path[0]) < 0];
   for (let k = 1; k < path.length; k++) {

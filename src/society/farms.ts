@@ -59,6 +59,9 @@ export function dailyFarms(p: People, world: World, rng: Rng, chronicle: Chronic
   }
 }
 
+/** Une moissonneuse fait le travail de dix familles : les enfants des paysans partent à la ville. */
+const exodus = (t: Tribe) => 1 - 0.8 * Math.min(1, t.modern.fx.bras / 0.6);
+
 /** On quitte une ferme quand un voisin en a pris la terre, ou quand il n'y a plus assez de monde. */
 function keep(p: People, t: Tribe, world: World, chronicle: Chronicle, tick: number): void {
   t.farms = t.farms.filter((f) => {
@@ -74,7 +77,7 @@ function keep(p: People, t: Tribe, world: World, chronicle: Chronicle, tick: num
     return true;
   });
   // Moins de monde, ou des maisons tombées : on se regroupe au village, en quittant d'abord la dernière ferme.
-  while (t.farms.length && farmHomes(t) > Math.max(1, (0.62 * Math.min(t.population, t.homes * PER_HOME)) / PER_HOME)) {
+  while (t.farms.length && farmHomes(t) > Math.max(1, (0.62 * exodus(t) * Math.min(t.population, t.homes * PER_HOME)) / PER_HOME)) {
     const last = t.farms[t.farms.length - 1];
     if (--last.homes <= 0) t.farms.pop();
   }
@@ -85,7 +88,7 @@ function spread(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicl
   if (t.population < FIRST_FARM || t.fieldSkill < KNOWS) return;
   // Plus la terre du village est chargée, plus on est nombreux à partir.
   const crowd = t.population / Math.max(1, t.capacity);
-  const want = (RURAL * Math.min(1, Math.max(0, (crowd - 0.55) / 0.35)) * t.population) / PER_HOME;
+  const want = (RURAL * exodus(t) * Math.min(1, Math.max(0, (crowd - 0.55) / 0.35)) * t.population) / PER_HOME;
   const homes = farmHomes(t);
   if (homes + 1 > want || t.homes - homes < 6) return;
   const small = t.farms.filter((f) => f.homes < FARM_HOMES);

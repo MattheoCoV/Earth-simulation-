@@ -1,3 +1,4 @@
+import type { ModernHome } from './modern-shapes';
 import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
 import { Mat, type Tint } from './materials';
@@ -371,9 +372,15 @@ export const TOWN: Record<TownKind, (t: Tradition) => Shape> = { etage: (t) => E
 export const isTower = (k: number) => k % 12 === 4 || k % 12 === 5;
 
 /** Quelle maison est-ce ? On refait d'abord celles du centre, et jamais une maison ne redevient ce qu'elle était. */
-export function homeKind(t: { id: number; village: boolean; better: { solid: number; storeys: number; mansions: number } }, n: number): 'village' | 'cite' | 'etage' | 'hotel' | 'camp' {
+export function homeKind(t: { id: number; village: boolean; better: { solid: number; storeys: number; mansions: number }; modern?: { rows: number; flats: number; towers: number } }, n: number): 'village' | 'cite' | 'etage' | 'hotel' | 'camp' | ModernHome {
   if (!t.village) return 'camp';
-  const b = t.better, key = n - Math.floor(hash(t.id * 17 + n, 71) * Math.min(n, 9));
+  const b = t.better, m = t.modern, key = n - Math.floor(hash(t.id * 17 + n, 71) * Math.min(n, 9));
+  const all = m ? m.rows + m.flats + m.towers : 0;
+  if (m && all) {
+    // La vieille ville reste au milieu : on refait autour. Les immeubles d'abord, puis les rangées, et les tours là où il restait de la place.
+    const old = 9 + (t.id % 5), k = key - old;
+    if (k >= 0 && k < all) return k < m.flats ? 'immeuble' : (n * 7 + t.id) % (m.rows + m.towers) < m.towers ? 'residence' : 'rangee';
+  }
   if (n % 5 === t.id % 5 && Math.floor(n / 5) < b.mansions) return 'hotel';
   return key < b.storeys ? 'etage' : key < b.solid ? 'cite' : 'village';
 }

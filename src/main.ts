@@ -7,6 +7,7 @@ import { Camera } from './render/camera';
 import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
 import { blazing, forgetBlazes, noteBlazes } from './render/cityfire';
+import { drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke } from './render/modern-map';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
 import { WeatherLayer, showerAt } from './render/weather';
@@ -1764,6 +1765,8 @@ function drawPlanet(now: number) {
   }
   if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'produits' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width, waterways(world));
   if (latest && !themed && world) drawGroves(ctx, camera, latest.people.tribes, world.width);
+  const map2d = latest && world ? { cam: camera, v: latest.people, worldW: world.width, waters: waterways(world), time: visualTime } : null;
+  if (map2d && (!themed || mapMode === 'produits' || mapMode === 'ressources')) drawTracks(ctx, map2d);
   if (latest && world && !themed) drawBridges(ctx, camera, latest.people.bridges, world.width);
   if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime, waterways(world));
   if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : [...voyageShips(latest.people.voyages, tribes, herdTime, lag), ...war.ships(tribes, herdTime), ...fleets(latest.people.seaFights, tribes, motion.tick, herdTime)]);
@@ -1777,8 +1780,10 @@ function drawPlanet(now: number) {
     if (!themed || camera.zoom >= 60) {
       drawCampGrounds(ctx, scene);
       drawAnimals(ctx, camera, world, climate, herdTime);
+      if (map2d) drawTraffic(ctx, map2d);
       torches = drawStanding(ctx, scene);
       drawSmoke(ctx, scene);
+      if (map2d) drawWorksSmoke(ctx, map2d), drawFlights(ctx, map2d);
     }
   }
   mapView.drawFireSmoke(ctx, camera, now);
@@ -1788,6 +1793,7 @@ function drawPlanet(now: number) {
     if (scene) peopleLights(scene, lights);
     mapView.fireLights(camera, lights);
     night.draw(ctx, camera, world.width, world.height, lights);
+    if (map2d && !themed) drawCityLights(ctx, map2d, (x, y) => night.darknessAt(x, y));
   }
   if (!themed) mapView.drawFires(ctx, camera, latest?.fire ?? null, now);
   if (scene && !themed) drawGlows(ctx, scene, torches);

@@ -164,7 +164,7 @@ export class Buildings3D {
     const key = `${tradition}/${kind}`;
     let b = this.sets.get(key);
     if (!b) {
-      const many = kind === 'camp' || kind === 'village' || kind === 'cite' || kind === 'rempart' || kind === 'etage' || kind === 'muraille' || kind === 'glacis' || kind === 'douve' || kind === 'ferme' || kind === 'chasse';
+      const many = kind === 'camp' || kind === 'village' || kind === 'cite' || kind === 'rempart' || kind === 'etage' || kind === 'muraille' || kind === 'glacis' || kind === 'douve' || kind === 'ferme' || kind === 'chasse' || kind === 'rangee' || kind === 'immeuble' || kind === 'residence';
       b = new Buildings(tradition, kind, this.mat, many ? 600 : kind === 'hotel' || kind === 'tour' || kind === 'bastion' || kind === 'ravelin' ? 160 : 32, this.shadows);
       this.sets.set(key, b);
       this.group.add(b.mesh);

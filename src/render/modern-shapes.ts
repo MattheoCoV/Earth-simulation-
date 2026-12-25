@@ -682,12 +682,19 @@ export const HOME_SHAPES: Record<ModernHome, (m: Manner) => Shape> = {
 };
 
 const known = new Map<string, Vent[]>();
+/** Une maison moderne prend la place d'une ancienne (voir FOOTPRINT dans village.ts) : on garde sa hauteur, on resserre sa façade. */
+const TIGHT: Record<ModernHome, number> = { rangee: 0.76, immeuble: 0.98, residence: 0.88 };
+function squeeze(s: Shape, kind: ModernHome): Shape {
+  const k = TIGHT[kind];
+  for (const f of s.faces) f.v = f.v.map(([x, y, z]) => [x * k, y, z * k]);
+  return s;
+}
 /** Une largeur de bâtiment dans modern/edifices.ts en fait à peu près 1,9 sur le terrain, cour comprise. */
 const FIT = 0.9;
 export function modernShape(t: Tradition, kind: EdificeId | ModernHome): Shape {
   vents = [];
   const m = MANNERS[t];
-  if (kind in HOME_SHAPES) return HOME_SHAPES[kind as ModernHome](m);
+  if (kind in HOME_SHAPES) return squeeze(HOME_SHAPES[kind as ModernHome](m), kind as ModernHome);
   // Les plus grandes cours dépassent un peu de leur carré : on les ramène à la taille d'une image.
   const s = EDIFICE_SHAPES[kind as EdificeId](m).move(0, 0, 0, FIT);
   known.set(`${t}/${kind}`, vents.map(([x, h, z, k]) => [x * FIT, h * FIT, z * FIT, k]));

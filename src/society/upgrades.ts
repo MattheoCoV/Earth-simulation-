@@ -39,7 +39,7 @@ const HOURS: Record<Exclude<Better, '' | 'maisons'>, number> = { muraille: 70000
 /** Combien de gens de plus loge une maison à étages, et un hôtel (avec ses apprentis et ses servantes). */
 const MORE_STOREY = 2, MORE_MANSION = 4;
 /** Un immeuble des temps modernes, à la place d'une maison (voir modern/life.ts). */
-const MORE_FLAT = 7;
+const MORE_FLAT = 3;
 
 const TOLD = { solid: 1, storey: 2, tall: 4, mansion: 8, muraille: 16, pavage: 32, grange: 64, logis: 128, marteaux: 256 };
 
