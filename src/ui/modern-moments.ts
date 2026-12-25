@@ -33,9 +33,13 @@ const MORE: [RegExp, MomentKind][] = [
   [/réacteur de .+ s’emballe/, { icon: 'triangle-alert', tone: 'rude', weight: 10 }],
   [/un deuxième soleil|efface la ville/, { icon: 'triangle-alert', tone: 'rude', weight: 11 }],
   [/abat (ses|à son tour ses) remparts/, { icon: 'house', tone: 'doux', weight: 6 }],
-  [/ sans une commande : | a maintenant une? | connaît maintenant (la|le|les|l’)/, { icon: 'factory', tone: '', weight: 5 }],
+  [/ sans une commande : /, { icon: 'factory', tone: '', weight: 5 }],
 ];
 export function modernKind(text: string): MomentKind | null {
   known ??= table();
+  const has = / a maintenant ([^.«]+)\.$/.exec(text)?.[1];
+  if (has && Object.values(EDIFICES).some((e) => e.names[1] === has)) return { icon: 'factory', tone: '', weight: 5 };
+  const learnt = / connaît maintenant ([^.]+)\.$/.exec(text)?.[1];
+  if (learnt && Object.values(TECHS).some((d) => learnt.startsWith(d.name))) return { icon: 'book-open', tone: '', weight: 5 };
   return known.find(([w]) => w.length > 14 && text.includes(w))?.[1] ?? MORE.find(([re]) => re.test(text))?.[1] ?? null;
 }

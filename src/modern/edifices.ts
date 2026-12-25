@@ -275,9 +275,9 @@ export const EDIFICES: Record<EdificeId, Edifice> = {
   // --- Milieu du XXe siècle ---
   recherche: {
     names: ['le centre de recherche', 'un centre de recherche', 'centres de recherche'], era: 13, tech: 'atome', district: 'faubourg', per: 1500, from: 180, most: 1,
-    cost: { pierre: 40, acier: 30, ciment: 30, machines: 3 }, days: 2200, staff: { physicien: 6, ingenieur: 3 }, power: 40, pull: { curiosite: 1.6, guerre: 0.7, pouvoir: 0.4 }, gives: { savoir: 0.6 }, wide: 0.27,
+    cost: { pierre: 40, acier: 30, ciment: 30, machines: 3 }, days: 2200, staff: { physicien: 6, ingenieur: 3, agronome: 2 }, power: 40, pull: { curiosite: 1.6, guerre: 0.7, pouvoir: 0.4 }, gives: { savoir: 0.6, champs: 0.06 }, wide: 0.27,
     first: (c) => `Des couloirs, des tableaux noirs, une machine à café qui a vu passer trois prix de science. Au centre de recherche de ${c}, on éteint rarement la lumière.`,
-    does: 'Des laboratoires entiers au lieu d’un génie seul dans un grenier.',
+    does: 'Des laboratoires entiers au lieu d’un génie seul dans un grenier, et derrière, des carrés de blé que l’on compare épi par épi.',
   },
   nucleaire: {
     names: ['la centrale nucléaire', 'une centrale nucléaire', 'centrales nucléaires'], era: 14, tech: 'fission', district: 'campagne', per: 2500, from: 300, most: 1,

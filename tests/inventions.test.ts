@@ -75,10 +75,12 @@ describe('place pour tout le monde', () => {
 import { AGES, nextAge } from '../src/mind/inventions';
 
 describe('les âges', () => {
-  it('dix âges, du Paléolithique inférieur à la Renaissance', () => {
+  it('dix-sept âges, du Paléolithique inférieur à l’Âge des étoiles', () => {
     expect(AGES[0]).toBe('Paléolithique inférieur');
-    expect(AGES[AGES.length - 1]).toBe('Renaissance');
-    expect(AGES.length).toBe(10);
+    expect(AGES[9]).toBe('Renaissance');
+    expect(AGES[AGES.length - 1]).toBe('Âge des étoiles');
+    expect(AGES.length).toBe(17);
+    expect(new Set(AGES).size).toBe(AGES.length);
   });
 
   it('le feu gardé et la pierre taillée font entrer dans le Paléolithique moyen, et la fiche dit ce qui manque ensuite', () => {
