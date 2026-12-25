@@ -10,16 +10,20 @@ import type { Deed } from '../society/deeds';
 import type { HouseView } from '../society/house';
 import type { Frame } from '../society/reel';
 import type { PowerId, PowerResult } from '../society/powers';
+import type { TrialView } from '../society/trials';
 import type { Card } from './shelf';
 
 /** Messages échangés entre la page (affichage) et le Web Worker (simulation). */
 
 export type ToWorker =
-  | { type: 'init'; seed: number }
+  /** Une planète neuve, avec peut-être un défi à y tenter (voir society/trials.ts). */
+  | { type: 'init'; seed: number; trial?: string }
   /** Ranger la planète sur l'étagère (voir worker/shelf.ts), avec ce que la page en a retenu. */
   | { type: 'save'; card: Omit<Card, 'tick' | 'seed' | 'size' | 'build'>; page: Page }
   /** Reprendre une planète de l'étagère, ou celle d'un fichier. */
-  | { type: 'resume'; id: string; file?: Uint8Array<ArrayBuffer>; /** Livrée avec le site, donc déjà essayée. */ tried?: boolean }
+  | { type: 'resume'; id: string; file?: Uint8Array<ArrayBuffer>; /** Livrée avec le site, donc déjà essayée. */ tried?: boolean; trial?: string }
+  /** Renoncer au défi en cours : la planète, elle, continue. */
+  | { type: 'dropTrial' }
   | { type: 'setPaused'; paused: boolean }
   /** Vitesse en ticks (heures de jeu) par seconde réelle. */
   | { type: 'setSpeed'; speed: number }
@@ -88,6 +92,8 @@ export interface Snapshot {
   breath: number;
   /** La famille que l'on suit. Absente si rien n'a changé depuis le dernier instantané. */
   house?: HouseView | null;
+  /** Le défi tenté ici, s'il y en a un. */
+  trial: TrialView | null;
   /** Les degrés perdus par la planète pendant un âge de glace (0 : il n'y en a pas). */
   chill: number;
 }

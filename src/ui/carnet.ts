@@ -3,6 +3,7 @@ import { DEEDS } from '../society/deeds';
 import { tickToDate } from '../core/time';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
+import type { Trials } from './trials';
 
 const GROUPS: [DeedGroup, string][] = [
   ['vivre', 'Vivre'],
@@ -30,11 +31,16 @@ export class CarnetPanel {
   private seen = 0;
   /** Une planète toute prête : ce qui s'y est passé avant cette heure n'est pas à nous. */
   private since = 0;
+  /** Les pages de cette planète, ou les défis. */
+  private tab: 'pages' | 'defis' = 'pages';
   onPick: ((tribe: number) => void) | null = null;
 
-  constructor(private readonly panel: HTMLElement) {
+  constructor(private readonly panel: HTMLElement, readonly trials: Trials) {
     panel.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
+      const tab = target.closest<HTMLElement>('[data-tab]')?.dataset.tab as 'pages' | 'defis' | undefined;
+      if (tab) this.tab = tab;
+      if (this.trials.click(target) || tab) this.render(!!tab);
       if (target.closest('.close')) this.panel.hidden = true;
       const t = target.closest<HTMLElement>('[data-tribe]');
       if (t) this.onPick?.(Number(t.dataset.tribe));
@@ -78,10 +84,29 @@ export class CarnetPanel {
     if (!this.panel.hidden) this.render();
   }
 
-  private render(): void {
+  /** Ouvre l'onglet des défis. */
+  showTrials(): void {
+    this.tab = 'defis';
+    this.panel.hidden = false;
+    this.render(true);
+  }
+
+  /** Le défi en cours a avancé d'une ligne. */
+  refreshTrial(): void {
+    if (!this.panel.hidden && this.tab === 'defis') this.render();
+  }
+
+  private render(fresh = false): void {
     const got = new Map(this.deeds.map((d) => [d.id, d]));
     const ever = DEEDS.filter((d) => this.best[d.id] !== undefined).length;
-    const top = this.panel.scrollTop;
+    const top = fresh ? 0 : this.panel.scrollTop;
+    const tab = (key: string, label: string) => `<button data-tab="${key}" aria-pressed="${this.tab === key}">${label}</button>`;
+    const head = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Carnet</h2><div class="filter" role="group" aria-label="Que montrer">${tab('pages', 'Pages')}${tab('defis', 'Défis')}</div>`;
+    if (this.tab === 'defis') {
+      this.panel.innerHTML = head + this.trials.render();
+      this.panel.scrollTop = top;
+      return;
+    }
     const page = (d: (typeof DEEDS)[number]) => {
       const x = got.get(d.id), best = this.best[d.id];
       const when = !x ? '' : x.tick < 0 ? 'Déjà arrivé' : `An ${tickToDate(x.tick).year}`;
@@ -91,7 +116,7 @@ export class CarnetPanel {
         <div><b>${d.title}</b><p>${x ? `${when}${x.name ? `, tribu ${x.tribe >= 0 ? `<button class="person-link" data-tribe="${x.tribe}">${escapeHtml(x.name)}</button>` : escapeHtml(x.name)}` : ''}` : d.hint}</p>${record && (!x || x.tick < 0 || tickToDate(x.tick).year !== best) ? `<p class="rec">${record}</p>` : ''}</div>
       </li>`;
     };
-    this.panel.innerHTML = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Carnet</h2>
+    this.panel.innerHTML = `${head}
       <p class="sub">${got.size} page${got.size > 1 ? 's' : ''} sur ${DEEDS.length} pour cette planète, ${ever} en tout. Chaque page remplie donne du souffle pour agir sur la nature.</p>
       <span class="bar"><i style="width:${(got.size / DEEDS.length) * 100}%"></i></span>
       ${GROUPS.map(([g, name]) => {

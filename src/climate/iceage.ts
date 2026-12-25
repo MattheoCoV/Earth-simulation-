@@ -58,7 +58,8 @@ const CYCLE = 140, CHANCE = 0.35;
 /** Le jour où il en viendrait un tout seul : c'est la planète qui en décide, une fois pour toutes. */
 export function comesAlone(seed: number, day: number): boolean {
   const year = Math.floor(day / DAYS_PER_YEAR), turn = Math.floor(year / CYCLE);
-  return turn > 0 && day % DAYS_PER_YEAR < 7 && hash(seed, 400 + turn) < CHANCE && year === turn * CYCLE + Math.floor(hash(seed, 500 + turn) * (CYCLE - lasts({ hold: HOLD } as IceAge)));
+  if (!turn || day % DAYS_PER_YEAR >= 7) return false;
+  return hash(seed, 406 + turn * 10) < CHANCE && year === turn * CYCLE + Math.floor(hash(seed, 407 + turn * 10) * (CYCLE - FALL - HOLD - THAW));
 }
 
 export function startIce(s: Simulation, day: number): void {

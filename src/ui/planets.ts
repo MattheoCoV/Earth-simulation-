@@ -38,6 +38,7 @@ export class PlanetsPanel {
   private leaving = '';
   onNew: (() => void) | null = null;
   onResume: ((id: string) => void) | null = null;
+  onTrials: (() => void) | null = null;
   /** Une planète toute prête (voir ui/starts.ts). */
   onStart: ((start: Start) => void) | null = null;
   onFile: ((bytes: Uint8Array<ArrayBuffer>) => void) | null = null;
@@ -92,6 +93,9 @@ export class PlanetsPanel {
     } else if (b.dataset.do === 'new') {
       this.panel.hidden = true;
       this.onNew?.();
+    } else if (b.dataset.do === 'trials') {
+      this.panel.hidden = true;
+      this.onTrials?.();
     } else if (b.dataset.do === 'open') this.panel.querySelector<HTMLInputElement>('input[type=file]')?.click();
     else if (b.dataset.do === 'resume') {
       this.panel.hidden = true;
@@ -151,6 +155,7 @@ export class PlanetsPanel {
       <ul>${this.list.map(row).join('')}</ul>
       <h3>Déjà vécues</h3>
       <div class="starts">${startRows()}</div>
+      <button class="open" data-do="trials">${icon('trophy', 18)}Tenter un défi</button>
       <p class="sub">Chaque planète se garde toute seule sur cet appareil, et reprend où elle en était. Il y a de la place pour ${SHELF} : ensuite, la plus jeune s'efface. Un fichier permet d'en garder une pour toujours ou de l'emporter sur un autre appareil.</p>
       <button class="open" data-do="open">${icon('folder-open', 18)}Ouvrir un fichier</button><input type="file" hidden>`;
     this.panel.scrollTop = top;

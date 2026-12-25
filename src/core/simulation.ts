@@ -8,6 +8,7 @@ import { burnCamps, tellAnomalies } from '../society/disasters';
 import { type House, watchHouse } from '../society/house';
 import { type IceAge, weeklyIce } from '../climate/iceage';
 import { type Frame, shoot } from '../society/reel';
+import { type Trial, watchTrial } from '../society/trials';
 import { BREATH_START, type Deed, watchDeeds } from '../society/deeds';
 import { Chronicle } from '../events/chronicle';
 import { generateWorld } from '../world/generate';
@@ -41,6 +42,8 @@ export class Simulation {
 
   /** L'âge de glace en cours, ou le dernier (voir climate/iceage.ts). */
   ice: IceAge | null = null;
+  /** Le défi que l'on tente ici, s'il y en a un (voir society/trials.ts). */
+  trial: Trial | null = null;
 
   constructor(seed: number, width = WORLD_WIDTH, height = WORLD_HEIGHT) {
     this.seed = seed;
@@ -99,5 +102,6 @@ export class Simulation {
     watchDeeds(this);
     shoot(this);
     watchHouse(this);
+    watchTrial(this);
   }
 }

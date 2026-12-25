@@ -12,6 +12,7 @@ import { BattleWatch } from './battle-watch';
 import { Clock } from './clock';
 import { follow, packHouse } from '../society/house';
 import { frameOf } from '../society/reel';
+import { startTrial, viewTrial } from '../society/trials';
 import { usePower } from '../society/powers';
 import type { FromWorker, Page, ToWorker } from './protocol';
 import { put, squeeze, take, unsqueeze } from './shelf';
@@ -108,7 +109,7 @@ function snapshot() {
   if (events.length) lastEventId = events[events.length - 1].id;
   const fire = packFire(sim.fire);
   post(
-    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath, chill: sim.climate.chill, ...houseNow(sim) },
+    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath, chill: sim.climate.chill, trial: viewTrial(sim), ...houseNow(sim) },
     [fire.tiles.buffer, fire.flame.buffer, fire.ember.buffer],
   );
 }
@@ -218,7 +219,12 @@ async function save(msg: ToWorker & { type: 'save' }) {
   }
 }
 
-async function resume(id: string, file?: Uint8Array<ArrayBuffer>, tried = false) {
+const challenged = (s: Simulation, trial?: string) => {
+  if (trial) startTrial(s, trial);
+  return s;
+};
+
+async function resume(id: string, file?: Uint8Array<ArrayBuffer>, tried = false, trial?: string) {
   const turn = ++asked;
   sim = null;
   try {
@@ -227,10 +233,10 @@ async function resume(id: string, file?: Uint8Array<ArrayBuffer>, tried = false)
     const saved = loadSim(bytes, !!file);
     const page = saved.page as (Page & { build?: string }) | null;
     if (!tried && (file || page?.build !== BUILD)) {
-      const trial = loadSim(bytes).sim;
-      for (let k = 0; k < TRIAL_DAYS * TICKS_PER_DAY; k++) trial.step();
+      const probe = loadSim(bytes).sim;
+      for (let k = 0; k < TRIAL_DAYS * TICKS_PER_DAY; k++) probe.step();
     }
-    begin(saved.sim, page ?? undefined);
+    begin(challenged(saved.sim, trial), page ?? undefined);
     snapshotForced = true;
     snapshot();
   } catch (e) {
@@ -244,13 +250,13 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   switch (msg.type) {
     case 'init':
       asked++;
-      begin(new Simulation(msg.seed));
+      begin(challenged(new Simulation(msg.seed), msg.trial));
       break;
     case 'save':
       void save(msg);
       return;
     case 'resume':
-      void resume(msg.id, msg.file, msg.tried);
+      void resume(msg.id, msg.file, msg.tried, msg.trial);
       return;
     case 'setPaused':
       paused = msg.paused;
@@ -275,6 +281,9 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     case 'reel':
       if (sim) post({ type: 'reel', seed: sim.seed, frames: [...sim.reel.filter((f) => f.tick < sim!.tick), frameOf(sim)] });
       return;
+    case 'dropTrial':
+      if (sim) sim.trial = null;
+      break;
     case 'inspect':
       inspected = msg.id;
       break;

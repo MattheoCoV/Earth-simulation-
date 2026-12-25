@@ -113,6 +113,8 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
       // Trop de pluie : les épis pourrissent debout, et la terre glisse des champs.
       const soaked = climate.anomalies?.soaked(tribe.campX, tribe.campY, day) ?? 0;
       if (soaked > 0.15) (tribe.field *= 1 - 0.009 * soaked), (tribe.grain *= 1 - 0.0015 * soaked);
+      // Un âge de glace : des gelées en plein été noircissent une partie des pousses.
+      if (climate.chill > 1 && tribe.crop < 1) tribe.field *= 1 - 0.0006 * climate.chill;
       // Mûr et pas récolté : les grains tombent, les bêtes mangent.
       if (tribe.crop >= 1) tribe.field *= 0.985;
       if (tribe.field < 0.01) (tribe.field = 0), (tribe.crop = 0);

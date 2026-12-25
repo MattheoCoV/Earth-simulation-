@@ -43,6 +43,8 @@ import type { Frame } from './society/reel';
 import { Flight } from './render/flight';
 import { drawBanners } from './render/crest';
 import { Gestures, drawAim } from './render/gestures';
+import { MEDALS, type TrialDef, scoreOf } from './society/trials';
+import { Trials } from './ui/trials';
 import { PlanetsPanel } from './ui/planets';
 import { listen } from './ui/ears';
 import { FamilyPanel, drawKin } from './ui/family';
@@ -455,6 +457,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (!first) moments.add(big, msg.people.tribes);
     director.hear(big, msg.people);
     for (const d of carnet.update(msg.deeds, first)) moments.deed(DEED.get(d.id)!.title, d.name, DEED.get(d.id)!.icon, BREATH_PER_PAGE);
+    if (trials.update(msg.trial, first)) carnet.refreshTrial();
     powers.update(msg.breath);
     if (msg.house !== undefined) hearHouse(msg.house, msg.tick, msg.people);
     else if (family.view) family.render();
@@ -571,10 +574,11 @@ function letGo() {
   watching = -1;
 }
 
-function newWorld() {
+function newWorld(trial?: TrialDef) {
   leave(newId());
   loadingEl.textContent = 'Création du monde…';
-  send({ type: 'init', seed: askedSeed || randomSeed() });
+  send({ type: 'init', seed: typeof trial?.place === 'number' ? trial.place : askedSeed || randomSeed(), trial: trial?.id });
+  tempting = trial ?? null;
   send({ type: 'setAi', on: ai.on && !!ai.model });
   sagas.clear();
   aiJournal = [];
@@ -585,9 +589,11 @@ function newWorld() {
 
 /** La planète toute prête vers laquelle on descend. */
 let arriving: Start | null = null;
+/** Le défi que l'on y vient tenter. */
+let tempting: TrialDef | null = null;
 /** Change à chaque planète demandée : un téléchargement trop long ne doit pas remplacer la suivante. */
 let wish = 0;
-async function takeOver(start: Start) {
+async function takeOver(start: Start, trial?: TrialDef) {
   const mine = ++wish, before = loadingEl.hidden;
   loadingEl.hidden = false;
   loadingEl.textContent = `${start.title} : on s’approche…`;
@@ -595,7 +601,7 @@ async function takeOver(start: Start) {
     const bytes = await fetchStart(start, (part) => {
       if (mine === wish) loadingEl.textContent = `${start.title} : on s’approche… ${Math.round(part * 100)} %`;
     });
-    if (mine === wish) resume(newId(), bytes, start);
+    if (mine === wish) resume(newId(), bytes, start, trial);
   } catch (e) {
     console.warn('Planète toute prête non reçue', e);
     if (mine !== wish) return;
@@ -647,18 +653,20 @@ function leave(id: string) {
   loadingEl.hidden = false;
 }
 
-function resume(id: string, file?: Uint8Array<ArrayBuffer>, start?: Start) {
+function resume(id: string, file?: Uint8Array<ArrayBuffer>, start?: Start, trial?: TrialDef) {
   leave(id);
   loadingEl.textContent = start ? 'Arrivée sur la planète…' : 'Retour sur la planète…';
   arriving = start ?? null;
-  send({ type: 'resume', id, file, tried: !!start });
+  send({ type: 'resume', id, file, tried: !!start, trial: trial?.id });
+  tempting = trial ?? null;
   send({ type: 'setAi', on: ai.on && !!ai.model });
   sagas.clear();
   aiJournal = [];
   councilQueue.length = 0;
 }
 
-planets.onNew = newWorld;
+planets.onNew = () => newWorld();
+planets.onTrials = () => carnet.showTrials();
 planets.onResume = (id) => resume(id);
 planets.onStart = (start) => void takeOver(start);
 planets.onFile = (bytes) => resume(newId(), bytes);
@@ -1339,7 +1347,28 @@ function hearHouse(v: HouseView | null, tick: number, people: PeopleView) {
 }
 
 const carnetEl = document.querySelector<HTMLElement>('#carnet')!;
-const carnet = new CarnetPanel(carnetEl);
+const trials = new Trials(document.querySelector<HTMLElement>('#trial')!);
+const carnet = new CarnetPanel(carnetEl, trials);
+trials.onOpen = () => carnet.showTrials();
+trials.onDrop = () => send({ type: 'dropTrial' });
+trials.onStart = (d) => {
+  carnetEl.hidden = true;
+  const start = STARTS.find((s) => s.id === d.place);
+  if (start) void takeOver(start, d);
+  else newWorld(d);
+};
+trials.onEnd = (d, v, record) => {
+  sound.cue(v.medal ? 'page' : 'nouvelle');
+  const got = v.medal ? `Médaille ${v.medal === 1 ? 'de bronze' : `d’${MEDALS[v.medal]}`}` : 'Pas cette fois';
+  if (!director.on && !film.open) caption(d.title, got, [v.why, v.medal ? `${scoreOf(d, v.score).replace(/^a/, 'A')}${record ? ', votre meilleur résultat' : ''}.` : 'La planète, elle, continue.'].filter(Boolean).join(' '), 10000);
+};
+trials.onDanger = (_, v) => {
+  // Une saison passe en quelques secondes : on laisse le temps d'agir.
+  send({ type: 'setPaused', paused: true });
+  sound.cue('nouvelle');
+  focusTribe(v.danger, true);
+  if (!director.on && !film.open) caption('Le défi est en danger', `La guerre éclate entre ${latest?.people.tribes[v.danger]?.name ?? ''} et ${v.against}`, 'Tout est arrêté. Vous avez une saison pour qu’on repose les armes.', 12000);
+};
 carnet.onPick = (id) => {
   focusTribe(id, true);
   openTribe(id);
@@ -1544,7 +1573,8 @@ function opening(v: Snapshot, start: Start | null) {
   camera.cx = t.campX;
   camera.panBy(0, 0);
   if (mapMode !== 'normal') return;
-  if (start) caption(`Monde n°${v.seed}, an ${start.year}`, start.title, start.arrival, 9000);
+  if (tempting) caption('Un défi', tempting.title, tempting.about, 10000);
+  else if (start) caption(`Monde n°${v.seed}, an ${start.year}`, start.title, start.arrival, 9000);
   else caption(`Monde n°${v.seed}`, 'Une nouvelle planète', `${v.people.id.length} personnes, ${n} tribus qui ne se connaissent pas. La suite leur appartient.`, 7500);
   // Le temps attend que la caméra arrive, puis reprend son pas.
   const pace = v.speed;

@@ -75,6 +75,12 @@ function tilesAround(s: Simulation, x: number, y: number, r: number, each: (i: n
 
 /** Fait un geste à cet endroit. Le souffle n'est pris que si quelque chose s'est vraiment passé. */
 export function usePower(s: Simulation, id: PowerId, x: number, y: number): PowerResult {
+  const r = act(s, id, x, y);
+  if (r.ok && s.trial) s.trial.gestures++;
+  return r;
+}
+
+function act(s: Simulation, id: PowerId, x: number, y: number): PowerResult {
   const def = POWER.get(id)!;
   const no = (text: string): PowerResult => ({ id, ok: false, text, x, y });
   if (s.breath < def.cost) return no('Pas assez de souffle.');
@@ -83,6 +89,7 @@ export function usePower(s: Simulation, id: PowerId, x: number, y: number): Powe
   // Celui-là touche toute la planète, où que l'on pose le doigt.
   if (id === 'glace') {
     const ice = s.ice && !s.ice.over ? s.ice : null;
+    if (ice && s.trial?.id === 'hiver' && s.trial.state === 'cours') return no('Dans ce défi, le froid ira jusqu’au bout.');
     if (ice && !hastenThaw(ice, day)) return no('Le dégel a déjà commencé.');
     if (!ice) startIce(s, day);
     s.breath -= def.cost;
@@ -147,17 +154,21 @@ export function usePower(s: Simulation, id: PowerId, x: number, y: number): Powe
     }
     case 'paix': {
       const near = p.tribes.filter((o) => o !== t && o.population > 0 && t!.relations[o.id] !== undefined);
-      const foe = near.find((o) => atWar(t!, o));
-      if (foe) endWar(t!, foe, tick);
-      const other = foe ?? near.sort((a, b) => t!.relations[a.id] - t!.relations[b.id])[0];
-      if (!other) return no(`La tribu ${t!.name} n’a encore rencontré personne.`);
+      // Le signe vaut pour tous ceux que la tribu combat : des alliés entrent souvent dans la même guerre.
+      const foes = near.filter((o) => atWar(t!, o));
+      const others = foes.length ? foes : near.sort((a, b) => t!.relations[a.id] - t!.relations[b.id]).slice(0, 1);
+      if (!others.length) return no(`La tribu ${t!.name} n’a encore rencontré personne.`);
       const why = 'nous avons vu le même signe dans le ciel';
-      remember(t!, other, 'signe', 0.6, why, tick);
-      remember(other, t!, 'signe', 0.6, why, tick);
-      tell(foe
-        ? `Un arc-en-ciel double se pose entre les deux camps. Les tribus ${t!.name} et ${foe.name} y voient un signe, et baissent les armes.`
-        : `La même étoile tombe devant les tribus ${t!.name} et ${other.name}. On se parle, pour une fois, d'autre chose que de ses griefs.`);
-      return done(foe ? `${t!.name} et ${foe.name} font la paix.` : `${t!.name} et ${other.name} se rapprochent.`);
+      for (const o of others) {
+        if (foes.length) endWar(t!, o, tick);
+        remember(t!, o, 'signe', 0.6, why, tick);
+        remember(o, t!, 'signe', 0.6, why, tick);
+      }
+      const names = [...others.slice(1), t!].map((o) => o.name).join(', ') + ` et ${others[0].name}`;
+      tell(foes.length
+        ? `Un arc-en-ciel double se pose entre les camps. Les tribus ${names} y voient un signe, et baissent les armes.`
+        : `La même étoile tombe devant les tribus ${names}. On se parle, pour une fois, d'autre chose que de ses griefs.`);
+      return done(foes.length ? `${names} font la paix.` : `${names} se rapprochent.`);
     }
     case 'foudre': {
       let best = -1, bestDry = 0.02;
