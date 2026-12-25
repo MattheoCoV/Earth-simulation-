@@ -120,7 +120,11 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
     // Ce qu'on sème cette année est défriché ; ce qu'on ne sème plus retourne en friche (la moitié en trois ans).
     tribe.tilled = Math.max(tribe.field, tribe.tilled * 0.9994);
     if (tribe.tilled < 0.5 && tribe.field <= 0) tribe.tilled = 0;
-    tribe.reach = villagePlan({ ...tribe, village: (tribe.fireFirsts & FireFirst.Village) !== 0 }, waterways(world)).radius;
+    // (Une ville ne grandit pas en un jour : inutile de la mesurer chaque matin.)
+    if (tribe.population < 200 || (day + tribe.id) % 5 === 0) {
+      const { id, homes, farms, culture, campX, campY } = tribe;
+      tribe.reach = villagePlan({ id, homes, farms, culture, campX, campY, village: (tribe.fireFirsts & FireFirst.Village) !== 0 }, waterways(world)).radius;
+    }
     tribe.grain *= 1 - grainLoss(p, tribe);
     const members = p.members[tribe.id] ?? [];
     let sowers = 0, best = 0;

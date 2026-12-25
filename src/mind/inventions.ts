@@ -735,25 +735,25 @@ function discover(p: People, i: number, tribe: Tribe, d: Def, chronicle: Chronic
 
 /**
  * À chaque heure de geste : celui qui sait pratique (et montre), celui qui ne sait pas peut avoir l'idée.
- * Appelé après perform().
+ * Appelé après perform(), pour une heure ou pour plusieurs heures de suite du même geste.
  */
-export function inventHour(p: People, i: number, act: Action, tribe: Tribe, world: World, climate: Climate, tile: number, rng: Rng, chronicle: Chronicle, tick: number): void {
+export function inventHour(p: People, i: number, act: Action, tribe: Tribe, world: World, climate: Climate, tile: number, rng: Rng, chronicle: Chronicle, tick: number, hours = 1): void {
   const defs = ready(p)[act];
   if (!defs || p.age[i] < 10) return;
   let c: Ctx | null = null;
   for (const { d, k, needs, shown } of defs) {
     if (k[i] >= KNOWS) {
       // On pratique : on garde la main, et ceux qui regardent apprennent.
-      k[i] = Math.min(1, k[i] + 0.002);
+      k[i] = Math.min(1, k[i] + 0.002 * hours);
       // (Une fois sur cent, trois leçons d'un coup : on apprend aussi vite, et le jeu cherche trois fois moins souvent qui regarde.)
-      if (shown && rng.chance(0.01)) teach(p, i, d.id as Skill, rng, 3);
+      if (shown && rng.chance(0.01 * hours)) teach(p, i, d.id as Skill, rng, 3);
       continue;
     }
     if (!d.rate || !needs.every((n) => n[i] >= KNOWS)) continue;
     c ??= { p, i, tribe, world, climate, tile, tick, W: world.width };
     const w = d.where(c);
     if (w <= 0) continue;
-    if (rng.chance(d.rate * w * (0.3 + p.curiosity[i]))) discover(p, i, tribe, d, chronicle, tick, rng);
+    if (rng.chance(d.rate * w * hours * (0.3 + p.curiosity[i]))) discover(p, i, tribe, d, chronicle, tick, rng);
   }
 }
 

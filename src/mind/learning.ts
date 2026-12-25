@@ -107,6 +107,9 @@ export function learn(p: People, i: number, s: Skill, amount: number): void {
   }
 }
 
+/** Ceux qui peuvent voir travailler quelqu'un, dans une ville. */
+const QUARTER = 160;
+
 /**
  * Imitation : ceux qui sont tout près voient ce que fait i et peuvent l'apprendre.
  * `lessons` : plusieurs fois le même geste d'un coup.
@@ -116,7 +119,11 @@ export function teach(p: People, i: number, s: Skill, rng: Rng, lessons = 1): nu
   const k = skill(p, s);
   const gain = lessons === 1 ? 0.35 : 1 - 0.65 ** lessons;
   let learners = 0;
-  for (const j of p.members[p.tribe[i]] ?? []) {
+  // Dans une ville, on ne montre pas son geste à mille personnes : seulement au quartier.
+  const all = p.members[p.tribe[i]] ?? [], seen = all.length > 2 * QUARTER ? QUARTER : all.length;
+  const from = seen < all.length ? rng.int(all.length) : 0;
+  for (let q = 0; q < seen; q++) {
+    const j = all[(from + q) % all.length];
     // Les tout-petits regardent, mais ne retiennent pas encore les gestes.
     if (j === i || !p.alive[j] || k[j] >= k[i] || p.age[j] < 4) continue;
     if (Math.abs(p.x[j] - p.x[i]) > NEAR || Math.abs(p.y[j] - p.y[i]) > NEAR) continue;

@@ -21,9 +21,21 @@ export interface Start {
 }
 
 export const STARTS: readonly Start[] = [
-  { id: 'champs', file: 'premiers-champs.planete', sign: 'wheat', title: 'Les premiers champs', year: 81, about: 'Des villages naissent là où quelqu’un a remarqué que les graines repoussent.', arrival: 'Ils savent faire le feu et commencent à semer.', size: 3.7 },
-  { id: 'cites', file: 'premieres-cites.planete', sign: 'landmark', title: 'Les premières cités', year: 131, about: 'Des greniers, des scribes, des remparts, et des voisins qui regardent le grain.', arrival: 'Des cités.', size: 3.7 },
-  { id: 'chateaux', file: 'temps-des-chateaux.planete', sign: 'castle', title: 'Le temps des châteaux', year: 191, about: 'Des royaumes, des comtés, des chevaliers, et des milliers de gens qui travaillent la terre.', arrival: 'Des royaumes.', size: 3.7 },
+  {
+    id: 'champs', file: 'premiers-champs.planete', sign: 'wheat', title: 'Les premiers champs', year: 161, size: 3.8,
+    about: 'Quelques villages viennent de naître au bord de leurs champs. Autour d’eux, neuf tribus sur treize chassent encore.',
+    arrival: 'La tribu Tridai sème depuis trente-cinq ans. Presque toutes ses voisines suivent encore le gibier.',
+  },
+  {
+    id: 'cites', file: 'premieres-cites.planete', sign: 'landmark', title: 'Les premières cités', year: 131, size: 4,
+    about: 'Eiei, 571 habitants, a l’écriture, des lois et une merveille. Sa voisine Kreiol lui a juré fidélité.',
+    arrival: 'On vient de loin voir le pavillon des écrits d’Eiei. Sa voisine Kreiol, à l’abri d’une tour de bois, lui a juré fidélité.',
+  },
+  {
+    id: 'chateaux', file: 'temps-des-chateaux.planete', sign: 'castle', title: 'Le temps des châteaux', year: 221, size: 4.7,
+    about: 'Près de 3 000 habitants, une ville libre qui se gouverne seule, des comtes dans leurs châteaux. La plus peuplée : elle demande un bon téléphone.',
+    arrival: 'Chiate est gouvernée par ses citoyens. Deux comtes, dans leurs châteaux, lui doivent fidélité.',
+  },
 ];
 
 const row = (key: string, sign: string, title: string, year: number, about: string) =>

@@ -9,7 +9,7 @@ import { DetailLayer } from './render/detail';
 import { blazing, forgetBlazes, noteBlazes } from './render/cityfire';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
-import { WeatherLayer } from './render/weather';
+import { WeatherLayer, showerAt } from './render/weather';
 import { drawAnimals } from './render/animals';
 import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
 import { formatDate } from './ui/format';
@@ -42,6 +42,8 @@ import { Flight } from './render/flight';
 import { drawBanners } from './render/crest';
 import { Gestures, drawAim } from './render/gestures';
 import { PlanetsPanel } from './ui/planets';
+import { listen } from './ui/ears';
+import { Soundscape, VOLUMES, type Volume } from './ui/sound';
 import { STARTS, type Start, Welcome, fetchStart } from './ui/starts';
 import { cards } from './worker/shelf';
 import type { ClimateView } from './climate/climate';
@@ -225,8 +227,44 @@ function updateViewButtons() {
 // --- Les réglages : la vue, son style, sa qualité, et les aides. ---
 const settingsEl = document.querySelector<HTMLElement>('#settings')!;
 function showSettings() {
-  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
+  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ volume: sound.level, webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
 }
+// Le son : fabriqué sur place, à partir de ce que l'on regarde. Il attend le premier geste, comme l'exigent les navigateurs.
+const sound = new Soundscape(VOLUMES.find(([v]) => v === stored('son'))?.[0] ?? 'doux');
+/** Le volume d'avant la coupure, pour le bouton « Son ». */
+let louder: Volume = sound.level === 'coupe' ? 'doux' : sound.level;
+function setVolume(v: Volume) {
+  if (v !== 'coupe') louder = v;
+  sound.setVolume(v);
+  store('son', v);
+  showSound();
+  showSettings();
+}
+function showSound() {
+  const off = sound.level === 'coupe';
+  tool('#sound-btn', off ? 'volume-x' : 'volume-2', 'Son', off ? 'Remettre le son' : 'Couper le son').setAttribute('aria-pressed', String(!off));
+}
+for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, () => sound.wake(), { passive: true });
+document.addEventListener('visibilitychange', () => sound.hide(document.hidden));
+/** Quatre fois par seconde : ce que l'on entend d'où l'on regarde. */
+setInterval(() => {
+  if (document.hidden || sound.level === 'coupe' || !camera || !world) return;
+  const hour = localHour(motion.tick, camera.cx, world.width), shower = showerAt(camera, world, climate, motion.tick);
+  sound.update(
+    listen({
+      world,
+      climate,
+      tribes: latest?.people.tribes ?? [],
+      x: camera.cx,
+      y: camera.cy,
+      zoom: camera.zoom,
+      view: Math.min(camera.viewW, camera.viewH),
+      night: daylightNow ? Math.max(0, Math.min(1, (Math.abs(hour - 12) - 5.5) / 1.5)) : 0,
+      rain: shower.snow ? 0 : shower.force,
+      battle: !!latest && latest.battle >= 0 && latest.watching,
+    }),
+  );
+}, 250);
 // Installer le jeu, le garder sans réseau, laisser l'écran allumé pendant un film.
 const shell = new AppShell();
 const awake = new Awake();
@@ -258,6 +296,7 @@ settingsEl.addEventListener('click', (e) => {
   if (!b) return;
   const { set, value } = b.dataset;
   if (set === 'vue') void setMode(value === '3d');
+  else if (set === 'son') setVolume(value as Volume);
   else if (set === 'qualite') {
     quality = value === 'haute' ? 'high' : 'low';
     store('qualite', value!);
@@ -293,6 +332,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   }
   if (msg.type === 'power') {
     powers.result(msg);
+    if (msg.ok && msg.id === 'foudre') sound.cue('tonnerre');
     gestures.add(msg, performance.now());
     dirty = true;
     return;
@@ -324,6 +364,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     outlines = [];
     rangeOutlines = [];
     currentSeed = msg.seed;
+    sound.setSeed(currentSeed);
     climate = null;
     burnt = undefined;
     forgetBlazes();
@@ -1230,6 +1271,12 @@ moments.onSee = (id) => {
   focusTribe(id, true);
   openTribe(id);
 };
+moments.onShow = (sign, tone) => {
+  if (tone === 'page') sound.cue('page');
+  else if (sign === 'swords') sound.cue('guerre');
+  else if (sign === 'skull' || sign === 'biohazard') sound.cue('deuil');
+  else if (tone !== 'rude') sound.cue(tone === 'doux' || sign === 'crown' || sign === 'landmark' ? 'joie' : 'nouvelle');
+};
 moments.onCarnet = () => {
   if (carnetEl.hidden) carnet.toggle();
 };
@@ -1248,6 +1295,8 @@ tool('#settings-btn', 'settings', 'Réglages', 'La vue, son style, la légende')
   settingsEl.hidden = !settingsEl.hidden;
   showSettings();
 });
+showSound();
+document.querySelector('#sound-btn')!.addEventListener('click', () => setVolume(sound.level === 'coupe' ? louder : 'coupe'));
 const cinemaBtn = tool('#cinema-btn', 'clapperboard', 'Cinéma', 'Laisser la caméra raconter cette planète');
 const powersBtn = tool('#powers-btn', 'wind', 'Pouvoirs', 'Agir sur la nature');
 powersBtn.insertAdjacentHTML('beforeend', '<i class="badge"></i>');
@@ -1286,6 +1335,8 @@ document.addEventListener('click', (e) => {
       const b = buttons.find(([x]) => x === p);
       if (b) el(b[1]).classList.toggle('active', !p.hidden);
       if (p.hidden) return;
+      // Le titre d'arrivée laisse la place à ce que l'on vient d'ouvrir.
+      if (!director.on) captionEl.hidden = true;
       if (tight.matches && powers.open) powers.toggle(false);
       for (const [o, where] of side) if (o !== p && (narrow.matches || at === where || at === 'tout' || where === 'tout')) close(o);
     }).observe(p, { attributes: true, attributeFilter: ['hidden'] });
@@ -1418,6 +1469,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     playBtn.click();
   }
+  if (e.key === 'm' || e.key === 'M') setVolume(sound.level === 'coupe' ? louder : 'coupe');
   const i = Number(e.key) - 1;
   if (i >= 0 && i < SPEEDS.length) send({ type: 'setSpeed', speed: SPEEDS[i].tps });
   if (camera && (e.key === '+' || e.key === '=')) camera.zoomAt(1.25, camera.viewW / 2, camera.viewH / 2), (dirty = true);

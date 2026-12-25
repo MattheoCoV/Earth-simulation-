@@ -3,29 +3,35 @@
  * et photographiées tous les dix ans avec leur chronique et leurs courbes.
  *
  *   npm run planetes -- <graine> <années> <dossier>
+ *   npm run planetes -- <fichier.planete> <années de plus> <dossier>
  *
  * On choisit ensuite les meilleures, et on les décrit dans src/ui/starts.ts.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { packPeople } from '../src/agents/people';
-import { saveSim } from '../src/core/save';
+import { loadSim, saveSim } from '../src/core/save';
 import { Simulation } from '../src/core/simulation';
 import { DEFAULT_TPS, TICKS_PER_DAY, TICKS_PER_YEAR } from '../src/core/time';
 import type { ChronicleEvent } from '../src/events/chronicle';
 import { isMajor } from '../src/ui/chronicle';
-import { type Mark, SAMPLE_DAYS, type Sample, marksOf, packPast, sampleOf } from '../src/ui/history';
+import { MARKS, type Mark, SAMPLE_DAYS, type Sample, marksOf, packPast, sampleOf } from '../src/ui/history';
 import type { Page } from '../src/worker/protocol';
 
-const [seed, years, out] = [Number(process.argv[2]), Number(process.argv[3]), process.argv[4]];
-if (!seed || !years || !out) throw new Error('planetes <graine> <années> <dossier>');
+const [from, years, out] = [process.argv[2], Number(process.argv[3]), process.argv[4]];
+if (!from || !years || !out) throw new Error('planetes <graine ou fichier.planete> <années> <dossier>');
 mkdirSync(out, { recursive: true });
 
-const sim = new Simulation(seed);
-const all: ChronicleEvent[] = [], major: ChronicleEvent[] = [], samples: Sample[] = [], marks: Mark[] = [];
-let told = -1;
+const old = from.endsWith('.planete') ? (loadSim(new Uint8Array(gunzipSync(readFileSync(from)))) as { sim: Simulation; page: Page }) : null;
+const sim = old?.sim ?? new Simulation(Number(from)), seed = sim.seed;
+const [all, major] = old?.page.chronicle ?? [[], []];
+const past = (old?.page.history ?? { samples: [], marks: [] }) as { samples: Sample[]; marks: Mark[] };
+// (Les repères sont rangés avec leur nom : voir packPast.)
+const samples = past.samples, marks: Mark[] = past.marks.map((m) => ({ ...m, kind: MARKS.findIndex((k) => k.label === (m.kind as unknown as string)) }));
+let told = old?.page.told ?? -1;
 const started = performance.now();
-for (let day = 1; day <= years * (TICKS_PER_YEAR / TICKS_PER_DAY); day++) {
+const born = sim.tick / TICKS_PER_DAY;
+for (let day = born + 1; day <= born + years * (TICKS_PER_YEAR / TICKS_PER_DAY); day++) {
   for (let k = 0; k < TICKS_PER_DAY; k++) sim.step();
   const events = sim.chronicle.since(told);
   if (events.length) told = events[events.length - 1].id;

@@ -2,6 +2,17 @@ import type { ClimateView } from '../climate/climate';
 import type { World } from '../world/world';
 import type { Camera } from './camera';
 
+/** L'averse qui tombe au centre de l'écran, 0..1 (rien si l'on est trop haut pour la voir), et si c'est de la neige. */
+export function showerAt(cam: Camera, world: World, climate: ClimateView | null, gameTick: number): { force: number; snow: boolean } {
+  const W = world.width, x = ((Math.floor(cam.cx) % W) + W) % W, y = Math.max(0, Math.min(world.height - 1, Math.floor(cam.cy))), i = y * W + x;
+  if (!climate || cam.zoom <= 22 || world.elevation[i] < 0) return { force: 0, snow: false };
+  const rain = climate.rain[i] / 255, snow = climate.temperature[i] - 64 < 1;
+  // Les averses vont et viennent : plus la semaine est humide, plus elles durent.
+  const hour = gameTick + i * 7.3;
+  const phase = 0.5 + 0.25 * Math.sin(hour * 0.21) + 0.25 * Math.sin(hour * 0.057 + 1.3);
+  return { force: rain > 0.2 && phase < rain * 0.9 ? Math.min(1, (rain - 0.1) * 1.4) * Math.min(1, (cam.zoom - 22) / 38) : 0, snow };
+}
+
 /**
  * La météo vue de près : des averses (traits de pluie penchés par le vent) ou de la neige qui tombe,
  * au-dessus de l'endroit regardé. Plus la semaine est pluvieuse, plus il pleut d'heures dans la journée.
@@ -15,21 +26,8 @@ export class WeatherLayer {
   private snowy = false;
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, world: World, climate: ClimateView | null, gameTick: number, now: number, dt: number): void {
-    let target = 0;
-    if (climate && cam.zoom > 22) {
-      const W = world.width;
-      const x = ((Math.floor(cam.cx) % W) + W) % W;
-      const y = Math.max(0, Math.min(world.height - 1, Math.floor(cam.cy)));
-      const i = y * W + x;
-      if (world.elevation[i] >= 0) {
-        const rain = climate.rain[i] / 255;
-        this.snowy = climate.temperature[i] - 64 < 1;
-        // Les averses vont et viennent : plus la semaine est humide, plus elles durent.
-        const hour = gameTick + i * 7.3;
-        const phase = 0.5 + 0.25 * Math.sin(hour * 0.21) + 0.25 * Math.sin(hour * 0.057 + 1.3);
-        if (rain > 0.2 && phase < rain * 0.9) target = Math.min(1, (rain - 0.1) * 1.4) * Math.min(1, (cam.zoom - 22) / 38);
-      }
-    }
+    const shower = showerAt(cam, world, climate, gameTick), target = shower.force;
+    if (target > 0) this.snowy = shower.snow;
     // On entre et on sort de l'averse en une seconde environ.
     this.level += (target - this.level) * Math.min(1, dt / 900);
     this.active = this.level > 0.02 || target > 0;

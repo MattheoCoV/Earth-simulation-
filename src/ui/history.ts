@@ -26,7 +26,7 @@ export interface Mark {
 }
 
 /** Les repères posés sous les courbes : ce qui a pu faire monter ou baisser une population. */
-const MARKS: { re: RegExp; icon: string; label: string }[] = [
+export const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /grande sécheresse frappe/, icon: 'thermometer-sun', label: 'Sécheresse' },
   { re: /hiver terrible s'abat/, icon: 'thermometer-snowflake', label: 'Hiver terrible' },
   { re: /fièvre se déclare|fièvre gagne/, icon: 'biohazard', label: 'Fièvre' },

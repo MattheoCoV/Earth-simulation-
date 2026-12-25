@@ -88,6 +88,8 @@ export class Moments {
   /** Aller voir la tribu concernée. */
   onSee: ((tribe: number) => void) | null = null;
   onCarnet: (() => void) | null = null;
+  /** Une carte arrive : de quoi l'accompagner d'un son. */
+  onShow: ((icon: string, tone: string) => void) | null = null;
   private next: Card | null = null;
   private current: Card | null = null;
   private shownAt = -1e9;
@@ -142,6 +144,7 @@ export class Moments {
       this.el.className = `moment ${c.tone}`;
       this.el.innerHTML = `<span class="sign">${icon(c.icon, 20)}</span><div><p class="head">${c.head}</p><p>${c.text}</p>${c.tribe >= 0 || c.tone === 'page' ? `<button class="see">${c.tribe >= 0 ? 'Aller voir' : 'Ouvrir le carnet'}</button>` : ''}</div><button class="shut" aria-label="Fermer">${icon('x', 16)}</button>`;
       this.el.hidden = false;
+      this.onShow?.(c.icon, c.tone);
       // Redémarre l'entrée en scène.
       this.el.style.animation = 'none';
       void this.el.offsetWidth;
