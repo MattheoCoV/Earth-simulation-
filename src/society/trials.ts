@@ -114,7 +114,7 @@ export const TRIALS: readonly TrialDef[] = [
     gauge: (s, t) => `${number(s.house?.alive.length ?? 0)} vivants, ils étaient ${t.first}`,
   },
   {
-    id: 'treve', kind: 'tenir', title: 'La trêve', icon: 'shield', place: 'chateaux', medals: [6, 9, 12],
+    id: 'treve', kind: 'tenir', title: 'La trêve', icon: 'shield', place: 'chateaux', medals: [7, 10, 14],
     about: 'Des comtes, des villes libres, de vieilles rancunes : combien d’années sans une guerre de plus d’une saison ?',
     hint: 'Le souffle ne remonte qu’avec les pages du carnet et les années : gardez de quoi faire deux signes de paix. Planète très peuplée, donc plus lente.',
     ...peace,
