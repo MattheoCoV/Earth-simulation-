@@ -3,6 +3,8 @@ import type { MonumentForm } from '../society/monuments';
 import { hash } from '../core/hash';
 import { Mat, Tint } from './materials';
 import { MONUMENTS } from './monument-shapes';
+import { SUBURB } from './suburb-shapes';
+import { TOWN, TOWN_KINDS, type TownKind } from './town-shapes';
 import { type Face, type V3, type Shape, B, C, D, O, P, R, S, T, W } from './shape';
 
 /**
@@ -15,8 +17,8 @@ import { type Face, type V3, type Shape, B, C, D, O, P, R, S, T, W } from './sha
 /** Ce qu'on bâtit : abri d'un camp, maison d'un village, maison d'une cité, puis les bâtiments communs. */
 type Core = 'camp' | 'village' | 'cite' | 'grenier' | 'temple' | 'palais' | 'rempart';
 /** Puis ce qu'on bâtit hors les murs : la maison de chaque tradition, avec ce qu'il faut au métier de ses gens. */
-export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'moulin' | MonumentForm;
-export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'moulin'];
+export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'moulin' | 'marteaux' | TownKind | MonumentForm;
+export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'moulin', 'marteaux', ...TOWN_KINDS];
 
 /** Des cornes ou des perches croisées au bout d'un faîte. */
 const horns = (s: Shape, x: number, y: number, z: number, size: number, tint = B) =>
@@ -420,7 +422,7 @@ const hide = (s: Shape, x: number, z: number, turn = 0.1) => {
 /** Où brûle le feu d'un atelier (x, hauteur, z), et sa taille : la vue en relief y met une flamme et de la fumée. */
 export const HEARTHS: Partial<Record<Kind, [number, number, number, number]>> = { forge: [0.5, 0.3, -0.12, 0.16], potier: [0.5, 0.12, 0.27, 0.12] };
 
-const OUTER: Record<Exclude<Kind, Core | MonumentForm>, (t: Tradition) => Shape> = {
+const OUTER: Record<Exclude<Kind, Core | TownKind | MonumentForm>, (t: Tradition) => Shape> = {
   // La meule de paille, l'appentis des bêtes et des outils, la clôture de la cour.
   ferme: (t) => {
     const s = lean(homestead(t), t, 0.5, -0.36, 0.5, 0.4, 0.42);
@@ -456,6 +458,13 @@ const OUTER: Record<Exclude<Kind, Core | MonumentForm>, (t: Tradition) => Shape>
     for (const [x, z, h] of [[-0.42, 0.62, 0.16], [-0.27, 0.66, 0.14], [-0.35, 0.76, 0.15]]) s.lathe(x, 0, z, [[0.07, 0], [0.085, h * 0.5], [0.035, h], [0, h]], 7, O, Mat.Plain);
     return s;
   },
+  // Le même moulin, plus grand : un étage de plus, et un hangar où l'arbre de la roue soulève de gros marteaux.
+  marteaux: (t) => {
+    const s = OUTER.moulin(t).move(0, 0, 0).add(SETS[t].cite().move(-0.08, 0.34, 0, 0.84)).add(S().box(-0.08, 0.1, 0, 0.84, 0.28, 0.94, P, Mat.Stone));
+    s.add(lean(S(), t, -0.86, 0.1, 0.56, 0.9, 0.5));
+    for (const z of [-0.18, 0.08, 0.34]) s.pole([-1.06, 0.2, z], [-0.7, z ? 0.34 : 0.24, z], 0.026).box(-1.04, 0.1, z, 0.12, 0.16, 0.11, D, Mat.Plain).box(-1.04, 0, z, 0.17, 0.09, 0.17, P, Mat.Stone);
+    return s.pole([-0.62, 0.28, -0.3], [-0.62, 0.28, 0.5], 0.05);
+  },
   // Des cuves de pierre pour tremper les peaux, d'autres peaux sur leurs cadres.
   tannerie: (t) => {
     const s = homestead(t, 0.72);
@@ -469,13 +478,22 @@ const cache = new Map<string, Face[]>();
 export function building(tradition: Tradition, kind: Kind): Face[] {
   const key = `${tradition}/${kind}`;
   let f = cache.get(key);
-  if (!f) cache.set(key, (f = (kind in MONUMENTS ? MONUMENTS[kind as MonumentForm]() : kind in OUTER ? OUTER[kind as keyof typeof OUTER](tradition) : SETS[tradition][kind as Core]()).faces));
+  if (!f) cache.set(key, (f = (kind in SUBURB ? SUBURB[kind]() : kind in TOWN ? TOWN[kind as TownKind](tradition) : kind in MONUMENTS ? MONUMENTS[kind as MonumentForm]!() : kind in OUTER ? OUTER[kind as keyof typeof OUTER](tradition) : SETS[tradition][kind as Core]()).faces));
   return f;
 }
 
 /** Le bâtiment qui sert d'habitation à une tribu : abri de camp, maison de village, maison de cité. */
 export const dwelling = (t: { village: boolean; city: string }): Kind => (t.city ? 'cite' : t.village ? 'village' : 'camp');
 
+/** Celles à étages, et les hôtels des plus riches. */
+export const TALL_HOMES: Record<Tradition, [string, string]> = {
+  ronde: ['maisons-tours à terrasse', 'grandes maisons de terre à pilastres et à pointes'],
+  longue: ['maisons à pans de bois, dont les étages avancent sur la rue', 'hôtels de pierre à tourelle'],
+  terrasse: ['hautes maisons aux fenêtres de bois ajouré', 'demeures à cour, avec une tour qui attrape le vent'],
+  pilotis: ['maisons à galeries, un toit par étage', 'demeures à portique et à lanternes'],
+  feutre: ['maisons de brique à loggia', 'demeures à haute porte voûtée et à coupoles vernies'],
+  tertre: ['hautes maisons de pierre à gradins', 'maisons-tours à échauguettes'],
+};
 const HOMES: Record<Tradition, [string, string, string]> = {
   ronde: ['huttes rondes de paille', 'maisons rondes de terre, à toit de chaume en cône', 'maisons-tours rondes, à toit de chaume'],
   longue: ['abris de branches à deux pentes', 'longues maisons de bois et de torchis', 'maisons à étage, en pierre et pans de bois'],

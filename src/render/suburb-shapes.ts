@@ -1,0 +1,321 @@
+import type { SUBURB_FORMS } from '../society/monuments';
+import { Mat, type Tint } from './materials';
+import { battlements, column, ring, stairs, tower, wall } from './monument-shapes';
+import { B, C, D, O, P, R, S, T, W, type Shape } from './shape';
+
+/** Les bâtiments des faubourgs (voir society/suburb.ts), une forme par façon de faire. Mêmes règles que les monuments. */
+export type SuburbForm = (typeof SUBURB_FORMS)[number];
+
+const pane = (s: Shape, x: number, y: number, z: number, w: number, h: number) => s.box(x, y, z, w, h, 0.02, D, Mat.Plain);
+/** Une grande porte voûtée dans son cadre (façade vers z). */
+const iwan = (s: Shape, x: number, z: number, w: number, h: number) =>
+  pane(s.box(x, 0, z, w, h, 0.18, W, Mat.Adobe), x, 0, z + 0.095, w * 0.56, h * 0.52).frustum(x, h * 0.52, z + 0.095, w * 0.56, h * 0.18, 0.02, 0.02, 0.02, D, Mat.Plain).band([x - w * 0.46, h * 0.76, z + 0.096], [x + w * 0.46, h * 0.76, z + 0.096], h * 0.18, [x, 0, z - 1]);
+const minaret = (s: Shape, x: number, z: number, h: number) => s.lathe(x, 0, z, [[0.12, 0], [0.085, h * 0.86], [0.13, h * 0.88], [0.13, h * 0.92], [0.08, h * 0.93], [0.08, h]], 10, W, Mat.Adobe).ringBand(x, h * 0.6, z, 0.102, 0.16, 10).dome(x, h, z, 0.09, 0.13, 8, T, Mat.Plain, 3);
+const dome = (s: Shape, x: number, y: number, z: number, r: number, tint: Tint = O) => s.drum(x, y, z, r, r * 0.2, 12, W, Mat.Daub).dome(x, y + r * 0.2, z, r, r * 0.86, 12, tint, Mat.Plain, 4);
+/** Un pavillon ouvert à toit retroussé. */
+const pavilion = (s: Shape, x: number, z: number, w: number, d: number, h: number, roof: number, y = 0) => {
+  for (const e of [-1, 1]) for (const f of [-1, 0, 1]) s.pole([x + e * w * 0.42, y, z + f * d * 0.42], [x + e * w * 0.42, y + h, z + f * d * 0.42], 0.026, T);
+  s.frustum(x, y + h, z, w * 1.2, roof * 0.45, d * 1.2, w * 0.7, d * 0.7, R, Mat.Leaf).gable(x, y + h + roof * 0.42, z, w * 0.78, d * 0.84, roof * 0.6, R, Mat.Leaf, { lift: 0.08, flare: 0.1, end: [O, Mat.Motif0] });
+  return s;
+};
+const house = (w: number, d: number, h: number, roof: number, mat = Mat.Planks) => S().box(0, 0, 0, w, h, d, P, Mat.Stone).gable(0, h, 0, w + 0.14, d + 0.12, roof, R, mat, { end: [P, Mat.Stone] });
+const stall = (s: Shape, x: number, z: number, tint: Tint) => s.box(x, 0, z, 0.2, 0.1, 0.12, B, Mat.Planks).box(x - 0.04, 0.1, z, 0.08, 0.05, 0.07, tint, Mat.Plain).box(x + 0.05, 0.1, z, 0.06, 0.04, 0.07, O, Mat.Plain);
+
+export const SUBURB: Record<string, () => Shape> = {
+  // --- Vendre à l'abri ---
+  halle: () => {
+    // Un seul grand toit posé sur des poteaux, des étals dessous, un clocheton au milieu.
+    const s = S().box(0, 0, 0, 1.9, 0.05, 1.2, P, Mat.Stone);
+    for (let k = 0; k < 6; k++) for (const z of [-0.5, -0.18, 0.18, 0.5]) {
+      const x = -0.85 + k * 0.34;
+      s.pole([x, 0.05, z], [x, 0.46, z], 0.034).pole([x, 0.32, z], [x + 0.1, 0.46, z], 0.016).pole([x, 0.32, z], [x - 0.1, 0.46, z], 0.016);
+    }
+    for (let k = 0; k < 5; k++) stall(s, -0.68 + k * 0.34, 0.36, k % 2 ? T : C), stall(s, -0.68 + k * 0.34, -0.34, k % 2 ? C : T);
+    s.add(S().gable(0, 0.46, 0, 1.36, 2.04, 0.66, R, Mat.Thatch, { end: [B, Mat.Planks], thick: 0.06 }).turn());
+    return s.box(0, 1.0, 0, 0.24, 0.26, 0.24, B, Mat.Planks).frustum(0, 1.26, 0, 0.34, 0.28, 0.34, 0.01, 0.01, R, Mat.Planks).box(0, 1.06, 0.125, 0.1, 0.14, 0.01, D, Mat.Plain);
+  },
+  souk: () => {
+    const s = S().box(0, 0, 0, 1.9, 0.42, 1.1, W, Mat.Adobe);
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) dome(s, -0.74 + i * 0.37, 0.42, -0.36 + j * 0.36, 0.15, j === 1 ? O : W);
+    for (let k = 0; k < 6; k++) {
+      const x = -0.78 + k * 0.312;
+      pane(s, x, 0, 0.555, 0.2, 0.28).poly([[x - 0.14, 0.34, 0.56], [x + 0.14, 0.34, 0.56], [x + 0.14, 0.26, 0.78], [x - 0.14, 0.26, 0.78]], [x, 0, 0.6], k % 2 ? C : O, Mat.Felt);
+      s.pole([x - 0.13, 0, 0.77], [x - 0.13, 0.27, 0.77], 0.011).pole([x + 0.13, 0, 0.77], [x + 0.13, 0.27, 0.77], 0.011);
+      if (k % 2) stall(s, x, 0.68, T);
+    }
+    return s;
+  },
+  bazar: () => {
+    // Une croisée d'allées voûtées, une grande coupole au milieu, une porte vernie.
+    const s = S().box(0, 0, 0, 1.9, 0.36, 0.5, W, Mat.Adobe).box(0, 0, 0, 0.5, 0.36, 1.4, W, Mat.Adobe);
+    for (const e of [-1, 1]) for (const k of [0.46, 0.76]) dome(s, e * k, 0.36, 0, 0.15), k < 0.7 && dome(s, 0, 0.36, e * k, 0.15);
+    s.drum(0, 0, 0, 0.46, 0.62, 16, W, Mat.Adobe).ringBand(0, 0.44, 0, 0.466, 0.15, 16).lathe(0, 0.62, 0, [[0.45, 0], [0.42, 0.2], [0.28, 0.4], [0.1, 0.5]], 16, T, Mat.Plain).drum(0, 1.11, 0, 0.1, 0.08, 8, D, Mat.Plain);
+    iwan(s, 0, 0.72, 0.62, 0.86);
+    for (const x of [-0.8, -0.56, 0.56, 0.8]) pane(s, x, 0, 0.255, 0.14, 0.24), stall(s, x, 0.4, x < 0 ? C : T);
+    return s;
+  },
+  marchetoit: () => {
+    const s = S().box(0, 0, 0, 1.9, 0.08, 1.3, P, Mat.Stone);
+    for (const x of [-0.62, 0, 0.62]) pavilion(s, x, 0, 0.52, 1.16, 0.36, x ? 0.42 : 0.56, 0.08);
+    for (const x of [-0.62, 0, 0.62]) for (const z of [-0.3, 0.1, 0.5]) stall(s, x, z, z ? C : T);
+    return s;
+  },
+  // --- Soigner ---
+  hoteldieu: () => {
+    // Une très longue salle, un toit de tuiles à losanges, une petite tour et la cour des remèdes.
+    const s = house(0.62, 1.8, 0.44, 0.62).turn().move(0, 0, -0.24);
+    for (let k = 0; k < 6; k++) pane(s, -0.72 + k * 0.29, 0.12, 0.075, 0.1, 0.26).box(-0.58 + k * 0.29, 0, 0.1, 0.05, 0.36, 0.08, P, Mat.Stone);
+    for (let k = 0; k < 4; k++) s.poly([[-0.62 + k * 0.42, 0.56, 0.035], [-0.52 + k * 0.42, 0.7, -0.045], [-0.62 + k * 0.42, 0.84, -0.13], [-0.72 + k * 0.42, 0.7, -0.045]], [0, 0, -0.3], T, Mat.Plain);
+    s.frustum(0.3, 0.98, -0.24, 0.18, 0.22, 0.18, 0.16, 0.16, B, Mat.Planks).frustum(0.3, 1.2, -0.24, 0.24, 0.36, 0.24, 0.01, 0.01, R, Mat.Planks);
+    wall(wall(s, [-0.86, 0.1], [-0.86, 0.72], 0.16), [0.86, 0.1], [0.86, 0.72], 0.16);
+    wall(s, [-0.86, 0.72], [0.86, 0.72], 0.16, 0.3);
+    for (const x of [-0.6, -0.36, 0.36, 0.6]) s.box(x, 0, 0.42, 0.16, 0.05, 0.36, W, Mat.Turf);
+    return s;
+  },
+  bimaristan: () => {
+    const s = S();
+    for (const e of [-1, 1]) s.box(e * 0.68, 0, 0, 0.36, 0.42, 1.3, W, Mat.Adobe), battlements(s, e * 0.68, 0.42, 0, 0.36, 1.3, W, Mat.Daub);
+    s.box(0, 0, -0.5, 1.0, 0.42, 0.34, W, Mat.Adobe).box(0, 0, 0.56, 1.0, 0.36, 0.18, W, Mat.Adobe);
+    iwan(s, 0, 0.62, 0.5, 0.78);
+    iwan(s, 0, -0.38, 0.54, 0.66);
+    dome(dome(s, 0, 0.42, -0.62, 0.24, T), 0.68, 0.42, -0.42, 0.13);
+    dome(s, -0.68, 0.42, -0.42, 0.13);
+    // Le bassin et quatre orangers.
+    s.box(0, 0, 0.1, 0.36, 0.05, 0.3, O, Mat.Stone).box(0, 0.05, 0.1, 0.28, 0.005, 0.22, T, Mat.Plain);
+    for (const x of [-0.32, 0.32]) for (const z of [-0.08, 0.3]) s.pole([x, 0, z], [x, 0.14, z], 0.016).dome(x, 0.12, z, 0.09, 0.14, 7, R, Mat.Turf, 3);
+    return s;
+  },
+  maisonsoins: () => {
+    const s = S().box(0, 0, 0, 1.7, 0.12, 1.2, P, Mat.Stone);
+    s.box(0, 0.12, -0.22, 0.5, 0.36, 0.5, T, Mat.Planks);
+    pavilion(s, 0, -0.18, 0.72, 0.72, 0.42, 0.62, 0.12);
+    for (const e of [-1, 1]) pavilion(s, e * 0.62, 0.14, 0.32, 0.66, 0.3, 0.32, 0.12);
+    pane(s, 0, 0.12, 0.04, 0.16, 0.26);
+    for (const x of [-0.24, -0.08, 0.08, 0.24]) s.box(x, 0.12, 0.42, 0.11, 0.04, 0.26, W, Mat.Turf);
+    return stairs(s, 0.16, 0.12, 0.8, 0.58);
+  },
+  caseplantes: () => {
+    const s = S();
+    for (const [x, z, r] of [[-0.6, -0.36, 0.28], [0.04, -0.56, 0.32], [0.64, -0.3, 0.28], [-0.72, 0.28, 0.22], [0.76, 0.34, 0.22]]) {
+      s.drum(x, 0, z, r, 0.34, 12, W, Mat.Daub).ringBand(x, 0.12, z, r + 0.005, 0.15, 12).cone(x, 0.33, z, r * 1.34, r * 1.35, 12, R, Mat.Thatch);
+      const a = Math.atan2(-x, 0.1 - z);
+      s.box(x + Math.sin(a) * r, 0, z + Math.cos(a) * r, 0.14, 0.26, 0.08, D, Mat.Plain);
+    }
+    // Le jardin, en rond autour du puits.
+    ring(8, 0.26, (x, z, _a, k) => s.dome(x, 0, z + 0.14, 0.08, 0.05 + 0.04 * (k % 3), 7, k % 2 ? W : T, k % 2 ? Mat.Turf : Mat.Plain, 2));
+    return s.drum(0, 0, 0.14, 0.09, 0.1, 9, P, Mat.Stone);
+  },
+  // --- Se laver ---
+  etuves: () => {
+    const s = S().box(0, 0, 0, 1.1, 0.36, 0.86, P, Mat.Stone).box(0, 0.36, 0, 1.18, 0.34, 0.94, W, Mat.Daub);
+    for (const x of [-0.59, -0.3, 0, 0.3, 0.59]) s.pole([x, 0.36, 0.475], [x, 0.7, 0.475], 0.024);
+    s.add(S().gable(0, 0.7, 0, 1.06, 1.3, 0.5, R, Mat.Thatch, { end: [W, Mat.Motif0] }).turn());
+    for (const x of [-0.42, 0.34]) s.box(x, 0.8, -0.2, 0.18, 0.7, 0.18, P, Mat.Stone);
+    s.door(-0.18, 0, 0.43, 0.18, 0.3, T);
+    for (const x of [-0.42, -0.14, 0.16, 0.44]) pane(s, x, 0.46, 0.475, 0.11, 0.13);
+    // Les cuviers, dehors, et le bois pour chauffer.
+    for (const [x, z] of [[0.36, 0.72], [0.72, 0.6], [0.04, 0.78]]) s.drum(x, 0, z, 0.15, 0.17, 10, B, Mat.Planks).lathe(x, 0.172, z, [[0.12, 0], [0, 0.002]], 10, T, Mat.Plain);
+    for (let k = 0; k < 6; k++) s.pole([-0.8, 0.05 + 0.08 * Math.floor(k / 3), -0.3 + (k % 3) * 0.1], [-0.6, 0.05 + 0.08 * Math.floor(k / 3), -0.3 + (k % 3) * 0.1], 0.04);
+    return s;
+  },
+  hammam: () => {
+    const s = S().box(0, 0, 0, 1.4, 0.38, 0.96, W, Mat.Adobe).box(-0.36, 0, 0.1, 0.78, 0.52, 0.9, W, Mat.Adobe);
+    dome(s, -0.36, 0.52, 0.1, 0.33, O);
+    for (const [x, z, r] of [[0.24, 0.22, 0.2], [0.24, -0.24, 0.18], [0.56, 0, 0.16]]) dome(s, x, 0.38, z, r, O);
+    // Les trous en étoile, bouchés de verre.
+    ring(6, 0.2, (x, z) => s.box(-0.36 + x, 0.8, 0.1 + z, 0.045, 0.045, 0.045, T, Mat.Plain));
+    s.drum(-0.36, 0.86, 0.1, 0.07, 0.1, 8, T, Mat.Plain).box(0.6, 0, -0.42, 0.17, 0.86, 0.17, W, Mat.Adobe).box(0.6, 0.86, -0.42, 0.1, 0.05, 0.1, D, Mat.Plain);
+    return s.band([-0.72, 0.36, 0.554], [0, 0.36, 0.554], 0.13, [0, 0, 0]).door(-0.36, 0, 0.55, 0.18, 0.3, T);
+  },
+  sauna: () => {
+    const s = S().lathe(0.42, 0, 0.36, [[0.44, 0], [0.4, 0.05], [0.36, 0.05]], 14, P, Mat.Stone).lathe(0.42, 0.03, 0.36, [[0.37, 0], [0, 0.002]], 14, T, Mat.Plain);
+    for (const [x, z] of [[-0.52, -0.3], [0.24, -0.52], [-0.62, 0.42]]) {
+      s.box(x, 0, z, 0.5, 0.26, 0.42, B, Mat.Logs).add(S().gable(0, 0.26, 0, 0.6, 0.6, 0.28, R, Mat.Turf, { end: [B, Mat.Logs], thick: 0.07 }).turn().move(x, 0, z));
+      pane(s, x, 0, z + 0.215, 0.13, 0.2).box(x + 0.14, 0.42, z - 0.05, 0.1, 0.16, 0.1, P, Mat.Stone);
+    }
+    // Le ponton d'où l'on saute, et les fagots de bouleau.
+    s.box(0.02, 0.05, 0.36, 0.42, 0.03, 0.16, B, Mat.Planks);
+    for (const z of [0.7, 0.8]) s.pole([-0.4, 0, z], [-0.1, 0.03, z], 0.04, O);
+    return s;
+  },
+  bassins: () => {
+    // Des marches qui descendent vers l'eau de tous les côtés ; on les voit par-dessus le bord.
+    const s = S();
+    for (let k = 0; k < 4; k++) {
+      const r = 0.9 - k * 0.15, y = 0.3 - k * 0.07;
+      for (const e of [-1, 1]) s.box(e * (r - 0.075), 0, 0, 0.15, y, r * 1.64, k % 2 ? O : P, Mat.Stone).box(0, 0, e * (r * 0.82 - 0.06), r * 2 - 0.3, y, 0.12, k % 2 ? O : P, Mat.Stone);
+    }
+    s.box(0, 0, 0, 0.62, 0.06, 0.5, T, Mat.Plain);
+    for (const x of [-0.8, 0.8]) for (const z of [-0.64, 0.64]) {
+      for (const e of [-1, 1]) for (const f of [-1, 1]) s.pole([x + e * 0.1, 0.3, z + f * 0.1], [x + e * 0.1, 0.56, z + f * 0.1], 0.02, O);
+      s.frustum(x, 0.56, z, 0.34, 0.12, 0.34, 0.2, 0.2, R, Mat.Plain).frustum(x, 0.68, z, 0.2, 0.18, 0.2, 0.01, 0.01, T, Mat.Plain);
+    }
+    return s.box(0, 0.3, -0.72, 0.6, 0.34, 0.18, W, Mat.Stone).box(0, 0.3, -0.62, 0.16, 0.22, 0.02, D, Mat.Plain).frustum(0, 0.64, -0.72, 0.7, 0.3, 0.28, 0.2, 0.06, T, Mat.Plain);
+  },
+  // --- Étudier ---
+  collegecour: () => {
+    const s = S().box(0, 0, 0.06, 0.96, 0.03, 0.76, R, Mat.Turf);
+    const wing = (d: number) => {
+      const o = house(0.32, d, 0.44, 0.3);
+      for (let k = 0; k < Math.floor(d / 0.24); k++) for (const y of [0.08, 0.27]) for (const e of [-1, 1]) o.box(e * 0.162, y, -d / 2 + 0.14 + k * 0.24, 0.012, 0.11, 0.08, D, Mat.Plain);
+      return o;
+    };
+    s.add(wing(1.3).move(-0.7, 0, 0)).add(wing(1.3).move(0.7, 0, 0)).add(wing(1.1).turn().move(0, 0, -0.5)).add(wing(1.1).turn().move(0, 0, 0.62));
+    // La tour de l'entrée, avec sa cloche et son escalier.
+    s.box(0, 0, 0.66, 0.36, 0.94, 0.4, P, Mat.Stone);
+    battlements(s, 0, 0.94, 0.66, 0.38, 0.42);
+    pane(pane(s, 0, 0, 0.865, 0.18, 0.28), 0, 0.5, 0.865, 0.13, 0.26);
+    for (const x of [-0.17, 0.17]) s.lathe(x, 0, 0.84, [[0.06, 0], [0.06, 1.06], [0, 1.22]], 8, P, Mat.Stone);
+    return s.box(0.44, 0.5, -0.5, 0.1, 0.42, 0.1, P, Mat.Stone);
+  },
+  madrasa: () => {
+    const s = S();
+    s.box(0, 0, -0.52, 1.5, 0.46, 0.34, W, Mat.Adobe);
+    for (const e of [-1, 1]) s.box(e * 0.66, 0, 0.02, 0.3, 0.46, 1.0, W, Mat.Adobe);
+    s.box(0, 0, 0.5, 1.5, 0.46, 0.24, W, Mat.Adobe);
+    for (const x of [-0.6, -0.42, 0.42, 0.6]) for (const y of [0.03, 0.25]) pane(s, x, y, 0.625, 0.11, 0.17);
+    iwan(s, 0, 0.58, 0.56, 1.0);
+    iwan(s, 0, -0.42, 0.5, 0.72);
+    for (const e of [-1, 1]) minaret(s, e * 0.8, 0.6, 1.24), s.drum(e * 0.44, 0.46, -0.52, 0.19, 0.16, 12, W, Mat.Daub).ringBand(e * 0.44, 0.48, -0.52, 0.196, 0.12, 12).lathe(e * 0.44, 0.62, -0.52, [[0.2, 0], [0.22, 0.08], [0.15, 0.24], [0, 0.4]], 12, T, Mat.Plain);
+    return s;
+  },
+  sankore: () => {
+    // Une tour en pointe hérissée de bois, une cour basse.
+    const s = S().box(0.3, 0, 0, 1.2, 0.36, 1.1, W, Mat.Adobe).frustum(-0.5, 0, 0, 0.66, 1.34, 0.66, 0.24, 0.24, W, Mat.Adobe).frustum(-0.5, 1.34, 0, 0.2, 0.2, 0.2, 0.04, 0.04, W, Mat.Daub);
+    for (const y of [0.4, 0.66, 0.92, 1.16]) {
+      const r = 0.33 - y * 0.157;
+      for (const k of [-0.5, 0.5]) s.pole([-0.5 + k * r, y, r - 0.05], [-0.5 + k * r, y, r + 0.12], 0.018).pole([-0.5 - r + 0.05, y, k * r], [-0.5 - r - 0.12, y, k * r], 0.018).pole([-0.5 + r - 0.05, y, k * r], [-0.5 + r + 0.12, y, k * r], 0.018);
+    }
+    for (let k = 0; k < 6; k++) s.frustum(-0.1 + k * 0.18, 0.02, 0.56, 0.07, 0.42, 0.09, 0.03, 0.05, W, Mat.Daub);
+    for (const x of [0.08, 0.44, 0.8]) pane(s, x - 0.09, 0, 0.556, 0.09, 0.2);
+    return s.box(0.36, 0.36, 0.02, 0.6, 0.004, 0.5, D, Mat.Plain);
+  },
+  grandesalle: () => {
+    const s = S().box(0, 0, 0, 1.8, 0.14, 1.2, P, Mat.Stone);
+    pavilion(s, 0, -0.08, 0.96, 0.86, 0.42, 0.7, 0.14);
+    for (const e of [-1, 1]) s.box(e * 0.7, 0.14, -0.06, 0.24, 0.3, 0.9, T, Mat.Planks).gable(e * 0.7, 0.44, -0.06, 0.4, 1.04, 0.2, R, Mat.Leaf, { lift: 0.06, end: [O, Mat.Motif0] });
+    // La chaire et des tapis, pour les débats.
+    s.box(0, 0.14, -0.32, 0.22, 0.16, 0.16, T, Mat.Plain);
+    for (const x of [-0.22, 0, 0.22]) for (const z of [-0.06, 0.12]) s.box(x, 0.14, z, 0.12, 0.012, 0.1, C, Mat.Felt);
+    return stairs(s, 0.2, 0.14, 0.86, 0.58);
+  },
+  // --- Dormir en route ---
+  auberge: () => {
+    const s = house(0.6, 1.16, 0.42, 0.46, Mat.Thatch).turn().move(-0.18, 0, -0.26);
+    s.box(-0.18, 0.4, -0.26, 1.2, 0.05, 0.66, B, Mat.Planks).door(-0.3, 0, 0.045, 0.18, 0.32, T);
+    for (const x of [-0.6, 0.02, 0.24]) s.door(x, 0.14, 0.045, 0.11, 0.16, T);
+    s.box(0.18, 0.62, -0.26, 0.15, 0.5, 0.15, P, Mat.Stone);
+    // L'écurie en équerre, l'abreuvoir, l'enseigne.
+    s.add(S().box(0, 0, -0.16, 0.34, 0.3, 0.06, B, Mat.Planks).gable(0, 0.32, 0, 0.5, 0.84, 0.24, R, Mat.Thatch, { end: [B, Mat.Planks] }).move(0.66, 0, 0.12));
+    for (const x of [0.48, 0.84]) for (const z of [-0.2, 0.12, 0.46]) s.pole([x, 0, z], [x, 0.32, z], 0.026);
+    s.box(0.2, 0, 0.42, 0.34, 0.1, 0.14, P, Mat.Stone).box(0.2, 0.1, 0.42, 0.28, 0.004, 0.09, T, Mat.Plain);
+    s.pole([-0.76, 0, 0.34], [-0.76, 0.66, 0.34], 0.024).pole([-0.76, 0.62, 0.34], [-0.5, 0.62, 0.34], 0.016).box(-0.6, 0.42, 0.34, 0.18, 0.17, 0.02, C, Mat.Plain);
+    return s.lathe(0.86, 0, 0.78, [[0.14, 0], [0.17, 0.1], [0.1, 0.24], [0, 0.32]], 9, O, Mat.Thatch);
+  },
+  caravanserail: () => {
+    const s = S();
+    for (const e of [-1, 1]) s.box(e * 0.78, 0, 0, 0.32, 0.4, 1.5, W, Mat.Adobe).box(0, 0, e * 0.6, 1.3, 0.4, 0.3, W, Mat.Adobe);
+    for (const x of [-0.9, 0.9]) for (const z of [-0.72, 0.72]) tower(s, x, z, 0.14, 0.52, W, Mat.Adobe);
+    for (let k = 0; k < 4; k++) {
+      const x = -0.42 + k * 0.28;
+      if (k !== 1 && k !== 2) pane(s, x, 0.04, 0.755, 0.02, 0.2);
+      pane(s, x, 0.02, -0.445, 0.17, 0.26);
+      for (const e of [-1, 1]) s.box(e * 0.615, 0.02, -0.33 + k * 0.22, 0.02, 0.24, 0.14, D, Mat.Plain);
+    }
+    iwan(s, 0, 0.72, 0.46, 0.72);
+    // Le puits et deux chameaux couchés, dans la cour.
+    s.drum(0, 0, 0, 0.1, 0.1, 9, P, Mat.Stone);
+    for (const [x, z] of [[-0.34, 0.18], [0.32, -0.14]]) s.dome(x, 0, z, 0.12, 0.13, 7, O, Mat.Hide, 3).dome(x, 0.08, z, 0.05, 0.11, 6, O, Mat.Hide, 2).pole([x + 0.1, 0.05, z], [x + 0.18, 0.2, z], 0.024, O).box(x + 0.21, 0.18, z, 0.08, 0.04, 0.05, O, Mat.Plain);
+    return s;
+  },
+  reposoir: () => {
+    const s = S();
+    for (const x of [-0.5, 0, 0.5]) for (const z of [-0.36, 0.36]) s.pole([x, 0, z], [x, 0.22, z], 0.036);
+    s.box(0, 0.22, 0, 1.24, 0.05, 0.96, B, Mat.Planks);
+    pavilion(s, 0, 0, 1.0, 0.76, 0.36, 0.6, 0.27);
+    s.box(0, 0.27, -0.36, 0.98, 0.18, 0.03, T, Mat.Planks).ladder([0, 0, 0.72], [0, 0.26, 0.48], 0.2);
+    // Les jarres d'eau fraîche, sous leur petit toit.
+    for (const x of [0.76, 0.9]) s.lathe(x, 0.14, 0.42, [[0.04, 0], [0.075, 0.07], [0.04, 0.14], [0.05, 0.16]], 8, T, Mat.Plain);
+    return s.box(0.83, 0, 0.42, 0.34, 0.14, 0.16, B, Mat.Planks).pole([0.83, 0.1, 0.34], [0.83, 0.5, 0.34], 0.018).frustum(0.83, 0.48, 0.42, 0.44, 0.14, 0.34, 0.02, 0.02, R, Mat.Leaf);
+  },
+  // --- Des pigeons, pour un seul ---
+  colombier: () => {
+    const s = S().lathe(0, 0, 0, [[0.52, 0], [0.5, 0.86]], 16, P, Mat.Stone).lathe(0, 0.5, 0, [[0.5, 0], [0.56, 0.03], [0.5, 0.06]], 16, O, Mat.Plain).door(0, 0, 0.5, 0.18, 0.32, T);
+    s.cone(0, 0.86, 0, 0.62, 0.52, 16, R, Mat.Planks, 0.03).drum(0, 1.24, 0, 0.13, 0.16, 8, O, Mat.Plain).cone(0, 1.4, 0, 0.19, 0.2, 8, R, Mat.Planks, 0.02);
+    ring(12, 0.5, (x, z, _a, k) => k % 12 !== 0 && s.box(x, 0.64, z, 0.06, 0.07, 0.06, D, Mat.Plain));
+    for (const [x, y, z] of [[0.2, 1.24, 0.24], [-0.3, 1.12, 0.22], [0.36, 1.06, 0.1], [-0.12, 1.2, 0.3], [0.7, 0, 0.5], [0.56, 0, 0.66]]) s.dome(x, y, z, 0.045, 0.06, 5, O, Mat.Plain, 2);
+    return s;
+  },
+  tourpigeons: () => {
+    const s = S().lathe(0, 0, 0, [[0.5, 0], [0.42, 0.5], [0.46, 0.54], [0.42, 0.58], [0.38, 1.0], [0.44, 1.04]], 16, W, Mat.Adobe).ringBand(0, 0.62, 0, 0.415, 0.16, 16).door(0, 0, 0.48, 0.15, 0.26, T);
+    s.lathe(0, 1.04, 0, [[0.44, 0], [0.38, 0.03], [0, 0.04]], 16, W, Mat.Daub);
+    const turret = (x: number, z: number, h: number) => {
+      s.drum(x, 1.06, z, 0.1, h, 8, O, Mat.Daub).cone(x, 1.06 + h, z, 0.13, 0.15, 8, O, Mat.Daub, 0.01);
+      for (const e of [-1, 0, 1]) s.box(x + e * 0.05, 1.06 + h * 0.5, z + 0.095, 0.025, 0.04, 0.02, D, Mat.Plain);
+    };
+    turret(0, 0, 0.36);
+    ring(4, 0.28, (x, z) => turret(x, z, 0.16));
+    ring(10, 0.42, (x, z) => s.pole([x * 0.9, 0.86, z * 0.9], [x * 1.14, 0.86, z * 1.14], 0.014));
+    return s;
+  },
+  voliere: () => {
+    const s = S().box(0, 0, 0, 0.9, 0.1, 0.9, P, Mat.Stone);
+    for (const x of [-0.26, 0.26]) for (const z of [-0.26, 0.26]) s.pole([x, 0.1, z], [x, 0.56, z], 0.036, T);
+    s.box(0, 0.56, 0, 0.68, 0.42, 0.68, B, Mat.Planks);
+    for (const y of [0.64, 0.8]) for (const k of [-0.22, -0.07, 0.07, 0.22]) s.box(k, y, 0.345, 0.07, 0.09, 0.01, D, Mat.Plain).box(0.345, y, k, 0.01, 0.09, 0.07, D, Mat.Plain);
+    s.box(0, 0.6, 0.38, 0.6, 0.02, 0.08, T, Mat.Plain).frustum(0, 0.98, 0, 1.04, 0.2, 1.04, 0.5, 0.5, R, Mat.Leaf).frustum(0, 1.18, 0, 0.5, 0.26, 0.5, 0.02, 0.02, R, Mat.Leaf).pole([0, 1.4, 0], [0, 1.56, 0], 0.018, O);
+    for (const [x, z] of [[-0.12, 0.38], [0.16, 0.38], [0.3, 0.56], [0.4, 0.42]]) s.dome(x, z < 0.4 ? 0.62 : 0.1, z, 0.04, 0.06, 5, O, Mat.Plain, 2);
+    return s.ladder([-0.1, 0.1, 0.6], [-0.1, 0.56, 0.36], 0.12);
+  },
+  // --- Se réunir entre gens du même métier ---
+  maisonguilde: () => {
+    // Trois façades serrées, étroites et hautes, chacune son pignon.
+    const s = S();
+    for (const [x, w, h, tint, mat, n] of [[-0.56, 0.5, 0.86, P, Mat.Stone, 4], [0, 0.58, 1.0, W, Mat.Daub, 5], [0.56, 0.5, 0.82, O, Mat.Stone, 4]] as const) {
+      s.box(x, 0, -0.06, w, h, 0.9, tint, mat).gable(x, h, -0.08, w, 0.86, 0.42, R, Mat.Planks, { end: null, thick: 0.03 });
+      for (let k = 0; k < n; k++) s.box(x, h + k * 0.11, 0.37, w * (1 - k / n), 0.11, 0.07, tint, mat);
+      s.box(x, h + n * 0.11, 0.37, 0.07, 0.09, 0.07, T, Mat.Plain).box(x, 0.32, 0.405, w, 0.035, 0.04, T, Mat.Plain).box(x, 0.6, 0.405, w, 0.03, 0.03, O, Mat.Plain);
+      for (const y of [0.38, 0.65]) for (const e of [-1, 0, 1]) pane(s, x + e * w * 0.29, y, 0.396, 0.09, 0.17);
+      pane(s, x, 0, 0.396, 0.16, 0.26).box(x, h + 0.1, 0.41, 0.1, 0.12, 0.02, T, Mat.Plain);
+    }
+    for (const x of [-0.74, -0.38, 0.38, 0.74]) s.pole([x, 0.5, 0.4], [x, 0.5, 0.56], 0.012, D).box(x, 0.36, 0.54, 0.02, 0.13, 0.1, C, Mat.Plain);
+    return s.banner(0, 1.5, 0.3, 0.2, 0.14, 0.12);
+  },
+  loggia: () => {
+    const s = S().box(0.12, 0, -0.06, 1.3, 0.96, 0.8, P, Mat.Stone);
+    for (let k = 0; k < 5; k++) column(s, -0.46 + k * 0.29, 0, 0.5, 0.34, 1), pane(s, -0.4 + k * 0.26, 0, 0.345, 0.14, 0.28);
+    s.box(0.12, 0.34, 0.44, 1.3, 0.1, 0.24, P, Mat.Stone);
+    for (let k = 0; k < 4; k++) s.door(-0.3 + k * 0.28, 0.5, 0.345, 0.12, 0.26, O);
+    battlements(s, 0.12, 0.96, -0.06, 1.34, 0.84);
+    // La tour, plus haute que tout, de travers par rapport au reste.
+    s.box(-0.62, 0, -0.1, 0.28, 1.28, 0.28, P, Mat.Stone).box(-0.62, 1.28, -0.1, 0.36, 0.14, 0.36, P, Mat.Stone);
+    battlements(s, -0.62, 1.42, -0.1, 0.36, 0.36);
+    return pane(s, -0.62, 1.0, 0.045, 0.1, 0.18).banner(0.3, 0.44, 0.58, 0.28, 0.14, 0.2).banner(-0.1, 0.44, 0.58, 0.28, 0.14, 0.2);
+  },
+  confrerie: () => {
+    const s = S().box(0, 0, -0.1, 1.24, 0.56, 0.84, W, Mat.Adobe);
+    battlements(s, 0, 0.56, -0.1, 1.24, 0.84, W, Mat.Daub);
+    iwan(s, 0, 0.32, 0.5, 0.84);
+    for (const e of [-1, 1]) {
+      for (const x of [0.36, 0.52]) pane(s, e * x, 0.06, 0.325, 0.1, 0.26);
+      s.band([e * 0.45 - 0.16, 0.38, 0.324], [e * 0.45 + 0.16, 0.38, 0.324], 0.13, [0, 0, 0]);
+      dome(s, e * 0.4, 0.56, -0.2, 0.18);
+    }
+    s.drum(0, 0.56, -0.2, 0.22, 0.2, 14, W, Mat.Daub).ringBand(0, 0.6, -0.2, 0.226, 0.13, 14).cone(0, 0.76, -0.2, 0.25, 0.5, 14, T, Mat.Plain, 0.02);
+    // Ce que fait chaque métier, posé devant la porte.
+    return s.drum(-0.5, 0, 0.58, 0.07, 0.16, 8, T, Mat.Plain).box(0.5, 0, 0.58, 0.16, 0.12, 0.12, C, Mat.Felt).box(0.34, 0, 0.62, 0.1, 0.09, 0.08, D, Mat.Plain);
+  },
+  assemblee: () => {
+    const s = S().box(0, 0, 0, 1.5, 0.12, 1.3, P, Mat.Stone);
+    for (const e of [-1, 1]) wall(s, [e * 0.66, -0.56], [e * 0.66, 0.56], 0.3, null, 0.12);
+    s.box(0, 0.12, -0.36, 1.1, 0.42, 0.44, O, Mat.Stone);
+    s.add(S().gable(0, 0.54, 0, 0.72, 1.3, 0.38, R, Mat.Leaf, { lift: 0.2, flare: 0.14, end: [T, Mat.Motif0] }).turn().move(0, 0, -0.36));
+    // Le portail à trois passages, et ses toits qui rebiquent.
+    for (const x of [-0.5, -0.18, 0.18, 0.5]) s.pole([x, 0.12, 0.44], [x, 0.56, 0.44], 0.035, T);
+    s.box(0, 0.5, 0.44, 1.16, 0.08, 0.16, T, Mat.Planks);
+    s.add(S().gable(0, 0.58, 0, 0.42, 0.56, 0.24, R, Mat.Leaf, { lift: 0.14, flare: 0.1, end: null }).turn().move(0, 0.1, 0.44));
+    for (const e of [-1, 1]) s.add(S().gable(0, 0.58, 0, 0.36, 0.38, 0.17, R, Mat.Leaf, { lift: 0.1, flare: 0.06, end: null }).turn().move(e * 0.38, 0, 0.44)).dome(e * 0.34, 0.36, 0.5, 0.05, 0.08, 7, C, Mat.Plain, 3);
+    s.box(0, 0.12, 0.1, 0.16, 0.14, 0.16, T, Mat.Plain);
+    return s.box(0, 0, 0.72, 0.44, 0.07, 0.16, P, Mat.Stone);
+  },
+};

@@ -6,6 +6,7 @@ import type { World } from '../world/world';
 import { witness } from './beliefs';
 import { castleOf, sackCastle } from './castles';
 import { cloisterOf, feudal } from './cloister';
+import { hasWork } from './works';
 import { isVillage } from './cohesion';
 import { avgHunger, remember } from './diplomacy';
 import { freeSerfs, manor } from './estates';
@@ -135,7 +136,7 @@ function rage(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle,
   let ill = 0;
   for (const i of folk) if (p.pest[i] > 0) ill++;
   t.pest++;
-  const rats = Math.max(0, 1 - t.pest / 70), care = cloisterOf(p, t) ? 0.92 : 1, art = knowsArt(t, 'corps', 3) ? 0.9 : 1;
+  const rats = Math.max(0, 1 - t.pest / 70), care = (cloisterOf(p, t) ? 0.92 : 1) * (hasWork(p, t, 'hospice') ? 0.93 : 1), art = knowsArt(t, 'corps', 3) ? 0.9 : 1;
   const catching = 0.005 * rats + 0.34 * (0.75 + 0.35 * t.mice + 0.25 * t.filth) * (ill / Math.max(1, folk.length));
   let still = 0;
   for (const i of folk) {

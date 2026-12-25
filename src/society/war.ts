@@ -1,5 +1,6 @@
 import { Action, dist, leaderOf, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
+import { stout } from './upgrades';
 import { localHour } from '../climate/sun';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -813,7 +814,7 @@ function siegeDay(p: People, a: Army, B: Tribe, world: World, climate: Climate, 
     chronicle.add(tick, `Devant ${homeOf(B)}, les gens de la tribu ${A.name} ont abattu des arbres et monté un trébuchet. Les premières pierres passent par-dessus le rempart.`, A.id);
   }
   const before = B.wall;
-  B.wall = Math.max(0, B.wall - 0.0015 * (a.guns ? 24 + 5 * Math.min(4, a.guns) : a.engine ? 11 : ram ? 4 : 1) * (B.bastions ? 0.3 : 1) * Math.min(2, men / 25));
+  B.wall = Math.max(0, B.wall - 0.0015 * (a.guns ? 24 + 5 * Math.min(4, a.guns) : a.engine ? 11 : ram ? 4 : 1) * (B.bastions ? 0.3 : 1) * (a.guns ? 1 : 1 - 0.35 * Math.min(1, B.masonry)) * Math.min(2, men / 25));
   if (a.engine && before >= 0.35 && B.wall < 0.35) chronicle.add(tick, `Après ${Math.round((tick - a.engine) / TICKS_PER_DAY)} jour${tick - a.engine < 2 * TICKS_PER_DAY ? '' : 's'} de ${a.guns ? 'boulets' : 'pierres'}, un pan du rempart ${ofHome(B)} s'écroule.`, A.id);
 
   const sa = might(p, host), sb = home ? might(p, [home]) * 1.1 : 0;
@@ -853,7 +854,7 @@ function siegeDay(p: People, a: Army, B: Tribe, world: World, climate: Climate, 
 }
 
 /** Ce qu'un rempart ajoute à ceux qui sont derrière ; béliers et échelles en reprennent plus de la moitié. */
-const rampart = (B: Tribe, ram: boolean, engine: 0 | 1 | 2 = 0) => 1 + 1.4 * Math.max(B.wall, 0.8 * keepWorth(B)) * (engine === 2 ? (B.bastions ? 0.6 : 0.12) : engine ? 0.28 : ram ? 0.4 : 1);
+const rampart = (B: Tribe, ram: boolean, engine: 0 | 1 | 2 = 0) => 1 + 1.4 * Math.max(B.wall * stout(B), 0.8 * keepWorth(B)) * (engine === 2 ? (B.bastions ? 0.6 : 0.12) : engine ? 0.28 : ram ? 0.4 : 1);
 /** De quoi cette armée abat les murs : rien, un trébuchet, des canons. */
 const toolOf = (a: Army): 0 | 1 | 2 => (a.guns ? 2 : a.engine ? 1 : 0);
 

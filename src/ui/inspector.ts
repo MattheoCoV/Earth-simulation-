@@ -13,7 +13,8 @@ import { SITE_TEXT } from '../society/trades';
 import type { Grinding } from '../society/mills';
 import { isGrand } from '../society/monuments';
 import { AGE_STEPS } from '../mind/inventions';
-import { dwelling, homeWords } from '../render/buildings';
+import { TALL_HOMES, dwelling, homeWords } from '../render/buildings';
+import { BETTER_TEXT } from '../society/upgrades';
 import { MOTIF_NAMES, PIGMENT_NAMES } from '../render/materials';
 import { SPLIT } from '../society/factions';
 import { PIRATE } from '../society/piracy';
@@ -217,8 +218,8 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
-  apercu: /^(Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  apercu: /^(Elle refait|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
+  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
   gens: /^(Guidée par|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
@@ -253,7 +254,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.water.aqueduct >= 0.7) has.push('un aqueduc');
   if (t.water.drains >= 0.7) has.push('des égouts');
   if (t.hall >= 0.7) has.push(t.hallKind === 'temple' ? 'un temple' : 'la grande maison du chef');
-  if (t.wall >= 0.7) has.push(t.diet.bastions ? 'des remparts en étoile, faits pour les canons' : 'un rempart');
+  if (t.wall >= 0.7) has.push(t.diet.bastions ? 'des remparts en étoile, faits pour les canons' : t.better.masonry >= 0.7 ? 'une muraille à tours' : 'un rempart');
+  if (t.better.barn) has.push('une grande grange');
+  if (t.better.manor) has.push('le logis de son seigneur');
+  if (t.better.hammers) has.push('des marteaux au moulin');
+  if (t.better.paved >= 0.7) has.push('des rues pavées');
   if (t.sea.port >= 0.7) has.push('un port');
   if (t.sea.ships) has.push(`${t.sea.ships} ${t.sea.sail ? `navire${t.sea.ships > 1 ? 's' : ''} à voile` : `grande${t.sea.ships > 1 ? 's' : ''} pirogue${t.sea.ships > 1 ? 's' : ''}`}`);
   if (t.piracy.galleys) has.push(`${t.piracy.galleys} navire${t.piracy.galleys > 1 ? 's' : ''} de guerre`);
@@ -317,7 +322,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.population && t.homes >= 1) {
     const c = t.culture, from = v.tribes[c.from];
     const decor = t.village || t.city ? `, décorées de ${MOTIF_NAMES[c.motif]} ${PIGMENT_NAMES[c.pigment]}` : '';
-    rows.push(['Ses maisons', `${cap(homeWords(c.tradition, dwelling(t)))}${decor}${from && from.id !== id ? `. Une façon de bâtir qui lui vient de la tribu ${from.name}` : ''}`]);
+    rows.push(['Ses maisons', `${cap(homeWords(c.tradition, t.city && t.better.solid * 2 < t.homes ? 'village' : dwelling(t)))}${decor}${from && from.id !== id ? `. Une façon de bâtir qui lui vient de la tribu ${from.name}` : ''}`]);
   }
   if (lackRows.length) rows.push(['Ce qui lui manque', `<ul class="laws">${lackRows.join('')}</ul>`]);
   if (t.hamlets.length) rows.push([t.hamlets.length > 1 ? 'Ses hameaux' : 'Son hameau', hamletList(t.hamlets)]);
@@ -350,7 +355,14 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.nearWood >= 0 && t.bare > 0.12) rows.push(['Ses forêts', `${t.nearWood < 0.15 ? 'Il n’en reste presque rien, et chaque fagot vient de très loin' : t.nearWood < 0.4 ? 'Elles ont reculé : une journée pour rapporter un fagot' : 'On commence à voir des souches tout autour'}${t.bare > 0.45 ? '. Les pentes nues perdent leur terre, et la rivière monte plus vite' : ''}`]);
   if (t.planting > 0.05) rows.push(['Elle replante', t.planting > 0.5 ? 'À l’automne et au printemps, des gens partent chaque jour planter de jeunes arbres, et des haies les gardent des chèvres' : 'Quelques-uns plantent des saules et des peupliers là où il ne restait que des souches']);
   if (t.tiles >= 0.1) rows.push(['Ses toits', t.tiles > 0.85 ? 'De tuiles presque partout : le feu n’y saute plus d’une maison à l’autre' : t.tiles > 0.45 ? 'Une bonne moitié de tuiles, le reste de paille' : 'De paille pour la plupart, et les premières tuiles']);
-  if (t.site && t.site !== 'monument' && t.site !== 'château' && t.site !== 'ouvrage') rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall, moulin: t.mill.built, canal: t.water.canal, égouts: t.water.drains, aqueduc: t.water.aqueduct }[t.site])}`]);
+  if (t.site && t.site !== 'monument' && t.site !== 'château' && t.site !== 'ouvrage' && t.site !== 'faubourg' && t.site !== 'mieux') rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall, moulin: t.mill.built, canal: t.water.canal, égouts: t.water.drains, aqueduc: t.water.aqueduct, faubourg: 0, mieux: 0 }[t.site])}`]);
+  const be = t.better;
+  if (be.now && be.now !== 'maisons') rows.push(['Elle refait', `${BETTER_TEXT[be.now][1]} à ${pct(be.done)}`]);
+  if (be.storeys || (be.solid && (t.city || be.now === 'maisons'))) {
+    const [tall, rich] = TALL_HOMES[t.culture.tradition], n = Math.max(1, Math.floor(t.homes + 1e-6) - farmHomes(t));
+    const parts = [be.solid < n ? `${be.solid} maison${be.solid > 1 ? 's' : ''} sur ${n} refaite${be.solid > 1 ? 's' : ''} en dur` : 'Toutes ses maisons sont en dur', be.storeys ? `${be.storeys} à étages (${tall})` : '', be.mansions ? `et ${be.mansions} plus belle${be.mansions > 1 ? 's' : ''} que les autres (${rich})` : ''].filter(Boolean);
+    rows.push(['Elle s’embellit', `${parts.join(', ')}${be.now === 'maisons' ? '. On y travaille en ce moment' : ''}`]);
+  }
   const wa = t.water;
   if (wa.canal >= 0.3)
     rows.push(['Ses canaux', `${wa.canal >= 0.7 ? 'Ils arrosent tous ses champs' : 'À moitié envasés'}${wa.flowing ? '' : '. À sec en ce moment'}${wa.salt > 0.7 ? '. La terre est blanche de sel et ne rend presque plus rien' : wa.salt > 0.3 ? '. Le sel remonte et la récolte baisse' : ''}${wa.resting ? '. On laisse reposer un champ sur deux' : ''}`]);

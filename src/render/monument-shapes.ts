@@ -19,17 +19,17 @@ function steps(s: Shape, w: number, n: number, h: number, shrink: number, lean: 
   return y;
 }
 /** Un escalier droit, du sol (z0) au sommet (z1). */
-const stairs = (s: Shape, w: number, y: number, z0: number, z1: number, tint = O) => s.poly([[-w, 0, z0], [w, 0, z0], [w, y, z1], [-w, y, z1]], [0, 0, 0], tint, Mat.Stone);
+export const stairs = (s: Shape, w: number, y: number, z0: number, z1: number, tint = O) => s.poly([[-w, 0, z0], [w, 0, z0], [w, y, z1], [-w, y, z1]], [0, 0, 0], tint, Mat.Stone);
 const COLUMN: [number, number][] = [[0.05, 0], [0.04, 0.04], [0.035, 0.4], [0.055, 0.46]];
-const column = (s: Shape, x: number, y: number, z: number, h = 0.46, r = 1, tint = O) => s.lathe(x, y, z, COLUMN.map(([a, b]): [number, number] => [a * r, (b / 0.46) * h]), 7, tint, Mat.Plain);
+export const column = (s: Shape, x: number, y: number, z: number, h = 0.46, r = 1, tint = O) => s.lathe(x, y, z, COLUMN.map(([a, b]): [number, number] => [a * r, (b / 0.46) * h]), 7, tint, Mat.Plain);
 /** Une pierre dressée, un peu de travers. */
 const standing = (s: Shape, x: number, z: number, h: number, w = 0.12, d = 0.09) => s.frustum(x, 0, z, w, h, d, w * 0.7, d * 0.7, P, Mat.Plain);
 /** Des points sur un cercle. */
-const ring = (n: number, r: number, f: (x: number, z: number, a: number, k: number) => void) => {
+export const ring = (n: number, r: number, f: (x: number, z: number, a: number, k: number) => void) => {
   for (let k = 0; k < n; k++) f(Math.sin((k / n) * Math.PI * 2) * r, Math.cos((k / n) * Math.PI * 2) * r, (k / n) * Math.PI * 2, k);
 };
 /** Un toit de bois à deux pentes tourné vers la façade, avec ses murs. */
-const hall = (s: Shape, y: number, w: number, d: number, wall: number, roof: number, mat = Mat.Planks) =>
+export const hall = (s: Shape, y: number, w: number, d: number, wall: number, roof: number, mat = Mat.Planks) =>
   s.box(0, y, 0, w, wall, d, B, Mat.Logs).gable(0, y + wall, 0, w + 0.18, d + 0.16, roof, R, mat, { end: [B, Mat.Planks], thick: 0.04 });
 const obelisk = (s: Shape, x: number, z: number, h: number) => s.frustum(x, 0, z, 0.11, h, 0.11, 0.07, 0.07, P, Mat.Plain).frustum(x, h, z, 0.07, 0.07, 0.07, 0.006, 0.006, O, Mat.Plain);
 /** Un visage de pierre : arcade, nez, bouche. */
@@ -39,7 +39,7 @@ const face = (s: Shape, x: number, y: number, z: number, k: number) => {
 };
 
 /** Des créneaux tout autour d'un toit plat. */
-const battlements = (s: Shape, x: number, y: number, z: number, w: number, d: number, tint: Tint = P, mat = Mat.Stone) => {
+export const battlements = (s: Shape, x: number, y: number, z: number, w: number, d: number, tint: Tint = P, mat = Mat.Stone) => {
   const n = Math.max(2, Math.round(w / 0.15)), m = Math.max(2, Math.round(d / 0.15));
   for (const e of [-1, 1]) {
     for (let k = 0; k < n; k++) s.box(x - w / 2 + ((k + 0.5) / n) * w, y, z + e * (d / 2 - 0.025), (w / n) * 0.56, 0.08, 0.05, tint, mat);
@@ -48,13 +48,13 @@ const battlements = (s: Shape, x: number, y: number, z: number, w: number, d: nu
   return s;
 };
 /** Une tour ronde crénelée. */
-const tower = (s: Shape, x: number, z: number, r: number, h: number, tint: Tint, mat: Mat) => {
+export const tower = (s: Shape, x: number, z: number, r: number, h: number, tint: Tint, mat: Mat) => {
   s.lathe(x, 0, z, [[r * 1.08, 0], [r, h * 0.3], [r * 0.96, h - 0.06], [r * 1.1, h - 0.02], [r * 1.1, h], [0, h]], 11, tint, mat);
   ring(6, r * 0.96, (a, b) => s.box(x + a, h, z + b, 0.06, 0.07, 0.06, tint, mat));
   return s;
 };
 /** Un mur crénelé d'un point à l'autre, à partir de la hauteur y ; `gap` laisse la place d'une porte au milieu. */
-function wall(s: Shape, a: [number, number], b: [number, number], h: number, gap: number | null = null, y = 0): Shape {
+export function wall(s: Shape, a: [number, number], b: [number, number], h: number, gap: number | null = null, y = 0): Shape {
   if (gap) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), k = (1 - gap / len) / 2;
     const at = (t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -72,7 +72,7 @@ function wall(s: Shape, a: [number, number], b: [number, number], h: number, gap
   return s;
 }
 
-export const MONUMENTS: Record<MonumentForm, () => Shape> = {
+export const MONUMENTS: Partial<Record<MonumentForm, () => Shape>> = {
   // --- Tombeaux ---
   pyramide: () => {
     // Lisse, la pointe claire, et la chapelle des offrandes devant.
@@ -538,7 +538,7 @@ export const MONUMENTS: Record<MonumentForm, () => Shape> = {
   },
   pavillon: () => {
     // Haut sur pilotis au-dessus d'un bassin (l'eau écarte les fourmis), trois toits relevés.
-    const s = S().box(0, 0, 0, 1.5, 0.06, 1.3, P, Mat.Stone).box(0, 0.06, 0, 1.36, 0.012, 1.16, D, Mat.Plain);
+    const s = S().box(0, 0, 0, 1.5, 0.06, 1.3, P, Mat.Stone).box(0, 0.06, 0, 1.36, 0.012, 1.16, T, Mat.Plain);
     for (const x of [-0.4, 0, 0.4]) for (const z of [-0.3, 0.3]) s.pole([x, 0, z], [x, 0.36, z], 0.035);
     s.box(0, 0.36, 0, 1.06, 0.06, 0.86, B, Mat.Planks).box(0, 0.42, 0, 0.78, 0.32, 0.58, B, Mat.Planks).door(0, 0.42, 0.29, 0.15, 0.24, T);
     for (const x of [-0.26, 0.26]) s.box(x, 0.52, 0.292, 0.12, 0.12, 0.01, T, Mat.Plain);

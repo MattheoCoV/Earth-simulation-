@@ -3,6 +3,7 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { knowsArt } from './scholars';
+import { nursed } from './suburb';
 import { witness } from './beliefs';
 import { feverOdds, feverSpread } from './water';
 
@@ -25,7 +26,7 @@ export function feverRisk(p: People, i: number): number {
   const age = p.age[i];
   let r = age < 5 ? 2.2 : age > 50 ? 2 : age < 12 ? 1 : 0.6;
   r += p.hunger[i] * 1.2 + p.cold[i] * 0.8;
-  return r * p.sick[i];
+  return r * p.sick[i] * nursed(p, p.tribes[p.tribe[i]]);
 }
 
 function outbreak(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number, from?: Tribe) {

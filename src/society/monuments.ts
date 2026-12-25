@@ -24,10 +24,10 @@ import { Job, countJob } from './trades';
  * Il faut des années de travail, du grain pour nourrir ceux qui portent les pierres, et la patience de ceux qui paient.
  * Quand la cité meurt, le monument reste. Ceux qui passent plus tard se demandent qui l'a bâti.
  */
-export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse';
+export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde';
 /** Ceux qu'une cité bâtit pour se montrer ; les châteaux et les ouvrages ont leurs propres règles (castles.ts, works.ts). */
-export type Grand = Exclude<MonumentKind, 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse'>;
-const APART: ReadonlySet<MonumentKind> = new Set(['chateau', 'vent', 'beffroi', 'sanctuaire', 'monastere', 'lices', 'fosse']);
+export type Grand = Exclude<MonumentKind, 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde'>;
+const APART: ReadonlySet<MonumentKind> = new Set(['chateau', 'vent', 'beffroi', 'sanctuaire', 'monastere', 'lices', 'fosse', 'halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde']);
 export const isGrand = (m: { kind: MonumentKind }) => !APART.has(m.kind);
 
 /**
@@ -123,6 +123,33 @@ const FORMS = {
   stoupas: ['le monastère', 'On tourne autour de sa grande cloche de pierre en pensant à autre chose qu’à soi.'],
   zaouia: ['le monastère', 'Sa coupole blanche garde un puits, une école et une table pour les voyageurs.', 'terrasse'],
   lices: ['le pré clos', 'Une barrière au milieu, des tentes au bout : on y brise des lances.', 'longue'],
+  // Les faubourgs (voir suburb.ts).
+  halle: ['la halle', 'Un seul grand toit posé sur une forêt de poteaux.', 'longue'],
+  souk: ['le souk couvert', 'Sous ses petites coupoles, chaque métier a son allée.', 'terrasse'],
+  bazar: ['le grand bazar', 'Sa coupole laisse tomber un rond de soleil sur les tapis.', 'terrasse'],
+  marchetoit: ['le marché couvert', 'Ses toits se touchent, et la pluie n’arrête plus personne.', 'pilotis'],
+  hoteldieu: ['l’hospice', 'Une longue salle, deux rangs de lits, et de grandes fenêtres pour chasser le mauvais air.', 'longue'],
+  bimaristan: ['l’hospice', 'Autour du bassin, des salles pour les fièvres, pour les yeux et pour les esprits troublés.', 'terrasse'],
+  maisonsoins: ['l’hospice', 'On y pèse des racines et des écorces sous un toit qui se relève.', 'pilotis'],
+  caseplantes: ['l’hospice', 'Des cases autour d’un jardin où chaque plante a son usage.', 'ronde'],
+  etuves: ['les étuves', 'On y crie « les bains sont chauds ! » dès le matin.', 'longue'],
+  hammam: ['le hammam', 'Une salle froide, une tiède, une chaude, et la lumière en étoiles.', 'terrasse'],
+  sauna: ['les saunas', 'On sort en courant se jeter dans l’eau froide.', 'tertre'],
+  bassins: ['les bassins à degrés', 'Des marches descendent dans l’eau de tous les côtés.'],
+  collegecour: ['le collège', 'Une cour carrée, une tour, et l’interdiction de marcher sur l’herbe.', 'longue'],
+  madrasa: ['le collège', 'Deux tours encadrent sa grande porte couverte d’étoiles.', 'terrasse'],
+  sankore: ['le collège', 'Sa tour de terre est hérissée de bois.', 'terrasse'],
+  grandesalle: ['le collège', 'On y débat toute la journée, assis par terre.', 'pilotis'],
+  auberge: ['l’auberge', 'Une enseigne, une écurie, et de la lumière tard le soir.', 'longue'],
+  caravanserail: ['le caravansérail', 'Quatre murs aveugles autour d’une cour pleine de bêtes.', 'terrasse'],
+  reposoir: ['le reposoir', 'Un plancher propre, un toit, et une jarre d’eau fraîche pour qui passe.', 'pilotis'],
+  colombier: ['le colombier', 'Deux mille trous, deux mille pigeons.', 'longue'],
+  tourpigeons: ['le pigeonnier', 'Une tour ronde aux petites tourelles blanches de fiente.', 'terrasse'],
+  voliere: ['la volière', 'Les colombes y portent un sifflet qui chante quand elles volent.', 'pilotis'],
+  maisonguilde: ['la maison des guildes', 'Son pignon en escalier est plus doré que celui du seigneur.', 'longue'],
+  loggia: ['la maison des guildes', 'Ses arches s’ouvrent sur la place, et sa tour dépasse les autres.', 'terrasse'],
+  confrerie: ['la maison des guildes', 'On n’y entre qu’en jurant de ne pas tricher.', 'terrasse'],
+  assemblee: ['la maison des guildes', 'Des dragons courent sur son toit, un pour chaque métier.', 'pilotis'],
   // Ce que laisse la peste (voir plague.ts).
   fosse: ['la grande fosse', 'L’herbe y pousse plus verte qu’ailleurs.', 'longue'],
   cendres: ['le bûcher des morts', 'Le vent a mis des années à emporter la cendre.', 'terrasse'],
@@ -131,7 +158,8 @@ const FORMS = {
 export type MonumentForm = keyof typeof FORMS;
 /** Les formes de château (voir castles.ts) et celles des autres monuments. */
 export const CASTLE_FORMS: MonumentForm[] = ['motte', 'ribat', 'tourguet', 'donjon', 'briques', 'courtines', 'kochk', 'tenshu', 'casbah', 'coupoles', 'nidaigle'];
-export const WORK_FORMS: MonumentForm[] = ['moulinpivot', 'moulintour', 'moulinperse', 'beffroi', 'tourtambour', 'tourcrieur', 'nefs', 'bardeaux', 'grandecoupole', 'colonnades', 'banco', 'pagode', 'iwans', 'monolithe', 'cloitre', 'lamaserie', 'stoupas', 'zaouia', 'lices', 'fosse', 'cendres'];
+export const SUBURB_FORMS: MonumentForm[] = ['halle', 'souk', 'bazar', 'marchetoit', 'hoteldieu', 'bimaristan', 'maisonsoins', 'caseplantes', 'etuves', 'hammam', 'sauna', 'bassins', 'collegecour', 'madrasa', 'sankore', 'grandesalle', 'auberge', 'caravanserail', 'reposoir', 'colombier', 'tourpigeons', 'voliere', 'maisonguilde', 'loggia', 'confrerie', 'assemblee'];
+export const WORK_FORMS: MonumentForm[] = ['moulinpivot', 'moulintour', 'moulinperse', 'beffroi', 'tourtambour', 'tourcrieur', 'nefs', 'bardeaux', 'grandecoupole', 'colonnades', 'banco', 'pagode', 'iwans', 'monolithe', 'cloitre', 'lamaserie', 'stoupas', 'zaouia', 'lices', 'fosse', 'cendres', ...SUBURB_FORMS];
 export const MONUMENT_FORMS = (Object.keys(FORMS) as MonumentForm[]).filter((f) => !CASTLE_FORMS.includes(f) && !WORK_FORMS.includes(f));
 
 /** Ce que chaque pays bâtit pour chaque besoin ; quand il y a deux façons, chaque peuple a la sienne. */
@@ -172,7 +200,7 @@ export const lookOf = (f: MonumentForm): Look => FORMS[f] as Look;
 /** Les couleurs et les matériaux que prend cette forme. */
 export const dressOf = (f: MonumentForm, c: Culture): Culture => ({ ...c, tradition: lookOf(f)[2] ?? c.tradition, pigment: PAINT[f] ?? c.pigment });
 /** Une brique est rouge partout, des tuiles vernies sont bleues ou noires : ici, la couleur vient de la matière. */
-const PAINT: Partial<Record<MonumentForm, number>> = { briques: 0, kochk: 4, tenshu: 1, iwans: 4, grandecoupole: 4, pagode: 0, tourtambour: 0, lamaserie: 0, lices: 0 };
+const PAINT: Partial<Record<MonumentForm, number>> = { briques: 0, kochk: 4, tenshu: 1, iwans: 4, grandecoupole: 4, pagode: 0, tourtambour: 0, lamaserie: 0, lices: 0, madrasa: 4, bazar: 4, bimaristan: 4, assemblee: 0, marchetoit: 0, etuves: 4, hammam: 4, sauna: 4, bassins: 5, auberge: 4, pavillon: 4 };
 
 export interface Monument {
   /** À quoi il sert, et la forme que son pays et son peuple lui ont donnée. */
@@ -266,7 +294,7 @@ function wish(p: People, t: Tribe): Wish[] {
 }
 
 /** Un terrain sec hors les murs, au sud-ouest ou à l'ouest, à l'écart des autres monuments. */
-export function ground(p: People, world: World, t: Tribe, wide = false): [number, number] | null {
+export function ground(p: People, world: World, t: Tribe, wide = false, gap = 0.52): [number, number] | null {
   const waters = waterways(world);
   // Pas sur le chemin d'un voisin, qui part de la porte du sud.
   const paths = Object.keys(t.roads).map((id) => p.tribes[Number(id)]).filter((o) => o?.population > 0);
@@ -292,7 +320,7 @@ export function ground(p: People, world: World, t: Tribe, wide = false): [number
     for (const a of wide ? [3.4, 2.8, 4, 5.2, 0.2, 5.8, 2.4, 0.6, 4.6] : [2.5, 3.1, 3.7, 2.2, 4.3]) {
       const x = t.campX + Math.cos(a) * far, y = t.campY + Math.sin(a) * far * 0.86;
       if (y < 1 || y > world.height - 1 || waters.isWet(x, y, 0.16) || onPath(x, y) || underArches(x, y)) continue;
-      if (p.monuments.some((m) => Math.hypot(m.x - x, m.y - y) < (wide || m.kind === 'lices' ? 0.52 : 0.4))) continue;
+      if (p.monuments.some((m) => Math.hypot(m.x - x, m.y - y) < (m.kind === 'lices' ? 0.52 : wide ? gap : 0.4))) continue;
       return [(x + world.width) % world.width, y];
     }
   return null;

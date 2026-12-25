@@ -1,0 +1,118 @@
+import type { People, Tribe } from '../agents/people';
+import type { Rng } from '../core/rng';
+import type { Chronicle } from '../events/chronicle';
+import type { World } from '../world/world';
+import { isVillage } from './cohesion';
+import type { MonumentForm } from './monuments';
+import { Job, countJob } from './trades';
+import { beginWork, hasWork, workForm, worksOf, type SuburbKind } from './works';
+
+/**
+ * Les faubourgs : ce qu'une ville du Moyen Âge bâtit pour tout le monde, et non pour un dieu ou pour un roi.
+ *
+ * Lois du monde :
+ * - quand les étals ne tiennent plus sous des toiles, on les met à l'abri : une **halle** (celles de Paris datent de 1183, les souks couverts
+ *   et les bazars à coupoles font le même travail plus au sud) ;
+ * - des moines, ou une peste, apprennent qu'un malade seul meurt plus vite : un **hospice** (l'Hôtel-Dieu, le bimaristan de Damas,
+ *   les 102 hôpitaux du roi khmer Jayavarman VII) ;
+ * - se laver est un plaisir que l'on prend ensemble : des **bains** (étuves, hammams, saunas, bassins à degrés) ;
+ * - des élèves venus de loin dorment dans les greniers : un **collège** (Oxford, les madrasas, Tombouctou, Nalanda) ;
+ * - un marchand marche huit heures par jour, puis il lui faut un mur et de l'eau : un **relais** (auberge, caravansérail) ;
+ * - seul le seigneur a le droit d'élever des pigeons : un **colombier**. Ils mangent les semailles des autres, et leur fiente engraisse ses champs ;
+ * - des maîtres qui s'entendent veulent une salle pour s'entendre : la **maison des guildes**.
+ */
+export function freshSuburb() {
+  return {
+    /** Le bâtiment du faubourg en chantier, dans la liste de ce qui est bâti (-1 : aucun). */
+    yard: -1,
+  };
+}
+
+/** Un bâtiment de plus pour tant de gens. */
+const PER_HOUSE = 40;
+const nameOf = (t: Tribe) => t.city || `la tribu ${t.name}`;
+
+const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+interface Wish {
+  kind: SuburbKind;
+  want: number;
+  /** La première fois au monde, puis les fois suivantes. */
+  first: string;
+  then: string;
+}
+
+function wishes(p: People, t: Tribe): Wish[] {
+  const out: Wish[] = [], n = t.population, place = nameOf(t);
+  const roads = Object.values(t.roads).filter((r) => r > 0.25).length;
+  if (n >= 110 && t.market >= 0.4 && (t.fairs > 0 || t.guilds.length > 0 || countJob(p, t, Job.Merchant) >= 3))
+    out.push({ kind: 'halle', want: 0.9, first: `Il a plu sur le drap trois jours de marché de suite. ${place} met ses marchands sous un même toit, avec des poids que l’on ne peut plus truquer.`, then: `Les marchands de ${place} vendent maintenant à l’abri.` });
+  if (n >= 110 && (t.pests > 0 || hasWork(p, t, 'monastere') || hasWork(p, t, 'sanctuaire')))
+    out.push({ kind: 'hospice', want: t.pests ? 1 : 0.6, first: `${place} ouvre une maison pour les malades qui n’ont personne. On les lave, on les nourrit, et beaucoup guérissent rien que de cela.`, then: `Les malades de ${place} ont maintenant une maison à eux.` });
+  if (t.city && n >= 130 && t.found.includes('iron') && (t.aqueduct >= 0.7 || t.well || t.canal > 0.3))
+    out.push({ kind: 'bains', want: 0.45, first: `${place} ouvre des bains. On y vient pour se laver, on y reste pour les nouvelles.`, then: `On chauffe l’eau tous les matins aux bains de ${place}.` });
+  if (t.university) out.push({ kind: 'college', want: 1, first: `Fini de louer des greniers : maîtres et élèves de ${place} ont leurs murs, leur cloche et leur bibliothèque.`, then: `Les élèves de ${place} ont maintenant leur collège.` });
+  if (n >= 80 && roads >= 2 && t.market >= 0.25 && t.found.includes('wheel'))
+    out.push({ kind: 'relais', want: 0.5 + 0.1 * Math.min(4, roads), first: `Près de ${place}, quelqu’un ouvre sa porte à qui passe, contre une pièce : un lit, une soupe, du foin pour la bête. Les marchands s’en parlent jusque très loin.`, then: `Un relais attend maintenant les voyageurs près de ${place}.` });
+  if (t.rank !== '' && !t.chartered && t.keep > 0)
+    out.push({ kind: 'colombier', want: 0.5, first: `Le seigneur de ${place} fait bâtir une tour pour ses pigeons. Lui seul en a le droit. Ils se nourrissent dans les champs de tout le monde.`, then: `Le seigneur de ${place} a maintenant son colombier, et les paysans surveillent leurs semis.` });
+  if (t.guilds.length >= 2 && (t.chartered || t.rule !== 'chef'))
+    out.push({ kind: 'maisonguilde', want: 0.8, first: `Les guildes de ${place} ont leur maison, avec leurs outils sculptés sur la façade. On y goûte la bière, on y juge les mauvais ouvrages.`, then: `Les guildes de ${place} ont maintenant leur maison.` });
+  return out;
+}
+
+/** Une fois par mois : ce que les faubourgs rendent, et ce que l'on y bâtit. */
+export function dailySuburb(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
+  for (const t of p.tribes) {
+    if (t.yard >= 0 && (t.population <= 0 || p.monuments[t.yard]?.ruin)) t.yard = -1;
+    if (t.population <= 0 || !isVillage(t) || (day + t.id * 13) % 30) continue;
+    const mine = p.monuments.filter((m) => m.tribe === t.id && !m.ruin && KINDS.has(m.kind as SuburbKind));
+    for (const m of mine) if (m.built >= 1) use(p, t, m.kind as SuburbKind);
+    if (t.yard >= 0 || t.besieged >= 0 || t.atWar.length || t.hall < 0.7 || t.grain < 12 * t.population || mine.length >= Math.floor(t.population / PER_HOUSE)) continue;
+    const w = wishes(p, t).filter((o) => !worksOf(p, t, o.kind).length);
+    if (!w.length || !rng.chance(0.12)) continue;
+    let pick = w[0], top = 0;
+    for (const o of w) {
+      const k = o.want * (0.6 + 0.8 * rng.next());
+      if (k > top) (top = k), (pick = o);
+    }
+    const form = workForm(world, t, pick.kind), before = p.monuments.some((m) => m.kind === pick.kind);
+    beginWork(p, world, t, pick.kind, (what) => `${what} de ${nameOf(t)}`, upper(before ? pick.then : `${pick.first} ${FIRST[form] ?? ''}`.trim()), chronicle, tick);
+  }
+}
+const KINDS: ReadonlySet<SuburbKind> = new Set(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde']);
+/** Ce que l'on voit, la première fois. */
+const FIRST: Partial<Record<MonumentForm, string>> = {
+  caravanserail: 'Une seule porte, assez haute pour un chameau chargé, et on la ferme le soir.',
+  madrasa: 'Sa porte est couverte d’étoiles de terre vernie.',
+  hammam: 'Le jour y tombe du plafond, par des trous en étoile.',
+  sankore: 'Des bouts de bois sortent de sa tour : c’est l’échelle de ceux qui la réparent.',
+};
+
+function use(p: People, t: Tribe, kind: SuburbKind): void {
+  const folk = p.members[t.id] ?? [];
+  switch (kind) {
+    case 'halle':
+      // À l'abri, on vend aussi les jours de pluie, et la ville prend sa part.
+      if (t.market > 0.1) t.market = Math.min(1, t.market + 0.02);
+      t.silver += 0.006 * t.population;
+      break;
+    case 'bains':
+      for (const i of folk) (p.loneliness[i] *= 0.6), (p.boredom[i] *= 0.6);
+      break;
+    case 'relais':
+      t.silver += 0.012 * t.population * t.market;
+      break;
+    case 'colombier':
+      // Pour le seigneur, de la viande et de l'engrais ; pour les autres, des semis picorés.
+      t.grain += 0.12 * t.population;
+      t.grudge = Math.min(1, t.grudge + 0.003);
+      break;
+    case 'maisonguilde':
+      t.grudge *= 0.98;
+      break;
+  }
+}
+
+/** Des lits et des soins : on meurt moins de la fièvre et de la peste. */
+export const nursed = (p: People, t: Tribe) => (hasWork(p, t, 'hospice') ? 0.8 : 1);

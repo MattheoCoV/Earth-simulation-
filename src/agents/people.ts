@@ -50,6 +50,8 @@ import { type PlagueView, NO_PLAGUE, dailyPlague, freshPlague, isPenitent, plagu
 import { type DietView, NO_DIET, dailyDiet, dietView, freshDiet } from '../society/diet';
 import { type CloisterView, NO_CLOISTER, cloisterView, dailyCloister, freshCloister } from '../society/cloister';
 import { dailyWorks, freshWorks } from '../society/works';
+import { dailySuburb, freshSuburb } from '../society/suburb';
+import { type Better, type BetterView, NO_BETTER, betterView, dailyUpgrades, freshUpgrades } from '../society/upgrades';
 import { type HeldKnight, dailyCastles, freshCastles, heldForRansom, squireOf } from '../society/castles';
 import { type Custom, type Rank, dailyCrown, freshCrown, monthlyCustom } from '../society/crown';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
@@ -398,6 +400,19 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   knightTold: number;
   /** Ouvrage en chantier et moulins à vent (works.ts, mills.ts) ; charte, guildes, foires et lettres (charter.ts). */
   opus: number;
+  /** Le chantier du faubourg (suburb.ts) ; ce que l'on a refait en mieux (voir society/upgrades.ts, qui explique chaque valeur). */
+  yard: number;
+  solid: number;
+  storeys: number;
+  mansions: number;
+  rooms: number;
+  masonry: number;
+  paved: number;
+  barn: number;
+  manor: number;
+  hammers: number;
+  better: Better;
+  betterTold: number;
   windmills: number;
   chartered: boolean;
   charterAt: number;
@@ -1276,6 +1291,8 @@ export function updatePeople(
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCharter(people, world, rng, chronicle, tick, Math.floor(day));
     dailyWorks(people, world, rng, chronicle, tick, Math.floor(day));
+    dailySuburb(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyUpgrades(people, rng, tick, Math.floor(day));
     dailyGoods(people, world, rng, chronicle, tick, Math.floor(day));
     dailyScholars(people, world, rng, chronicle, tick, Math.floor(day));
     dailySky(people, world, chronicle, tick, Math.floor(day));
@@ -1647,6 +1664,8 @@ export function freshTribeState() {
     ...freshPlough(),
     ...freshCastles(),
     ...freshWorks(),
+    ...freshSuburb(),
+    ...freshUpgrades(),
     ...freshCharter(),
     ...freshCloister(),
     ...freshEstates(),
@@ -1950,6 +1969,9 @@ export interface TribeView {
   mill: MillView;
   /** Sa charte, ses guildes, ses foires. */
   town: TownView;
+  /** Ses maisons à étages, sa muraille, ses pavés, sa grange ; et combien de gens de plus logent ces étages. */
+  better: BetterView;
+  rooms: number;
   /** Ses moines, ses reliques, ses pèlerins. */
   cloister: CloisterView;
   /** Ses serfs, ceux qui prient, ceux qui se battent, son tournoi. */
@@ -2096,6 +2118,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       farms: [],
       mill: NO_MILL,
       town: NO_TOWN,
+      better: NO_BETTER,
+      rooms: 0,
       cloister: NO_CLOISTER,
       estates: NO_ESTATES,
       plague: NO_PLAGUE,
@@ -2127,6 +2151,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     const c = v.leaders[t.id];
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
+    v2.better = betterView(t);
+    v2.rooms = t.rooms;
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);
     v2.mill = millView(t);

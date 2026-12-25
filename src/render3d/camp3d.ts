@@ -9,13 +9,14 @@ import { Biome } from '../world/biomes';
 import { Batch, drape, drapeGlow, drapeLanes, drapePlots, merge, tint } from './batch';
 import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
-import { HEARTHS, type Kind, dwelling } from '../render/buildings';
+import { HEARTHS, type Kind } from '../render/buildings';
+import { homeKind } from '../render/town-shapes';
 import { tribePalette } from '../render/materials';
 import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
-import { GRANARY, HALL, WELL, villagePlan, wallFacing } from '../render/village';
+import { GRANARY, HALL, WELL, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
 import { MONUMENT_SIZE, STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
@@ -355,7 +356,7 @@ export class Camp3D {
       const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
       const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
       this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)}`, () => drape(heights, x, y, ground, ground, true, [124, 106, 76], true));
-      if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)}`, () => drapeLanes(heights, x, y, plan.lanes, STREET));
+      if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)},${Math.round(t.better.paved * 6)}`, () => drapeLanes(heights, x, y, plan.lanes, streetColor(STREET, Math.round(t.better.paved * 6) / 6)));
       farmland(t);
       // Plantes nées des graines jetées autour du camp.
       if (o.zoom >= 60 && t.volunteer > 0.03)
@@ -377,14 +378,14 @@ export class Camp3D {
         M.compose(p, q, s);
         this.buildings.add(tradition, kind, M, look, motif, light);
       };
-      const home = dwelling(t), size = HOME_SIZE[home];
+      const size = HOME_SIZE[t.village ? 'village' : 'camp'];
       if (plan.next && raising(t)) place(this.frameWork, x + plan.next.x, y + plan.next.y, size, size, size, plan.next.rot);
       // Une maison en flammes noircit.
       const blaze = blazing() ? blazeOf(t, o.now) : 0, alight = blaze > 0 ? burningHomes(t, plan, blaze) : [];
       plan.homes.forEach((h, n) => {
         // Pas deux maisons tout à fait pareilles : un peu plus haute ou plus claire.
         const v = hash(t.id * 13 + n, 1), v2 = hash(t.id * 13 + n, 2);
-        build(home, x + h.x, y + h.y, size * h.size, h.rot, 0.94 + 0.16 * v2, (0.88 + 0.22 * v) * (alight.includes(h) ? 0.4 : 1), hasTiles(t, n) ? tiles : colors);
+        build(homeKind(t, n), x + h.x, y + h.y, size * h.size, h.rot, 0.94 + 0.16 * v2, (0.88 + 0.22 * v) * (alight.includes(h) ? 0.4 : 1), hasTiles(t, n) ? tiles : colors);
       });
       // La ville brûle : des flammes sur les toits, un panache que le vent couche, le sol qui rougeoie.
       if (blaze > 0) {
@@ -403,7 +404,7 @@ export class Camp3D {
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
       fieldPlan(t, o.tribes, waters, o.monuments).outskirts.forEach((h, n) => {
         const v = hash(t.id * 13 + n, 4), big = (h.kind === 'moulin' ? MILL_SIZE : size) * h.size, fire = HEARTHS[h.kind];
-        build(h.kind, x + h.x, y + h.y, big, h.rot, (h.kind === 'moulin' ? 1 : 0.96 + 0.1 * v) * (h.built ?? 1), 0.88 + 0.2 * v);
+        build(h.kind === 'moulin' && t.better.hammers ? 'marteaux' : h.kind, x + h.x, y + h.y, big, h.rot, (h.kind === 'moulin' ? 1 : 0.96 + 0.1 * v) * (h.built ?? 1), 0.88 + 0.2 * v);
         if (!fire || o.zoom < 30) return;
         // Le feu de l'atelier, et sa fumée : la raison pour laquelle il est à l'écart.
         const [fx, fy, fz, fs] = fire, c = Math.cos(h.rot), sn = Math.sin(h.rot);
@@ -423,14 +424,14 @@ export class Camp3D {
         const n = Math.max(1, Math.min(6, Math.round((t.grain / Math.max(1, t.population)) * 6)));
         for (let b = 0; b < n; b++) place(this.basket, x + BASKETS[0] + (b % 3) * 0.021, y + BASKETS[1] + Math.floor(b / 3) * 0.02, 0.018, 0.018, 0.018, b);
       }
-      if (t.wall > 0.02) for (const w of plan.wall.slice(0, Math.round(t.wall * plan.wall.length))) build('rempart', x + w[0], y + w[1], 0.056, wallFacing(w));
+      for (const w of wallParts(t, plan)) build(w.kind, x + w.x, y + w.y, w.size, w.rot);
       if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
-      if (t.granary >= 0.7) build('grenier', x + GRANARY[0], y + GRANARY[1], 0.1, -0.5);
+      if (t.granary >= 0.7) build(t.better.barn ? 'grange' : 'grenier', x + GRANARY[0], y + GRANARY[1], t.better.barn ? 0.125 : 0.1, -0.5);
       else if (t.granary > 0.02) place(this.frameWork, x + GRANARY[0], y + GRANARY[1], 0.1, 0.1, 0.1, -0.5);
       if (t.polity.laws.length) place(this.stele, x + STELE[0], y + STELE[1], STELE_HEIGHT, STELE_HEIGHT, STELE_HEIGHT, -0.35);
       if (t.hall > 0.02) {
         const temple = t.hallKind === 'temple';
-        if (t.hall >= 0.7) build(temple ? 'temple' : 'palais', x + HALL[0], y + HALL[1], temple ? 0.16 : 0.17, -0.7, 1, 1, t.tiles > 0.2 ? tiles : colors);
+        if (t.hall >= 0.7) build(temple ? 'temple' : t.better.manor ? 'logis' : 'palais', x + HALL[0], y + HALL[1], temple ? 0.16 : 0.17, -0.7, 1, 1, t.tiles > 0.2 ? tiles : colors);
         else place(this.frameWork, x + HALL[0], y + HALL[1], 0.16, 0.16, 0.16, -0.7);
       }
       // Les bêtes gardées paissent au sud-ouest du camp.

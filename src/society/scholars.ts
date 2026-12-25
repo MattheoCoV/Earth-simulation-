@@ -1,3 +1,4 @@
+import { hasWork } from './works';
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -165,7 +166,7 @@ function research(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chroni
   const minds = scholarsOf(p, t), library = p.monuments.some((m) => m.tribe === t.id && m.kind === 'bibliotheque' && m.built >= 1 && !m.ruin);
   // Des moines qui recopient valent une bibliothèque ; une université attire les meilleurs esprits (voir cloister.ts).
   const cloistered = countJob(p, t, Job.Monk) >= 3;
-  for (const a of ART_LIST) if (t.arts[a]) t.arts[a] = Math.max(0, t.arts[a]! - (library || cloistered ? 0.0001 : minds.length || t.school > 0.5 ? 0.0003 : 0.002));
+  for (const a of ART_LIST) if (t.arts[a]) t.arts[a] = Math.max(0, t.arts[a]! - (library || cloistered || hasWork(p, t, 'college') ? 0.0001 : minds.length || t.school > 0.5 ? 0.0003 : 0.002));
 
   if (minds.length) {
     if (!t.study || (day + t.id * 13) % 720 === 0) {

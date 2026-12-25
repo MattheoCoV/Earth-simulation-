@@ -16,7 +16,8 @@ import { freedArms, leaveMill, raiseMill, wantsMill } from './mills';
 import { building, raiseMonument } from './monuments';
 import { guildFull, guildSkill } from './charter';
 import { cloisterHour, monkPlaces } from './cloister';
-import { raiseWork, workWaits } from './works';
+import { raiseWork, workWaits, yardWaits } from './works';
+import { betterWaits, raiseBetter } from './upgrades';
 import { bornToIt, castleWaits, knightPlaces, raiseCastle, rideOut } from './castles';
 import { forgeArms, metalOf, needsArms } from './war';
 import { pipedWater, raiseWaterwork, wantsAqueduct, wantsCanal, wantsDrains } from './water';
@@ -86,7 +87,7 @@ export const JOB_REASONS: Record<Job, string> = {
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
-export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin' | 'canal' | 'égouts' | 'aqueduc' | 'château' | 'ouvrage';
+export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin' | 'canal' | 'égouts' | 'aqueduc' | 'château' | 'ouvrage' | 'faubourg' | 'mieux';
 
 /** Un chantier en mots : ce que fait celui qui y travaille, et son nom dans la fiche de tribu. */
 export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
@@ -101,6 +102,8 @@ export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
   égouts: ['pose les briques des égouts', 'Des égouts, posés'],
   château: ['porte la terre et les pierres du château', 'Un château, bâti'],
   ouvrage: ['travaille au grand chantier, hors les murs', 'Un ouvrage, bâti'],
+  faubourg: ['bâtit au faubourg, hors les murs', 'Un bâtiment du faubourg, élevé'],
+  mieux: ['refait en mieux ce qui est vieux', 'Du neuf, bâti'],
   aqueduc: ['bâtit les arches de l’aqueduc', 'Un aqueduc, bâti'],
 };
 
@@ -174,7 +177,7 @@ export function jobSlots(t: Tribe): number {
 }
 
 /** Le grain qu'elle peut garder à l'abri : paniers, grenier et jarres. */
-export const grainRoom = (t: Tribe) => (LOOSE_PER_PERSON + GRANARY_PER_PERSON * t.granary) * t.population + GRAIN_PER_JAR * t.jars;
+export const grainRoom = (t: Tribe) => (LOOSE_PER_PERSON + GRANARY_PER_PERSON * t.granary + 30 * t.barn) * t.population + GRAIN_PER_JAR * t.jars;
 
 /** Part du grain perdue chaque jour : à l'abri il se garde, en trop dans des paniers il moisit et les rongeurs s'y mettent. */
 export function grainLoss(p: People, t: Tribe): number {
@@ -213,7 +216,7 @@ export function performWork(p: People, i: number, t: Tribe, world: World, rng: R
         break;
       }
       if (!supply(t, world, smithCost(metal !== 'polish'))) break;
-      t.tools = Math.min(0.5 * t.population, t.tools + 0.03 * guildSkill(t, Job.Smith));
+      t.tools = Math.min(0.5 * t.population, t.tools + 0.03 * guildSkill(t, Job.Smith) * (1 + 0.4 * t.hammers));
       if (metal !== 'polish') forgeArms(t);
       learn(p, i, metal, 0.001);
       if (rng.chance(0.05)) teach(p, i, metal, rng);
@@ -274,6 +277,10 @@ export function performRaise(p: People, i: number, t: Tribe, world: World, chron
     raiseCastle(p, t, chronicle, tick);
   } else if (t.site === 'ouvrage') {
     raiseWork(p, t, chronicle, tick);
+  } else if (t.site === 'faubourg') {
+    raiseWork(p, t, chronicle, tick, 'yard');
+  } else if (t.site === 'mieux') {
+    raiseBetter(p, t, chronicle, tick);
   } else if (t.site === 'moulin') {
     raiseMill(p, t, chronicle, tick);
   } else if (t.site === 'canal' || t.site === 'égouts' || t.site === 'aqueduc') {
@@ -335,6 +342,12 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
   if (t.hall >= 0.7 && each > 8) {
     if (wantsDrains(t)) return 'égouts';
     if (wantsAqueduct(t)) return 'aqueduc';
+  }
+  if (t.hall >= 0.7 || t.city) {
+    // Une ville a toujours deux ou trois chantiers : on va de l'un à l'autre, un mois ici, un mois là.
+    const turn = Math.floor(tick / (24 * 30) + t.id) % 3;
+    if (yardWaits(p, t) && (turn === 0 || !betterWaits(t))) return 'faubourg';
+    if (betterWaits(t) && (turn !== 2 || !(workWaits(p, t, true) || building(t)))) return 'mieux';
   }
   if (t.hall >= 0.7 && workWaits(p, t, true)) return 'ouvrage';
   if (t.hall >= 0.7 && building(t)) return 'monument';
@@ -453,7 +466,7 @@ export function dailyTrades(p: People, rng: Rng, chronicle: Chronicle, tick: num
     }
     t.granary = Math.max(0, t.granary - 0.0003);
     t.hall = Math.max(0, t.hall - 0.0002);
-    t.wall = Math.max(0, t.wall - 0.0001);
+    t.wall = Math.max(0, t.wall - 0.0001 * (1 - 0.8 * t.masonry));
     if (t.hall <= 0) t.hallKind = '';
     t.jars *= 0.998;
     t.site = nextSite(p, t, tick);

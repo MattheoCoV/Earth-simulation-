@@ -2,6 +2,8 @@ import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
 import { farmHomes } from '../society/homes';
+import type { Kind } from './buildings';
+import { isTower } from './town-shapes';
 import type { Waterways } from '../world/waterways';
 
 /**
@@ -306,3 +308,19 @@ export function wallSpots(built: number, radius = RADIUS, seed = 0): [number, nu
 
 /** Vers où regarde un pan de rempart (même convention que les portes) : sa face extérieure est tournée vers le dehors. */
 export const wallFacing = ([x, y, along]: [number, number, number]) => (Math.sin(-along) * x + Math.cos(-along) * y < 0 ? Math.PI - along : -along);
+
+/** Tout ce qui se dresse sur le tour du village : pieux et terre, puis pierre, tours et porte (voir society/upgrades.ts). */
+export function wallParts(t: Pick<TribeView, 'wall' | 'better'>, plan: VillagePlan): { kind: Kind; x: number; y: number; size: number; rot: number }[] {
+  if (t.wall <= 0.02) return [];
+  const up = plan.wall.slice(0, Math.round(t.wall * plan.wall.length)), stone = Math.round(Math.min(1, t.better.masonry / 0.85) * up.length), star = t.better.bastions;
+  const out = up.map((w, k) => {
+    const solid = k < stone || star, high = solid && isTower(k);
+    return { kind: (star ? (high ? 'bastion' : 'glacis') : high ? 'tour' : solid ? 'muraille' : 'rempart') as Kind, x: w[0], y: w[1], size: high ? (star ? 0.085 : 0.07) : 0.056, rot: wallFacing(w) };
+  });
+  // La porte, dès que ses deux premiers pans sont en pierre.
+  if (stone >= 4 && up.length >= 4) out.push({ kind: 'porte', x: 0, y: plan.radius * FLAT, size: 0.09, rot: 0 });
+  return out;
+}
+
+/** De la terre battue aux pavés. */
+export const streetColor = (dirt: [number, number, number], paved: number): [number, number, number] => dirt.map((c, k) => Math.round(c + ([150, 146, 140][k] - c) * paved)) as [number, number, number];
