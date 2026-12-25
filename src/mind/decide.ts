@@ -318,7 +318,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   // --- Métier ---
   if (!night && job) {
-    if (atCamp || (job === Job.Knight && homeD < tribe.reach + 0.3)) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, JOB_REASONS[job]);
+    if (atCamp || (job === Job.Knight && homeD < tribe.reach + 0.3) || (job === Job.Monk && homeD < tribe.reach + 1.6)) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, JOB_REASONS[job]);
     else add(0.4 + 0.2 * dr - hungry * 0.3 - thirsty * 0.4, Action.GoCamp, 'rentre travailler au village', () => jitter(rng, tribe.campX, tribe.campY, 0.15));
   }
 

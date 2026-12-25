@@ -17,7 +17,7 @@ import { DETAIL_FROM, hash } from './detail';
 import { Gear } from '../society/war';
 import { drawStall, stalls } from './market';
 import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawSails, drawWheel, hasSails, sailTurn, wheelSpot, wheelTurn } from './mills';
-import { MONUMENT_SIZE, STELE, UNDYED, drawStele } from './civic';
+import { MONUMENT_SIZE, STELE, bodyColor, drawStele } from './civic';
 import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
 
@@ -644,7 +644,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const skinCss = rgb(skin);
   const hair = age > 50 ? 'rgb(176,174,168)' : HAIR[(hash(id, 3) * HAIR.length) | 0];
   const female = v.sex[k] === 0;
-  const body = rgb(v.bound[k] === 1 ? UNDYED : t.color);
+  const body = rgb(bodyColor(v.bound[k], t));
   // Dans la mêlée, chacun avance d'un pas pour frapper, puis recule.
   const lunge = action === Action.Fight && pose === 'stand' ? thrustOf(id, s.time) : null;
   if (lunge !== null) x += facing * lunge * H * 0.09;

@@ -22,7 +22,7 @@ import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
 import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
-import { dailyBondage, statusLine } from '../society/bondage';
+import { MONK_LOOK, dailyBondage, statusLine } from '../society/bondage';
 import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '../society/faith';
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
 import { type GoodsState, type GoodsView, NO_GOODS, dailyGoods, freshGoods, goodsView } from '../society/goods';
@@ -44,6 +44,7 @@ import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, m
 import { type Union, dailyLords, freshLords } from '../society/lords';
 import { dailyPlough, freshPlough } from '../society/plough';
 import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
+import { type CloisterView, NO_CLOISTER, cloisterView, dailyCloister, freshCloister } from '../society/cloister';
 import { dailyWorks, freshWorks } from '../society/works';
 import { type HeldKnight, dailyCastles, freshCastles, heldForRansom, squireOf } from '../society/castles';
 import { type Custom, type Rank, dailyCrown, freshCrown, monthlyCustom } from '../society/crown';
@@ -398,6 +399,13 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   fairs: number;
   credit: boolean;
   freed: number;
+  /** Monastère, reliques, exclusion, université (voir society/cloister.ts, qui explique chaque valeur). */
+  alms: number;
+  almsAt: number;
+  relic: string;
+  outcast: number;
+  outcastBy: number;
+  university: boolean;
   wedAt: Record<number, number>;
   ruler: number;
   dynasty: number;
@@ -1224,6 +1232,7 @@ export function updatePeople(
     dailyMoving(people, rng, chronicle, tick, Math.floor(day), W);
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyFaith(people, rng, chronicle, tick, Math.floor(day));
+    dailyCloister(people, world, rng, chronicle, tick, Math.floor(day));
     dailyFestival(people, rng, chronicle, tick, Math.floor(day), W);
     dailyEpics(people, rng, chronicle, tick, Math.floor(day));
     dailyCompanions(people, world, climate, rng, chronicle, tick, Math.floor(day));
@@ -1589,6 +1598,7 @@ export function freshTribeState() {
     ...freshCastles(),
     ...freshWorks(),
     ...freshCharter(),
+    ...freshCloister(),
     ...freshFaith(),
     ...freshMonuments(),
     ...freshMills(),
@@ -1886,6 +1896,8 @@ export interface TribeView {
   mill: MillView;
   /** Sa charte, ses guildes, ses foires. */
   town: TownView;
+  /** Ses moines, ses reliques, ses pèlerins. */
+  cloister: CloisterView;
   /** Ses canaux, ses égouts, son aqueduc, et ce que l'eau lui coûte. */
   water: WaterView;
   /** Ce que valent encore les bois d'alentour (-1 : ce n'est pas un village), et ses pentes nues, 0..1 (voir society/forest.ts). */
@@ -2024,6 +2036,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       farms: [],
       mill: NO_MILL,
       town: NO_TOWN,
+      cloister: NO_CLOISTER,
       water: NO_WATER,
       songs: [],
       pets: NO_PETS,
@@ -2055,6 +2068,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.needs = needsView(p, t);
     v2.mill = millView(t);
     v2.town = townView(p, t);
+    v2.cloister = cloisterView(p, t);
     v2.water = waterView(t);
     v2.goods = goodsView(p, t);
     v2.moving = movingView(p, t, tick);
@@ -2112,7 +2126,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.fame.push(full ? p.fame[i] ?? '' : '');
     v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
     v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
-    v.bound[k] = p.status[i];
+    v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : p.status[i];
     v.torch[k] = p.torch[i] > 0 ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
     v.tool[k] = p.tool[i] > 0 ? 1 : 0;

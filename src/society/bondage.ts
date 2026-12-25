@@ -45,6 +45,9 @@ const INTEREST = 1.3;
 /** Au bout de sept ans, quand la loi le dit, un captif est libre. */
 const SERVICE = 7 * YEAR;
 
+/** À l'affichage seulement : un moine se voit de loin, comme un captif (voir render/civic.ts). */
+export const MONK_LOOK = 9;
+
 export function freshBondage() {
   return {
     /** Captifs et serviteurs pour dettes en ce moment. */

@@ -4,6 +4,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { isVillage } from './cohesion';
+import { consecrated } from './cloister';
 import { countryAt, dressOf, ground, lookOf, type Country, type Monument, type MonumentForm, type MonumentKind } from './monuments';
 
 /**
@@ -19,7 +20,7 @@ import { countryAt, dressOf, ground, lookOf, type Country, type Monument, type M
 export type WorkKind = Extract<MonumentKind, 'vent' | 'beffroi' | 'sanctuaire' | 'monastere'>;
 
 /** Ce qu'une heure de travail ajoute à chacun, et ce qu'elle coûte en grain. */
-const HOURS: Record<WorkKind, number> = { vent: 1 / 1500, beffroi: 1 / 9000, monastere: 1 / 14000, sanctuaire: 1 / 220000 };
+const HOURS: Record<WorkKind, number> = { vent: 1 / 1500, beffroi: 1 / 9000, monastere: 1 / 14000, sanctuaire: 1 / 150000 };
 const GRAIN: Record<WorkKind, number> = { vent: 0.001, beffroi: 0.002, monastere: 0.002, sanctuaire: 0.003 };
 
 const FORM: Record<WorkKind, Record<Country, MonumentForm[]>> = {
@@ -64,7 +65,11 @@ export function beginWork(p: People, world: World, t: Tribe, kind: WorkKind, nam
 }
 
 /** Le chantier attend-il des bras ? */
-export const workWaits = (p: People, t: Tribe): boolean => t.opus >= 0 && !!p.monuments[t.opus] && t.besieged < 0 && t.grain > 8 * t.population;
+/** (`grand` : un grand sanctuaire passe après les murs et l'eau, le reste avant.) */
+export const workWaits = (p: People, t: Tribe, grand = false): boolean => {
+  const m = p.monuments[t.opus];
+  return !!m && (m.kind === 'sanctuaire') === grand && t.besieged < 0 && t.grain > 8 * t.population;
+};
 
 /** Une heure de travail à l'ouvrage. */
 export function raiseWork(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
@@ -78,7 +83,10 @@ export function raiseWork(p: People, t: Tribe, chronicle: Chronicle, tick: numbe
   t.site = '';
   m.done = tick;
   if (kind === 'vent') t.windmills = worksOf(p, t, 'vent').filter((o) => o.built >= 1).length;
-  if (kind === 'sanctuaire') m.wonder = !p.monuments.some((o) => o !== m && o.form === m.form && o.done > 0);
+  if (kind === 'sanctuaire') {
+    m.wonder = !p.monuments.some((o) => o !== m && o.form === m.form && o.done > 0);
+    consecrated(p, t, m, chronicle, tick);
+  }
   if (m.said) chronicle.add(tick, m.said, t.id);
 }
 

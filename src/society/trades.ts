@@ -15,6 +15,7 @@ import { head, shake, title, vacancy, will } from './polity';
 import { freedArms, leaveMill, raiseMill, wantsMill } from './mills';
 import { building, raiseMonument } from './monuments';
 import { guildFull, guildSkill } from './charter';
+import { cloisterHour, monkPlaces } from './cloister';
 import { raiseWork, workWaits } from './works';
 import { bornToIt, castleWaits, knightPlaces, raiseCastle, rideOut } from './castles';
 import { forgeArms, metalOf, needsArms } from './war';
@@ -43,9 +44,10 @@ export enum Job {
   Weaver,
   Scholar,
   Knight,
+  Monk,
 }
 
-export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant, Job.Weaver, Job.Scholar, Job.Knight];
+export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant, Job.Weaver, Job.Scholar, Job.Knight, Job.Monk];
 
 /** Nom du métier : au masculin, au féminin, au pluriel. */
 export const JOB_NAMES: Record<Job, [string, string, string]> = {
@@ -62,6 +64,7 @@ export const JOB_NAMES: Record<Job, [string, string, string]> = {
   [Job.Weaver]: ['tisserand', 'tisserande', 'tisserands'],
   [Job.Scholar]: ['savant', 'savante', 'savants'],
   [Job.Knight]: ['chevalier', 'chevalière', 'chevaliers'],
+  [Job.Monk]: ['moine', 'moniale', 'moines'],
 };
 
 /** Pourquoi il ou elle travaille (affiché dans sa fiche). */
@@ -79,6 +82,7 @@ export const JOB_REASONS: Record<Job, string> = {
   [Job.Weaver]: 'croise les fils sur son métier, nourri par le grenier',
   [Job.Scholar]: 'lit, observe et note, nourri par le grenier',
   [Job.Knight]: 's’exerce à cheval, la lance sous le bras',
+  [Job.Monk]: 'vit au monastère : bêche, prie et recopie des livres',
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
@@ -224,6 +228,9 @@ export function performWork(p: People, i: number, t: Tribe, world: World, rng: R
     case Job.Soldier:
       honor(p, i, 0.0001);
       break;
+    case Job.Monk:
+      cloisterHour(p, i, t, world.width, tick);
+      break;
     case Job.Knight:
       honor(p, i, 0.0002);
       rideOut(p, i, t, world.width, tick);
@@ -329,6 +336,7 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
     if (wantsDrains(t)) return 'égouts';
     if (wantsAqueduct(t)) return 'aqueduc';
   }
+  if (t.hall >= 0.7 && workWaits(p, t, true)) return 'ouvrage';
   if (t.hall >= 0.7 && building(t)) return 'monument';
   // Tant que la grande maison n'a jamais été finie, on y revient ; ensuite on ne fait que la réparer.
   if (t.population < 60 || each < 10 || t.hall >= (t.site || !(t.told & TOLD_HALL) ? 1 : 0.7)) return '';
@@ -365,6 +373,10 @@ function need(p: People, t: Tribe, job: Job, tick: number): number {
       const room = knightPlaces(t);
       return have < room ? 1.05 - (0.4 * have) / room : 0;
     }
+    case Job.Monk: {
+      const room = monkPlaces(p, t);
+      return have < room ? 0.95 - (0.4 * have) / room : 0;
+    }
     case Job.Merchant:
       return t.market > 0.12 ? (0.5 + 0.5 * t.market) * share(40) : 0;
     case Job.Weaver:
@@ -394,6 +406,9 @@ function gift(p: People, i: number, job: Job): number {
       return p.age[i] <= 45 ? 1 - p.caution[i] + 0.5 * p.drive[i] + 0.3 * p.health[i] : -1;
     case Job.Knight:
       return p.age[i] <= 38 ? 1 - p.caution[i] + 0.5 * p.drive[i] + 0.3 * p.health[i] + 0.2 * p.prestige[i] + (bornToIt(p, i) ? 0.8 : 0) - (p.sex[i] ? 0 : 0.5) : -1;
+    case Job.Monk:
+      // Des calmes, des curieux, des solitaires ; ceux qui n'ont pas de famille à nourrir.
+      return p.partner[i] >= 0 && p.alive[p.partner[i]] ? -1 : 0.4 + p.caution[i] + 0.5 * p.curiosity[i] + 0.5 * p.generosity[i] - 0.6 * p.sociability[i];
     case Job.Scribe:
       return p.know.writing[i] >= KNOWS ? p.know.writing[i] + 0.5 * p.caution[i] : -1;
     case Job.Sailor:
@@ -422,6 +437,7 @@ const FIRST: Record<Job, (n: string, t: Tribe, male: boolean) => string> = {
   [Job.Merchant]: (n, t) => `${n} ne cultive ni ne fabrique rien : acheter ici ce qui manque ailleurs suffit à vivre. La tribu ${t.name} découvre le métier de marchand.`,
   [Job.Weaver]: (n, t, m) => `Du matin au soir, ${n} croise des fils sur un cadre de bois : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est ${m ? 'son premier tisserand' : 'sa première tisserande'}.`,
   [Job.Knight]: (n, t, m) => `${n} reçoit un cheval, une épée et une terre pour les nourrir, et jure de venir chaque fois qu’on l’appellera : la tribu ${t.name} a ${m ? 'son premier chevalier' : 'sa première chevalière'}.`,
+  [Job.Monk]: (n, t, m) => `${n} se rase la tête, donne ce qu’${m ? 'il' : 'elle'} a, et entre au monastère de ${t.city || `la tribu ${t.name}`} pour ne plus en sortir.`,
   [Job.Scholar]: (n, t, m) => `${n} pose des questions auxquelles personne ne sait répondre. Au lieu de s'en agacer, ${t.city || `la tribu ${t.name}`} ${m ? 'le' : 'la'} nourrit pour qu'${m ? 'il' : 'elle'} cherche : c'est ${m ? 'son premier savant' : 'sa première savante'}.`,
 };
 

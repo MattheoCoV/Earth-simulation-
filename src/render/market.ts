@@ -54,7 +54,7 @@ export interface Pack {
   dy: number;
   color: Rgb;
   /** Le marchand marche devant ; le suivent des ânes chargés, ou un bœuf et sa charrette si l'on sait faire des roues. */
-  what: 'marchand' | 'ane' | 'boeuf' | 'charrette';
+  what: 'marchand' | 'ane' | 'boeuf' | 'charrette' | 'pelerin';
   /** Chemin parcouru, en cases : les roues tournent d'autant. */
   gone: number;
 }
@@ -84,6 +84,26 @@ export function caravans(tribes: TribeView[], W: number, time: number, water: Wa
           const [ax, ay] = path[j - 1], [bx, by] = path[j], len = along[j] - along[j - 1] || 1, f = (d - along[j - 1]) / len, sign = back ? -1 : 1;
           out.push({ x: ax + (bx - ax) * f, y: ay + (by - ay) * f, dx: ((bx - ax) / len) * sign, dy: ((by - ay) / len) * sign, color: home.color, what: k === 0 ? 'marchand' : home.mill.carts ? (k === 1 ? 'boeuf' : 'charrette') : 'ane', gone: s });
         }
+      }
+    }
+  }
+  for (const A of tribes) {
+    // Les pèlerins : par petits groupes, à pied, vers le grand sanctuaire (voir society/cloister.ts).
+    for (const id of A.cloister.pilgrims) {
+      const B = tribes[id];
+      if (!B?.population || !A.population) continue;
+      const [from, to] = A.id < B.id ? [A, B] : [B, A], path = roadPath(from, to, W, water), along = [0], toA = to === A;
+      for (let k = 1; k < path.length; k++) along.push(along[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
+      const total = along[along.length - 1], n = 5, loop = total + 0.8;
+      const at = (time * SPEED * 0.8 + hash(A.id * 17 + id, 3) * loop) % loop;
+      for (let k = 0; k < n; k++) {
+        const s = at - k * PACK * (0.7 + 0.25 * hash(id * 9 + k, 2));
+        if (s < 0 || s > total) continue;
+        const d = toA ? s : total - s;
+        let j = 1;
+        while (j < along.length - 1 && along[j] < d) j++;
+        const [ax, ay] = path[j - 1], [bx, by] = path[j], len = along[j] - along[j - 1] || 1, f = (d - along[j - 1]) / len, sign = toA ? 1 : -1, off = (hash(id * 9 + k, 5) - 0.5) * 0.03;
+        out.push({ x: ax + (bx - ax) * f, y: ay + (by - ay) * f + off, dx: ((bx - ax) / len) * sign, dy: ((by - ay) / len) * sign, color: k % 3 === 1 ? B.color : [128 + 30 * hash(id + k, 8), 104 + 24 * hash(id + k, 9), 78], what: 'pelerin', gone: s });
       }
     }
   }
@@ -142,10 +162,10 @@ function drawPack(ctx: CanvasRenderingContext2D, x: number, y: number, L: number
   ctx.translate(x, y);
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath();
-  ctx.ellipse(0, 0, L * (p.what === 'marchand' ? 0.2 : 0.42), L * 0.1, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, L * (p.what === 'marchand' || p.what === 'pelerin' ? 0.2 : 0.42), L * 0.1, 0, 0, Math.PI * 2);
   ctx.fill();
   const color = `rgb(${p.color.join(',')})`;
-  if (p.what === 'marchand') {
+  if (p.what === 'marchand' || p.what === 'pelerin') {
     // Le marchand, son bâton à la main.
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -158,6 +178,14 @@ function drawPack(ctx: CanvasRenderingContext2D, x: number, y: number, L: number
     ctx.beginPath();
     ctx.arc(0, -L * 0.72, L * 0.13, 0, Math.PI * 2);
     ctx.fill();
+    if (p.what === 'pelerin') {
+      // Un grand chapeau et une besace.
+      ctx.fillStyle = 'rgb(92,68,46)';
+      ctx.beginPath();
+      ctx.ellipse(0, -L * 0.79, L * 0.24, L * 0.07, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect((p.dx < 0 ? 0.04 : -0.2) * L, -L * 0.4, L * 0.16, L * 0.16);
+    }
     ctx.strokeStyle = 'rgb(82,58,34)';
     ctx.lineWidth = Math.max(0.6, L * 0.05);
     ctx.beginPath();

@@ -36,6 +36,7 @@ export class Market3D {
   private readonly strap: Batch;
   private readonly robe: Batch;
   private readonly head: Batch;
+  private readonly hat: Batch;
   private readonly batches: Batch[];
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private readonly m = new THREE.Matrix4();
@@ -83,7 +84,9 @@ export class Market3D {
     this.strap = new Batch(box(0.1, 0.3, 0.6, -0.04, 0.6, 0), this.mat, 512);
     this.robe = new Batch(tint(new THREE.ConeGeometry(0.22, 0.8, 6).translate(0, 0.4, 0), 255, 255, 255), this.mat, 256, shadows);
     this.head = new Batch(merge([tint(new THREE.IcosahedronGeometry(0.13, 0).translate(0, 0.86, 0), 122, 86, 62), box(0.04, 1, 0.04, 0.26, 0.5, 0.05, wood)]), this.mat, 256, shadows);
-    this.batches = [this.frame, this.cloth, this.stripe, this.goods, this.tent, this.tentBands, this.donkey, this.ox, this.cart, this.cartWheels, this.strap, this.robe, this.head];
+    // Le grand chapeau d'un pèlerin, et sa besace.
+    this.hat = new Batch(merge([tint(new THREE.CylinderGeometry(0.12, 0.27, 0.07, 8).translate(0, 0.98, 0), 92, 68, 46), box(0.12, 0.16, 0.16, -0.12, 0.45, 0.16, [104, 78, 52])]), this.mat, 256, shadows);
+    this.batches = [this.hat, this.frame, this.cloth, this.stripe, this.goods, this.tent, this.tentBands, this.donkey, this.ox, this.cart, this.cartWheels, this.strap, this.robe, this.head];
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
@@ -113,6 +116,7 @@ export class Market3D {
         if (!seen(p.x, p.y)) continue;
         const m = this.at(near(p.x), p.y, Math.atan2(-p.dy, p.dx), PACK);
         if (p.what === 'marchand') this.robe.add(m, ...p.color), this.head.add(m);
+        else if (p.what === 'pelerin') this.robe.add(m, ...p.color), this.head.add(m), this.hat.add(m);
         else if (p.what === 'boeuf') this.ox.add(m);
         else if (p.what === 'charrette') {
           this.cart.add(m);

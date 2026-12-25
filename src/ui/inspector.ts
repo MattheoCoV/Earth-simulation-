@@ -218,8 +218,8 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
   apercu: /^(Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
-  gens: /^(Guidée par|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Croyances|Un seul peuple \?)$/,
+  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  gens: /^(Guidée par|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
   motte: 'une butte, une palissade et une tour de bois',
@@ -328,6 +328,12 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const tw = t.town;
   if (tw.chartered) rows.push(['Sa charte', `La ville se gouverne elle-même et paie moins à son seigneur${tw.refuge ? `. ${tw.refuge} ${tw.refuge > 1 ? 'personnes y ont' : 'personne y a'} trouvé la liberté` : ''}`]);
   if (tw.guilds.length) rows.push([tw.guilds.length > 1 ? 'Ses guildes' : 'Sa guilde', `Celle${tw.guilds.length > 1 ? 's' : ''} des ${listFr(tw.guilds)}${tw.apprentices ? `, avec ${tw.apprentices} apprenti${tw.apprentices > 1 ? 's' : ''}` : ''}`]);
+  const cl = t.cloister;
+  if (cl.monks) rows.push([cl.monks > 1 ? 'Ses moines' : 'Son moine', `${cl.monks > 1 ? `Ils sont ${cl.monks} au monastère` : 'Il est seul au monastère'} : on y recopie des livres, on y soigne, et l’on y garde du grain pour les affamés`]);
+  if (cl.relic) rows.push(['Sa relique', `${cap(escapeHtml(cl.relic))}${cl.pilgrims.length ? `. Des pèlerins viennent de ${cl.pilgrims.length} village${cl.pilgrims.length > 1 ? 's' : ''}` : ''}`]);
+  if (cl.university) rows.push(['Son université', 'Maîtres et élèves y ont leurs propres règles, et l’on y vient de loin']);
+  if (cl.outcast) rows.push(['Exclue', 'La foi a fermé ses portes à qui la gouverne : personne ne lui doit plus son serment']);
+  else if (cl.peace) rows.push(['La paix jurée', 'Entre gens de même foi, on ne se bat plus qu’au cœur de l’été']);
   if (tw.fairs) rows.push(['Sa foire', `${tw.fair ? 'Elle bat son plein en ce moment' : 'Une fois l’an, à la belle saison'}. ${tw.fairs > 1 ? `${tw.fairs} foires` : 'Une seule'} jusqu’ici${tw.credit ? '. Ses marchands paient au loin par lettre, sans porter leur argent' : ''}`]);
   if (t.nearWood >= 0 && t.bare > 0.12) rows.push(['Ses forêts', `${t.nearWood < 0.15 ? 'Il n’en reste presque rien, et chaque fagot vient de très loin' : t.nearWood < 0.4 ? 'Elles ont reculé : une journée pour rapporter un fagot' : 'On commence à voir des souches tout autour'}${t.bare > 0.45 ? '. Les pentes nues perdent leur terre, et la rivière monte plus vite' : ''}`]);
   if (t.planting > 0.05) rows.push(['Elle replante', t.planting > 0.5 ? 'À l’automne et au printemps, des gens partent chaque jour planter de jeunes arbres, et des haies les gardent des chèvres' : 'Quelques-uns plantent des saules et des peupliers là où il ne restait que des souches']);

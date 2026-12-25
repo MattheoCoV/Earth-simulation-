@@ -138,7 +138,7 @@ function school(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: numbe
   }
   // Peu d'enfants y vont, et pour des années : il faut pouvoir se passer d'eux aux champs. Même dans les grandes cités
   // antiques, une personne sur dix à peine savait lire. Les curieux restent.
-  const k = p.know.writing, seats = Math.ceil(Math.min(2 * masters.length, 0.03 * t.population));
+  const k = p.know.writing, seats = Math.ceil(Math.min(2 * masters.length, 0.03 * t.population) * (t.university ? 2 : 1));
   const kids = members.filter((i) => p.alive[i] && isFree(p, i) && p.age[i] >= 7 && p.age[i] < 17 && k[i] < 0.6).sort((a, b) => k[b] + 0.5 * p.curiosity[b] - k[a] - 0.5 * p.curiosity[a]);
   for (const i of kids.slice(0, seats)) {
     t.pupils++;
@@ -163,7 +163,9 @@ function matter(p: People, t: Tribe, art: Art, tick: number): number {
 
 function research(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   const minds = scholarsOf(p, t), library = p.monuments.some((m) => m.tribe === t.id && m.kind === 'bibliotheque' && m.built >= 1 && !m.ruin);
-  for (const a of ART_LIST) if (t.arts[a]) t.arts[a] = Math.max(0, t.arts[a]! - (library ? 0.0001 : minds.length || t.school > 0.5 ? 0.0003 : 0.002));
+  // Des moines qui recopient valent une bibliothèque ; une université attire les meilleurs esprits (voir cloister.ts).
+  const cloistered = countJob(p, t, Job.Monk) >= 3;
+  for (const a of ART_LIST) if (t.arts[a]) t.arts[a] = Math.max(0, t.arts[a]! - (library || cloistered ? 0.0001 : minds.length || t.school > 0.5 ? 0.0003 : 0.002));
 
   if (minds.length) {
     if (!t.study || (day + t.id * 13) % 720 === 0) {
@@ -171,7 +173,7 @@ function research(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chroni
       t.study = ART_LIST.map((a) => [score(a), a] as const).reduce((x, y) => (y[0] > x[0] ? y : x))[1];
     }
     const wit = minds.reduce((s, i) => s + 0.4 + p.curiosity[i], 0);
-    gain(p, t, t.study, 0.0012 * Math.min(5, wit) * (library ? 1.4 : 1) * (1 - 0.5 * (t.arts[t.study] ?? 0)), minds, world, chronicle, tick, null);
+    gain(p, t, t.study, 0.0012 * Math.min(5, wit) * (library ? 1.4 : 1) * (t.university ? 1.6 : 1) * (1 - 0.5 * (t.arts[t.study] ?? 0)), minds, world, chronicle, tick, null);
   } else t.study = '';
 
   // Les marchands rapportent des copies, si quelqu'un ici sait les lire.

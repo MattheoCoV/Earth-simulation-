@@ -79,6 +79,8 @@ export const DEEDS: DeedDef[] = [
   { id: 'donjon', group: 'batir', title: 'Pierre sur pierre', hint: 'Un château de bois est refait en pierre ou en brique.', icon: 'landmark', test: some((t) => t.keep === 2) },
   { id: 'vent', group: 'batir', title: 'Le vent travaille', hint: 'Un moulin à vent tourne au-dessus des champs.', icon: 'circle-dot', test: some((t) => t.windmills > 0) },
   { id: 'beffroi', group: 'batir', title: 'Une cloche à nous', hint: 'Une ville libre achève sa tour.', icon: 'landmark', test: (s) => s.people.monuments.find((m) => m.kind === 'beffroi' && m.built >= 1)?.tribe ?? null },
+  { id: 'monastere', group: 'batir', title: 'Le silence et la bêche', hint: 'Un monastère est achevé.', icon: 'leaf', test: (s) => s.people.monuments.find((m) => m.kind === 'monastere' && m.built >= 1)?.tribe ?? null },
+  { id: 'sanctuaire', group: 'batir', title: 'Une génération plus tard', hint: 'Une ville achève son grand sanctuaire.', icon: 'landmark', test: (s) => s.people.monuments.find((m) => m.kind === 'sanctuaire' && m.built >= 1)?.tribe ?? null },
   { id: 'monument', group: 'batir', title: 'Pour qu’on s’en souvienne', hint: 'Un monument est achevé.', icon: 'landmark', test: (s) => s.people.monuments.find((m) => m.built >= 1 && !m.ruin && isGrand(m))?.tribe ?? null },
 
   { id: 'troc', group: 'monde', title: 'Contre quelques peaux', hint: 'Deux tribus font du troc.', icon: 'handshake', test: some((t) => Object.values(t.trades).some((n) => n > 0)) },
@@ -96,6 +98,9 @@ export const DEEDS: DeedDef[] = [
   { id: 'charte', group: 'monde', title: 'Un parchemin et un sceau', hint: 'Une ville obtient sa charte.', icon: 'scale', test: some((t) => t.chartered) },
   { id: 'guilde', group: 'monde', title: 'Sept ans apprenti', hint: 'Des gens d’un même métier fondent une guilde.', icon: 'users', test: some((t) => t.guilds.length > 0) },
   { id: 'foire', group: 'monde', title: 'L’ours qui danse', hint: 'Une foire réunit des marchands de loin.', icon: 'coins', test: some((t) => t.fairs > 0) },
+  { id: 'paix', group: 'monde', title: 'La foule crie « Paix ! »', hint: 'Une foi interdit la guerre une partie de l’année.', icon: 'handshake', test: (s) => s.people.faiths.find((f) => f.peace)?.from ?? null },
+  { id: 'exclu', group: 'monde', title: 'On éteint les lampes', hint: 'Une foi exclut un seigneur ou un roi.', icon: 'zap', test: some((t) => t.outcast >= 0) },
+  { id: 'universite', group: 'savoir', title: 'Du bruit la nuit', hint: 'Une ville a son université.', icon: 'feather', test: some((t) => t.university) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

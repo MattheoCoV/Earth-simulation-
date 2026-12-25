@@ -3,7 +3,8 @@ import { Action, type PeopleView } from '../agents/people';
 import { Batch } from './batch';
 import { Heights, hash } from './heights';
 import { Gear, facingOf } from '../society/war';
-import { UNDYED } from '../render/civic';
+import { bodyColor } from '../render/civic';
+import { MONK_LOOK } from '../society/bondage';
 import type { Armies3D } from './armies3d';
 
 /** Taille d'un adulte, en cases (comme sur la carte 2D). */
@@ -272,7 +273,7 @@ export class People3D {
       q.setFromAxisAngle(up, cur);
       s.setScalar(size);
       B.compose(p, q, s);
-      const tc = v.bound[k] === 1 ? UNDYED : tribe.color;
+      const tc = bodyColor(v.bound[k], tribe);
       if (rides) {
         this.arms?.horse(B, moving, f.time, id, gear & Gear.Knight ? tc : null);
         B.multiply(T.makeTranslation(0, 0.42, 0));
@@ -285,7 +286,8 @@ export class People3D {
 
       const skin = SKIN[Math.floor(hash(v.tribe[k] * 7 + 1, 2) * 3 + hash(id, 1) * 2.99) % SKIN.length];
       const hair = age > 30 && hash(id, 4) < (age - 30) / 12 ? ([176, 172, 166] as const) : HAIR[Math.floor(hash(id, 6) * HAIR.length)];
-      this.skirt.add(Hf, 96 + tc[0] * 0.3, 70 + tc[1] * 0.3, 44 + tc[2] * 0.3);
+      if (v.bound[k] === MONK_LOOK) this.skirt.add(Hf, tc[0] * 0.92, tc[1] * 0.92, tc[2] * 0.92);
+      else this.skirt.add(Hf, 96 + tc[0] * 0.3, 70 + tc[1] * 0.3, 44 + tc[2] * 0.3);
       for (const side of [-1, 1]) {
         M.copy(Hf).multiply(T.makeTranslation(side * 0.07, 0, 0)).multiply(R.makeRotationX(side < 0 ? l1 : l2));
         if (gear & (Gear.Knight | Gear.Mail)) this.leg.add(M, 142, 144, 150);
@@ -293,7 +295,7 @@ export class People3D {
       }
       X.copy(Hf).multiply(R.makeRotationX(lean));
       const mail = (gear & (Gear.Knight | Gear.Mail)) > 0;
-      if (mail) this.torso.add(X, tc[0], tc[1], tc[2]);
+      if (mail || v.bound[k] === MONK_LOOK) this.torso.add(X, tc[0], tc[1], tc[2]);
       else if (v.clothes[k]) this.torso.add(X, 150 + 30 * hash(id, 7), 112 + 20 * hash(id, 8), 76);
       else this.torso.add(X, skin[0], skin[1], skin[2]);
       if (gear && pose !== 'lie') this.arms?.kit(X, gear, tc, fighting ? work : null, f.time, id);

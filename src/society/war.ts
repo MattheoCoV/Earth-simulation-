@@ -26,6 +26,8 @@ import { shake, will } from './polity';
 import { honor } from './prestige';
 import { canRule, conquers, followers, roadBetween, submit } from './realm';
 import { goesBySea, sails } from './seafaring';
+import { banish, holyTruce, takeRelic } from './cloister';
+import { hasWork } from './works';
 import { STEPS, burnBooks, knowsArt } from './scholars';
 import { Job } from './trades';
 import { SERVICE_DUE, holdsOut, keepWorth, paysToStay, sackCastle, takeKnights } from './castles';
@@ -286,6 +288,8 @@ function maybeCampaign(p: People, A: Tribe, world: World, climate: Climate, rng:
     const B = p.tribes[id];
     // On suit son suzerain à la guerre, on ne la mène pas à sa place.
     if (B.population <= 0 || !campaigns(A, B) || (A.overlord >= 0 && atWar(p.tribes[A.overlord], B))) continue;
+    // La paix de Dieu : hors du cœur de l'été, on reste chez soi (voir cloister.ts).
+    if (holyTruce(p, A, B, Math.floor(tick / TICKS_PER_DAY), A.campY > world.height / 2)) continue;
     if (climate.temperature[tileAt(world, B.campX, B.campY)] < 5) continue;
     let sa = sortie(p, A, SHARE, world.width);
     const friends = supporters(p, A, B);
@@ -1127,6 +1131,8 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   const fine = GOOD_LIST.filter((g) => GOODS[g].price > 2 && enjoys(B, g));
   a.loot.goods = plunder(B, 0.6);
   const books = burnBooks(B, A, 0.6);
+  takeRelic(B, A, chronicle, tick);
+  if (hasWork(p, B, 'monastere') || hasWork(p, B, 'sanctuaire')) banish(p, A, `a laissé ses guerriers forcer le sanctuaire de ${B.city || `la tribu ${B.name}`}`, chronicle, tick, 0.5, rng);
   B.wall *= 0.6;
   B.granary *= 0.6;
   for (const o of host) {

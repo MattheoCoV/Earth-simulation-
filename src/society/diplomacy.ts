@@ -5,6 +5,7 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { isVillage } from './cohesion';
+import { banish, holyFear } from './cloister';
 import { pack } from './companions';
 import { kitPower } from './arms';
 import { type Aim, adopt, aimOf, breakWord, dailyPacts, distrust, gain, giants, holdsHostage, sendHelp, sharedGiant, terms } from './pacts';
@@ -358,7 +359,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     // Un voisin riche et mal défendu tente un chef avide, même le ventre plein.
     const lure = isVillage(A) && isVillage(B) ? 1.3 * (1 - gen) * bold * covet(B, A) * Math.max(0, Math.min(1, sa / Math.max(1, sb) - 0.7)) : 0;
     const fear = careful * Math.max(0, sb / Math.max(0.5, sa) - 0.7);
-    const war = grief * (0.4 + bold) + envy * bold * 1.5 + Math.max(0, -r) * 0.4 + enemyOfFriend + lack.weight + lure - good * (0.45 + 0.35 * gen) - fear - gen * 0.25 - (holdsHostage(B, A) ? 0.6 : 0);
+    const war = grief * (0.4 + bold) + envy * bold * 1.5 + Math.max(0, -r) * 0.4 + enemyOfFriend + lack.weight + lure - good * (0.45 + 0.35 * gen) - fear - gen * 0.25 - (holdsHostage(B, A) ? 0.6 : 0) - holyFear(p, A, B);
     const warWhy = () => {
       const why = reasons(A, B, -1);
       why.unshift(...lack.why);
@@ -378,6 +379,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       }
       if (war > 1.2 && rng.chance(0.5)) {
         declareWar(p, A, B, chief, warWhy(), alive, chronicle, tick);
+        if (holyFear(p, A, B)) banish(p, A, `prend les armes contre la tribu ${B.name}, qui prie comme les siens, malgré la paix jurée`, chronicle, tick, 0.35, rng);
         continue;
       }
     }
