@@ -53,7 +53,7 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTML
     const s = w.map((p) => [FOOT_X + p[0] * UNIT, FOOT_Y - (p[1] * up - p[2] * over) * UNIT, p[2] * up + p[1] * over]);
     const n = spin(f.n.length > 1 ? (f.n.reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]) as V3).map((c) => c / f.n.length) as V3 : f.n[0]);
     const lit = 0.5 + 0.62 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
-    const base = palette[f.tint], trim = palette[Tint.Trim];
+    const base = palette[f.tint], trim = palette[f.mat === Mat.Facade || f.mat === Mat.Curtain ? Tint.Glass : Tint.Trim];
     const layer = (f.mat >= Mat.Motif0 ? Mat.Motif0 + culture.motif : f.mat) * TEX * TEX * 4;
     for (const [a, b, c] of s.length === 4 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]]) {
       const A = s[a], B = s[b], C = s[c];

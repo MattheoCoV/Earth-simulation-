@@ -12,6 +12,7 @@ import { shake, title, will } from './polity';
 import { honor } from './prestige';
 import { sameRealm } from './realm';
 import { hasWork } from './works';
+import { bygone } from '../modern/state';
 
 /**
  * Autour du trône : ce qui se joue entre deux batailles.
@@ -75,6 +76,10 @@ export function dailyThrone(p: People, W: number, rng: Rng, chronicle: Chronicle
     }
     bank(p, t, rng, chronicle, tick);
     borrow(p, t, rng, chronicle, tick);
+    if (bygone(t)) {
+      t.jester = -1;
+      continue;
+    }
     judge(p, t, rng, chronicle, tick);
     fool(p, t, rng, chronicle, tick);
     call(p, t, W, rng, chronicle, tick);

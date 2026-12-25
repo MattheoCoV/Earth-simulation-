@@ -13,6 +13,7 @@ import { metalOf } from './ores';
 import { honor } from './prestige';
 import { vassalsOf } from './realm';
 import { Job, countJob } from './trades';
+import { bygone } from '../modern/state';
 
 /**
  * Châteaux et chevaliers.
@@ -164,7 +165,7 @@ export function dailyCastles(p: People, world: World, rng: Rng, chronicle: Chron
       chronicle.add(tick, `${t.city} abat ses hautes tours, qui ne servaient plus qu’à tomber. À leur place, des murs bas, épais comme une maison et pointus comme une étoile : les boulets s’y enfoncent dans la terre${first ? '. Personne n’avait encore fortifié ainsi' : ''}.`, t.id);
     }
     if (m?.ruin || (m && t.population <= 0)) (t.castle = -1), (t.keep = 0);
-    if (t.population <= 0 || (day + t.id * 7) % 30) continue;
+    if (t.population <= 0 || (day + t.id * 7) % 30 || bygone(t)) continue;
     dub(p, t, chronicle, tick);
     // Porter la terre d'un autre pendant que son propre champ attend.
     if (t.site === 'château') t.grudge = Math.min(1, t.grudge + 0.005);

@@ -208,7 +208,8 @@ export function produce(p: People, world: World, t: Tribe, chronicle: Chronicle,
 }
 
 /** Du puits à la boutique : dans quel ordre on fait tourner les ateliers. */
-const STAGES: Record<string, number> = { mine: 0, derrick: 0, centrale: 1, barrage: 1, nucleaire: 1, solaire: 1, eoliennes: 1, reacteur: 1, hautfourneau: 2, acierie: 2, raffinerie: 2, cimenterie: 2, usinechimique: 3, fabpuces: 4, usine: 4 };
+/** (Le courant : d'abord ce qui ne brûle rien, le charbon en dernier.) */
+const STAGES: Record<string, number> = { mine: 0, derrick: 0, solaire: 1, eoliennes: 1, barrage: 1.1, reacteur: 1.2, nucleaire: 1.3, centrale: 1.4, hautfourneau: 2, acierie: 2, raffinerie: 2, cimenterie: 2, usinechimique: 3, fabpuces: 4, usine: 4 };
 const STAGE = (b: Building) => (b.built < 1 ? 9 : (STAGES[b.works.id] ?? 6));
 
 /** Une même équipe se partage entre ce qui manque : plus un stock est bas, plus on s'y met. */
@@ -232,8 +233,9 @@ function wearOut(t: Tribe, b: Building): void {
 }
 
 /** La laine des troupeaux et le coton des champs. */
+const wool = (t: Tribe) => (0.6 * t.herd + 0.12 * t.tilled) * (1 + 0.8 * t.modern.fx.champs);
 function shear(t: Tribe): void {
-  put(t, 'fibres', 0.5 * t.herd + 0.05 * t.tilled);
+  put(t, 'fibres', wool(t));
 }
 
 /** Le courant des rues et des maisons. */
@@ -295,7 +297,15 @@ export function consume(t: Tribe): void {
 /** Une fois par mois : acheter ce qui manque à qui en a trop, si le chemin le permet. */
 export function dealings(p: People, t: Tribe): void {
   const m = t.modern, W = t.modern.want;
-  const links = markets(p, t).filter(([o]) => o.modern.open);
+  const all = markets(p, t), links = all.filter(([o]) => o.modern.open);
+  // Les villages d'à côté vendent leur laine et leur bois brut, et rachètent du drap : c'est ainsi que l'on devient dépendant.
+  for (const [o, use] of all) {
+    if (o.modern.open || o.population < 20) continue;
+    const q = Math.min(W.fibres - m.stock.fibres, use * wool(o)), pay = q * STUFF.fibres.price;
+    if (q > 0.5 && t.silver > pay) (m.stock.fibres += q), (t.silver -= pay), (o.silver += pay), (m.from.fibres = o.id);
+    const cloth = Math.min(m.stock.drap - 0.8 * W.drap, 0.06 * o.population * use, o.silver / STUFF.drap.price);
+    if (cloth > 0.2) (m.stock.drap -= cloth), (o.silver -= cloth * STUFF.drap.price), (t.silver += cloth * STUFF.drap.price);
+  }
   if (!links.length) return;
   for (const s of STUFF_IDS) {
     let miss = W[s] - m.stock[s];

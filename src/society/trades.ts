@@ -1,3 +1,4 @@
+import { openTown } from '../modern/state';
 import type { World } from '../world/world';
 import { performHaul, potterCost, siteCost, smithCost, supply } from './materials';
 import type { People, Tribe } from '../agents/people';
@@ -351,7 +352,7 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
   // Un rempart : tout de suite si l'on est attaqué, sinon quand il y a beaucoup à défendre.
   const danger = t.atWar.length > 0 || tick - t.attackedAt < 24 * 360 * 20;
   const wallTo = t.site === 'rempart' || !(t.told & TOLD_WALL) ? 1 : 0.7;
-  const wantsWall = t.population >= (danger ? 70 : 110) && each > 6 && t.wall < wallTo;
+  const wantsWall = !openTown(t) && t.population >= (danger ? 70 : 110) && each > 6 && t.wall < wallTo;
   if (wantsWall && (danger || t.hall >= 0.7)) return 'rempart';
   if (t.hall >= 0.7 && each > 8) {
     if (wantsDrains(t)) return 'égouts';

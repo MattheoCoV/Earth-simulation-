@@ -27,7 +27,7 @@ import { TECHS } from './techs';
  * - savoir n'est pas se servir. Une nouveauté met des années à entrer dans les ateliers, bien plus là où l'on s'en méfie.
  */
 /** Réglé en laissant vivre des planètes : une quinzaine d'années par âge pour la ville de tête (voir PLAN.md, étape 98). */
-export const TEMPO = { pace: 1.15 };
+export const TEMPO = { pace: 0.42 };
 
 /** Ce que vaut un mois de recherche, selon le métier. */
 const WIT: Partial<Record<Craft, number>> = { academicien: 1.3, physicien: 1.7, ingenieur: 1.1, chimiste: 0.35, medecin: 0.3, informaticien: 1.1, agronome: 0.7, astronaute: 0.5, instituteur: 0.15, technicien: 0.1, mecanicien: 0.12, journaliste: 0.1 };

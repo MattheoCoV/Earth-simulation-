@@ -1,0 +1,124 @@
+import type { People, Tribe } from '../agents/people';
+import { Job } from '../society/trades';
+import { uniformOf, type Uniform } from './army';
+import { ERAS, FIRST_ERA } from './eras';
+import { CRAFT_IDS, STUFF_IDS, type Craft, type EdificeId, type Stuff, type TechId } from './ids';
+import type { Load } from './recipes';
+import { regimeOf, type Regime } from './regimes';
+import { missingFor } from './research';
+import { buildingsOf, useOf } from './state';
+import { TECHS } from './techs';
+
+/** Ce que l'affichage sait des temps modernes d'une tribu. */
+export interface ModernView {
+  open: boolean;
+  /** Chaque technologie connue et à quel point elle est entrée dans la vie (0..1), et le jour où on l'a apprise. */
+  known: Partial<Record<TechId, number>>;
+  at: Partial<Record<TechId, number>>;
+  /** Ce que l'on cherche, et où l'on en est (0..1). */
+  study: TechId | '';
+  progress: number;
+  /** Ce qui manque pour chercher les technologies à portée (l'arbre des technologies le dit en toutes lettres). */
+  missing: Partial<Record<TechId, string[]>>;
+  /** Réserves, besoins, production et consommation du mois, provenance, pénuries. */
+  stock: Partial<Record<Stuff, number>>;
+  want: Partial<Record<Stuff, number>>;
+  made: Partial<Record<Load, number>>;
+  used: Partial<Record<Load, number>>;
+  from: Partial<Record<Stuff, number>>;
+  lack: Load[];
+  power: number;
+  load: number;
+  /** Bras, places, embauchés, et combien dans chaque métier. */
+  hands: number;
+  places: number;
+  staff: number;
+  trades: [Craft, number][];
+  /** Confort (0..1), fumée (0..1), crise en cours. */
+  level: number;
+  smog: number;
+  slump: boolean;
+  /** Maisons refaites en rangées, en immeubles, en tours. */
+  rows: number;
+  flats: number;
+  towers: number;
+  /** Part des fenêtres et des rues éclairées la nuit : au gaz, puis à l'électricité. */
+  light: number;
+  electric: boolean;
+  regime: Regime;
+  uniform: Uniform;
+  /** De quoi dessiner ce qui roule : ce que l'on utilise vraiment. */
+  cars: number;
+  steam: number;
+  fast: boolean;
+  planes: number;
+  /** Quels bâtiments elle a debout, et combien. */
+  has: Partial<Record<EdificeId, number>>;
+}
+
+export const NO_MODERN: ModernView = {
+  open: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, places: 0, staff: 0, trades: [],
+  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', cars: 0, steam: 0, fast: false, planes: 0, has: {},
+};
+
+const round = (v: number) => Math.round(v * 100) / 100;
+/** Seulement ce qui n'est pas nul, arrondi : c'est envoyé à la page plusieurs fois par seconde. */
+function brief<K extends string>(from: Partial<Record<K, number>>): Partial<Record<K, number>> {
+  const out: Partial<Record<K, number>> = {};
+  for (const k in from) if (from[k]! >= 0.005) out[k] = round(from[k]!);
+  return out;
+}
+
+export function modernView(p: People, t: Tribe, tick: number): ModernView {
+  const m = t.modern;
+  if (!m.open) return NO_MODERN;
+  const mine = buildingsOf(p, t), has: ModernView['has'] = {}, count = new Array<number>(CRAFT_IDS.length + 1).fill(0);
+  for (const b of mine) if (b.built >= 1) has[b.works.id] = (has[b.works.id] ?? 0) + 1;
+  for (const i of p.members[t.id] ?? []) if (p.alive[i] && p.job[i] === Job.Worker) count[p.craft[i]]++;
+  const missing: ModernView['missing'] = {};
+  for (const id in TECHS) {
+    const d = TECHS[id as TechId];
+    if (m.known[id as TechId] === undefined && d.era <= Math.max(FIRST_ERA, t.age + 1)) missing[id as TechId] = missingFor(t, id as TechId, mine);
+  }
+  // Ce qui a remplacé les maisons d'autrefois : des rangées d'abord, puis des immeubles, puis des tours.
+  const all = Math.floor(m.flats), high = Math.floor(all * Math.min(0.4, 0.5 * useOf(t, 'beton'))), mid = Math.floor((all - high) * Math.min(0.75, Math.max(useOf(t, 'ciment'), useOf(t, 'charpentes'), useOf(t, 'gaz'))));
+  const juice = m.load > 0 ? Math.min(1, m.power / m.load) : 0, dynamo = useOf(t, 'dynamo') * juice, gas = 0.5 * useOf(t, 'gaz') * Math.min(1, m.stock.gaz / Math.max(1, 0.5 * m.want.gaz));
+  return {
+    open: true,
+    known: brief(m.known),
+    at: { ...m.at },
+    study: m.study,
+    progress: m.study ? Math.min(1, m.done / TECHS[m.study].effort) : 0,
+    missing,
+    stock: brief(m.stock),
+    want: brief(m.want),
+    made: brief(m.made),
+    used: brief(m.used),
+    from: { ...m.from },
+    lack: [...m.lack],
+    power: Math.round(m.power),
+    load: Math.round(m.load),
+    hands: m.hands,
+    places: m.places,
+    staff: m.staff,
+    trades: CRAFT_IDS.map((c, k): [Craft, number] => [c, count[k + 1]]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]),
+    level: round(m.level),
+    smog: round(m.smog),
+    slump: m.slump >= 0 && tick - m.slump < 3 * 360 * 24,
+    rows: all - high - mid,
+    flats: mid,
+    towers: high,
+    light: round(Math.max(dynamo, gas)),
+    electric: dynamo > gas,
+    regime: regimeOf(p, t),
+    uniform: uniformOf(t),
+    cars: round(useOf(t, 'automobile') * Math.min(1, 0.25 + m.stock.automobiles / Math.max(1, m.want.automobiles))),
+    steam: useOf(t, 'moteur') > 0.6 ? 0 : 1,
+    fast: useOf(t, 'tgv') > 0.3,
+    planes: (has.aerodrome || has.aeroport) && useOf(t, 'avion') > 0.2 ? (useOf(t, 'reaction') > 0.3 ? 2 : 1) : 0,
+    has,
+  };
+}
+/** Le nom de l'âge en cours, et son siècle. */
+export const eraOf = (age: number) => ERAS[age - FIRST_ERA] ?? null;
+export { STUFF_IDS };

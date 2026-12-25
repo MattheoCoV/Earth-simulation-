@@ -19,13 +19,23 @@ export enum Mat {
   Hide,
   Felt,
   Sticks,
+  /** Ce que l'on fait à la chaîne : la brique cuite, la tôle ondulée, le béton coulé. */
+  Brick,
+  Sheet,
+  Slab,
+  /** Une façade percée de fenêtres (le canal alpha dit où est la vitre), un mur tout en verre, des panneaux solaires. */
+  Facade,
+  Curtain,
+  Cells,
   /** Motifs peints : le canal alpha dit où va le pigment. */
   Motif0,
   Motif1,
   Motif2,
   Motif3,
 }
-export const MAT_COUNT = 16;
+export const MAT_COUNT = 22;
+/** Les fenêtres d'une façade, pour un carreau de texture : travées et étages. */
+export const BAYS = 4, FLOORS = 3;
 /** Côté d'une texture, en pixels ; elles se répètent sans raccord visible. */
 export const TEX = 128;
 /** Valeur de texture qui ne change pas la couleur du matériau (au-dessus : plus clair). */
@@ -49,8 +59,18 @@ export enum Tint {
   Green,
   /** L'eau dormante d'un fossé. */
   Water,
+  /** Les matières des temps modernes, les mêmes partout ou presque. */
+  Brick,
+  Slate,
+  Steel,
+  Concrete,
+  Glass,
+  White,
+  Red,
+  Yellow,
+  Asphalt,
 }
-export const TINT_COUNT = 10;
+export const TINT_COUNT = 19;
 export type RGB = [number, number, number];
 export type Palette = RGB[];
 
@@ -97,12 +117,16 @@ function palette(culture: Culture, color: RGB, biome: Biome, tiled: boolean): Pa
   out[Tint.Stone] = land.stone;
   out[Tint.Trim] = trim;
   out[Tint.Cloth] = mix(color, [120, 100, 80], 0.15);
-  out[Tint.Dark] = [34, 24, 18];
-  out[Tint.Pale] = [228, 218, 196];
-  out[Tint.Green] = [92, 124, 54];
-  out[Tint.Water] = [66, 98, 112];
+  for (const [t, c] of FIXED) out[t] = c;
   return out;
 }
+
+/** Les teintes qui ne changent pas d'un peuple à l'autre. */
+export const FIXED: [Tint, RGB][] = [
+  [Tint.Dark, [34, 24, 18]], [Tint.Pale, [228, 218, 196]], [Tint.Green, [92, 124, 54]], [Tint.Water, [66, 98, 112]],
+  [Tint.Brick, [158, 82, 60]], [Tint.Slate, [86, 92, 100]], [Tint.Steel, [128, 134, 140]], [Tint.Concrete, [184, 180, 168]], [Tint.Glass, [84, 116, 134]],
+  [Tint.White, [236, 234, 226]], [Tint.Red, [184, 58, 44]], [Tint.Yellow, [226, 176, 62]], [Tint.Asphalt, [74, 72, 72]],
+];
 
 const palettes = new Map<string, Palette>();
 /** Les couleurs des bâtiments d'une tribu, gardées d'une image à l'autre ; `tiled` : ceux qui ont un toit de tuiles. */
@@ -200,6 +224,47 @@ function texel(m: Mat, u: number, v: number): [number, number, number, number] {
       const x = u * n + hash(row, 83) + (noise(u, v, 7, 7, 84) - 0.5) * 0.22, k = ((Math.floor(x) % n) + n) % n;
       const e = (Math.min(fract(x), 1 - fract(x)) / n) * rows, g = Math.min(fract(y), 1 - fract(y));
       l = 0.96 + (hash(k + row * 17, 85) - 0.5) * 0.36 + grain * 0.12 + 0.12 * (fract(y) - 0.5) - 0.42 * smooth(0.13, 0.03, Math.min(e, g));
+      break;
+    }
+    case Mat.Brick: {
+      const rows = 16, y = v * rows, row = Math.floor(y), x = u * 8 + (row % 2) * 0.5;
+      const e = Math.min(fract(x), 1 - fract(x)) * 2, g = Math.min(fract(y), 1 - fract(y));
+      l = 0.98 + (hash((Math.floor(x) % 8) + row * 11, 131) - 0.5) * 0.26 + (cloud(u, v, 132) - 0.5) * 0.12;
+      if (Math.min(e, g) < 0.09) l = 1.2;
+      break;
+    }
+    case Mat.Sheet:
+      l = 0.98 + 0.14 * Math.sin(u * 24 * Math.PI) + (noise(u, v, 40, 3, 141) - 0.5) * 0.14 - 0.24 * smooth(0.02, 0, Math.min(fract(v * 2), 1 - fract(v * 2)));
+      r = 0.12 * smooth(0.6, 0.85, noise(u, v, 7, 4, 142));
+      break;
+    case Mat.Slab: {
+      const e = Math.min(fract(u * 3), 1 - fract(u * 3), Math.min(fract(v * 3), 1 - fract(v * 3)));
+      l = 1 + (cloud(u, v, 151) - 0.5) * 0.12 + (hash(Math.floor(u * 3) + Math.floor(v * 3) * 5, 152) - 0.5) * 0.06 - 0.24 * smooth(0.03, 0, e) + grain * 0.06;
+      break;
+    }
+    case Mat.Facade: {
+      // Des travées et des étages : un appui clair sous chaque vitre, un linteau au-dessus.
+      const x = fract(u * BAYS), y = fract(v * FLOORS), rows = 18, w = v * rows, row = Math.floor(w);
+      l = 1 + (hash((Math.floor(u * 12 + (row % 2) * 0.5) % 12) + row * 13, 161) - 0.5) * 0.12 + (cloud(u, v, 162) - 0.5) * 0.1;
+      if (x > 0.27 && x < 0.73 && y > 0.24 && y < 0.8) {
+        a = 1;
+        l = 0.72 + 0.4 * y;
+        if (Math.abs(x - 0.5) < 0.03 || Math.abs(y - 0.55) < 0.025) (a = 0), (l = 1.15);
+      } else if (x > 0.2 && x < 0.8 && y > 0.16 && y < 0.86) l = 1.2;
+      else if (y < 0.05) l = 0.8;
+      break;
+    }
+    case Mat.Curtain: {
+      const x = fract(u * BAYS * 1.5), y = fract(v * FLOORS);
+      a = 1;
+      l = 0.82 + 0.3 * fract(v * 1.0 + 0.4 * hash(Math.floor(u * BAYS * 1.5) + Math.floor(v * FLOORS) * 7, 171));
+      if (x < 0.08 || y < 0.12) (a = 0), (l = 0.95);
+      break;
+    }
+    case Mat.Cells: {
+      const x = fract(u * 6), y = fract(v * 4);
+      l = 0.86 + 0.24 * fract(u + v);
+      if (Math.min(x, y) < 0.09) l = 1.7;
       break;
     }
     case Mat.Turf: {

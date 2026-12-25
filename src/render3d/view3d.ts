@@ -25,6 +25,7 @@ import { fleets } from '../render/seafight';
 import { Ships3D } from './ships3d';
 import { Armies3D } from './armies3d';
 import type { ArmyTracker } from '../render/armies';
+import { yardOf } from '../modern/edifices';
 import { PET_ZOOM, pets } from '../render/companions';
 import { Flora3D } from './flora3d';
 import { PERSON_HEIGHT, People3D } from './people3d';
@@ -493,7 +494,7 @@ export class View3D {
     // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
     for (const a of camped) clearings.push([a.x, a.y, a.engine ? 0.55 : 0.36]);
     for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
-    for (const m of f.people?.monuments ?? []) if (m.built > 0.02) clearings.push([m.x, m.y, m.kind === 'chateau' ? 0.42 : m.kind === 'lices' ? 0.46 : 0.3]);
+    for (const m of f.people?.monuments ?? []) if (m.built > 0.02) clearings.push([m.x, m.y, Math.max(0.3, yardOf(m) + (m.works ? 0.04 : 0.1))]);
     flora.setCamps(clearings);
     flora.setFields(farmed.map(([, p]) => p.key).join('|'), () => farmed.flatMap(([t, p]) => p.plots.flatMap((f) => points(f.verts, t)).concat(p.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y])))
       .concat(p.outskirts.flatMap((o) => [-0.07, 0, 0.07].flatMap((dx) => [-0.07, 0, 0.07].map((dy): [number, number] => [t.campX + o.x + dx, t.campY + o.y + dy]))))));

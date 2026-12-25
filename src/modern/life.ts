@@ -17,7 +17,7 @@ import { layLines, linesOf, rustLines } from './lines';
 import { pullsOf } from './needs';
 import { politics } from './regimes';
 import { forget, research } from './research';
-import { buildingsOf, useOf } from './state';
+import { buildingsOf, openTown, useOf } from './state';
 import { RUNS, TECHS } from './techs';
 import { startYards } from './yards';
 
@@ -66,12 +66,13 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     layLines(p, world, t, rng, chronicle, tick);
     dayToDay(p, t, rng);
     drawIn(p, t, rng);
+    pullDownWalls(p, t, chronicle, tick);
     trouble(p, t, rng, chronicle, tick);
     politics(p, t, rng, chronicle, tick);
     dareFeats(p, t, rng, chronicle, tick);
   }
   // La fumée de toutes les villes finit dans le même ciel (voir climate/iceage.ts, qui fait le contraire).
-  p.carbon = Math.max(0, p.carbon + (smoke / 1000) * 0.0011 - p.carbon * 0.00004);
+  p.carbon = Math.max(0, p.carbon + (smoke / 1000) * 0.00014 - p.carbon * 0.00004);
 }
 /** Les degrés que la planète a gagnés. */
 export const warmth = (p: { carbon: number }) => 1.6 * Math.log2(1 + p.carbon);
@@ -128,6 +129,21 @@ function dayToDay(p: People, t: Tribe, rng: Rng): void {
     if (r && rng.chance(r / 12)) p.lostAtWork.add(i);
   }
   rehouse(t);
+}
+
+/** Un rempart ne protège plus personne des obus, et il empêche la ville de respirer : on l'abat, et l'on garde les pierres. */
+function pullDownWalls(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
+  if (!openTown(t) || t.wall <= 0 || t.besieged >= 0) return;
+  if (!t.modern.told.includes('boulevards')) {
+    const first = !p.tribes.some((o) => o.modern.told.includes('boulevards')), place = t.city || `la tribu ${t.name}`;
+    t.modern.told.push('boulevards');
+    if (t.wall > 0.4) chronicle.add(tick, first ? `Un obus passe aujourd’hui par-dessus n’importe quel mur, et les tramways, eux, ne passent pas dessous. ${place[0].toUpperCase()}${place.slice(1)} abat ses remparts. À leur place, un large boulevard planté d’arbres, où l’on vient le dimanche regarder passer les autres.` : `${place[0].toUpperCase()}${place.slice(1)} abat à son tour ses remparts, et plante des arbres à la place.`, t.id);
+  }
+  const down = Math.min(t.wall, 0.07);
+  t.wall -= down;
+  t.masonry = Math.min(t.masonry, t.wall);
+  t.stone += down * 60;
+  if (t.wall <= 0) t.bastions = false;
 }
 
 /** Des immeubles à la place des maisons : la ville pousse en hauteur quand on sait faire et que l'on a de quoi. */

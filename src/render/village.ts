@@ -2,6 +2,7 @@ import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
 import { farmHomes } from '../society/homes';
+import { NO_BLOCKS, type Block } from '../modern/blocks';
 import type { Kind } from './buildings';
 import { isTower } from './town-shapes';
 import type { Waterways } from '../world/waterways';
@@ -197,19 +198,21 @@ const homesOf = (t: Pick<Plannable, 'homes' | 'farms'>) => Math.max(0, Math.floo
 /** Celles qui sont hors les murs, près des champs et des bois : personne dans un hameau, plus d'une sur quatre dans un bourg. */
 export const outerHomes = (t: Plannable) => (t.village ? Math.min(60, Math.max(0, Math.floor((homesOf(t) - 8) * 0.3))) : 0);
 
-type Plannable = Pick<TribeView, 'id' | 'homes' | 'farms' | 'village' | 'culture' | 'campX' | 'campY'>;
+type Plannable = Pick<TribeView, 'id' | 'homes' | 'farms' | 'village' | 'culture' | 'campX' | 'campY'> & { blocks?: Block[] };
 /** Vrai si un point, donné par rapport au centre du camp, est au sec. */
 type Dry = (x: number, y: number, margin: number) => boolean;
 
 const plans = new WeakMap<Waterways, Map<string, VillagePlan>>();
 export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
   const n = homesOf(t) - outerHomes(t);
-  const key = `${t.village ? t.culture.tradition : ''}/${t.id}/${n}/${t.campX},${t.campY}`;
+  const blocks = t.blocks ?? NO_BLOCKS;
+  const key = `${t.village ? t.culture.tradition : ''}/${t.id}/${n}/${t.campX},${t.campY}${blocks.length ? `/${blocks.map((b) => `${b[0]},${b[1]}`).join()}` : ''}`;
   let known = plans.get(waters);
   if (!known || known.size > 400) plans.set(waters, (known = new Map()));
   let plan = known.get(key);
   if (!plan) {
-    const dry: Dry = (x, y, margin) => !waters.isWet(t.campX + x, t.campY + y, margin);
+    // Ni dans la rivière, ni dans la cour d'une usine.
+    const dry: Dry = (x, y, margin) => !waters.isWet(t.campX + x, t.campY + y, margin) && !blocks.some(([bx, by, r]) => Math.hypot(x - bx, y - by) < r + margin * 0.8);
     const all = t.village ? village(t.culture.tradition, t.id, n + 1, dry) : camp(t.id, n, dry);
     const homes = all.slice(0, n), next = (t.village && all[n]) || null;
     const reach = t.village ? homes.reduce((m, h) => Math.max(m, Math.hypot(h.x, h.y / FLAT)), 0) : 0;

@@ -1,11 +1,12 @@
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
-import type { Monument } from '../society/monuments';
 import { dressOf } from '../society/monuments';
+import { roadBetween } from '../society/realm';
 import type { World } from '../world/world';
+import { roadPath } from '../world/roads';
 import { waterways } from '../world/waterways';
-import { EDIFICES, type District, type Edifice } from './edifices';
+import { EDIFICES, YARD, yardOf, type District, type Edifice } from './edifices';
 import { EDIFICE_IDS, type Craft, type EdificeId, type Pull, type Stuff } from './ids';
 import { pullOf } from './needs';
 import { RECIPES, type Load } from './recipes';
@@ -122,23 +123,31 @@ function wish(world: World, t: Tribe, id: EdificeId, mine: Building[], pulls: Re
 
 /** Un terrain pour lui, selon le quartier où il va. */
 export function plot(p: People, world: World, t: Tribe, e: Edifice): [number, number] | null {
-  const waters = waterways(world), W = world.width, R = t.reach, S = 0.86;
+  const waters = waterways(world), W = world.width, R = t.reach, S = 0.86, half = e.wide * YARD, TAU = Math.PI * 2;
   const others = p.monuments.filter((m) => !(m.ruin && m.works) && dist(m.x, m.y, t.campX, t.campY, W) < R + 4);
   const towns = p.tribes.filter((o) => o !== t && o.population > 0 && dist(o.campX, o.campY, t.campX, t.campY, W) < 8);
   const spring = t.springAt, long = spring ? Math.hypot(spring.x, spring.y) : 0;
+  // Les routes, les fermes et le moulin étaient là avant.
+  const kept: [number, number, number][] = [...t.farms, ...t.hamlets].map((f) => [f.x, f.y, 0.24]);
+  if (t.millAt) kept.push([t.campX + t.millAt.x, t.campY + t.millAt.y, 0.14]);
+  for (const o of towns) if (roadBetween(t, o)) for (const [x, y] of roadPath(...((t.id < o.id ? [t, o] : [o, t]) as [Tribe, Tribe]), W, waters)) kept.push([x, y, 0.03]);
+  // Tant que les remparts en étoile sont là, avec leur fossé, on bâtit au-delà.
+  const gap = t.wall > 0.1 && t.bastions ? 0.36 : t.wall > 0.1 ? 0.12 : 0.05;
   const ok = (x: number, y: number, quay = false) => {
+    if (Math.hypot(x - t.campX - Math.round((x - t.campX) / W) * W, (y - t.campY) / S) < R + gap + half * 0.9) return false;
     if (y < 1 || y > world.height - 1) return false;
-    if (waters.isWet(x, y, 0.1 + e.wide * 0.25)) return false;
-    const w = e.wide * 0.55;
+    if (waters.isWet(x, y, 0.05 + half * 0.8)) return false;
+    const w = half * 0.85;
     if (waters.inSea(x, y) || (!quay && [[w, 0], [-w, 0], [0, w], [0, -w]].some(([dx, dy]) => waters.inSea(x + dx, y + dy)))) return false;
     // Devant la porte du sud passe la grande route.
-    if (Math.abs(x - t.campX) < 0.16 && y > t.campY && y < t.campY + R + 1.4) return false;
+    if (Math.abs(x - t.campX) < 0.05 + half && y > t.campY && y < t.campY + R + 1.4) return false;
     if (spring && t.aqueduct > 0) {
       const dx = x - t.campX, dy = y - t.campY, along = (dx * spring.x + dy * spring.y) / long;
-      if (along > 0 && along < long && Math.abs(dy * spring.x - dx * spring.y) / long < 0.15 + e.wide / 2) return false;
+      if (along > 0 && along < long && Math.abs(dy * spring.x - dx * spring.y) / long < 0.12 + half) return false;
     }
-    if (others.some((m) => dist(m.x, m.y, x, y, W) < (e.wide + widthOf(m)) * 0.52 + 0.02)) return false;
-    return !towns.some((o) => dist(o.campX, o.campY, x, y, W) < o.reach + 0.5);
+    if (others.some((m) => dist(m.x, m.y, x, y, W) < half + yardOf(m) + 0.02)) return false;
+    if (kept.some(([kx, ky, r]) => dist(kx, ky, x, y, W) < half + r)) return false;
+    return !towns.some((o) => dist(o.campX, o.campY, x, y, W) < o.reach + 0.35 + half);
   };
   const at = (a: number, r: number): [number, number] => [(((t.campX + Math.cos(a) * r) % W) + W) % W, t.campY + Math.sin(a) * r * S];
   const sweep = (from: number, to: number, near: number, far: number, quay = false): [number, number] | null => {
@@ -147,13 +156,12 @@ export function plot(p: People, world: World, t: Tribe, e: Edifice): [number, nu
       for (let k = 0; k < n; k++) {
         const [x, y] = at(from + ((to - from) * ((k * 0.618 + turn) % 1)), r);
         if (!ok(x, y, quay)) continue;
-        if (quay && ![0, 0.8, 1.6, 2.4, 3.2, 4, 4.8, 5.6].some((b) => waters.inSea(x + Math.cos(b) * (e.wide * 0.8 + 0.12), y + Math.sin(b) * (e.wide * 0.8 + 0.12)))) continue;
+        if (quay && ![0, 0.8, 1.6, 2.4, 3.2, 4, 4.8, 5.6].some((b) => waters.inSea(x + Math.cos(b) * (half + 0.12), y + Math.sin(b) * (half + 0.12)))) continue;
         return [x, y];
       }
     }
     return null;
   };
-  const half = e.wide / 2, TAU = Math.PI * 2;
   switch (e.district as District) {
     case 'mine': {
       const seams = seamsNear(world, t).filter((s) => e.seam?.includes(s.seam));
@@ -163,19 +171,17 @@ export function plot(p: People, world: World, t: Tribe, e: Edifice): [number, nu
       return e.seam?.includes('fer') && t.lodes.includes('iron') ? sweep(0, TAU, R + 0.5 + half, R + 2.4) : null;
     }
     case 'port':
-      return sweep(0, TAU, R * 0.6 + half, R + 2.2, true) ?? sweep(0, TAU, R + 0.2 + half, R + 2);
+      return sweep(0, TAU, R + 0.05 + half, R + 2.6, true) ?? sweep(0, TAU, R + 0.2 + half, R + 2.6);
     case 'industrie':
-      return sweep(-0.75, 1, R + 0.28 + half, R + 1.9) ?? sweep(0, TAU, R + 0.5 + half, R + 2.4);
+      return sweep(-0.75, 1, R + 0.28 + half, R + 2.6) ?? sweep(0, TAU, R + 0.5 + half, R + 3);
     case 'centre':
-      return sweep(0, TAU, R + 0.1 + half, R + 1.2);
+      return sweep(0, TAU, R + 0.1 + half, R + 2.2);
     case 'faubourg':
-      return sweep(1.6, 5.6, R + 0.22 + half, R + 1.7) ?? sweep(0, TAU, R + 0.22 + half, R + 2.2);
+      return sweep(1.6, 5.6, R + 0.22 + half, R + 2.4) ?? sweep(0, TAU, R + 0.22 + half, R + 3);
     case 'campagne':
-      return sweep(0, TAU, R + 1 + half, R + 3);
+      return sweep(0, TAU, R + 1.1 + half, R + 3.4);
   }
 }
-const widthOf = (m: Monument) => (m.works ? EDIFICES[m.works.id].wide : m.kind === 'lices' ? 0.6 : m.kind === 'chateau' ? 0.5 : 0.3);
-
 /** Une fois par mois : commencer ce qui manque le plus, s'il reste des bras et de quoi. */
 export function startYards(p: People, world: World, t: Tribe, pulls: Record<Pull, number>, rng: Rng, tick: number): void {
   const m = t.modern, mine = buildingsOf(p, t), open = mine.filter((b) => b.built < 1);

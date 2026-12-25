@@ -13,6 +13,7 @@ import { title } from './polity';
 import { honor } from './prestige';
 import { vassalsOf } from './realm';
 import { Job } from './trades';
+import { bygone } from '../modern/state';
 
 /**
  * La cour et la rue : ce qui remplit une année du Moyen Âge entre deux guerres.
@@ -93,7 +94,7 @@ export function dailyCourt(p: People, world: World, climate: Climate, rng: Rng, 
     }
     if (!isVillage(t)) continue;
     if (day % 360 === CARNIVAL + (t.id % 9)) carnival(p, t, rng, chronicle, tick, day);
-    if ((day + t.id * 23) % 30) continue;
+    if ((day + t.id * 23) % 30 || bygone(t)) continue;
     if (!t.crest && t.rank !== '') blazon(p, t, rng, chronicle, tick);
     guard(p, t, rng, chronicle, tick);
     forest(p, t, world, climate, rng, chronicle, tick);

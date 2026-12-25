@@ -1,3 +1,4 @@
+import { blocksFor } from '../modern/blocks';
 import { cropBoon } from '../society/exchange';
 import { boonDay } from '../society/estates';
 import { CAMP_RADIUS, FireFirst, dist, tileAt, type People, type Tribe } from '../agents/people';
@@ -129,7 +130,8 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
     // (Une ville ne grandit pas en un jour : inutile de la mesurer chaque matin.)
     if (tribe.population < 200 || (day + tribe.id) % 5 === 0) {
       const { id, homes, farms, culture, campX, campY } = tribe;
-      tribe.reach = villagePlan({ id, homes, farms, culture, campX, campY, village: (tribe.fireFirsts & FireFirst.Village) !== 0 }, waterways(world)).radius;
+      if (tribe.modern.open) tribe.modern.blocks = blocksFor(p.monuments, campX, campY, tribe.reach, world.width);
+      tribe.reach = villagePlan({ id, homes, farms, culture, campX, campY, blocks: tribe.modern.blocks, village: (tribe.fireFirsts & FireFirst.Village) !== 0 }, waterways(world)).radius;
     }
     tribe.grain *= 1 - grainLoss(p, tribe);
     const members = p.members[tribe.id] ?? [];

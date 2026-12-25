@@ -14,6 +14,7 @@ import { honor } from './prestige';
 import { roadBetween, vassalsOf } from './realm';
 import { Job, countJob } from './trades';
 import { beginWork, hasWork, worksOf } from './works';
+import { bygone } from '../modern/state';
 
 /**
  * La foi au Moyen Âge : monastères, grands sanctuaires, reliques, paix de Dieu, exclusion, universités.
@@ -85,8 +86,9 @@ export function dailyCloister(p: People, world: World, rng: Rng, chronicle: Chro
     }
     const f = mainFaith(t);
     alms(p, t, chronicle, tick);
+    if (bygone(t)) t.outcast = -1;
     if (t.outcast >= 0) penance(p, t, rng, chronicle, tick);
-    if (f < 0 || !feudal(p, t) || t.besieged >= 0) continue;
+    if (f < 0 || !feudal(p, t) || t.besieged >= 0 || bygone(t)) continue;
     if (t.opus < 0) (found(p, world, t, p.faiths[f], rng, chronicle, tick) || cathedral(p, world, t, p.faiths[f], rng, chronicle, tick));
     relics(p, t, p.faiths[f], chronicle, tick);
     university(p, t, rng, chronicle, tick);

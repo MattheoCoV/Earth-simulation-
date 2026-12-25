@@ -1,3 +1,4 @@
+import type { Monument } from '../society/monuments';
 import type { Craft, EdificeId, Effects, Pull, TechId } from './ids';
 import type { Load, Recipe } from './recipes';
 
@@ -52,6 +53,11 @@ export interface Edifice {
   first: (c: string) => string;
   does: string;
 }
+
+/** Ce qu'un bâtiment occupe autour de son centre, pour une largeur de 1 : sa cour, ses voies, ses tas (voir render/modern-shapes.ts). */
+export const YARD = 0.88;
+/** Jusqu'où va, autour de son centre, un monument ou un bâtiment. */
+export const yardOf = (m: Pick<Monument, 'kind' | 'works'>) => (m.works ? EDIFICES[m.works.id].wide * YARD : m.kind === 'lices' ? 0.42 : m.kind === 'chateau' ? 0.32 : 0.2);
 
 export const EDIFICES: Record<EdificeId, Edifice> = {
   // --- XVIIe siècle ---

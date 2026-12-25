@@ -1,8 +1,10 @@
+import { NO_BLOCKS, type Block } from '../modern/blocks';
 import type { FeatDone } from '../modern/feats';
 import { benchOf, shiftWords, workShift } from '../modern/industry';
-import { dailyModern } from '../modern/life';
+import { dailyModern, warmth } from '../modern/life';
 import type { Line } from '../modern/lines';
 import { freshModern, type ModernState } from '../modern/state';
+import { NO_MODERN, modernView, type ModernView } from '../modern/view';
 import { TRIBE_COLORS } from '../society/colors';
 import { cohesion, isVillage } from '../society/cohesion';
 import { Job, JOB_NAMES, abandonTrades, dailyTrades, digWell, freshTrades, grainFor, jobsLine, performRaise, performWork, type Site } from '../society/trades';
@@ -1539,7 +1541,9 @@ function toWork(p: People, i: number, t: Tribe, wholeDay: boolean, day: boolean,
   const b = benchOf(p, i);
   if (!b || !day || t.besieged >= 0) return false;
   const a = hash(i, 79) * Math.PI * 2, r = (0.3 + 0.7 * hash(i, 83)) * 0.12;
-  const x = (b.x + Math.cos(a) * r + W) % W, y = Math.min(H - 0.01, Math.max(0, b.y + 0.05 + Math.sin(a) * r * 0.6));
+  // Un puits au bout du désert : on y part pour la saison, et l'on ne compte pas ses pas (le train ou le navire s'en charge).
+  const away = dist(b.x, b.y, t.campX, t.campY, W) > 5.5, bx = away ? t.campX : b.x, by = away ? t.campY + 0.1 : b.y;
+  const x = (bx + Math.cos(a) * r + W) % W, y = Math.min(H - 0.01, Math.max(0, by + 0.05 + Math.sin(a) * r * 0.6));
   p.targetX[i] = x;
   p.targetY[i] = y;
   const far = dist(p.x[i], p.y[i], x, y, W);
@@ -2172,6 +2176,10 @@ export interface PeopleView {
   bound: Uint8Array;
   /** Tombeaux, phares, théâtres… bâtis, en chantier ou en ruine. */
   monuments: Monument[];
+  /** Voies ferrées, télégraphes, autoroutes ; exploits déjà faits ; degrés gagnés par la planète (voir modern/). */
+  lines: Line[];
+  feats: FeatDone[];
+  warmth: number;
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
   clothes: Uint8Array;
@@ -2287,6 +2295,9 @@ export interface TribeView {
   farms: { x: number; y: number; homes: number }[];
   /** Ses moulins et ses charrettes. */
   mill: MillView;
+  /** Tout ce qui vient après la Renaissance (voir modern/), et les bâtiments que ses maisons contournent. */
+  modern: ModernView;
+  blocks: Block[];
   /** Sa charte, ses guildes, ses foires. */
   town: TownView;
   /** Ses maisons à étages, sa muraille, ses pavés, sa grange ; et combien de gens de plus logent ces étages. */
@@ -2365,6 +2376,9 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     reasons: [],
     traits: [],
     monuments: p.monuments,
+    lines: p.lines,
+    feats: p.feats,
+    warmth: warmth(p),
     family: [],
     knows: [],
     fame: [],
@@ -2453,6 +2467,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       hamlets: [],
       farms: [],
       mill: NO_MILL,
+      modern: NO_MODERN,
+      blocks: NO_BLOCKS,
       town: NO_TOWN,
       better: NO_BETTER,
       shops: NO_SHOPS,
@@ -2519,6 +2535,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.needs = needsView(p, t);
     v2.mill = millView(t);
     v2.town = townView(p, t);
+    v2.modern = modernView(p, t, tick);
+    v2.blocks = t.modern.blocks;
     v2.cloister = cloisterView(p, t);
     v2.estates = estatesView(p, t);
     v2.plague = plagueView(p, t);

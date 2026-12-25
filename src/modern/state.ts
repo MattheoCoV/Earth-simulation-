@@ -1,4 +1,5 @@
 import { CRAFT_IDS, EDIFICE_IDS, FX_IDS, STUFF_IDS, TECH_IDS, type Craft, type EdificeId, type Fx, type Stuff, type TechId } from './ids';
+import type { Block } from './blocks';
 import type { Load } from './recipes';
 import type { Monument } from '../society/monuments';
 import type { People, Tribe } from '../agents/people';
@@ -43,6 +44,8 @@ export interface Modern {
   /** Ce que la chronique a déjà raconté ici, et quand une crise a commencé (-1 : aucune). */
   told: string[];
   slump: number;
+  /** Les bâtiments que ses maisons contournent (voir blocks.ts). */
+  blocks: Block[];
 }
 
 const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.map((k) => [k, 0])) as Record<K, number>;
@@ -50,7 +53,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1,
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, blocks: [],
   } as Modern,
 });
 
@@ -79,6 +82,10 @@ export const buildingsOf = (p: People, t: Tribe): Building[] => (t.modern.open ?
 export const knows = (t: Tribe, id: TechId) => t.modern.known[id] !== undefined;
 export const useOf = (t: Tribe, id: TechId) => t.modern.known[id] ?? 0;
 export const techCount = (t: Tribe) => Object.keys(t.modern.known).length;
+/** Les temps ont changé : plus de tournois, de fer rouge, de châteaux ni d'alchimistes (depuis les Lumières). */
+export const bygone = (t: Tribe) => t.modern.open && t.age >= 11;
+/** Depuis la révolution industrielle, un mur n'arrête plus rien, sauf la ville elle-même : on l'abat, on n'en bâtit plus. */
+export const openTown = (t: Tribe) => t.modern.open && t.age >= 12;
 /** Le rang d'un métier dans la colonne `craft` des habitants (0 : aucun). */
 export const craftCode = (c: Craft) => CRAFT_IDS.indexOf(c) + 1;
 export const craftOf = (code: number): Craft | null => CRAFT_IDS[code - 1] ?? null;

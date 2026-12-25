@@ -40,15 +40,27 @@ export const seamAt = (world: World, tile: number): Seam | '' => SEAMS[seamMap(w
 /** Jusqu'où l'on va creuser : on y vit la semaine, et l'on rentre le dimanche. */
 export const SEAM_REACH = 5;
 
+/** Avec un train ou des navires, on va le chercher bien plus loin : une concession, un puits au bout du désert. */
+export const seamReach = (t: Pick<Tribe, 'modern' | 'harbour'>) => Math.round(SEAM_REACH + 5 * Math.min(1, t.modern.fx.transport) + (t.harbour >= 0 ? 5 * Math.min(1, t.modern.fx.mer) : 0));
+
+const near = new WeakMap<World, Map<string, { seam: Seam; x: number; y: number; far: number }[]>>();
 /** Les gisements à portée, du plus proche au plus lointain, avec la case où ils se trouvent. */
-export function seamsNear(world: World, t: Pick<Tribe, 'campX' | 'campY'>): { seam: Seam; x: number; y: number; far: number }[] {
-  const W = world.width, map = seamMap(world), cx = Math.floor(t.campX), cy = Math.floor(t.campY), out = [];
-  for (let dy = -SEAM_REACH; dy <= SEAM_REACH; dy++)
-    for (let dx = -SEAM_REACH; dx <= SEAM_REACH; dx++) {
+export function seamsNear(world: World, t: Pick<Tribe, 'campX' | 'campY' | 'modern' | 'harbour'>): { seam: Seam; x: number; y: number; far: number }[] {
+  const W = world.width, map = seamMap(world), cx = Math.floor(t.campX), cy = Math.floor(t.campY), R = seamReach(t), key = `${cx},${cy},${R}`;
+  let seen = near.get(world);
+  if (!seen) near.set(world, (seen = new Map()));
+  const done = seen.get(key);
+  if (done) return done;
+  if (seen.size > 400) seen.clear();
+  const out: { seam: Seam; x: number; y: number; far: number }[] = [];
+  for (let dy = -R; dy <= R; dy++)
+    for (let dx = -R; dx <= R; dx++) {
       const y = cy + dy, far = Math.hypot(dx, dy);
-      if (y < 0 || y >= world.height || far > SEAM_REACH) continue;
+      if (y < 0 || y >= world.height || far > R) continue;
       const k = map[y * W + ((cx + dx + W) % W)];
       if (k) out.push({ seam: SEAMS[k - 1], x: (cx + dx + W) % W + 0.5, y: y + 0.5, far });
     }
-  return out.sort((a, b) => a.far - b.far);
+  out.sort((a, b) => a.far - b.far);
+  seen.set(key, out);
+  return out;
 }
