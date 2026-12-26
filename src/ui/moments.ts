@@ -10,6 +10,11 @@ export interface MomentKind {
   weight: number;
 }
 const KINDS: [RegExp, MomentKind][] = [
+  // Ce qui revient sans cesse : dans la chronique, jamais sur une carte.
+  [/^Menée par .+ part vers|a maintenant un mot pour|quitte les cendres|considère désormais le pays|envoie du grain à son alliée/, { icon: 'book-open', tone: '', weight: 1 }],
+  [/ se tourne vers .+ devient (son|sa) chef|est désormais plus écoutée? | apprend de la tribu | ne se voient plus guère/, { icon: 'users', tone: '', weight: 2 }],
+  [/âge de glace|La mer a gelé/, { icon: 'mountain-snow', tone: 'rude', weight: 9 }],
+  [/fait jaillir une flamme/, { icon: 'flame', tone: 'doux', weight: 9 }],
   [/assemblée du royaume|L’assemblée (accorde|écoute)|personne ne rentre avant|Cinq mois sans solde/, { icon: 'scale', tone: '', weight: 8 }],
   [/canon|poudre|pointus comme une étoile/, { icon: 'flame', tone: 'rude', weight: 8 }],
   [/\bpeste\b|quarantaine|des morts qui dansent/, { icon: 'biohazard', tone: 'rude', weight: 9 }],
@@ -43,6 +48,8 @@ const KINDS: [RegExp, MomentKind][] = [
   [/\bserfs?\b|serve\./, { icon: 'users', tone: '', weight: 5 }],
   [/charte|guilde|foire|lettre de change|l’air de la ville/, { icon: 'coins', tone: 'doux', weight: 6 }],
   [/moulin à vent|par le vent|achève (le beffroi|la tour du)/, { icon: 'house', tone: 'doux', weight: 6 }],
+  [/apprend à entretenir le feu|raconte que la foudre|la viande est cuite|l'esprit des anciens|peint des bêtes|un son en sort/, { icon: 'lightbulb', tone: 'doux', weight: 7 }],
+  [/en guerre contre|prend les armes contre|la guerre entre .+ est finie|attaque le (camp|village)/, { icon: 'swords', tone: 'rude', weight: 6 }],
   [/fièvre/, { icon: 'biohazard', tone: 'rude', weight: 5 }],
   [/sécheresse|La pluie revient/, { icon: 'thermometer-sun', tone: 'rude', weight: 4 }],
   [/hiver terrible|grand froid/, { icon: 'thermometer-snowflake', tone: 'rude', weight: 4 }],
@@ -50,12 +57,14 @@ const KINDS: [RegExp, MomentKind][] = [
   [/fonde la tribu|fondent? /, { icon: 'flag', tone: '', weight: 6 }],
   [/alliées|font la paix|baissent les armes|s'entend avec|troc/, { icon: 'handshake', tone: 'doux', weight: 4 }],
   [/premier village|grand village|monument|achève|temple|rempart|port|pont/, { icon: 'house', tone: 'doux', weight: 5 }],
-  [/découvre|remarque|invente|premi(er|ère)|Pour la première fois|sait maintenant/, { icon: 'lightbulb', tone: 'doux', weight: 5 }],
+  [/découvre|remarque|invente|[Pp]remi(er|ère)|Pour la première fois|(sait|connaît) (maintenant|désormais)|La tribu \S+ (sait|connaît) |la tribu \S+ (sait|connaît) |commence à garder des animaux/, { icon: 'lightbulb', tone: 'doux', weight: 5 }],
   [/ne connaît|ne sait|savoir est perdu/, { icon: 'leaf', tone: 'rude', weight: 3 }],
   [/devient (son|sa|chef|cheffe)|hérite/, { icon: 'users', tone: '', weight: 2 }],
   [/manque/, { icon: 'wheat', tone: 'rude', weight: 1 }],
 ];
-const PLAIN: MomentKind = { icon: 'book-open', tone: '', weight: 2 };
+const PLAIN: MomentKind = { icon: 'book-open', tone: '', weight: 3 };
+/** En dessous, ce n'est pas un grand moment : mieux vaut aucune carte qu'une carte pour rien. */
+export const WORTH_A_CARD = 3;
 
 export const momentKind = (text: string): MomentKind => KINDS.find(([re]) => re.test(text))?.[1] ?? PLAIN;
 
@@ -80,6 +89,8 @@ export class Moments {
   /** Aller voir la tribu concernée. */
   onSee: ((tribe: number) => void) | null = null;
   onCarnet: (() => void) | null = null;
+  /** Une carte arrive : de quoi l'accompagner d'un son. */
+  onShow: ((icon: string, tone: string) => void) | null = null;
   private next: Card | null = null;
   private current: Card | null = null;
   private shownAt = -1e9;
@@ -102,6 +113,7 @@ export class Moments {
   add(events: ChronicleEvent[], tribes: TribeView[]): void {
     for (const e of events) {
       const kind = momentKind(e.text);
+      if (kind.weight < WORTH_A_CARD) continue;
       const t = tribes[e.tribe];
       this.offer({
         icon: kind.icon,
@@ -119,6 +131,11 @@ export class Moments {
     this.offer({ icon: sign, tone: 'page', head: `Nouvelle page du carnet${breath ? ` · +${breath} souffle` : ''}`, text: `<b>${title}</b>${name ? ` Tribu ${escapeHtml(name)}.` : ''}`, tribe: -1, weight: 20 });
   }
 
+  /** Une nouvelle de la famille que l'on suit. */
+  kin(n: { tick: number; text: string; icon: string; weight: number }): void {
+    this.offer({ icon: n.icon, tone: n.icon === 'skull' ? 'rude' : 'doux', head: `${dateLabel(n.tick)} · Votre famille`, text: escapeHtml(n.text), tribe: -1, weight: n.weight });
+  }
+
   private offer(c: Card): void {
     if (!this.next || c.weight >= this.next.weight) this.next = c;
   }
@@ -131,8 +148,9 @@ export class Moments {
       this.next = null;
       this.shownAt = now;
       this.el.className = `moment ${c.tone}`;
-      this.el.innerHTML = `<span class="sign">${icon(c.icon, 20)}</span><div><p class="head">${c.head}</p><p>${c.text}</p>${c.tribe >= 0 || c.tone === 'page' ? `<button class="see">${c.tribe >= 0 ? 'Aller voir' : 'Ouvrir le carnet'}</button>` : ''}</div><button class="shut" aria-label="Fermer">${icon('x', 16)}</button>`;
+      this.el.innerHTML = `<span class="sign">${icon(c.icon, 20)}</span><div><p class="head">${c.head}</p><p>${c.text.replace(/ ([:;!?»])/g, '\u00a0$1')}</p>${c.tribe >= 0 || c.tone === 'page' ? `<button class="see">${c.tribe >= 0 ? 'Aller voir' : 'Ouvrir le carnet'}</button>` : ''}</div><button class="shut" aria-label="Fermer">${icon('x', 16)}</button>`;
       this.el.hidden = false;
+      this.onShow?.(c.icon, c.tone);
       // Redémarre l'entrée en scène.
       this.el.style.animation = 'none';
       void this.el.offsetWidth;

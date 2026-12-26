@@ -7,22 +7,32 @@ import type { RgbaImage } from '../render/terrain';
 import type { World } from '../world/world';
 import type { CouncilAnswer, CouncilRequest } from '../society/council-ai';
 import type { Deed } from '../society/deeds';
+import type { HouseView } from '../society/house';
+import type { Frame } from '../society/reel';
 import type { PowerId, PowerResult } from '../society/powers';
+import type { TrialView } from '../society/trials';
 import type { Card } from './shelf';
 
 /** Messages échangés entre la page (affichage) et le Web Worker (simulation). */
 
 export type ToWorker =
-  | { type: 'init'; seed: number }
+  /** Une planète neuve, avec peut-être un défi à y tenter (voir society/trials.ts). */
+  | { type: 'init'; seed: number; trial?: string }
   /** Ranger la planète sur l'étagère (voir worker/shelf.ts), avec ce que la page en a retenu. */
   | { type: 'save'; card: Omit<Card, 'tick' | 'seed' | 'size' | 'build'>; page: Page }
   /** Reprendre une planète de l'étagère, ou celle d'un fichier. */
-  | { type: 'resume'; id: string; file?: Uint8Array<ArrayBuffer> }
+  | { type: 'resume'; id: string; file?: Uint8Array<ArrayBuffer>; /** Livrée avec le site, donc déjà essayée. */ tried?: boolean; trial?: string }
+  /** Renoncer au défi en cours : la planète, elle, continue. */
+  | { type: 'dropTrial' }
   | { type: 'setPaused'; paused: boolean }
   /** Vitesse en ticks (heures de jeu) par seconde réelle. */
   | { type: 'setSpeed'; speed: number }
   /** La personne dont la fiche est ouverte (-1 : aucune). */
   | { type: 'inspect'; id: number }
+  /** Suivre la famille de cette personne (-1 : ne plus en suivre). */
+  | { type: 'house'; id: number }
+  /** Demander la pellicule, pour le film de la planète. */
+  | { type: 'reel' }
   /** Regarder jusqu'au bout la bataille pour laquelle le temps ralentit, ou la laisser passer. */
   | { type: 'watchBattle'; watch: boolean }
   /** Ralentir ou non quand une bataille commence. */
@@ -43,6 +53,8 @@ export interface Page {
   told: number;
   speed: number;
   paused: boolean;
+  /** Une planète toute prête : l'heure de jeu où on l'a prise en main (ce qui précède n'est pas à nous). */
+  since?: number;
 }
 
 /** La planète est rangée ; ou elle n'a pas pu l'être, ou être reprise. */
@@ -78,6 +90,12 @@ export interface Snapshot {
   /** Les pages du carnet déjà remplies, et le souffle qu'il reste. */
   deeds: Deed[];
   breath: number;
+  /** La famille que l'on suit. Absente si rien n'a changé depuis le dernier instantané. */
+  house?: HouseView | null;
+  /** Le défi tenté ici, s'il y en a un. */
+  trial: TrialView | null;
+  /** Les degrés perdus par la planète pendant un âge de glace (0 : il n'y en a pas). */
+  chill: number;
 }
 
 /** Envoyé une fois par planète : les données de la carte et son image. */
@@ -112,4 +130,11 @@ export interface ClimateMessage {
 /** Ce qu'a fait un geste. */
 export type PowerMessage = { type: 'power' } & PowerResult;
 
-export type FromWorker = PowerMessage | Snapshot | WorldMessage | ClimateMessage | CouncilMessage | ShelfMessage;
+/** Une image par an, et celle de maintenant (voir society/reel.ts). */
+export interface ReelMessage {
+  type: 'reel';
+  seed: number;
+  frames: Frame[];
+}
+
+export type FromWorker = ReelMessage | PowerMessage | Snapshot | WorldMessage | ClimateMessage | CouncilMessage | ShelfMessage;

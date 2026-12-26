@@ -1,9 +1,12 @@
+import { RED_HAIR, redHaired } from '../render/looks';
+
 /** Le hasard d'un visage : toujours le même pour la même personne. */
 const hash = (id: number, k: number) => {
   const s = Math.sin(id * 78.233 + k * 37.719) * 43758.5453;
   return s - Math.floor(s);
 };
 const SKINS = ['#e3b48c', '#cf9a6e', '#b57f55', '#94623f', '#6f4629'];
+const RED = `rgb(${RED_HAIR.join(',')})`;
 const HAIRS = ['#1d1612', '#2c1d14', '#4a2f1c', '#6b4424', '#8a5a2c'];
 const GREY = '#b9b4ab', WHITE = '#e4e0d8';
 
@@ -21,7 +24,7 @@ export interface Face {
 export function portrait(f: Face, size = 56): string {
   const child = f.age < 13, old = f.age >= 60;
   const skin = SKINS[Math.floor(hash(f.tribe + 1, 2) * 3 + hash(f.id, 1) * 2.99) % SKINS.length];
-  const hair = f.age > 72 ? WHITE : f.age > 45 && hash(f.id, 4) < (f.age - 45) / 20 ? GREY : HAIRS[Math.floor(hash(f.id, 6) * HAIRS.length)];
+  const hair = f.age > 72 ? WHITE : f.age > 45 && hash(f.id, 4) < (f.age - 45) / 20 ? GREY : redHaired(f.id) ? RED : HAIRS[Math.floor(hash(f.id, 6) * HAIRS.length)];
   const coat = `rgb(${f.color.join(',')})`;
   const w = child ? 11.5 : 11 + 2 * hash(f.id, 8), jaw = child ? 12 : f.male ? 14 + 2 * hash(f.id, 9) : 13.5;
   const cy = child ? 27 : 25, eye = child ? 1.5 : 1.25, brow = f.male && !child ? 1.6 : 1;

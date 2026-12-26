@@ -130,7 +130,7 @@ body.mode-3d #view { pointer-events: none; }
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
   font-size: 14.5px; line-height: 1.38; cursor: pointer; animation: arrive 0.4s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
-.moment[hidden], body:has(#chronicle:not([hidden]), #carnet:not([hidden]), #history:not([hidden])) .moment { display: none; }
+.moment[hidden], body:has(#chronicle:not([hidden]), #carnet:not([hidden]), #family:not([hidden]), #history:not([hidden])) .moment { display: none; }
 .moment .sign { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: rgba(226, 166, 75, 0.16); color: var(--accent); }
 .moment.rude .sign { background: rgba(217, 105, 74, 0.18); color: #ec8468; }
 .moment.doux .sign { background: rgba(143, 179, 106, 0.18); color: #a9cc82; }
@@ -296,6 +296,23 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #planets .small.sure { padding: 0 8px; color: var(--warn); font-weight: 600; }
 #planets .sub { margin: 10px 0 12px; color: var(--muted); font-size: 13px; line-height: 1.45; }
 #planets .note { margin: 12px 0 0; padding: 9px 11px; border-radius: 7px; background: rgba(217, 105, 74, 0.12); font-size: 14px; }
+#planets h3 { margin: 18px 0 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
+/* Par où commencer : depuis le tout début, ou sur une planète qui a déjà vécu. */
+.starts button { display: grid; grid-template-columns: 24px 1fr; gap: 14px; align-items: start; width: 100%; padding: 11px 4px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.starts button:first-child { border-top: 0; }
+.starts .ic { margin-top: 2px; color: var(--accent); }
+.starts b { display: flex; justify-content: space-between; gap: 12px; font-size: 15.5px; font-weight: 600; color: var(--ink); }
+.starts i { flex: none; font-style: normal; font-weight: 500; font-size: 14px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.starts button:hover b, .starts button:focus-visible b { color: var(--accent); }
+#welcome { position: fixed; inset: 0; z-index: 8; display: grid; overflow-y: auto; background: var(--ground); }
+#welcome[hidden] { display: none; }
+#welcome .sheet { width: min(500px, 100%); margin: auto; padding: calc(var(--safe-top) + 12px) 22px calc(var(--safe-bottom) + 16px); }
+#welcome img { display: block; margin: 0 0 6px -14px; image-rendering: pixelated; }
+#welcome h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+#welcome p { margin: 8px 0 14px; font-size: 16px; line-height: 1.45; text-wrap: pretty; }
+#welcome .sub { margin: 12px 0 0; font-size: 13.5px; color: var(--muted); }
+#fps { font-variant-numeric: tabular-nums; }
+
 /* L'histoire s'ouvre en grand, entre la date et les commandes du temps. */
 #history { top: calc(var(--safe-top) + 58px); left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + var(--controls-h) + 14px); padding: 16px 20px 18px; }
 #history .sub { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
@@ -373,6 +390,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #map-modes button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 14px 0 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: 14.5px; }
 #map-modes button:hover { background: rgba(241, 230, 210, 0.08); }
 #map-modes button[aria-pressed='true'] { background: var(--panel-2); color: var(--accent); }
+#trial { flex: none; display: flex; align-items: center; gap: 10px; max-width: min(330px, calc(100vw - 32px)); min-height: 46px; padding: 7px 14px 7px 11px; text-align: left; font-size: 13.5px; line-height: 1.3; color: var(--muted); }
+#trial[hidden] { display: none; }
+#trial b { display: block; color: var(--ink); font-size: 14.5px; font-weight: 600; }
 #map-btn { flex: none; display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 12px; font-size: 14.5px; font-weight: 500; }
 #map-btn .ic:last-child { color: var(--muted); transition: transform 0.2s; }
 #map-btn[aria-expanded='true'] .ic:last-child { transform: rotate(180deg); }
@@ -398,7 +418,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #map-key .key-regions button > span { display: flex; gap: 2px; }
 #map-key .key-regions .sw { width: 8px; }
 #map-key .key-regions i { font-style: normal; color: var(--muted); }
-body:has(#history:not([hidden]), #chronicle:not([hidden]), #carnet:not([hidden])) #map-tools { display: none; }
+body:has(#history:not([hidden]), #chronicle:not([hidden]), #carnet:not([hidden]), #family:not([hidden])) #map-tools { display: none; }
 /* Trop étroit pour tenir à côté des commandes du temps : on passe au-dessus. */
 @media (max-width: 1500px) {
   #map-tools { bottom: calc(var(--safe-bottom) + var(--controls-h) + 12px); }
@@ -520,11 +540,11 @@ body:has(#history:not([hidden]), #chronicle:not([hidden]), #carnet:not([hidden])
 #inspector .story time { display: block; font-size: 12.5px; color: var(--accent); }
 
 #chronicle h2 { margin-bottom: 10px; }
-#chronicle .filter { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 14px; border-radius: 8px; background: var(--ground); }
-#chronicle .filter button {
+#chronicle .filter, #carnet .filter { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 14px; border-radius: 8px; background: var(--ground); }
+#chronicle .filter button, #carnet .filter button {
   padding: 6px 12px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer;
 }
-#chronicle .filter button[aria-pressed='true'] { background: var(--panel-2); color: var(--accent); }
+#chronicle .filter button[aria-pressed='true'], #carnet .filter button[aria-pressed='true'] { background: var(--panel-2); color: var(--accent); }
 #chronicle ol { list-style: none; margin: 0; padding: 0; font-size: 15px; }
 #chronicle li { display: grid; grid-template-columns: 17px 1fr; gap: 11px; padding: 9px 0; line-height: 1.4; }
 #chronicle li .ic { margin-top: 3px; color: var(--accent); }
@@ -549,6 +569,60 @@ body:has(#history:not([hidden]), #chronicle:not([hidden]), #carnet:not([hidden])
 #carnet li b { font-size: 15px; font-weight: 600; }
 #carnet li:not(.done) b { color: var(--muted); font-weight: 500; }
 #carnet li p { margin: 1px 0 0; color: var(--muted); }
+/* La famille que l'on suit : l'arbre se fait glisser du doigt, les morts y pâlissent. */
+#family { top: calc(var(--safe-top) + 74px); left: 16px; width: 440px; bottom: calc(var(--safe-bottom) + var(--controls-h) + 16px); }
+#family .sub { margin: 4px 0 10px; color: var(--muted); font-size: 14px; }
+#family .row { display: flex; flex-wrap: wrap; gap: 8px; }
+#family .row button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--ink); font: inherit; font-size: 14px; }
+#family .row button[aria-pressed='true'] { background: var(--panel-2); border-color: transparent; color: var(--accent); }
+#family .wood { margin: 14px -18px 0; padding: 12px 18px 4px; max-height: 46vh; overflow: auto; background: #14110d; border-block: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: rgba(241, 230, 210, 0.2) transparent; }
+#family .inner { position: relative; margin: 0 auto; }
+#family .inner > svg { position: absolute; inset: 0; }
+#family .inner > svg path { fill: none; stroke: rgba(241, 230, 210, 0.2); stroke-width: 1.5; }
+#family .inner > svg path.on { stroke: rgba(226, 166, 75, 0.65); }
+#family .kin { position: absolute; width: 94px; height: 98px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; line-height: 1.15; text-align: center; display: grid; justify-items: center; align-content: start; gap: 2px; }
+#family .kin > svg { border-radius: 9px; background: #14110d; }
+#family .kin b { font-weight: 600; background: #14110d; padding: 0 3px; }
+#family .kin span { color: var(--muted); font-size: 12px; background: #14110d; }
+#family .kin.gone { color: var(--muted); }
+#family .kin.gone > svg { filter: grayscale(1) brightness(0.62); }
+#family .kin.head > svg { outline: 2px solid var(--accent); outline-offset: 2px; }
+#family .kin i { position: absolute; top: -5px; display: grid; place-items: center; min-width: 21px; height: 21px; padding: 0 4px; border-radius: 11px; background: var(--panel-2); font-size: 11.5px; font-style: normal; font-variant-numeric: tabular-nums; }
+#family .kin .note { left: 14px; color: var(--accent); }
+#family .kin .more { right: 10px; color: var(--muted); }
+#family h3 { margin: 18px 0 4px; font-size: 15px; font-weight: 600; }
+#family .news { list-style: none; margin: 0; padding: 0; }
+#family .news li { display: grid; grid-template-columns: 22px 1fr; gap: 9px; padding: 7px 0; font-size: 14px; }
+#family .news svg { margin-top: 2px; color: var(--accent); }
+#family .news p { margin: 0; }
+#family .news time { display: block; color: var(--muted); font-size: 12.5px; }
+.controls #family-btn.on svg { color: var(--accent); fill: rgba(226, 166, 75, 0.3); }
+#carnet .trials li { display: block; padding: 0; border-top: 1px solid var(--line); }
+#carnet .look { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: center; width: 100%; min-height: 60px; padding: 9px 0; border: 0; background: none; text-align: left; font-size: 14px; }
+#carnet .look:hover b { color: var(--accent); }
+#carnet .trials li b { display: block; color: var(--ink); font-weight: 600; }
+#carnet .look i { color: var(--muted); font-style: normal; }
+#carnet .trials .sign { border-style: solid; color: var(--muted); }
+#carnet .now .sign { border-color: var(--accent); color: var(--accent); }
+#carnet .trials .sign.m1, #carnet .trials .sign.m2, #carnet .trials .sign.m3 { border: 0; color: #1d1408; }
+#carnet .sign.m1 { background: #c4814e; }
+#carnet .sign.m2 { background: #c3c8cc; }
+#carnet .sign.m3 { background: #efbd4f; }
+.cup { display: inline-flex; color: var(--accent); }
+.cup.m1 { color: #cf8c58; }
+.cup.m2 { color: #cfd4d8; }
+.cup.m3 { color: #f2c052; }
+#carnet .more { padding: 0 0 14px 52px; }
+#carnet .more p { margin: 0 0 8px; color: var(--ink); }
+#carnet .more .hint { color: var(--muted); }
+#carnet .more .line { color: var(--accent); }
+#carnet .tiers { display: flex; flex-wrap: wrap; gap: 4px 16px; font-variant-numeric: tabular-nums; }
+#carnet .tiers > span { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+#carnet .tiers .won { color: var(--ink); }
+#carnet .try, #carnet .quit { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 16px; border-radius: 7px; font-weight: 600; }
+#carnet .try { border: 0; background: var(--accent); color: #1d1408; }
+#carnet .quit { border: 1px solid var(--line); background: none; font-weight: 500; }
+#carnet .where { margin-left: 12px; color: var(--muted); }
 #carnet li .rec { color: var(--accent); font-size: 13px; }
 
 /* --- Les réglages --- */
@@ -585,7 +659,7 @@ body:has(#history:not([hidden]), #chronicle:not([hidden]), #carnet:not([hidden])
 .breath .dots i { height: 14px; border-radius: 2px; background: rgba(168, 211, 223, 0.18); }
 .breath .dots i.on { background: #a8d3df; }
 .breath b { font-variant-numeric: tabular-nums; }
-#powers .cards { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 8px; }
+#powers .cards { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin-top: 8px; }
 #powers .cards button { position: relative; display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 66px; padding: 8px 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); font-size: 13.5px; line-height: 1.15; }
 #powers .cards .ic { color: #a9cc82; }
 #powers .cards .rude .ic { color: #ec8468; }
@@ -601,7 +675,7 @@ body:has(#powers:not([hidden])) #battle { bottom: calc(var(--safe-bottom) + var(
 #tools { display: contents; }
 #menu-btn { display: none !important; }
 #cinema-btn { margin-left: 6px; }
-@media (max-width: 1240px) { .controls #tools .label { display: none; } }
+@media (max-width: 1500px) { .controls #tools .label { display: none; } }
 @media (max-width: 860px) { .controls .label { display: none; } }
 
 /* --- Le cinéma --- */
@@ -676,14 +750,15 @@ body.cinema #caption h2 { font-size: 26px; }
   body:has(.panel:not([hidden]), #powers:not([hidden])) .moment { display: none; }
   .powers-head { grid-template-columns: 1fr 34px; gap: 4px 10px; }
   .powers-head p { grid-row: 2; grid-column: 1 / -1; min-height: 38px; }
-  #powers .cards { grid-template-columns: repeat(4, 1fr); }
+  #powers .cards { grid-template-columns: repeat(5, 1fr); }
+  #powers .cards button { font-size: 12.5px; padding: 8px 2px; }
   body:has(#powers:not([hidden])) #battle { bottom: auto; }
   #caption h2 { font-size: 25px; }
   #caption p { font-size: 15px; }
   body.cinema #caption { top: calc(85vh + 8px); }
   #speeds { margin: 0; }
   #speeds button { min-width: 0; padding: 0 7px; font-size: 14px; }
-  #inspector, #chronicle, #planets, #carnet, #settings {
+  #inspector, #chronicle, #planets, #carnet, #family, #settings {
     top: auto;
     left: 8px;
     right: 8px;
@@ -693,6 +768,8 @@ body.cinema #caption h2 { font-size: 26px; }
     border-radius: 12px;
   }
   #chronicle, #carnet { height: 56vh; }
+  #family { height: 66vh; }
+  #family .wood { max-height: 36vh; }
   #history { top: var(--safe-top); left: 8px; right: 8px; bottom: calc(var(--safe-bottom) + var(--controls-h) + 8px); padding: 12px 14px 16px; }
   #history .tools { gap: 6px; margin: 8px 0 10px; }
   .seg button { padding: 0 8px; font-size: 13px; }
@@ -701,7 +778,8 @@ body.cinema #caption h2 { font-size: 26px; }
   #history .tribe-list .go { width: 42px; }
   #map-tools { left: 8px; right: 8px; flex-direction: row; align-items: flex-end; justify-content: space-between; bottom: calc(var(--safe-bottom) + var(--controls-h) + 8px); }
   #map-tools { flex-direction: column; align-items: flex-start; justify-content: flex-end; }
-  body:has(.panel:not([hidden]), #powers:not([hidden])) #map-tools { display: none; }
+  body:has(.panel:not([hidden]), #powers:not([hidden])) #map-tools,
+  body:not(.cinema):has(.panel:not([hidden]), #powers:not([hidden])) #caption { display: none; }
   #map-btn { min-height: 42px; }
   #map-key { width: auto; max-width: 100%; max-height: 100%; padding: 10px 12px; font-size: 13px; }
   #map-key h2 { font-size: 15px; margin-bottom: 6px; }
@@ -757,3 +835,18 @@ body.cinema #caption h2 { font-size: 26px; }
 
 #inspector .crest-row { display: flex; align-items: center; gap: 8px; }
 #inspector .crest-row svg { flex: none; }
+
+/* --- Le film de la planète : tout l'écran, la carte dessinée dans le canvas, les commandes par-dessus. --- */
+.film-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin: 10px 0 0; padding: 0 16px; border: 0; border-radius: 7px; background: var(--accent); color: #1d1408; font-weight: 600; }
+.film-btn:hover { background: #edb45c; }
+#film { position: fixed; inset: 0; z-index: 20; background: #0b1322; }
+#film[hidden], #film [hidden] { display: none; }
+#film canvas { display: block; width: 100%; height: 100%; }
+#film .close { position: absolute; top: var(--safe-top); right: 14px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: rgba(20, 17, 13, 0.6); color: var(--ink); }
+#film .keys { position: absolute; left: 20px; right: 20px; bottom: var(--safe-bottom); display: flex; align-items: center; gap: 12px; }
+#film .keys button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 48px; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: rgba(27, 23, 18, 0.85); font-weight: 500; white-space: nowrap; }
+#film .keys .main { border: 0; background: var(--ink); color: var(--ground); }
+#film .keys input { flex: 1; min-width: 0; height: 46px; margin: 0; accent-color: var(--accent); }
+#film .note { position: absolute; left: 50%; top: calc(var(--safe-top) + 2px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 130px); margin: 0; padding: 9px 14px; border-radius: 8px; background: var(--panel); font-size: 14px; }
+#film.recording .keys { visibility: hidden; }
+@media (min-width: 721px) { #film .keys { left: 32px; right: 32px; } }

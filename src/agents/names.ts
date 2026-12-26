@@ -23,11 +23,25 @@ export class Language {
   }
 
   word(rng: Rng, min = 2, max = 3): string {
-    const n = min + rng.int(max - min + 1);
-    let w = '';
-    for (let i = 0; i < n; i++) w += this.syllables[rng.int(this.syllables.length)];
+    const parts: string[] = [];
+    for (let n = min + rng.int(max - min + 1); n > 0; n--) parts.push(this.syllables[rng.int(this.syllables.length)]);
+    const w = shorten(parts);
     return w.charAt(0).toUpperCase() + w.slice(1);
   }
+}
+
+/** Au-delà, un nom ne se lit plus d'un coup d'œil et ne tient plus sous un personnage. */
+export const NAME_LENGTH = 8;
+
+/**
+ * Un nom trop long s'use à force d'être dit : il perd sa dernière syllabe, puis ce qui ferme les autres.
+ * « Trachiattrial » devient « Trachiat », « Khaisshoush » devient « Khaishoush » puis « Khaishou ».
+ */
+export function shorten(parts: string[]): string {
+  const kept = [...parts];
+  while (kept.length > 2 && kept.join('').length > NAME_LENGTH) kept.pop();
+  for (let k = 0; k < kept.length && kept.join('').length > NAME_LENGTH; k++) kept[k] = kept[k].replace(/[^aeiou]+$/, '');
+  return kept.join('');
 }
 
 function pick<T>(rng: Rng, from: readonly T[], n: number): T[] {

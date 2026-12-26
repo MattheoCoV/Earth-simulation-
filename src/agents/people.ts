@@ -1,6 +1,6 @@
 import { TRIBE_COLORS } from '../society/colors';
-import { cohesion } from '../society/cohesion';
-import { Job, JOB_NAMES, abandonTrades, dailyTrades, digWell, freshTrades, jobsLine, performRaise, performWork, type Site } from '../society/trades';
+import { cohesion, isVillage } from '../society/cohesion';
+import { Job, JOB_NAMES, abandonTrades, dailyTrades, digWell, freshTrades, grainFor, jobsLine, performRaise, performWork, type Site } from '../society/trades';
 import { seasonalAmplitude, type Climate } from '../climate/climate';
 import { Sun, localHour } from '../climate/sun';
 import { waterways } from '../world/waterways';
@@ -18,6 +18,8 @@ import { chewHerbs, dailyMedicine } from '../mind/medicine';
 import { INVENTION_IDS, type Invention } from '../mind/invention-ids';
 import { AGES, dailyInventions, foundLine, inventHour, inventionVerbs, mourn, nextAge, tribeHas, tribeSkills } from '../mind/inventions';
 import { dailyPrestige, honor, mostRespected } from '../society/prestige';
+import { dailyNicknames } from '../society/nicknames';
+import { hash } from '../core/hash';
 import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
@@ -78,7 +80,7 @@ import { type Sea, seaOf } from '../world/sea';
 import { type Memory, type TieView, dailyDiplomacy, foughtDeath, ties } from '../society/diplomacy';
 import { type Farm, dailyFarms } from '../society/farms';
 import { type Answer, type Hamlet, type Need, type NeedView, ROAM, ROAM_REST, ROAM_TOIL, type Way, dailyNeeds, freshNeeds, leaveHamlets, needsView, pull, roams } from '../society/needs';
-import { AT_VILLAGE, atHome, countryHome, freshCountry, motherAway } from '../society/country';
+import { AT_VILLAGE, atHome, countryHome, freshCountry } from '../society/country';
 import { addHomes } from '../society/homes';
 import { Territory, dailyLand, foreignLand, growLand, passBy } from '../society/territory';
 import { dailySpeech, eloquence, initialWords } from '../society/speech';
@@ -743,6 +745,8 @@ export class People {
   readonly movedAt: Int32Array;
   readonly debt: Float32Array;
   readonly fame: string[] = [];
+  /** Pourquoi on lui a donné un surnom ; le surnom lui-même suit son nom (voir society/nicknames.ts). */
+  readonly byname: string[] = [];
   readonly kills: Uint16Array;
   /** Les petites découvertes de la préhistoire (voir mind/inventions.ts), une conviction 0..1 chacune. */
   readonly know: Record<Invention, Float32Array>;
@@ -1080,12 +1084,40 @@ function takeCover(people: People, i: number, tribe: Tribe, choice: Choice, W: n
  * une grande, par tranches de deux, quatre, puis six heures (mêmes besoins, mêmes gestes, moins d'hésitations).
  * Quand on regarde de près, au ralenti, tout le monde repasse à l'heure par heure.
  */
-const BUSY = 1800;
-function strideFor(p: People): number {
-  if (p.closeUp) return 1;
-  let n = 0;
-  for (const m of p.members) n += m.length;
-  return n < 300 ? 1 : n < 600 ? 2 : n < BUSY ? 4 : 6;
+const BUSY = 1000;
+const strideFor = (p: People, n: number) => (p.closeUp ? 1 : n < 300 ? 1 : n < CROWD ? 2 : n < BUSY ? 4 : 6);
+
+/**
+ * À partir de ce nombre d'habitants sur la planète, un village tranquille vit par journées entières.
+ * Dormir, boire à son puits et manger à sa faim ne demandent alors aucune réflexion : on les règle d'un coup,
+ * et chacun ne décide plus qu'une fois par jour, de ce qu'il fera de sa journée. Les voyageurs, les armées,
+ * les villages assiégés et ceux qui voient le feu vivent toujours heure par heure.
+ */
+const CROWD = 600;
+/** Ce qu'il reste d'une journée pour travailler, une fois dormi, mangé et bu. */
+const DAY_OF_WORK = 11;
+/** Chacun se lève à son heure : la moitié du village n'attend pas l'autre (et le calcul se répartit). */
+const FIRST_UP = 7, LAST_UP = 17;
+const HOURLY = -2, NOT_YET = -1;
+
+/** Pour chaque tribu : qui commence sa journée à cette heure-ci (0 à 9), personne, ou « ici on vit heure par heure ». */
+function morningCalls(p: People, world: World, climate: Climate, tick: number, W: number, attacked: Set<number>): number[] {
+  return p.tribes.map((t) => {
+    if (t.population < 8 || t.besieged >= 0 || t.refuge || t.riot || attacked.has(t.id)) return HOURLY;
+    // Le grenier est vide : chacun cherche de quoi manger, et une journée ne se ressemble plus.
+    if (t.store + t.grain - t.reserved < t.population * 0.5) return HOURLY;
+    // Sans eau sous la main, il faut y aller : personne ne règle sa soif d'un coup.
+    if (!isVillage(t) && !t.carried && climate.water[tileAt(world, t.campX, t.campY)] < WATER_MIN) return HOURLY;
+    const hour = Math.floor(localHour(tick, t.campX, W));
+    return hour >= FIRST_UP && hour < LAST_UP ? hour - FIRST_UP : NOT_YET;
+  });
+}
+
+/** Rien ne le presse, et il est chez lui : sa journée peut se vivre d'un coup. */
+function quietAtHome(p: People, i: number, t: Tribe, W: number): boolean {
+  if (p.army[i] >= 0 || p.joust[i] || p.health[i] <= 0 || p.action[i] === Action.Explore) return false;
+  if (!atHome(p, i, t, W, Math.max(CAMP_RADIUS, t.reach))) return false;
+  return !isApart(t, i) && !(t.outlaws.length && isOutlaw(t, i)) && !(t.hunting && inHunt(t, i)) && !p.homeward.has(i);
 }
 
 /** Une heure de vie pour tous les habitants. */
@@ -1112,41 +1144,57 @@ export function updatePeople(
   updateArmies(people, world, climate, rng, chronicle, tick);
 
   const attacked = underAttack(people, tick);
-  const stride = strideFor(people);
+  let folk = 0;
+  for (const m of people.members) folk += m.length;
+  const stride = strideFor(people, folk);
+  const calls = !people.closeUp && folk >= CROWD ? morningCalls(people, world, climate, tick, W, attacked) : null;
   for (let i = people.firstAlive; i < people.count; i++) {
     if (!people.alive[i]) continue;
-    // Quand le monde est très peuplé, chacun vit plusieurs heures d'un coup, chacun son tour (sauf près d'un incendie).
-    if (stride > 1 && (i + tick) % stride !== 0 && !(fire.active.length && fire.maybeNear(people.x[i], people.y[i]))) continue;
-    const hours = Math.max(1, Math.min(stride, tick - people.livedAt[i]));
-    people.livedAt[i] = tick;
     const tribe = people.tribes[people.tribe[i]];
+    // Quand le monde est très peuplé, chacun vit plusieurs heures d'un coup, chacun son tour (sauf près d'un incendie).
+    let wholeDay = false;
+    if (stride > 1 && !(fire.active.length && fire.maybeNear(people.x[i], people.y[i]))) {
+      const call = calls ? calls[tribe.id] : HOURLY;
+      const turn = (i + tick) % stride === 0, wakes = i % (LAST_UP - FIRST_UP) === call;
+      if (!turn && !wakes) continue;
+      wholeDay = call !== HOURLY && quietAtHome(people, i, tribe, W);
+      if (wholeDay ? !wakes : !turn) continue;
+    }
+    const hours = Math.max(1, Math.min(wholeDay ? TICKS_PER_DAY : stride, tick - people.livedAt[i]));
+    people.livedAt[i] = tick;
+    /** Les heures passées debout, dehors ou à l'ouvrage. */
+    const worked = wholeDay ? DAY_OF_WORK : hours;
     const tile = tileAt(world, people.x[i], people.y[i]);
     const act = people.action[i] as Action;
     const cosHour = sun.cosHour(tile % W);
-    const night = sun.nightAt((tile / W) | 0, cosHour);
+    const night = !wholeDay && sun.nightAt((tile / W) | 0, cosHour);
     // Écart de température entre le jour et la nuit (le plus froid vers 3 h du matin, heure locale).
     const daily = sun.dailyChill(tile % W);
 
     // --- Corps ---
     people.age[i] += hours / TICKS_PER_YEAR;
+    // (Ce que coûte une fièvre se compte avant : sinon toute une journée de faim pèserait d'un coup sur les tout-petits.)
+    const fever = people.sick[i] > 0 ? feverRisk(people, i) : 0;
     people.hunger[i] = Math.min(1, people.hunger[i] + HUNGER_PER_HOUR * hours);
+    const dry = people.thirst[i];
     // Des pots pleins d'eau au camp : on a moins vite soif.
     people.thirst[i] = Math.min(1, people.thirst[i] + THIRST_PER_HOUR * hours * (tribeHas(tribe, 'pottery') ? 0.8 : 1) * (act === Action.GoCamp && people.post[i] !== AT_VILLAGE ? WATERSKIN : 1));
-    if (act === Action.Sleep) people.fatigue[i] = Math.max(0, people.fatigue[i] - REST_PER_HOUR * hours);
+    if (wholeDay) people.fatigue[i] = 0.25;
+    else if (act === Action.Sleep) people.fatigue[i] = Math.max(0, people.fatigue[i] - REST_PER_HOUR * hours);
     else people.fatigue[i] = Math.min(1, people.fatigue[i] + FATIGUE_PER_HOUR * hours * (act === Action.Idle ? 0.4 : 1));
 
     // Envie de compagnie : monte quand on est seul, d'autant plus qu'on est sociable.
-    const company = countNear(people, i, NEAR, 4);
+    const company = wholeDay ? 4 : countNear(people, i, NEAR, 4);
     if (company === 0) people.loneliness[i] = Math.min(1, people.loneliness[i] + (0.01 + 0.04 * people.sociability[i]) * hours);
     else people.loneliness[i] = Math.max(0, people.loneliness[i] - 0.08 * hours * company * (tribeHas(tribe, 'music') ? 1.5 : 1)); // les chants rapprochent
     // Envie de nouveauté : monte avec la curiosité, retombe en explorant.
     if (act === Action.Explore) people.boredom[i] = Math.max(0, people.boredom[i] - 0.05 * hours);
-    else if (!night) people.boredom[i] = Math.min(1, people.boredom[i] + (0.004 + 0.02 * people.curiosity[i]) * hours);
+    else if (!night) people.boredom[i] = Math.min(1, people.boredom[i] + (0.004 + 0.02 * people.curiosity[i]) * worked);
 
     // Température ressentie : la forêt protège du vent, dormir serrés au camp réchauffe.
     let felt = climate.temperature[tile] + daily;
     if (world.wood[tile] > 150) felt += 3;
-    if (act === Action.Sleep || act === Action.Shelter) felt += (company >= 2 ? 6 : 2) + shelterWarmth(people, i, tribe, W);
+    if (!wholeDay && (act === Action.Sleep || act === Action.Shelter)) felt += (company >= 2 ? 6 : 2) + shelterWarmth(people, i, tribe, W);
     felt += clothesWarmth(people, i);
     if (climate.snow[tile] > 0.3) felt -= 3;
     // Près des flammes ou des braises, il fait chaud.
@@ -1162,18 +1210,21 @@ export function updatePeople(
       if (rng.chance(climate.rain[tile] * 0.15 * hours)) people.torch[i] = 0;
       if (people.torch[i] < 0) people.torch[i] = 0;
     }
-    people.cold[i] = clamp01((12 - felt) / 30);
+    // La nuit, serrés sous un toit : c'est là qu'un mauvais hiver tue.
+    const bed = wholeDay ? felt - 2 * daily + 6 + shelterWarmth(people, i, tribe, W) : felt;
+    people.cold[i] = clamp01((12 - (felt + bed) / 2) / 30);
     // Là où l'on chasse et cueille, on se sent chez soi.
-    if (people.age[i] >= 12 && !night && people.army[i] < 0) passBy(people, land, tribe, tile, hours);
+    if (people.age[i] >= 12 && !night && people.army[i] < 0) passBy(people, land, tribe, tile, worked);
     hourlyClothes(people, i, tribe, rng, chronicle, tick, hours);
 
     let h = people.health[i];
     if (people.hunger[i] >= 1) h -= 0.003 * hours; // ~2 semaines sans manger
-    if (people.thirst[i] >= 1) h -= 0.02 * hours;
-    if (felt < 0) h -= -felt * 0.0012 * hours;
+    if (people.thirst[i] >= 1) h -= 0.02 * (wholeDay ? Math.max(1, hours - (1 - dry) / THIRST_PER_HOUR) : hours); // seulement depuis que la gorge est sèche
+    if (felt < 0) h -= -felt * 0.0012 * worked;
+    if (wholeDay && bed < 0) h += bed * 0.0012 * (TICKS_PER_DAY - DAY_OF_WORK);
     if (people.hunger[i] < 0.7 && people.thirst[i] < 0.7 && felt > 4 && people.sick[i] <= 0) h += 0.004 * hours;
     // La fièvre affaiblit, surtout les tout-petits, les vieux et ceux qui ont faim ou froid.
-    if (people.sick[i] > 0) h -= 0.0025 * hours * feverRisk(people, i) * cure(tribe);
+    if (people.sick[i] > 0) h -= 0.0025 * hours * fever * cure(tribe);
     // Pris dans les flammes : on se brûle (on survit si on en sort vite).
     const burning = wildHeat > 0 ? fire.flame[tile] : 0;
     if (burning > 0.15) {
@@ -1231,14 +1282,19 @@ export function updatePeople(
         people.hunger[i] = Math.max(0, people.hunger[i] - 0.03 * hours);
         people.thirst[i] = Math.max(0, people.thirst[i] - 0.05 * hours);
         people.hunger[mother] = Math.min(1, people.hunger[mother] + 0.006 * hours);
-      } else if (motherAway(people, i, W) && atHome(people, i, tribe, W)) {
-        // Sa mère est loin : ceux qui restent le gardent, et il mange ce qu'il y a au village.
+      } else if (atHome(people, i, tribe, W, Math.max(CAMP_RADIUS, tribe.reach))) {
+        // Sa mère n'est pas à côté, à l'autre bout de la ville ou partie au loin : une voisine le garde, et il mange ce qu'il y a au village.
         const meal = MEAL * hours, meat = tribe.store >= meal;
         if (meat || tribe.grain - tribe.reserved >= meal) {
           tribe[meat ? 'store' : 'grain'] -= meal;
           people.hunger[i] = Math.max(0, people.hunger[i] - 0.03 * hours);
         }
         people.thirst[i] = Math.max(0, people.thirst[i] - 0.05 * hours);
+      }
+      if (wholeDay) {
+        // Sa journée, c'est celle de sa mère, ou celle de la voisine qui le garde.
+        toddle(people, i, tribe, mother, W);
+        continue;
       }
     }
 
@@ -1272,6 +1328,8 @@ export function updatePeople(
 
     // Tout juste sorti d'une bataille, on court chez soi sans penser à autre chose.
     if (people.homeward.has(i)) continue;
+
+    if (wholeDay) dailyRound(people, i, tribe, world, climate, fire, rng, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
 
     // --- Perception et mémoire ---
     if (act !== Action.Sleep && (act === Action.Explore || hours > 1 || (i + tick) % 3 === 0)) perceive(people, i, world, climate, tile, day);
@@ -1307,7 +1365,9 @@ export function updatePeople(
     const step = () => walk(people, i, world, W, H);
     // Un dormeur ne fait rien d'autre que dormir.
     if (people.action[i] === Action.Sleep) continue;
-    for (let q = 0; q < hours; q++) {
+    // D'une journée entière, les mêmes gestes se suivent : ce qu'ils apprennent se compte en une fois.
+    let same = 0, doing = -1;
+    for (let q = 0; q < worked; q++) {
       // Boire ou manger prend une heure, un trajet s'arrête à l'arrivée : ensuite, on passe à autre chose.
       const here = q > 0 ? tileAt(world, people.x[i], people.y[i]) : tile;
       if (q > 0 && (BRIEF.has(people.action[i]) || (WALKING.has(people.action[i]) && arrivedAt(people, i)))) think(here);
@@ -1332,7 +1392,13 @@ export function updatePeople(
         else if (people.action[i] === Action.Tend) performTend(people, i, tribe, rng);
         else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, here, chronicle, tick, step);
         else perform(people, i, people.action[i] as Action, world, climate, fire, rng, here, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
-      inventHour(people, i, people.action[i] as Action, tribe, world, climate, here, rng, chronicle, tick);
+      if (!wholeDay) inventHour(people, i, people.action[i] as Action, tribe, world, climate, here, rng, chronicle, tick);
+      else {
+        if (doing !== people.action[i] && same) (inventHour(people, i, doing as Action, tribe, world, climate, here, rng, chronicle, tick, same), (same = 0));
+        doing = people.action[i];
+        same++;
+        if (q === worked - 1) inventHour(people, i, doing as Action, tribe, world, climate, here, rng, chronicle, tick, same);
+      }
       // En mangeant au camp ce qu'on a cueilli, on jette des graines par terre.
       if ((people.action[i] === Action.EatProvisions || people.action[i] === Action.TakeStore) && dist(people.x[i], people.y[i], tribe.campX, tribe.campY, W) < CAMP_RADIUS)
         dropSeeds(tribe, world, tileAt(world, tribe.campX, tribe.campY));
@@ -1350,6 +1416,7 @@ export function updatePeople(
     dailyPlague(people, world, rng, chronicle, tick, Math.floor(day));
     dailyMedicine(people, chronicle, tick, W);
     dailyPrestige(people, chronicle, tick);
+    dailyNicknames(people, chronicle, tick, Math.floor(day));
     dailyTools(people, chronicle, tick);
     dailyInventions(people, chronicle, tick);
     dailyCraft(people, world, climate, rng, chronicle, tick);
@@ -1420,6 +1487,50 @@ export function updatePeople(
     // Une fois par jour, à midi chez elle, chaque tribu décide si elle déplace son camp.
     if (local === 12) maybeMoveCamp(people, tribe, world, climate, chronicle, tick, Math.floor(day));
   }
+}
+
+/** Un petit passe sa journée près de sa mère si elle est au village, sinon entre les maisons. */
+function toddle(p: People, i: number, t: Tribe, mother: number, W: number): void {
+  const far = Math.max(CAMP_RADIUS, t.reach), withHer = p.army[mother] < 0 && p.tribe[mother] === t.id && atHome(p, mother, t, W, far);
+  const a = hash(i, 71) * Math.PI * 2, r = 0.03 + 0.05 * hash(i, 73);
+  if (withHer) {
+    p.x[i] = (p.x[mother] + Math.cos(a) * r + W) % W;
+    p.y[i] = p.y[mother] + Math.sin(a) * r;
+  }
+  p.targetX[i] = p.x[i];
+  p.targetY[i] = p.y[i];
+  p.action[i] = Action.Idle;
+  p.reason[i] = withHer ? 'joue près de sa mère' : 'sa mère est loin, une voisine le garde';
+}
+
+/** Une nuit chez soi, de l'eau et des repas : ce que l'on fait chaque jour sans y réfléchir. S'il manque de quoi, la soif et la faim restent, et l'on y pensera. */
+function dailyRound(p: People, i: number, t: Tribe, world: World, climate: Climate, fire: Fire, rng: Rng, W: number, H: number, byCampFire: boolean, chronicle: Chronicle, tick: number): void {
+  const country = countryHome(p, i, t, tick / TICKS_PER_DAY), homeX = country ? country.x : t.campX, homeY = country ? country.y : t.campY;
+  if (dist(p.x[i], p.y[i], homeX, homeY, W) > CAMP_RADIUS * 0.9) {
+    const a = rng.next() * Math.PI * 2, r = 0.15 * Math.sqrt(rng.next());
+    p.x[i] = p.targetX[i] = (homeX + Math.cos(a) * r + W) % W;
+    p.y[i] = p.targetY[i] = Math.min(H - 0.01, Math.max(0, homeY + Math.sin(a) * r));
+  }
+  const home = tileAt(world, homeX, homeY);
+  // L'eau du village, sinon la rivière que l'on connaît, si l'on en revient dans la journée.
+  if (climate.water[home] >= WATER_MIN || atWell(p, i, W) || t.carried) {
+    perform(p, i, Action.Drink, world, climate, fire, rng, home, W, H, byCampFire, chronicle, tick);
+    p.thirst[i] = Math.min(p.thirst[i], 0.15);
+  } else if (p.knowsWater[i] && dist(homeX, homeY, p.waterX[i], p.waterY[i], W) < 0.6) {
+    const river = tileAt(world, p.waterX[i], p.waterY[i]);
+    if (climate.water[river] >= WATER_MIN) {
+      perform(p, i, Action.Drink, world, climate, fire, rng, river, W, H, byCampFire, chronicle, tick);
+      p.thirst[i] = Math.min(p.thirst[i], 0.2);
+    }
+  }
+  const outside = climate.plants[home] * (world.plants[home] / 255) + climate.game[home];
+  const lean = outside < 0.2 || climate.temperature[home] < 4 || p.job[i] !== Job.None || !(t.fireFirsts & FireFirst.Dried);
+  for (let meal = 0; meal < 4 && p.hunger[i] > 0.12; meal++) {
+    if ((lean || p.hunger[i] > 0.75) && t.store + grainFor(p, t, i) > 0.05) performTakeStore(p, i, t, byCampFire);
+    else if (p.provisions[i] > 0.05) perform(p, i, Action.EatProvisions, world, climate, fire, rng, home, W, H, byCampFire, chronicle, tick);
+    else break;
+  }
+  if (!country) dropSeeds(t, world, home);
 }
 
 let sharedSun: Sun | null = null;
@@ -1836,6 +1947,8 @@ function walk(people: People, i: number, world: World, W: number, H: number) {
   const small = people.age[i] < 6 && people.mother[i] >= 0;
   const onRoad = people.post[i] !== AT_VILLAGE && d > (small ? 0.05 : 0.3) && (small || people.action[i] === Action.GoCamp || people.action[i] === Action.GoDrink);
   let road = onRoad ? (small || people.tribes[people.tribe[i]].refuge ? 5 : 3) : 1;
+  // Hors du village aussi : un petit que sa mère distance est porté jusqu'à elle, ou ramené à la maison.
+  if (small && (people.action[i] === Action.Socialize || people.action[i] === Action.GoCamp) && d > 0.05) road = Math.max(road, 5);
   // Un village est dessiné bien plus grand que nature : on le traverse, avec ses champs, en deux ou trois heures. Compté pour ceux qui vont planter, et pour rentrer.
   const own = people.tribes[people.tribe[i]], back = (people.action[i] === Action.GoCamp || people.action[i] === Action.GoDrink) && d > 0.3 && own.planting > 0;
   if (people.action[i] === Action.Plant || (back && dist(people.x[i], people.y[i], own.campX, own.campY, W) < own.reach + 1.2)) road = Math.max(road, ACROSS);
@@ -1970,6 +2083,8 @@ export interface PeopleView {
   knows: string[];
   /** Ce pour quoi on connaît chacun (« grand chasseur », « a fait naître le feu »…), ou ''. */
   fame: string[];
+  /** D'où vient son surnom, ou ''. */
+  byname: string[];
   /** Son métier (« potier »), ou '' s'il n'en a pas ; captif, endetté… ou ''. */
   job: string[];
   status: string[];
@@ -2166,6 +2281,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     family: [],
     knows: [],
     fame: [],
+    byname: [],
     job: [],
     status: [],
     bound: new Uint8Array(n),
@@ -2365,6 +2481,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.family.push(full ? familyLine(p, i, children) : '');
     v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
     v.fame.push(full ? p.fame[i] ?? '' : '');
+    v.byname.push(full ? p.byname[i] ?? '' : '');
     v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
     v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
     v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : !p.status[i] && (isPenitent(p, p.tribes[p.tribe[i]], i) || isLeper(p.tribes[p.tribe[i]], i)) ? PENITENT_LOOK : p.status[i];

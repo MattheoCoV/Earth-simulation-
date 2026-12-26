@@ -112,8 +112,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
       if (p.action[mother] === Action.Flee && p.age[i] < 3) add(1.6, Action.Flee, 'sa mère l’emporte loin du feu', [p.x[mother], p.y[mother]]);
       else if (ctx.fire.flame[tile] > 0.15) add(1.5, Action.Flee, 'a peur du feu, se sauve', seen.safe);
     }
-    if (p.action[mother] === Action.Sleep || (night && atCamp)) add(0.9, Action.Sleep, 'dort contre sa mère');
     const d = dist(x, y, p.x[mother], p.y[mother], W);
+    // Il ne s'endort que tout près d'elle : sinon, on le lui porte d'abord.
+    if (d < NEAR && (p.action[mother] === Action.Sleep || (night && atCamp))) add(0.9, Action.Sleep, 'dort contre sa mère');
     if (d > 0.08) add(0.8, Action.Socialize, `suit sa mère, ${p.names[mother]}`, [p.x[mother], p.y[mother]]);
     add(0.3, Action.Idle, `joue près de sa mère`);
     return pick(options, rng, current, arrived);

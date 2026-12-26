@@ -39,10 +39,11 @@ function crowd(closeUp: boolean) {
 }
 
 describe('un monde très peuplé', () => {
-  it('vivre par tranches de quatre heures ne change ni l’âge, ni la faim, ni la soif', () => {
+  it('vivre par tranches de quelques heures, ou d’une journée, ne change ni l’âge, ni la faim, ni la soif', () => {
     const slow = crowd(true), fast = crowd(false);
     expect(fast.older).toBeCloseTo(20 / 360, 2);
-    expect(slow.older).toBeCloseTo(fast.older, 3);
+    // Qui vit par journées entières n'a jamais plus d'un jour de retard.
+    expect(Math.abs(slow.older - fast.older)).toBeLessThan(1 / 360);
     expect(Math.abs(fast.starved - slow.starved)).toBeLessThan(4);
     expect(Math.abs(fast.hunger - slow.hunger)).toBeLessThan(0.1);
     expect(Math.abs(fast.thirst - slow.thirst)).toBeLessThan(0.1);

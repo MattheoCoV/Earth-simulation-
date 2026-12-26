@@ -12,15 +12,21 @@ interface Tribe {
   skills: unknown[];
 }
 
-interface Sample {
+export interface Sample {
   tick: number;
   pops: number[];
   land: number[];
   skills: number[];
 }
+export interface Mark {
+  tick: number;
+  kind: number;
+  text: string;
+  tribe: number;
+}
 
 /** Les repères posés sous les courbes : ce qui a pu faire monter ou baisser une population. */
-const MARKS: { re: RegExp; icon: string; label: string }[] = [
+export const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /grande sécheresse frappe/, icon: 'thermometer-sun', label: 'Sécheresse' },
   { re: /hiver terrible s'abat/, icon: 'thermometer-snowflake', label: 'Hiver terrible' },
   { re: /fièvre se déclare|fièvre gagne/, icon: 'biohazard', label: 'Fièvre' },
@@ -47,7 +53,25 @@ const MEASURES: { id: Measure; label: string; unit: string }[] = [
 ];
 const RANGES = [0, 50, 10];
 
-const SAMPLE_DAYS = 30;
+export const SAMPLE_DAYS = 30;
+
+/** Un point de chaque courbe. */
+export const sampleOf = (tick: number, tribes: Pick<Tribe, 'population' | 'land' | 'skills'>[]): Sample => ({
+  tick,
+  pops: tribes.map((t) => t.population),
+  land: tribes.map((t) => t.land),
+  skills: tribes.map((t) => t.skills.length),
+});
+
+/** Les repères que ces nouvelles laissent sous les courbes. */
+export const marksOf = (events: ChronicleEvent[]): Mark[] =>
+  events.flatMap((e) => {
+    const kind = MARKS.findIndex((m) => m.re.test(e.text));
+    return kind >= 0 ? [{ tick: e.tick, kind, text: e.text, tribe: e.tribe }] : [];
+  });
+
+/** Les courbes et les repères, tels qu'on les range avec la planète. */
+export const packPast = (samples: Sample[], marks: Mark[]) => ({ samples, marks: marks.map((m) => ({ ...m, kind: MARKS[m.kind].label })) });
 /** Au-delà, une vue d'ensemble n'est plus lisible : les autres tribus passent en gris. */
 export const COLORED = 8;
 /** Au plus un dessin par seconde : en ×20, il arrive plusieurs points par seconde. */
@@ -84,7 +108,7 @@ export function spread(ys: number[], gap: number, min: number, max: number): num
  */
 export class HistoryView {
   private samples: Sample[] = [];
-  private marks: { tick: number; kind: number; text: string; tribe: number }[] = [];
+  private marks: Mark[] = [];
   private tribes: Tribe[] = [];
   private lastSample = -1;
   private caption = '';
@@ -97,6 +121,8 @@ export class HistoryView {
   private drawnAt = 0;
   /** Les repères affichés, regroupés (indices dans marks). */
   private groups: number[][] = [];
+  /** Voir toute l'histoire en une minute (voir film.ts). */
+  onFilm: (() => void) | null = null;
   /** Aller voir une tribu sur la carte. */
   onPick: ((tribe: number) => void) | null = null;
 
@@ -135,7 +161,7 @@ export class HistoryView {
 
   /** Les courbes et les repères, pour les retrouver plus tard. */
   pack(): unknown {
-    return { samples: this.samples, marks: this.marks.map((m) => ({ ...m, kind: MARKS[m.kind].label })) };
+    return packPast(this.samples, this.marks);
   }
 
   restore(saved: unknown): void {
@@ -148,18 +174,18 @@ export class HistoryView {
     if (!this.panel.hidden) this.render();
   }
 
+  /** Ce qui s'est passé de grand depuis le début, pour le film. */
+  get moments(): Mark[] {
+    return this.marks;
+  }
+
   /** Un nouvel état de la simulation : un point par mois de jeu. */
   record(tick: number, tribes: Tribe[]): void {
     this.tribes = tribes;
     const bucket = Math.floor(tick / (SAMPLE_DAYS * TICKS_PER_DAY));
     if (bucket === this.lastSample) return;
     this.lastSample = bucket;
-    this.samples.push({
-      tick,
-      pops: tribes.map((t) => t.population),
-      land: tribes.map((t) => t.land),
-      skills: tribes.map((t) => t.skills.length),
-    });
+    this.samples.push(sampleOf(tick, tribes));
     this.stale = true;
   }
 
@@ -183,10 +209,7 @@ export class HistoryView {
   }
 
   addEvents(events: ChronicleEvent[]): void {
-    for (const e of events) {
-      const kind = MARKS.findIndex((m) => m.re.test(e.text));
-      if (kind >= 0) this.marks.push({ tick: e.tick, kind, text: e.text, tribe: e.tribe });
-    }
+    this.marks.push(...marksOf(events));
   }
 
   private click(e: MouseEvent): void {
@@ -205,6 +228,7 @@ export class HistoryView {
       this.render();
       return;
     }
+    if (t.closest('.film-btn')) return this.onFilm?.();
     const go = t.closest<HTMLElement>('[data-go]');
     if (go) {
       this.panel.hidden = true;
@@ -292,7 +316,7 @@ export class HistoryView {
     const listScroll = this.panel.querySelector('.tribe-list')?.scrollTop ?? 0;
     const seg = (key: string, label: string, items: [string, string, boolean][]) =>
       `<div class="seg" role="group" aria-label="${label}">${items.map(([v, l, on]) => `<button data-set="${key}:${v}" aria-pressed="${on}">${l}</button>`).join('')}</div>`;
-    const head = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Histoire</h2>
+    const head = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Histoire</h2><button class="film-btn">${icon('film', 18)}Voir le film de la planète</button>
       <div class="tools">
         ${seg('measure', 'Quoi montrer', MEASURES.map((m) => [m.id, m.label, m.id === this.measure]))}
         ${seg('grid', 'Présentation', [['0', 'Ensemble', !this.grid], ['1', 'Une par une', this.grid]])}

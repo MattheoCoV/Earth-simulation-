@@ -54,6 +54,9 @@ export const DEEDS: DeedDef[] = [
   { id: 'cent', group: 'vivre', title: 'Deux cents', hint: 'La planète compte 200 habitants.', icon: 'users', test: people(200) },
   { id: 'mille', group: 'vivre', title: 'Mille voix', hint: 'La planète compte 1 000 habitants.', icon: 'users', test: people(1000) },
 
+  { id: 'glace', group: 'vivre', title: 'Un été sans été', hint: 'Un âge de glace commence.', icon: 'mountain-snow', test: (s) => (s.ice && s.ice.told > 0 ? -1 : null) },
+  { id: 'degel', group: 'vivre', title: 'Ils l’ont traversé', hint: 'Un peuple voit le début et la fin d’un âge de glace.', icon: 'droplet', test: (s) => (s.ice?.over ? (alive(s.people).find((t) => s.ice!.folk.includes(t.id))?.id ?? null) : null) },
+
   { id: 'outil', group: 'savoir', title: 'L’éclat qui coupe', hint: 'On taille la première pierre.', icon: 'pickaxe', test: first('Tool') },
   { id: 'musique', group: 'savoir', title: 'Une flûte dans la nuit', hint: 'On joue de la musique.', icon: 'music', test: found('music') },
   { id: 'peinture', group: 'savoir', title: 'Mains sur la paroi', hint: 'On peint avec de l’ocre.', icon: 'palette', test: found('ochre') },

@@ -6,6 +6,7 @@ import { Gear, facingOf } from '../society/war';
 import { bodyColor } from '../render/civic';
 import { MONK_LOOK } from '../society/bondage';
 import type { Armies3D } from './armies3d';
+import { RED_HAIR, redHaired } from '../render/looks';
 
 /** Taille d'un adulte, en cases (comme sur la carte 2D). */
 export const PERSON_HEIGHT = 0.05;
@@ -285,7 +286,7 @@ export class People3D {
       if (roll) Hf.multiply(R.makeRotationX(roll));
 
       const skin = SKIN[Math.floor(hash(v.tribe[k] * 7 + 1, 2) * 3 + hash(id, 1) * 2.99) % SKIN.length];
-      const hair = age > 30 && hash(id, 4) < (age - 30) / 12 ? ([176, 172, 166] as const) : HAIR[Math.floor(hash(id, 6) * HAIR.length)];
+      const hair = age > 30 && hash(id, 4) < (age - 30) / 12 ? ([176, 172, 166] as const) : redHaired(id) ? RED_HAIR : HAIR[Math.floor(hash(id, 6) * HAIR.length)];
       if (v.bound[k] >= MONK_LOOK) this.skirt.add(Hf, tc[0] * 0.92, tc[1] * 0.92, tc[2] * 0.92);
       else this.skirt.add(Hf, 96 + tc[0] * 0.3, 70 + tc[1] * 0.3, 44 + tc[2] * 0.3);
       for (const side of [-1, 1]) {

@@ -5,26 +5,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#14110d" />
     <title>Earth simulation</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="64x64" href="./icones/icone-64.png" />
+    <link rel="apple-touch-icon" href="./icones/icone-180.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Earth sim" />
   </head>
   <body>
     <div id="view3d"></div>
     <canvas id="view"></canvas>
     <div id="loading">Création du monde…</div>
+    <section id="welcome" aria-label="Par où commencer" hidden></section>
     <header class="top">
       <div class="when">
         <div id="date" title="Date et heure du lieu au centre de l’écran">An 1 · Printemps, jour 1 · 00h</div>
         <div id="year" aria-hidden="true"><i></i></div>
-        <div id="info"><span id="info-text"></span><button id="north-btn" class="link-btn" hidden></button></div>
+        <div id="info"><span id="info-text"></span><span id="fps" hidden></span><button id="north-btn" class="link-btn" hidden></button></div>
       </div>
       <nav id="tribes" aria-label="Tribus"></nav>
     </header>
     <section id="map-tools" aria-label="Cartes">
+      <button id="trial" title="Le défi en cours" hidden></button>
       <div id="map-key" hidden></div>
       <div id="map-modes" role="group" aria-label="Choisir la carte" hidden></div>
       <button id="map-btn" aria-expanded="false" aria-controls="map-modes"></button>
     </section>
     <aside id="chronicle" class="panel" hidden></aside>
     <aside id="carnet" class="panel" hidden></aside>
+    <aside id="family" class="panel" hidden></aside>
     <aside id="history" class="panel" hidden></aside>
     <aside id="planets" class="panel" hidden></aside>
     <aside id="settings" class="panel" hidden></aside>
@@ -42,12 +50,15 @@
         <button id="next-moment" class="tool" aria-label="Jusqu'au prochain grand moment"></button>
         <button id="chronicle-btn" class="tool" aria-label="Chronique"></button>
         <button id="carnet-btn" class="tool" aria-label="Carnet"></button>
+        <button id="family-btn" class="tool" aria-label="Famille"></button>
         <button id="history-btn" class="tool" aria-label="Histoire"></button>
         <button id="new-world" class="tool" aria-label="Planètes"></button>
+        <button id="sound-btn" class="tool" aria-label="Son"></button>
         <button id="settings-btn" class="tool" aria-label="Réglages"></button>
       </div>
     </nav>
     <div id="caption" hidden><p class="d"></p><h2></h2><p class="l"></p></div>
+    <section id="film" aria-label="Le film de la planète" hidden></section>
     <button id="cinema-exit" hidden>Quitter le cinéma</button>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -23,6 +23,11 @@ export class MapView {
     this.worldW = worldW;
   }
 
+  /** Le terrain vu du ciel, quatre pixels par case (pour le film de la planète). */
+  get terrain(): HTMLCanvasElement | null {
+    return this.image;
+  }
+
   /**
    * Calque des saisons, une case = un pixel, posé par-dessus le terrain :
    * neige, banquise, végétation jaunie par le froid ou la sécheresse.
