@@ -2,7 +2,7 @@ import { firepower } from '../modern/army';
 import { dread, talksFirst } from '../modern/warfare';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import { exchangeCaptives, isCaptive } from './bondage';
-import { head, title, will } from './polity';
+import { head, leaderWords, title, will } from './polity';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
@@ -172,7 +172,7 @@ export function covet(B: Tribe, A: Tribe): number {
 
 /** « le chef Tolwan, très téméraire, » */
 function chiefWords(p: People, chief: number, trait: string): string {
-  return `${p.sex[chief] ? 'le chef' : 'la cheffe'} ${p.names[chief]}${trait ? `, ${trait},` : ''}`;
+  return `${leaderWords(p, p.tribes[p.tribe[chief]], chief)}${trait ? `, ${trait},` : ''}`;
 }
 
 /** Le trait du chef qui pèse dans cette décision, tel qu'il est vraiment (ou son trait le plus marqué). */

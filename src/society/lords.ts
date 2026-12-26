@@ -1,3 +1,4 @@
+import { bygone, openTown } from '../modern/state';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -109,7 +110,7 @@ export function dailyLords(p: People, rng: Rng, chronicle: Chronicle, tick: numb
     if (L && t.bond === 'serment') homage(p, t, L, rng, chronicle, tick);
     if (!L) cousins(p, t, rng, chronicle, tick);
     if (L && t.bond === 'alliance') vote(p, t, L, rng, chronicle, tick);
-    if (t.rule === 'chef') wedding(p, t, rng, chronicle, tick);
+    if (t.rule === 'chef' && !openTown(t)) wedding(p, t, rng, chronicle, tick);
     kingdom(p, t, chronicle, tick);
   }
 }
@@ -119,8 +120,8 @@ const reigns = (t: Tribe) => canRule(t) && t.rule === 'chef' && (t.kingdom || t.
 
 /** Un village soumis est confié à quelqu'un de la famille : c'est la façon de gouverner de ceux qui n'écrivent pas. */
 function grant(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
-  // Avec des scribes, on préfère un gouverneur que l'on peut rappeler (voir realm.ts) ; pas toujours.
-  if (!reigns(L) || V.chartered || tick - V.bondSince < 2 * YEAR || !rng.chance(L.city && scribes(p, L) ? 0.012 : 0.05)) return;
+  // Avec des scribes, on préfère un gouverneur que l'on peut rappeler (voir realm.ts) ; pas toujours. Au temps des gazettes, on ne donne plus un pays à son frère.
+  if (bygone(L) || !reigns(L) || V.chartered || tick - V.bondSince < 2 * YEAR || !rng.chance(L.city && scribes(p, L) ? 0.012 : 0.05)) return;
   const king = leaderOf(p, L);
   if (king < 0) return;
   let best = -1, bestScore = 0;
@@ -145,6 +146,7 @@ function grant(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, ti
 
 /** Un serment qui dure passe aux enfants : le chef protégé reçoit sa propre terre des mains de l'autre, et la gardera. */
 function homage(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
+  if (bygone(L)) return;
   if (V.rule !== 'chef' || L.rule !== 'chef' || V.chartered || !canRule(L) || tick - V.bondSince < HOMAGE * YEAR || V.strain > 0.4 || !rng.chance(0.03)) return;
   const lord = leaderOf(p, V), king = leaderOf(p, L);
   if (lord < 0 || king < 0) return;

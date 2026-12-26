@@ -98,6 +98,21 @@ export function modernTitle(rule: Rule, male: boolean, regime: string, rank: Ran
   return rank === 'royaume' || regime === 'constitution' || regime === 'absolue' ? (male ? 'roi' : 'reine') : male ? 'souverain' : 'souveraine';
 }
 
+/** « maréchale », « président », « empereur » : le mot du moment pour cette personne-là, dans une ville moderne. */
+const wordNow = (p: People, t: Tribe, c: number) => modernTitle(t.rule, p.sex[c] === 1, t.empire ? 'empire' : useOf(t, 'radio') > 0.2 ? 'dictature' : '', t.rank);
+/** « le chef Oum », « la présidente Oum » : une personne, quel que soit le régime. */
+export function leaderWords(p: People, t: Tribe, c: number): string {
+  if (!bygone(t)) return `${p.sex[c] ? 'le chef' : 'la cheffe'} ${p.names[c]}`;
+  const now = wordNow(p, t, c);
+  return `${/^[aeiou]/.test(now) ? 'l’' : p.sex[c] ? 'le ' : 'la '}${now} ${p.names[c]}`;
+}
+/** « son chef », « sa présidente ». */
+export function itsLeader(p: People, t: Tribe, c: number): string {
+  if (!bygone(t)) return p.sex[c] ? 'son chef' : 'sa cheffe';
+  const now = wordNow(p, t, c);
+  return `${p.sex[c] || /^[aeiou]/.test(now) ? 'son' : 'sa'} ${now}`;
+}
+
 /** « le chef Oum de la tribu Bral », « le conseil de Brolgat », « l'assemblée de Brolgat ». */
 export function head(p: People, t: Tribe, place = true): string {
   const c = leaderOf(p, t);
@@ -105,7 +120,7 @@ export function head(p: People, t: Tribe, place = true): string {
   if (t.rule === 'conseil') return `le conseil${of}`;
   if (t.rule === 'citoyens') return bygone(t) ? `le gouvernement${of}` : `l'assemblée${of}`;
   // Celui qui gouverne pour un enfant n'est ni roi ni duc (voir throne.ts).
-  const now = bygone(t) && c >= 0 ? modernTitle(t.rule, p.sex[c] === 1, t.empire ? 'empire' : useOf(t, 'radio') > 0.2 ? 'dictature' : '', t.rank) : '';
+  const now = bygone(t) && c >= 0 ? wordNow(p, t, c) : '';
   if (now) return `${/^[aeiou]/.test(now) ? 'l’' : p.sex[c] ? 'le ' : 'la '}${now} ${p.names[c]}${of}`;
   const words: [string, string] = c >= 0 && t.minor >= 0 && t.regent === c ? ['le régent', 'la régente'] : RANK_WORDS[t.rank];
   return c < 0 ? `${words[0]}${of}` : `${words[p.sex[c] ? 0 : 1]} ${p.names[c]}${of}`;

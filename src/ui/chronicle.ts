@@ -74,12 +74,13 @@ export class ChronicleView {
   }
 
   /** Les derniers grands moments d'une tribu (ceux qui la concernent ou qui la nomment). */
-  historyOf(id: number, name: string, n = 6): ChronicleEvent[] {
+  historyOf(id: number, name: string, n = 6, city = ''): ChronicleEvent[] {
     const out: ChronicleEvent[] = [];
-    const named = `tribu ${name}`;
+    // Une fois la tribu devenue un pays, on ne l'appelle plus que par sa ville (voir events/nations.ts).
+    const named = `tribu ${name}`, there = city ? new RegExp(`(?<![\\p{L}])${city}(?![\\p{L}-])`, 'u') : null;
     for (let k = this.major.length - 1; k >= 0 && out.length < n; k--) {
       const e = this.major[k];
-      if (e.tribe === id || e.text.includes(named)) out.push(e);
+      if (e.tribe === id || e.text.includes(named) || there?.test(e.text)) out.push(e);
     }
     return out;
   }

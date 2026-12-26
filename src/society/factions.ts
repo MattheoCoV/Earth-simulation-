@@ -156,7 +156,7 @@ function embrace(p: People, t: Tribe, ruler: number, r: number, chronicle: Chron
   t.factionTold &= ~TOLD_SPLIT;
   honor(p, ruler, 0.2, p.sex[ruler] ? 'a tendu la main à son rival' : 'a tendu la main à qui voulait sa place');
   p.job[r] ||= t.found.includes('writing') ? Job.Scribe : Job.Keeper;
-  chronicle.add(tick, `${p.names[ruler]} va trouver ${p.names[r]} chez ${p.sex[r] ? 'lui' : 'elle'}, sans gardes, et lui confie ${p.job[r] === Job.Scribe ? 'les comptes de la cité' : 'les clés du grenier'}. Le soir, les deux camps mangent au même feu ${t.city ? `à ${t.city}` : `dans la tribu ${t.name}`}.`, t.id);
+  chronicle.add(tick, `${p.names[ruler]} va trouver ${p.names[r]} chez ${p.sex[r] ? 'lui' : 'elle'}, sans gardes, et lui confie ${p.job[r] === Job.Scribe ? 'les comptes de la cité' : 'les clés du grenier'}. Le soir, les deux camps mangent ${bygone(t) ? 'à la même table' : 'au même feu'} ${t.city ? `à ${t.city}` : `dans la tribu ${t.name}`}.`, t.id);
 }
 
 /** Les citoyens votent : l'un des deux s'en va dix ans. */

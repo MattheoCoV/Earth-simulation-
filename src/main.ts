@@ -541,7 +541,7 @@ function showTribe(id: number, force = false) {
   const t = latest.people.tribes[id];
   const chief = latest.people.leaders[id];
   renderTribe(tmp, latest.people, id, {
-    history: t ? chronicle.historyOf(id, t.name) : [],
+    history: t ? chronicle.historyOf(id, t.name, 6, t.city) : [],
     saga: { ai: ai.on && !!ai.model, ...sagas.get(id) },
     trend: history.trend(id, latest.tick),
     world,
@@ -1284,7 +1284,7 @@ async function startSaga(id: number) {
   sagas.set(id, { ai: true, loading: true });
   tribeHtml = '';
   showTribe(id, true);
-  const events = chronicle.historyOf(id, t.name, 30).reverse().map((e) => e.text);
+  const events = chronicle.historyOf(id, t.name, 30, t.city).reverse().map((e) => e.text);
   try {
     const text = await tellSaga(ai, t.name, events);
     sagas.set(id, { ai: true, text });

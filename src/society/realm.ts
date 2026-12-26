@@ -14,7 +14,7 @@ import { sameFaith } from './faith';
 import { blendDay, breakWord, holdsHostage } from './pacts';
 import type { Custom, Rank } from './crown';
 import { newKing } from './lords';
-import { title, will } from './polity';
+import { leaderWords, title, will } from './polity';
 import { honor } from './prestige';
 import { understanding } from './speech';
 import { goesBySea, seaLeg, wayTo } from './seafaring';
@@ -154,7 +154,7 @@ function might(p: People, t: Tribe): number {
 const CITY_OATH = -2;
 const oath = (p: People, L: Tribe) => (L.rule === 'chef' ? leaderOf(p, L) : CITY_OATH);
 
-const chiefName = (p: People, c: number) => `${p.sex[c] ? 'le chef' : 'la cheffe'} ${p.names[c]}`;
+const chiefName = (p: People, c: number) => leaderWords(p, p.tribes[p.tribe[c]], c);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** V se met sous l'autorité de L. Une cité que plusieurs gouvernent ne prend pas le grain de ceux qu'elle a vaincus : elle leur demande des soldats. */
@@ -392,7 +392,7 @@ function appoint(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, 
   V.council = [];
   for (const l of L.laws) if (!hasLaw(V, l.kind)) V.laws.push({ ...l, tick });
   V.strain = Math.min(1, V.strain + 0.1);
-  chronicle.add(tick, `La tribu ${L.name} envoie ${p.names[best]} gouverner la tribu ${V.name} à la place de ${old >= 0 ? p.names[old] : 'son chef'}, avec des scribes pour compter les récoltes : c'est désormais une province.`, L.id);
+  chronicle.add(tick, `La tribu ${L.name} envoie ${p.names[best]} gouverner la tribu ${V.name} à la place de ${old >= 0 ? p.names[old] : 'son chef'}, avec des ${bygone(L) ? 'fonctionnaires pour compter les usines' : 'scribes pour compter les récoltes'} : c'est désormais une province.`, L.id);
 }
 
 /** Le gouverneur est mort, ou les gens du pays en écoutent un autre : la province redevient une vassale, moins docile. */

@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { FireFirst, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { modernArms, uniformOf } from '../modern/army';
@@ -208,7 +209,7 @@ export function dailyArms(p: People, rng: Rng, chronicle: Chronicle, tick: numbe
     if (t.kit.cannons >= 1 && !(t.kitTold & TOLD_CANNONS)) {
       t.kitTold |= TOLD_CANNONS;
       const first = !p.tribes.some((o) => o !== t && o.kitTold & TOLD_CANNONS);
-      chronicle.add(tick, !first ? `${t.city || `La tribu ${t.name}`} a maintenant ses canons.` : `Ceux qui coulaient des cloches ${t.city ? `à ${t.city}` : `pour la tribu ${t.name}`} en font une couchée, percée d’un petit trou, et la remplissent de poudre. La pierre traverse le mur d’essai, le mur d’après et un poulailler : c’est un canon.`, t.id);
+      if (first || !bygone(t)) chronicle.add(tick, !first ? `${t.city || `La tribu ${t.name}`} a maintenant ses canons.` : `Ceux qui coulaient des cloches ${t.city ? `à ${t.city}` : `pour la tribu ${t.name}`} en font une couchée, percée d’un petit trou, et la remplissent de poudre. La pierre traverse le mur d’essai, le mur d’après et un poulailler : c’est un canon.`, t.id);
     }
     if (t.kit.chariots >= 2 && !(t.kitTold & TOLD_CHARIOTS)) {
       t.kitTold |= TOLD_CHARIOTS;

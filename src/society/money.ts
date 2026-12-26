@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { dist, tileAt, type People, type Tribe } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
@@ -263,7 +264,7 @@ function reputation(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: n
   t.purity -= 0.2;
   t.silver += 0.8 * t.population;
   t.grudge = Math.min(1, t.grudge + 0.08);
-  if (before > 0.99) chronicle.add(tick, `À court d'argent, ${title(p, t).replace(/^./, (c) => c.toLowerCase())} fait mettre du cuivre dans les pièces. Elles brillent autant, mais les marchands commencent à les mordre.`, t.id);
+  if (before > 0.99) chronicle.add(tick, bygone(t) ? `À court d’argent, ${title(p, t).replace(/^./, (c) => c.toLowerCase())} fait tourner la planche à billets. Il y en a pour tout le monde, et le pain coûte deux pièces le matin, trois le soir.` : `À court d'argent, ${title(p, t).replace(/^./, (c) => c.toLowerCase())} fait mettre du cuivre dans les pièces. Elles brillent autant, mais les marchands commencent à les mordre.`, t.id);
 }
 
 // --- Les soldats que l'on paie ---

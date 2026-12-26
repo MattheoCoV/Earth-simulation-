@@ -233,6 +233,7 @@ function guard(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   t.watch = true;
   chronicle.add(tick, first
     ? `Le soir, une cloche sonne à ${t.city} : il faut couvrir les braises, fermer sa porte et ne plus sortir sans lumière. Des habitants, chacun son tour, marchent dans le noir avec une lanterne et crient l’heure.${burnt ? ' On n’a pas oublié le dernier incendie.' : ''}`
+    : bygone(t) ? `${t.city} a maintenant sa police : un képi à chaque carrefour, une cellule, et un registre où l’on écrit tout, même les chats perdus.`
     : `${t.city} a maintenant son guet : la nuit, des lanternes font le tour des rues.`, t.id);
 }
 

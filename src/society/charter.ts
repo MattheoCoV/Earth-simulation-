@@ -217,7 +217,7 @@ function freedom(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chronicle,
   t.freed++;
   remember(from, t, 'refuge', -0.08, 'leur ville cache les nôtres', tick, 0.6);
   if (t.freed === 1) chronicle.add(tick, `${p.names[i]} s’enfuit de nuit de chez la tribu ${from.name} et se cache à ${nameOf(t)}. S’${p.sex[i] ? 'il' : 'elle'} y tient un an et un jour, personne ne pourra plus venir ${p.sex[i] ? 'le' : 'la'} reprendre : l’air de la ville rend libre.`, t.id);
-  else if (t.freed % 10 === 0) chronicle.add(tick, `${t.freed} personnes ont maintenant trouvé leur liberté derrière les murs de ${nameOf(t)}.`, t.id);
+  else if (t.freed % 10 === 0) chronicle.add(tick, bygone(t) ? `${t.freed} personnes ont déjà fui leur seigneur pour ${nameOf(t)}. On leur donne un lit, un papier et une adresse, et personne n’est jamais venu les réclamer.` : `${t.freed} personnes ont maintenant trouvé leur liberté derrière les murs de ${nameOf(t)}.`, t.id);
 }
 
 /** Une fois l'an, à la belle saison. */

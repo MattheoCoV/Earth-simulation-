@@ -28,7 +28,7 @@ import { ravage, watchRoads } from './country';
 import { stoppedAtRiver } from './bridges';
 import { opensGate, putBack } from './factions';
 import { burnLair, heldAtSea, meetAtSea, navalBattles, sinkShips } from './piracy';
-import { shake, will } from './polity';
+import { itsLeader, shake, will } from './polity';
 import { honor } from './prestige';
 import { canRule, conquers, followers, roadBetween, submit } from './realm';
 import { goesBySea, sails, rigOf } from './seafaring';
@@ -321,7 +321,7 @@ function maybeCampaign(p: People, A: Tribe, world: World, climate: Climate, rng:
     if (!main) return void (A.lastRaid = tick - CAMPAIGN_REST + 60 * TICKS_PER_DAY);
     A.lastRaid = tick;
     const joined = friends.filter(([t, share]) => !armyOf(p, t) && levy(p, world, t, B, share, main.id, tick)).map(([t]) => t);
-    const c = main.captain, led = c === chief ? (p.sex[c] ? 'son chef' : 'sa cheffe') : '';
+    const c = main.captain, led = c === chief ? itsLeader(p, p.tribes[p.tribe[c]], c) : '';
     const many = main.size + joined.reduce((s, t) => s + armyOf(p, t)!.size, 0);
     chronicle.add(
       tick,
@@ -1191,7 +1191,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
     submit(p, B, A, 'conquête', tick);
     burnBooks(B, A, 0.15);
     if (captives.length) remember(B, A, 'chaines', -0.4, 'ils ont emmené des nôtres', tick, 1);
-    chronicle.add(tick, `${fell}La tribu ${A.name} prend ${homeOf(B)}. Au lieu de le vider, elle lui laisse ses champs contre ${price(B)}.${led(A, captives.length)}`, A.id);
+    chronicle.add(tick, `${fell}La tribu ${A.name} prend ${homeOf(B)}. ${bygone(A) && bygone(B) ? `On y change les drapeaux et les noms de rues, puis on demande ${price(B)}.` : `Au lieu de le vider, elle lui laisse ses champs contre ${price(B)}.`}${led(A, captives.length)}`, A.id);
     burnLair(p, A, B, chronicle, tick);
     putBack(p, A, B, chronicle, tick);
     return recall(p, a.id, tick);

@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -227,6 +228,7 @@ function write(p: People, e: Epic, t: Tribe, s: Sung, chronicle: Chronicle, tick
   if (e.told & TOLD_WRITTEN) return;
   e.told |= TOLD_WRITTEN;
   const how = twist(e, s);
+  if (bygone(t)) return void chronicle.add(tick, `Une jeune femme de ${t.city || `la tribu ${t.name}`} pose une machine qui tourne devant un vieux chanteur, et lui demande ${quote(e)}${how ? ` (${how})` : ''}. Il s’arrête deux fois pour tousser. Cette version-là, avec la toux, ne changera plus.`, t.id);
   chronicle.add(tick, `Des scribes de ${t.city || `la tribu ${t.name}`} écrivent ${quote(e)} sous la dictée d'un vieux chanteur${how ? ` (${how})` : ''}. ${first ? 'Jusqu’ici, on ne gravait que des comptes et des lois. ' : ''}Cette version-là ne changera plus.`, t.id);
 }
 

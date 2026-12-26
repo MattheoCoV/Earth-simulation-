@@ -201,7 +201,8 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
     const hurtTribe = loser === i ? A : B;
     rememberTribe(hurtTribe, hurtTribe === A ? B : A, 'coups', -0.25, `ils ont blessé ${p.names[loser]}`, tick, 1);
     next -= 0.15;
-    if ((A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
+    // Entre deux pays qui ont des gazettes, une bagarre de frontière ne fait plus une ligne de l'histoire.
+    if (!(bygone(A) && bygone(B)) && (A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
       A.fightTold[B.id] = tick;
       const why = home && intrusion > 0.2 ? ` La tribu ${home.name} défend son territoire.` : '';
       chronicle.add(tick, `Affrontement entre ${p.names[i]} (${A.name}) et ${p.names[j]} (${B.name}) : ${p.names[loser]} est blessé${p.sex[loser] ? '' : 'e'}.${why}`, A.id);
@@ -244,7 +245,7 @@ export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tr
       const word = c && To.words[c] === undefined ? From.words[c] : undefined;
       if (c && word) To.words[c] = word;
       // En ville, personne ne raconte plus que quelqu'un a appris à tresser une corde.
-      if (!bygone(To)) chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}${word ? ` (et l'appelle comme eux : « ${word} »)` : ''}.`, To.id);
+      if (!(bygone(To) || bygone(From))) chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}${word ? ` (et l'appelle comme eux : « ${word} »)` : ''}.`, To.id);
     }
   }
 }

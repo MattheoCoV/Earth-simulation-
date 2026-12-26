@@ -2,7 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
-import { flatRooms, openTown } from '../modern/state';
+import { flatRooms, openTown, bygone } from '../modern/state';
 import { isVillage } from './cohesion';
 import { countRoofs, farmHomes } from './homes';
 import type { Cost } from './materials';
@@ -112,13 +112,13 @@ export function raiseBetter(p: People, t: Tribe, chronicle: Chronicle, tick: num
   t.better = '';
   t.site = '';
   const chief = leaderOf(p, t);
-  if (what === 'logis' && chief >= 0) honor(p, chief, 0.4, 'a bâti le logis des seigneurs');
+  if (what === 'logis' && chief >= 0) honor(p, chief, 0.4, bygone(t) ? 'a bâti le palais du gouvernement' : 'a bâti le logis des seigneurs');
   if (!say(t, TOLD[what])) return;
   const text = {
     muraille: `Des tours tous les cinquante pas, un chemin de ronde, une grande porte que l’on ferme le soir : ${place} achève sa muraille.`,
     pavage: `${place} achève de paver ses rues. Les charrettes ne s’embourbent plus, et l’on entend venir tout le monde de loin.`,
     grange: `${place} achève sa grande grange. Sous son toit, on rentre trois champs de gerbes en un jour, et une charrette y tourne sans toucher les poteaux.`,
-    logis: `Une grande salle, des fenêtres hautes, une place à table pour chacun selon son rang : ${place} achève le logis de son seigneur.`,
+    logis: bygone(t) ? `Des colonnes, un perron, un drapeau, et des couloirs où l’on attend longtemps : ${place} achève le palais de son gouvernement.` : `Une grande salle, des fenêtres hautes, une place à table pour chacun selon son rang : ${place} achève le logis de son seigneur.`,
     marteaux: `Au moulin de ${place}, la roue ne tourne plus seulement la meule : elle soulève de gros marteaux de bois et de fer. On les entend battre jour et nuit, sur le drap mouillé et sur le métal rouge.`,
   }[what];
   chronicle.add(tick, text[0].toUpperCase() + text.slice(1), t.id);

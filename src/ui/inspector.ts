@@ -288,7 +288,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.hall >= 0.7) has.push(t.hallKind === 'temple' ? 'un temple' : 'la grande maison du chef');
   if (t.wall >= 0.7) has.push(t.diet.bastions ? 'des remparts en étoile, faits pour les canons' : t.better.masonry >= 0.7 ? 'une muraille à tours' : 'un rempart');
   if (t.better.barn) has.push('une grande grange');
-  if (t.better.manor) has.push('le logis de son seigneur');
+  if (t.better.manor) has.push(modern(t) ? 'le palais de son gouvernement' : 'le logis de son seigneur');
   if (t.better.hammers) has.push('des marteaux au moulin');
   if (t.better.paved >= 0.7) has.push('des rues pavées');
   if (t.sea.port >= 0.7) has.push('un port');

@@ -128,7 +128,7 @@ export class Moments {
       this.offer({
         icon: kind.icon,
         tone: kind.tone,
-        head: `${dateLabel(e.tick)}${t ? ` · <span class="mark" style="background:rgb(${t.color.join(',')})"></span>${escapeHtml(t.name)}` : ''}`,
+        head: `${dateLabel(e.tick)}${t ? ` · <span class="mark" style="background:rgb(${t.color.join(',')})"></span>${escapeHtml(t.city || t.name)}` : ''}`,
         text: escapeHtml(e.text),
         tribe: t && t.population > 0 ? e.tribe : -1,
         weight: kind.weight,

@@ -159,6 +159,7 @@ function bank(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number)
   const first = !p.tribes.some((o) => o !== t && (o.bank || o.ruinedAt > 0));
   chronicle.add(tick, first
     ? `À ${nameOf(t)}, une famille de marchands ne vend plus rien : elle garde l’argent des uns et le prête aux autres, sur un banc, au bord du marché. Quand elle ne peut plus rendre, on casse le banc. C’est la première banque.`
+    : bygone(t) ? `${cap(nameOf(t))} a maintenant sa banque : un guichet, un coffre plus gros que la porte, et une horloge qui avance de cinq minutes.`
     : `${cap(nameOf(t))} a maintenant sa banque, et des princes attendent leur tour dans l’escalier.`, t.id);
 }
 
