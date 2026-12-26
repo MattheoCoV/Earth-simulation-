@@ -1,3 +1,4 @@
+import { boost } from './genius';
 import type { Tribe } from '../agents/people';
 import { hash } from '../core/hash';
 import type { World } from '../world/world';
@@ -81,7 +82,7 @@ export const recipeOf = (t: Pick<Tribe, 'found'>) => RECIPE[metalOf(t)] ?? {};
 const DUG: Record<Ore, number> = { copper: 0.06, tin: 0.006, iron: 0.08, salt: 0.1 };
 const CRUMBS: Record<Ore, number> = { copper: 0.006, tin: 0.0002, iron: 0.018, salt: 0.002 };
 
-export const mine = (t: Tribe, ore: Ore, hours = 1): void => void (t.ores[ore] += hours * (t.lodes.includes(ore) ? DUG[ore] : CRUMBS[ore]));
+export const mine = (t: Tribe, ore: Ore, hours = 1): void => void (t.ores[ore] += hours * (t.lodes.includes(ore) ? DUG[ore] : CRUMBS[ore]) * boost(t, 'mine', 0.33));
 
 /** Prend de quoi forger une part d'arme ; s'il manque un métal, l'heure passe à en chercher (faux). */
 export function smelt(t: Tribe, amount: number): boolean {

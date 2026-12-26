@@ -1,3 +1,4 @@
+import { boost } from '../society/genius';
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -125,7 +126,7 @@ function dig(p: People, world: World, v: Vein, chronicle: Chronicle, tick: numbe
   v.wall = Math.min(1, v.wall + (t.atWar.length || tick - v.fought < 6 * YEAR ? 0.03 : 0.006));
   if (p.land && v.lord < 0 && p.land.holder(v.tile) < 0) holdLand(p.land, world, t.id, v.tile);
   const have = t.veins.hoard[v.kind] ?? 0, want = wantOf(t, v.kind), full = have > 30 * want + 8;
-  v.dug = tick < v.cut ? 0 : Math.min(v.left, PACE[v.size] * v.hands * skill(t) * (full ? 0.25 : 1));
+  v.dug = tick < v.cut ? 0 : Math.min(v.left, PACE[v.size] * v.hands * skill(t) * boost(t, 'mine', 0.33) * (full ? 0.25 : 1));
   v.left -= v.dug;
   let mine = v.dug;
   const lord = v.lord >= 0 ? p.tribes[v.lord] : null;

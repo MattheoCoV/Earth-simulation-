@@ -1,3 +1,4 @@
+import { boost } from './genius';
 import { EDIFICES, yardOf } from '../modern/edifices';
 import type { EdificeId } from '../modern/ids';
 import { LATER, isLater, type LaterForm } from '../modern/later';
@@ -290,7 +291,7 @@ export const building = (t: Tribe) => t.work >= 0 && !t.atWar.length && t.besieg
 export function raiseMonument(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
   const m = p.monuments[t.work];
   if (!m) return;
-  m.built = Math.min(1, m.built + PER_HOUR);
+  m.built = Math.min(1, m.built + PER_HOUR * boost(t, 'pierre', 0.25));
   t.grain = Math.max(0, t.grain - GRAIN_PER_HOUR);
   if (m.built < 1) return;
   t.work = -1;

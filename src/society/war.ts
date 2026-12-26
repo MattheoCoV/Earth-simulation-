@@ -1,3 +1,4 @@
+import { boost, corpsFought, picked, valour } from './genius';
 import { firepower, haste, parkOf, spendShells, steamed, uniformOf, winters, NO_PARK, type Park, type Uniform } from '../modern/army';
 import { bygone, openTown, over } from '../modern/state';
 import { bombard, digs } from '../modern/warfare';
@@ -404,7 +405,7 @@ const ableMen = (p: People, t: Tribe, W: number) => {
 /** Ce que vaudrait l'armée qu'une tribu peut envoyer. */
 function sortie(p: People, t: Tribe, share: number, W: number): number {
   const men = ableMen(p, t, W);
-  return share * men.reduce((s, i) => s + fighter(p, i), 0) * equipment(t, men.length * share) * kitPower(loaded(t, t.kit), men.length * share) * firepower(t) * steel(t);
+  return share * men.reduce((s, i) => s + fighter(p, i), 0) * equipment(t, men.length * share) * kitPower(loaded(t, t.kit), men.length * share) * firepower(t) * steel(t) * valour(t);
 }
 
 /** Ceux qui défendraient le village. En plaine, les hommes sortent ; d'un rempart, tout le monde jette des pierres. */
@@ -419,7 +420,7 @@ const defenders = (p: People, B: Tribe, W: number) =>
 /** Ce qu'un guetteur compte de forces en face, vassaux et mercenaires présents compris. */
 function holding(p: People, B: Tribe, W: number): number {
   const men = defenders(p, B, W);
-  return men.reduce((s, i) => s + fighter(p, i), 0) * equipment(B, men.length) * kitPower(loaded(B, B.kit), men.length) * firepower(B) * steel(B);
+  return men.reduce((s, i) => s + fighter(p, i), 0) * equipment(B, men.length) * kitPower(loaded(B, B.kit), men.length) * firepower(B) * steel(B) * valour(B);
 }
 
 /** Peut-elle mettre assez de monde en route pour une campagne ? Sinon, elle envoie une petite troupe piller. */
@@ -746,7 +747,7 @@ function might(p: People, armies: Army[], foes?: Army[]): number {
     // Un chevalier arrêté devant les piques n'est plus qu'un homme à pied, lourd et bien armé.
     for (const i of a.men) if (fit(p, i)) (own += fighter(p, i) * (pikes > 1 && p.job[i] === Job.Knight ? 0.6 : 1) * (1 - 0.4 * p.hunger[i])), n++;
     const lead = p.alive[a.captain] ? 1 + 0.05 * Math.min(3, p.prestige[a.captain]) : 1;
-    s += own * equipment(p.tribes[a.tribe], n, a.armed, a.mounted * (1 - 0.5 * pikes)) * kitPower(loaded(p.tribes[a.tribe], a.kit), n, pikes) * firepower(p.tribes[a.tribe]) * steel(p.tribes[a.tribe]) * lead;
+    s += own * equipment(p.tribes[a.tribe], n, a.armed, a.mounted * (1 - 0.5 * pikes)) * kitPower(loaded(p.tribes[a.tribe], a.kit), n, pikes) * firepower(p.tribes[a.tribe]) * steel(p.tribes[a.tribe]) * valour(p.tribes[a.tribe]) * lead;
   }
   return s;
 }
@@ -857,7 +858,7 @@ function siegeDay(p: People, a: Army, B: Tribe, world: World, climate: Climate, 
   }
   // Une armée qui reste des mois devant une étoile coûte plus que la ville ne vaut.
   if (dug > 0) A.silver = Math.max(0, A.silver - 0.03 * men);
-  B.wall = Math.max(0, B.wall - 0.0015 * (a.guns ? 24 + 5 * Math.min(4, a.guns) : a.engine ? 11 : ram ? 4 : 1) * (B.bastions ? 0.08 + 0.2 * dug : 1) * (a.guns ? 1 : 1 - 0.35 * Math.min(1, B.masonry)) * Math.min(2, men / 25));
+  B.wall = Math.max(0, B.wall - 0.0015 * boost(A, 'mine', 0.3) * (a.guns ? 24 + 5 * Math.min(4, a.guns) : a.engine ? 11 : ram ? 4 : 1) * (B.bastions ? 0.08 + 0.2 * dug : 1) * (a.guns ? 1 : 1 - 0.35 * Math.min(1, B.masonry)) * Math.min(2, men / 25));
   if (a.engine && before >= 0.35 && B.wall < 0.35) chronicle.add(tick, `Après ${Math.round((tick - a.engine) / TICKS_PER_DAY)} jour${tick - a.engine < 2 * TICKS_PER_DAY ? '' : 's'} de ${a.guns ? 'boulets' : 'pierres'}, un pan du rempart ${ofHome(B)} s'écroule.`, A.id);
 
   const sa = might(p, host), sb = home ? might(p, [home]) * 1.1 : 0;
@@ -1092,7 +1093,8 @@ function settle(p: People, b: Battle, A: Tribe, B: Tribe, sideA: Army[], sideB: 
   for (const o of winners) for (const i of o.men) if (fit(p, i)) honor(p, i, 0.03);
   const fallen = (c: number) => (c >= 0 && p.health[c] <= 0 ? ` ${p.names[c]} ${p.sex[c] ? 'est tombé' : 'est tombée'} à la tête des siens.` : '');
   const dead = b.deadA + b.deadB, beaten = b.won ? b.deadB : b.deadA;
-  const toll = `${dead ? `${dead} mort${dead > 1 ? 's' : ''}, ${beaten === dead ? 'chez les vaincus' : beaten ? `dont ${beaten} chez les vaincus` : 'chez les vainqueurs'}` : 'Beaucoup de blessés, pas un mort'}.${b.gathered ? ` Les vainqueurs ramassent ${b.gathered}.` : ''}`;
+  const toll = `${dead ? `${dead} mort${dead > 1 ? 's' : ''}, ${beaten === dead ? 'chez les vaincus' : beaten ? `dont ${beaten} chez les vaincus` : 'chez les vainqueurs'}` : 'Beaucoup de blessés, pas un mort'}.${b.gathered ? ` Les vainqueurs ramassent ${b.gathered}.` : ''}${corpsFought(p, winners, true, b.kind !== 'assaut' ? '' : b.won ? 'dehors' : 'dedans')}`;
+  corpsFought(p, b.won ? sideB : sideA, false);
   const names = (armies: Army[]) => list([...new Set(armies.map((o) => p.tribes[o.tribe].name))]);
   const who = (armies: Army[]) => `${new Set(armies.map((o) => o.tribe)).size > 1 ? 'les tribus' : 'la tribu'} ${names(armies)}`;
   const sa = might(p, sideA), sb = might(p, sideB) * 1.1;
@@ -1517,11 +1519,17 @@ export const battleViews = (p: People, tick: number): BattleView[] => p.battles.
 export const fightsToWatch = (p: People, tick: number): readonly { id: number; start: number; end: number }[] => (p.seaFights.length ? [...p.battles, ...navalBattles(p, tick)] : p.battles);
 
 /** Ce que porte un soldat, en bits. Du 9e au 16e : la direction où il regarde (voir facingOf). */
-export const Gear = { Armed: 1, Mounted: 2, Aboard: 4, Helmet: 8, Captain: 16, Shield: 32, Bow: 64, Chariot: 128, Knight: 1 << 16, Mail: 1 << 17, Crossbow: 1 << 18, Pike: 1 << 19, Gun: 1 << 20, Musket: 1 << 21, Pistol: 1 << 22, Morion: 1 << 23, Habit: 1 << 24, Capote: 1 << 25, Treillis: 1 << 26, Indoors: 1 << 27 } as const;
+export const Gear = { Armed: 1, Mounted: 2, Aboard: 4, Helmet: 8, Captain: 16, Shield: 32, Bow: 64, Chariot: 128, Knight: 1 << 16, Mail: 1 << 17, Crossbow: 1 << 18, Pike: 1 << 19, Gun: 1 << 20, Musket: 1 << 21, Pistol: 1 << 22, Morion: 1 << 23, Habit: 1 << 24, Capote: 1 << 25, Treillis: 1 << 26, Indoors: 1 << 27, Elite: 1 << 28 } as const;
 const DRESS: Record<Uniform, number> = { '': 0, habit: Gear.Habit, capote: Gear.Capote, treillis: Gear.Treillis };
 
 /** La direction où il regarde (angle sur la carte), ou null s'il regarde où il marche. */
 export const facingOf = (gear: number): number | null => ((gear >> 8) & 255 ? (((gear >> 8) & 255) - 1) * (Math.PI / 127) : null);
+
+/** Un soldat de la troupe, sur la place d'armes. */
+function paraded(t: Tribe): number {
+  const dress = DRESS[uniformOf(t)], metal = metalOf(t);
+  return Gear.Armed | Gear.Elite | (dress ? dress | Gear.Gun | Gear.Musket : (metal && metal !== 'copper' ? Gear.Helmet : 0) | Gear.Shield);
+}
 
 export function gearOf(p: People, tick: number): Map<number, number> {
   const out = new Map<number, number>();
@@ -1532,6 +1540,7 @@ export function gearOf(p: People, tick: number): Map<number, number> {
     const b = lineOf(p, a, tick);
     const s = b?.sideA.includes(a.id) ? 1 : -1;
     const dress = DRESS[uniformOf(p.tribes[a.tribe])], { riders, cars } = horsed(a), fires = Math.floor(shooters(a.kit)), muskets = Math.floor(a.kit.muskets), pistols = Math.floor(a.kit.pistols), modern = p.tribes[a.tribe].found.includes('matchlock'), bolts = fires + Math.floor(a.kit.crossbows), archers = bolts + Math.floor(a.kit.bows + a.kit.slings), pikes = p.tribes[a.tribe].found.includes('pike');
+    const best = picked(p.tribes[a.tribe], a.men.length);
     a.men.forEach((i, k) => {
       // Les cavaliers et les chars devant, les archers derrière : ils ont les deux mains prises.
       const rides = k < riders, car = !rides && k < riders + cars, bow = !rides && !car && i !== a.captain && k >= a.men.length - archers;
@@ -1546,6 +1555,7 @@ export function gearOf(p: People, tick: number): Map<number, number> {
       if (pikes && !rides && !car && !bow) g = (g | Gear.Pike) & ~Gear.Shield;
       // Au temps des régiments, tout le monde porte la même chose : l'habit, et le fusil.
       if (dress) g = Gear.Armed | dress | (aboard ? Gear.Aboard : 0) | (i === a.captain ? Gear.Captain : 0) | (rides ? Gear.Mounted | Gear.Pistol : Gear.Gun | Gear.Musket);
+      if (k < best) g |= Gear.Elite;
       if (!moving) {
         // Face à l'ennemi, vers le village assiégé, ou vers le dehors du rempart.
         const out = a.state === 'garnison' ? -1 : 1;
@@ -1557,10 +1567,17 @@ export function gearOf(p: People, tick: number): Map<number, number> {
   }
   // Ceux qui sont en mer : on voit le navire, pas eux.
   for (const t of p.tribes) for (const e of t.expeditions) if (e.state === 'mer') for (const i of e.crew) out.set(i, Gear.Aboard);
-  // En temps de paix, un chevalier s'exerce autour du village.
-  for (const t of p.tribes) if (t.population > 0) for (const i of p.members[t.id] ?? []) if (p.job[i] === Job.Knight && p.alive[i] && p.army[i] < 0 && p.action[i] === Action.Work && (t.rank || p.joust[i])) out.set(i, Gear.Armed | (mounted(p.tribes[p.tribe[i]]) ? Gear.Mounted : 0) | Gear.Knight | Gear.Helmet | Gear.Shield);
-    else if (isOutlaw(t, i)) out.set(i, Gear.Armed | Gear.Bow);
-    // À la chasse, on laisse le heaume et le bouclier à la maison.
-    else if (inHunt(t, i) && p.action[i] === Action.Hunt) out.set(i, Gear.Armed | (mounted(t) ? Gear.Mounted : 0));
+  for (const t of p.tribes) {
+    if (t.population <= 0) continue;
+    // En temps de paix, un chevalier s'exerce autour du village, et la troupe dont on est fier fait briller ses armes.
+    let proud = t.genius.corps >= 0 ? picked(t, 60) : 0;
+    for (const i of p.members[t.id] ?? []) {
+      if (p.job[i] === Job.Knight && p.alive[i] && p.army[i] < 0 && p.action[i] === Action.Work && (t.rank || p.joust[i])) out.set(i, Gear.Armed | (mounted(t) ? Gear.Mounted : 0) | Gear.Knight | Gear.Helmet | Gear.Shield);
+      else if (proud > 0 && p.job[i] === Job.Soldier && p.alive[i] && p.army[i] < 0 && p.action[i] === Action.Work) proud--, out.set(i, paraded(t));
+      else if (isOutlaw(t, i)) out.set(i, Gear.Armed | Gear.Bow);
+      // À la chasse, on laisse le heaume et le bouclier à la maison.
+      else if (inHunt(t, i) && p.action[i] === Action.Hunt) out.set(i, Gear.Armed | (mounted(t) ? Gear.Mounted : 0));
+    }
+  }
   return out;
 }

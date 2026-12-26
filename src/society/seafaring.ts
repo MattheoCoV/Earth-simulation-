@@ -1,3 +1,4 @@
+import { boost } from './genius';
 import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../core/time';
@@ -118,8 +119,8 @@ export function dailySea(p: People, rng: Rng, chronicle: Chronicle, tick: number
     t.port = Math.max(0, t.port - 0.0002);
     const crew = countJob(p, t, Job.Sailor);
     // On en construit tant qu'il y a des bras et du monde à embarquer ; un vieux navire finit par pourrir.
-    const fleet = t.port >= 0.5 && t.found.includes('boat') ? Math.min(t.found.includes('caravel') ? 18 : 12, 1 + t.population / 25 + crew) : 0;
-    t.ships = t.ships < fleet ? Math.min(fleet, t.ships + 0.006 * (0.5 + crew)) : Math.max(fleet, t.ships * 0.998);
+    const fleet = t.port >= 0.5 && t.found.includes('boat') ? boost(t, 'mer', 0.25) * Math.min(t.found.includes('caravel') ? 18 : 12, 1 + t.population / 25 + crew) : 0;
+    t.ships = t.ships < fleet ? Math.min(fleet, t.ships + 0.006 * (0.5 + crew) * boost(t, 'mer', 0.6)) : Math.max(fleet, t.ships * 0.998);
     if ((day + t.id) % VOYAGE_DAYS === 0 && sails(t)) voyages(p, t, alive, crew, rng, chronicle, tick, H);
     if ((day + t.id) % 30 === 0) seaPower(p, t, chronicle, tick, W);
   }

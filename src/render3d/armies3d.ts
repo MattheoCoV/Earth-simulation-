@@ -40,6 +40,10 @@ export class Armies3D {
   private readonly rest: Batch;
   private readonly pistol: Batch;
   private readonly morion: Batch;
+  private readonly cape: Batch;
+  private readonly panache: Batch;
+  private readonly tip: Batch;
+  private readonly beret: Batch;
   private readonly plume: Batch;
   private readonly trench: Batch;
   private readonly smoke: Batch;
@@ -129,13 +133,18 @@ export class Armies3D {
     this.rest = part(merge([tint(new THREE.CylinderGeometry(0.014, 0.02, 0.8, 5).translate(0, -0.42, 0), 96, 72, 46), box(0.12, 0.02, 0.02, 0, -0.02, 0, [150, 130, 84])]), 800);
     this.pistol = part(merge([tint(new THREE.BoxGeometry(0.045, 0.15, 0.06).rotateX(0.5).translate(0, -0.06, -0.06), 104, 66, 38), tint(new THREE.CylinderGeometry(0.02, 0.024, 0.32, 6).rotateX(Math.PI / 2).translate(0, 0.02, 0.12), 84, 82, 86)]), 300);
     this.morion = part(merge([tint(new THREE.SphereGeometry(0.128, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(0, 0.52, 0), 164, 166, 172), tint(new THREE.CylinderGeometry(0.2, 0.15, 0.035, 10).scale(0.8, 1, 1.2).translate(0, 0.52, 0), 148, 150, 156), box(0.02, 0.09, 0.2, 0, 0.67, 0, [176, 178, 184])]), 1500);
+    // La troupe que l'on reconnaît : une cape, un panache à bout blanc, ou un béret.
+    this.cape = part(tint(new THREE.CylinderGeometry(0.14, 0.27, 0.62, 8, 1, true, Math.PI * 0.62, Math.PI * 0.76).rotateX(0.16).translate(0, 0.1, -0.03), 255, 255, 255), 400);
+    this.panache = part(tint(new THREE.CylinderGeometry(0.055, 0.03, 0.36, 6).rotateX(-0.45).translate(0, 0.84, -0.12), 255, 255, 255), 400);
+    this.tip = part(tint(new THREE.IcosahedronGeometry(0.055, 0).translate(0, 1.0, -0.2), 246, 240, 224), 400);
+    this.beret = part(tint(new THREE.CylinderGeometry(0.17, 0.13, 0.07, 9).rotateZ(0.22).translate(0.03, 0.66, 0), 255, 255, 255), 400);
     this.plume = part(tint(new THREE.ConeGeometry(0.045, 0.3, 5).rotateX(-1.9).translate(0, 0.68, -0.16), 255, 255, 255), 1500);
     // Une tranchée : un trou sombre entre deux bourrelets de terre, longue de 1.
     this.trench = part(merge([box(1, 0.05, 0.3, 0, 0, 0, [58, 42, 30]), tint(new THREE.CylinderGeometry(0.16, 0.16, 1, 6).rotateZ(Math.PI / 2).scale(1, 0.9, 1).translate(0, 0.02, 0.26), 142, 112, 74), tint(new THREE.CylinderGeometry(0.1, 0.1, 1, 6).rotateZ(Math.PI / 2).translate(0, 0, -0.22), 126, 98, 64)]), 300);
     this.smoke = new Batch(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), 400);
     this.hearth = part(merge([0, 1, 2, 3, 4, 5].map((k) => tint(new THREE.IcosahedronGeometry(0.05, 0).translate(Math.cos(k * 1.05) * 0.16, 0.02, Math.sin(k * 1.05) * 0.16), 128, 122, 114))), 100);
     this.flame = new Batch(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 200);
-    this.batches = [...Object.values(this.hats), this.field, this.tank, this.turret, this.wire, this.spear, this.shield, this.helmet, this.heaume, this.ecu, this.housse, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.frame, this.beam, this.crate, this.stone, this.crossbow, this.pike, this.block, this.hearth, this.flame, this.cannon, this.gabion, this.gun, this.musket, this.rest, this.pistol, this.morion, this.plume, this.trench, this.smoke];
+    this.batches = [...Object.values(this.hats), this.cape, this.panache, this.tip, this.beret, this.field, this.tank, this.turret, this.wire, this.spear, this.shield, this.helmet, this.heaume, this.ecu, this.housse, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.frame, this.beam, this.crate, this.stone, this.crossbow, this.pike, this.block, this.hearth, this.flame, this.cannon, this.gabion, this.gun, this.musket, this.rest, this.pistol, this.morion, this.plume, this.trench, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
@@ -186,6 +195,11 @@ export class Armies3D {
     if (gear & Gear.Shield) {
       m.copy(torso).multiply(t.makeTranslation(-0.13, 0.16, 0.21));
       (gear & Gear.Knight ? this.ecu : this.shield).add(m, ...color);
+    }
+    if (gear & Gear.Elite) {
+      if (gear & Gear.Treillis) this.beret.add(torso, ...color);
+      else this.panache.add(torso, ...color), this.tip.add(torso);
+      if (!(gear & (Gear.Habit | Gear.Treillis))) this.cape.add(torso, ...(color.map((c) => Math.round(c * 0.8)) as [number, number, number]));
     }
     if (gear & Gear.Morion) this.morion.add(torso), this.plume.add(torso, ...color);
     else if (gear & Gear.Knight) this.heaume.add(torso);

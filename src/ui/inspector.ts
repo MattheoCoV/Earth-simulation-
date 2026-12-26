@@ -40,6 +40,7 @@ import { ARTS } from '../society/scholars';
 import { LAWS, type Law, type LawKind, lawText } from '../society/laws';
 import { rankTitle } from '../society/crown';
 import { leaderTitle, modernTitle } from '../society/polity';
+import { geniusRows } from './genius-rows';
 import { modernRows } from './modern-rows';
 import { elide, listFr } from '../core/french';
 import { tickToDate } from '../core/time';
@@ -244,7 +245,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
-  apercu: /^(Son régime|Ses savants cherchent|Ses ateliers attendent|La crise|Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
+  apercu: /^(Son génie|On commence à dire|Sa troupe|Son régime|Ses savants cherchent|Ses ateliers attendent|La crise|Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
   village: /^(On la connaît pour|Ses quartiers|Ses grands bâtiments|Ses ouvriers|Son courant|Son air|Ses immeubles|Ses lignes|Ses terres|Logement|Ses fermes|Ses villages|Son village|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses vignes|Son poisson gardé|Le grand compte|Secrets rapportés|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
   gens: /^(À sa tête|Ses familles|Ses enfants|Guidée par|Son troubadour|Son ambassade|Son espion|On complote|Goûte avant|Sur les routes|Son livre de voyage|Son alchimiste|L’enfant roi|Comment on juge|Son bouffon|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
@@ -587,7 +588,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     .join('');
 
   // Chaque ligne va dans son onglet : on ne lit que ce qu'on est venu chercher.
-  const late = modernRows(t, v, world?.width ?? WORLD_WIDTH), shownRows = modern(t) ? [...late, ...rows.filter(([k]) => !BYGONE.test(k))] : [...rows, ...late];
+  const late = modernRows(t, v, world?.width ?? WORLD_WIDTH), known = geniusRows(t, (tick) => tickToDate(tick).year), shownRows = modern(t) ? [...known, ...late, ...rows.filter(([k]) => !BYGONE.test(k))] : [...known, ...rows, ...late];
   const list = (tab: Tab) => {
     const own = shownRows.filter(([k]) => tabOf(k) === tab);
     return own.length ? `<dl class="facts">${own.map(([k, val]) => `<dt>${elide(k)}</dt><dd>${elide(val)}</dd>`).join('')}</dl>` : '';
@@ -741,6 +742,7 @@ export function renderLegend(): string {
       ${row(line('rgb(74,132,158)', false), 'Autour des champs, les canaux qui partent de la rivière, bruns quand ils sont à sec. Une terre trop arrosée blanchit de sel. Sur des arches de pierre : un aqueduc, d’une source à la cité.')}
       ${row(icon('shield', 16), 'À l’écart d’un village : le château de son seigneur. D’abord une butte et une tour de bois, puis des murs qui durent, à la façon du pays : donjon de pierre, brique, tours de terre, coupoles, toits relevés. Si le village tombe, le seigneur peut encore y tenir.')}
       ${row(icon('swords', 16), 'Un cavalier casqué, sur un cheval couvert d’une housse aux couleurs de sa tribu : un chevalier. Il s’exerce autour du village, et part en tête à la guerre.')}
+      ${row(icon('flag', 16), 'Une cape et un panache à bout blanc, plus tard un plumet, une écharpe ou un béret : la troupe d’un peuple connu pour son talent. Les siens la montrent du doigt, et ceux d’en face aussi.')}
       ${row(icon('landmark', 16), 'Près d’une grande cité : un monument, bâti en plusieurs années. Tombeau, maison d’un dieu, phare, lieu d’assemblée ou gardien, selon ce qui compte pour elle ; sa forme vient du pays : pyramides et sphinx au désert, kourganes dans la steppe, temples de bois au nord… Il reste en ruine quand elle disparaît.')}
       ${row(line('rgb(158,138,84)', false), 'Autour d’une grande ville, une clairière et des souches : on a coupé plus vite que la forêt ne repousse. Elle revient si on la laisse tranquille, et plus vite si l’on replante.')}
       ${row(icon('house', 16), 'Des toits rouges parmi les toits de paille : des tuiles, que l’on apprend à cuire après un grand incendie.')}

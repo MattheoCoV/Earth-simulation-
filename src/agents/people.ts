@@ -4,6 +4,7 @@ import type { First } from '../events/ledger';
 import { dailyWarfare, type Blast, type Raid } from '../modern/warfare';
 import { MILLS, SCHOOL_AGE, millFor, benchOf, craftWords, schoolFor, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
+import { dailyGenius, freshGenius, geniusView, NO_GENIUS, type GeniusState, type GeniusView } from '../society/genius';
 import { dailyStature, freshStature, statureOf, type StatureState } from '../society/stature';
 import type { Virus } from '../modern/today';
 import type { Line } from '../modern/lines';
@@ -242,7 +243,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Road]: 'sur la route',
 };
 
-export interface Tribe extends ModernState, StatureState, VoyageState, ExchangeState, FirearmState, PatronState, ReformState, WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
+export interface Tribe extends ModernState, StatureState, GeniusState, VoyageState, ExchangeState, FirearmState, PatronState, ReformState, WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
   id: number;
   name: string;
   color: [number, number, number];
@@ -712,6 +713,8 @@ export class People {
   virus: Virus | null = null;
   virusAt = -1e6;
   accord = -1;
+  /** Depuis quand on compare les peuples (voir society/genius.ts). */
+  geniusSince = -1;
   heatTold = 0;
   /** Ceux qu'un accident du travail, ou le brouillard des usines, vient de prendre (voir modern/life.ts). */
   readonly lostAtWork = new Set<number>();
@@ -1597,6 +1600,7 @@ export function updatePeople(
     dailyModern(people, world, rng, chronicle, tick, Math.floor(day));
     dailyVeins(people, world, rng, chronicle, tick, Math.floor(day));
     dailyStature(people, chronicle, tick, Math.floor(day));
+    dailyGenius(people, chronicle, tick, Math.floor(day));
     dailyWarfare(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
@@ -2073,6 +2077,7 @@ export function freshTribeState() {
     heldBack: {},
     ...freshModern(),
     ...freshStature(),
+    ...freshGenius(),
     ...freshTrades(),
     ...freshRealm(),
     ...freshLords(),
@@ -2374,6 +2379,8 @@ export interface TribeView {
   ties: TieView[];
   realm: RealmView;
   sea: SeaView;
+  /** Ce pour quoi on le connaît, et sa troupe (voir society/genius.ts). */
+  genius: GeniusView;
   /** Ce qu'elle veut de ses guerres, ses otages, ce que vaut sa parole. */
   pacts: PactView;
   /** Qui décide, les lois écrites, ceux qui ont perdu leur liberté. */
@@ -2586,6 +2593,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       ties: [],
       realm: NO_REALM,
       sea: NO_SEA,
+      genius: NO_GENIUS,
       pacts: NO_PACT,
       polity: NO_POLITY,
       money: NO_MONEY,
@@ -2665,6 +2673,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.ties = ties(p, t);
     v2.realm = realmView(p, t);
     v2.sea = seaView(p, t);
+    v2.genius = geniusView(t, tick);
     v2.pacts = pactView(p, t);
     v2.polity = polityView(p, t);
     v2.money = moneyView(p, t);

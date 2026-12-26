@@ -201,6 +201,8 @@ export const DEEDS: DeedDef[] = [
   { id: 'elles-reviennent', group: 'vivre', title: 'Elles reviennent', hint: 'Une ville rend sa place à la forêt.', icon: 'tree', test: tech('renaturation') },
   { id: 'etoile-anneau', group: 'savoir', title: 'Une étoile dans un anneau', hint: 'On allume un petit soleil, et il tient.', icon: 'zap', test: tech('fusion') },
   { id: 'metropole', group: 'batir', title: 'Des voisins sans nom', hint: 'Une ville passe deux mille habitants.', icon: 'house', test: some((t) => t.population >= 2000) },
+  { id: 'talent', group: 'monde', title: 'Né au sec', hint: 'Un peuple devient connu pour ce qu’il fait mieux que les autres.', icon: 'flag', test: some((t) => t.genius.has.length > 0) },
+  { id: 'troupe', group: 'monde', title: 'La même cape', hint: 'Une troupe se fait un nom sur les champs de bataille.', icon: 'shield', test: some((t) => t.genius.corps >= 0 && t.genius.fame >= 0.5) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

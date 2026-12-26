@@ -12,7 +12,7 @@ import { RIGHTS, RIGHT_IDS } from '../../modern/rights';
 import { STUFF } from '../../modern/stuff';
 import { escapeHtml } from '../chronicle';
 import { icon } from '../icons';
-import { manner, TRAITS, traitsOf } from './identity';
+import { knownFor, manner } from './identity';
 import { FIELDS, FIRST_ERA, RANKS, bare, cap, effectsOf, knowing, laneOf, nodeOf, standing, treeOf, type TreeNode } from './model';
 import { block, link, loadName, loadRef, num, origin, placeName, stopWords, year, type Lore } from './sheets';
 
@@ -180,8 +180,8 @@ export function peoplesPage(l: Lore, sort: Column): string {
   const gone = l.v.tribes.length - list.length;
   return `${planet(l)}<div class="wide-table" data-keep="table"><table><thead><tr><th>Peuple</th>${COLUMNS.map((c) => `<th aria-sort="${c.id === sort ? 'descending' : 'none'}"><button data-sort="${c.id}">${c.label}</button></th>`).join('')}</tr></thead><tbody>${list
     .map((t) => {
-      const traits = traitsOf(l.v, t), regime = t.modern.regime ? REGIMES[t.modern.regime][0] : RULES[t.polity.rule] ?? '', ways = manner(l.v, t);
-      return `<tr class="${t.id === l.t.id ? 'me' : ''}"><th><button data-tribe="${t.id}"><span class="sw" style="--c:rgb(${t.color.join(',')})"></span>${placeName(t)}</button><small>${[traits.map(([k], i) => (i ? TRAITS[k][0].replace('Peuple', 'peuple') : TRAITS[k][0])).join(', '), regime ? cap(regime) : '', ways].filter(Boolean).join('. ')}</small></th>${COLUMNS.map((c) => {
+      const known = knownFor(l.v, t), regime = t.modern.regime ? REGIMES[t.modern.regime][0] : RULES[t.polity.rule] ?? '', ways = manner(l.v, t);
+      return `<tr class="${t.id === l.t.id ? 'me' : ''}"><th><button data-tribe="${t.id}"><span class="sw" style="--c:rgb(${t.color.join(',')})"></span>${placeName(t)}</button><small>${[known, regime ? cap(regime) : '', ways].filter(Boolean).join('. ')}</small></th>${COLUMNS.map((c) => {
         const n = c.of(l, t);
         return `<td class="${c.id}"><span class="bar"><i style="width:${share(n / best.get(c.id)!)}"></i></span>${c.show ? c.show(l, t, n) : num(Math.round(n))}</td>`;
       }).join('')}</tr>`;

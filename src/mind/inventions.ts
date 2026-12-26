@@ -1,3 +1,4 @@
+import { boost } from '../society/genius';
 import { bygone, eraSeen } from '../modern/state';
 import { ERAS, anyMet, keysMet } from '../modern/eras';
 import { Action, FireFirst, dist, type People, type Tribe } from '../agents/people';
@@ -863,7 +864,7 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
     c ??= { p, i, tribe, world, climate, tile, tick, W: world.width };
     const w = d.where(c);
     if (w <= 0) continue;
-    if (rng.chance(d.rate * w * hours * (0.3 + p.curiosity[i]))) discover(p, i, tribe, d, chronicle, tick, rng);
+    if (rng.chance(d.rate * w * hours * (0.3 + p.curiosity[i]) * boost(tribe, 'savoir', 0.2))) discover(p, i, tribe, d, chronicle, tick, rng);
   }
 }
 

@@ -1,3 +1,4 @@
+import { boost } from './genius';
 import { bygone } from '../modern/state';
 import { dist, tileAt, type People, type Tribe } from '../agents/people';
 import { hash } from '../core/hash';
@@ -158,7 +159,7 @@ function trade(p: People, t: Tribe, links: [Tribe, number][], world: World, chro
   const lively = Math.min(1, links.reduce((s, [, use]) => s + 0.3 * use, 0) * (usesCoin(p, t) ? 1.4 : 1) * Math.min(1, t.population / 100) + (links.length ? 0.08 * merchants : 0));
   t.market += (lively - t.market) * 0.1;
   // Chaque étal paie sa place.
-  t.silver = (t.silver + 0.04 * t.population * t.market) * (t.credit ? 0.9985 : 0.997);
+  t.silver = (t.silver + 0.04 * t.population * t.market * boost(t, 'marche', 0.5)) * (t.credit ? 0.9985 : 0.997);
   if (!(t.moneyTold & TOLD_SILVER) && t.found.includes('seal') && t.silver > t.population) {
     t.moneyTold |= TOLD_SILVER;
     // Raconté une seule fois par planète : ensuite, l'habitude se répand sans bruit.

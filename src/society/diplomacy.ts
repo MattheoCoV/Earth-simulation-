@@ -1,3 +1,4 @@
+import { valour } from './genius';
 import { firepower } from '../modern/army';
 import { dread, talksFirst } from '../modern/warfare';
 import { leaderOf, type People, type Tribe } from '../agents/people';
@@ -171,7 +172,7 @@ export function strength(p: People, t: Tribe): number {
     s += fighter(p, i);
     n++;
   }
-  return s * equipment(t, n) * kitPower(loaded(t, t.kit), n) * firepower(t) * steel(t);
+  return s * equipment(t, n) * kitPower(loaded(t, t.kit), n) * firepower(t) * steel(t) * valour(t);
 }
 
 /** Force avec les alliés (qui viendraient en partie aider). */

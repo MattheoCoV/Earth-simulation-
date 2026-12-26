@@ -23,6 +23,7 @@ import { stageOf } from '../society/roamers';
 import { drawStall, stalls } from './market';
 import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawBlades, drawSails, drawWheel, hasSails, sailTurn, wheelSpot, wheelTurn } from './mills';
 import { sizeOfMonument, STELE, bodyColor, drawStele } from './civic';
+import { drawCape, drawPanache } from './elite';
 import { dressOf, drawHat } from './modern-war';
 import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawMorion, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
@@ -801,6 +802,8 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   }
   ctx.stroke();
 
+  if (gear & Gear.Elite) drawCape(ctx, shoulderX, shoulderY, hipY, H, facing, t.color, gear, pose === 'walk' || pose === 'run' || lunge !== null, s.time, id);
+
   // Corps (aux couleurs de la tribu, cerné de sombre pour bien se détacher du sol),
   // et la peau portée en cape par ceux qui ont des vêtements.
   ctx.beginPath();
@@ -931,6 +934,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   else if (gear & Gear.Morion) drawMorion(ctx, headX, headY, hr, rgb(t.color));
   else if (knight) drawGreatHelm(ctx, headX, headY, hr, facing);
   else if (gear & Gear.Helmet) drawHelmet(ctx, headX, headY, hr, facing, (gear & Gear.Captain) > 0);
+  if (gear & Gear.Elite) drawPanache(ctx, headX, headY, hr, facing, t.color, gear, s.time, id);
 }
 
 // --- 3. Lueurs (par-dessus la nuit) ---

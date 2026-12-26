@@ -3,6 +3,7 @@ import { ERAS } from '../modern/eras';
 import { FEATS } from '../modern/feats';
 import { LINES } from '../modern/lines';
 import { TECHS, type Field } from '../modern/techs';
+import { GENII } from '../society/genius';
 import type { MomentKind } from './moments';
 
 /**
@@ -22,9 +23,12 @@ function table(): [string, MomentKind][] {
   for (const d of Object.values(TECHS)) add(d.tale(HOLE, HOLE), { icon: FIELD_ICON[d.field], tone: d.field === 'armée' ? 'rude' : 'doux', weight: 9 });
   for (const e of Object.values(EDIFICES)) add(e.first(HOLE), { icon: e.district === 'industrie' || e.district === 'mine' ? 'factory' : 'landmark', tone: '', weight: 7 });
   for (const l of Object.values(LINES)) add(l.first(HOLE, HOLE), { icon: 'train', tone: 'doux', weight: 9 }), add(l.then(HOLE, HOLE), { icon: 'train', tone: '', weight: 5 });
+  // (Un talent se gagne à tout âge : sa ligne aussi porte son récit.)
+  for (const g of Object.values(GENII)) add(g.first(HOLE), { icon: 'flag', tone: 'doux', weight: 9 }), add(g.again(HOLE), { icon: 'flag', tone: 'doux', weight: 8 }), add(g.gone(HOLE), { icon: 'flag', tone: '', weight: 7 });
   return out;
 }
 const MORE: [RegExp, MomentKind][] = [
+  [/leur donne la même couleur et les meilleures armes|rendent leurs vieilles armes à l’arsenal/, { icon: 'shield', tone: '', weight: 8 }],
   [/papiers qui valaient une maison/, { icon: 'trending-down', tone: 'rude', weight: 9 }],
   [/on prend la vieille prison|hisse son propre drapeau|décrochent le portrait|Trois jours de barricades|qui a une réponse à tout|des camions s’arrêtent devant le parlement/, { icon: 'flag', tone: 'rude', weight: 9 }],
   [/première grève|^Grève à/, { icon: 'users', tone: 'rude', weight: 7 }],
