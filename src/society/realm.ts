@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { dist, leaderOf, tileAt, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -349,6 +350,7 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
     V.swornTo = to;
     V.strain = Math.min(1, V.strain + 0.12);
     if (wantsOut(p, V, L, cv, tick) > 0.35) return rupture(p, V, L, before >= 0 && !p.alive[before] ? `${p.names[before]} est ${p.sex[before] ? 'mort' : 'morte'}, et la tribu ${V.name} ne doit rien à ${p.names[cl]}` : '', rng, chronicle, tick);
+    if (bygone(V)) return void chronicle.add(tick, `${V.city || `La tribu ${V.name}`} reconnaît le nouveau gouvernement de ${L.city || `la tribu ${L.name}`}${to === CITY_OATH ? '' : `, celui de ${p.names[cl]}`}. On change le portrait dans les écoles.`, V.id);
     chronicle.add(tick, to === CITY_OATH ? `La tribu ${V.name} jure fidélité non plus à un chef, mais à ${L.city || `la tribu ${L.name}`} : son serment ne mourra avec personne.` : `La tribu ${V.name} jure fidélité à ${p.names[cl]}, qui guide désormais la tribu ${L.name}.`, V.id);
     return;
   }

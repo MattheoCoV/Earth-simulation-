@@ -35,6 +35,7 @@ export function modernRows(t: TribeView, v: PeopleView, worldW: number): [string
   if (quarters.length)
     rows.push(['Ses quartiers', `<ul class="laws">${quarters.slice(0, 6).map((q) => `<li>${escapeHtml(q.name)}, ${sideOf(q, t, worldW)} <span class="sub">(${q.empty ? 'il n’y reste que des murs' : `${listFr(q.has.slice(0, 3).map(([id, n]) => (n > 1 ? `${n} ${EDIFICES[id].names[2]}` : EDIFICES[id].names[1])))}${q.men ? `, ${q.men} ouvriers` : ''}`})</span></li>`).join('')}</ul>`]);
   if (m.staff) rows.push(['Ses ouvriers', `${m.staff} personnes ont une place${m.trades.length ? ` : ${listFr(m.trades.slice(0, 5).map(([c, n]) => `${n} ${n > 1 ? CRAFTS[c].names[2] : CRAFTS[c].names[0]}`))}${m.trades.length > 5 ? '…' : ''}` : ''}`]);
+  if (m.minors > 0.04) rows.push(['Ses enfants', `${Math.round(100 * m.minors)} sur 100 travaillent déjà, à la filature, à la mine ou à l’usine. Aucune loi ne le défend encore`]);
   const out = m.hands >= 60 && m.known.usine ? Math.round((100 * Math.max(0, m.hands - m.staff)) / m.hands) : 0;
   if (out >= 3) rows.push(['Sans travail', `${out} personnes sur 100 cherchent une place${out > 45 ? ', et vivent de journées sur les chantiers' : out > 25 ? ' : on fait la queue devant les grilles le matin' : ''}`]);
   if (m.load > 1 || m.power > 1) rows.push(['Son courant', m.power >= m.load * 0.98 ? 'Il y en a pour tout le monde' : m.power < m.load * 0.4 ? 'Des coupures tous les soirs : on ressort les bougies' : 'Il en manque un peu, aux heures où tout le monde rentre']);

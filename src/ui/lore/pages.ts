@@ -8,6 +8,7 @@ import { FEATS } from '../../modern/feats';
 import { LINES } from '../../modern/lines';
 import { PROGRAM_IDS, PROGRAMS } from '../../modern/programs';
 import { REGIMES } from '../../modern/regimes';
+import { RIGHTS, RIGHT_IDS } from '../../modern/rights';
 import { STUFF } from '../../modern/stuff';
 import { escapeHtml } from '../chronicle';
 import { icon } from '../icons';
@@ -88,7 +89,9 @@ export function shelfPage(l: Lore, shelf: Shelf, open: string): string {
     return `<h4>Les régimes <small>on ne les choisit pas dans une liste : ils viennent de qui décide, et de ce que les gens ont lu</small></h4>
       <ul class="rows">${(Object.keys(REGIMES) as (keyof typeof REGIMES)[]).map((r) => row(REGIMES[r][0], REGIMES[r][1], living.filter((t) => t.modern.regime === r))).join('')}</ul>
       <h4>Les programmes <small>ce que l’on fait de l’argent de tous, pour cinq ans là où l’on vote</small></h4>
-      <ul class="rows">${PROGRAM_IDS.map((k) => row(PROGRAMS[k].name, `${PROGRAMS[k].what} ${effectsOf(PROGRAMS[k].gives).join(', ')}.`, living.filter((t) => t.modern.program === k))).join('')}</ul>`;
+      <ul class="rows">${PROGRAM_IDS.map((k) => row(PROGRAMS[k].name, `${PROGRAMS[k].what} ${effectsOf(PROGRAMS[k].gives).join(', ')}.`, living.filter((t) => t.modern.program === k))).join('')}</ul>
+      <h4>Les lois <small>chacune naît d’un tort que l’on a trop vu, et change la vie de quelqu’un</small></h4>
+      <ul class="rows">${RIGHT_IDS.map((k) => row(RIGHTS[k].short, `${RIGHTS[k].does} ${effectsOf(RIGHTS[k].gives).join(', ')}.`, living.filter((t) => t.polity.laws.some((w) => w.kind === k)))).join('')}</ul>`;
   }
   return `<ul class="rows">${STUFF_IDS.map((s) => {
     const all = l.v.tribes.reduce((n, t) => n + (t.population > 0 ? (t.modern.stock[s] ?? 0) : 0), 0);

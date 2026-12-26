@@ -891,9 +891,11 @@ let tribesKey = '';
 const chipHtml = new WeakMap<Element, string>();
 function renderTribes() {
   if (!latest || pressing) return;
-  const key = latest.people.tribes.map((t) => `${t.name}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.blaze > 0.2}${t.hardship.join()}`).join('|');
+  const key = latest.people.tribes.map((t) => `${t.name}${t.city}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.blaze > 0.2}${t.hardship.join()}`).join('|');
   if (key === tribesKey) return;
   tribesKey = key;
+  // Les plus peuplées d'abord (par l'ordre d'affichage : les boutons, eux, ne bougent pas).
+  const rank = new Map([...latest.people.tribes].sort((a, b) => b.population - a.population).map((t, k) => [t.id, k]));
   // Bouton par bouton, sans les remplacer : un bouton qui reste en place garde son clic.
   latest.people.tribes.forEach((t, k) => {
     let b = tribesEl.children[k] as HTMLButtonElement | undefined;
@@ -902,13 +904,14 @@ function renderTribes() {
       b.dataset.tribe = String(t.id);
       tribesEl.insertBefore(b, tribesEl.children[k] ?? null);
     }
-    const html = `<span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.name}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span>`;
+    const html = `<span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.city || t.name}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span>`;
     if (chipHtml.get(b) !== html) {
       b.innerHTML = html;
       chipHtml.set(b, html);
     }
     b.className = t.population ? '' : 'gone';
-    b.title = t.population ? `Aller voir la tribu ${t.name}` : `La tribu ${t.name} a disparu`;
+    b.style.order = String(rank.get(t.id));
+    b.title = t.population ? t.city ? `Aller voir ${t.city}, de la tribu ${t.name}` : `Aller voir la tribu ${t.name}` : `La tribu ${t.name} a disparu`;
   });
   tribesEl.classList.toggle('many', latest.people.tribes.length > 6);
   while (tribesEl.children.length > latest.people.tribes.length) tribesEl.lastElementChild!.remove();

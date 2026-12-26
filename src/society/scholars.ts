@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { hasWork } from './works';
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
@@ -202,7 +203,8 @@ function gain(p: People, t: Tribe, art: Art, amount: number, minds: number[], wo
   if (first && who >= 0) {
     honor(p, who, 0.8, `a donné aux siens ${short}`);
     chronicle.add(tick, tale(p.names[who], place), t.id);
-  } else if (from && now > 1) chronicle.add(tick, `Un marchand rapporte de ${from.city || `chez la tribu ${from.name}`} des tablettes que l'on recopie à ${place} : on y apprend ${short}.`, t.id);
+  } else if (from && now > 1 && bygone(t)) chronicle.add(tick, `Un professeur rentre de ${from.city || `chez la tribu ${from.name}`} avec une malle de livres, que l’on traduit à ${place} : on y apprend ${short}.`, t.id);
+  else if (from && now > 1) chronicle.add(tick, `Un marchand rapporte de ${from.city || `chez la tribu ${from.name}`} des tablettes que l'on recopie à ${place} : on y apprend ${short}.`, t.id);
 }
 
 /** Un pas de marcheur : 25 km par jour ; une case fait 1/256 du tour de la planète. */

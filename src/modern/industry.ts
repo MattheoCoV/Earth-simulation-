@@ -181,6 +181,20 @@ export function schoolFor(p: People, t: Tribe, i: number, tick: number): Buildin
   return s.list[i % Math.max(1, s.list.length)];
 }
 
+/** Là où des enfants travaillent tant qu'aucune loi ne le défend, et à quoi (voir rights.ts). */
+export const MILLS: ReadonlyMap<string, string> = new Map([
+  ['filature', 'rampe sous les métiers pour nouer les fils'],
+  ['mine', 'ouvre et ferme une trappe, dans le noir'],
+  ['usine', 'trie des boulons, parce que ses doigts sont petits'],
+  ['conserverie', 'lave des boîtes à l’eau froide'],
+]);
+const mills = new WeakMap<Tribe, { tick: number; list: Building[] }>();
+export function millFor(p: People, t: Tribe, i: number, tick: number): Building | undefined {
+  let s = mills.get(t);
+  if (s?.tick !== tick) mills.set(t, (s = { tick, list: buildingsOf(p, t).filter((b) => MILLS.has(b.works.id) && b.built >= 1) }));
+  return s.list[i % Math.max(1, s.list.length)];
+}
+
 /** « mécanicienne à l'usine », ou '' s'il n'a pas de métier moderne. */
 export function craftWords(p: People, i: number): string {
   const c = p.job[i] === Job.Worker ? craftOf(p.craft[i]) : null, b = c && benchOf(p, i);

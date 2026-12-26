@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { ERAS, anyMet, keysMet } from '../modern/eras';
 import { Action, FireFirst, dist, type People, type Tribe } from '../agents/people';
 import { isVillage } from '../society/cohesion';
@@ -1034,7 +1035,8 @@ export function dailyInventions(p: People, chronicle: Chronicle, tick: number): 
   for (const t of p.tribes) {
     if (t.population <= 0) continue;
     const members = p.members[t.id] ?? [];
-    for (const id of [...t.found]) {
+    // Depuis l'encyclopédie, ce qui est écrit ne se perd plus.
+    if (!bygone(t)) for (const id of [...t.found]) {
       const k = skill(p, id as Skill);
       if (members.some((i) => p.alive[i] && k[i] >= KNOWS)) continue;
       t.found = t.found.filter((s) => s !== id);

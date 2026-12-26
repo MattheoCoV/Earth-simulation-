@@ -1,4 +1,4 @@
-import { over } from '../modern/state';
+import { over, bygone } from '../modern/state';
 import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -205,7 +205,7 @@ function teachApprentices(p: People, t: Tribe): void {
 
 /** L'air de la ville rend libre : on marche de nuit, et l'on se cache un an et un jour. */
 function freedom(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chronicle, tick: number): void {
-  if (t.besieged >= 0 || t.grain < 6 * t.population || !rng.chance(0.25)) return;
+  if (bygone(t) || t.besieged >= 0 || t.grain < 6 * t.population || !rng.chance(0.25)) return;
   const near = p.tribes.filter((o) => o !== t && o.population > 0 && (o.captives || o.debtors || o.serfs) && !o.chartered && dist(t.campX, t.campY, o.campX, o.campY, W) < FLIGHT);
   if (!near.length) return;
   const from = near[rng.int(near.length)];

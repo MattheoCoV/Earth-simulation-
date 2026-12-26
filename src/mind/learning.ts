@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { Action, CAMP_RADIUS, FireFirst, NEAR, dist, type People, type Tribe } from '../agents/people';
 import { atHome } from '../society/country';
 import type { Climate } from '../climate/climate';
@@ -313,11 +314,11 @@ export function dailyFire(p: People, chronicle: Chronicle, tick: number): void {
       if (p.kFeed[i] >= KNOWS) feed++;
       if (p.kMake[i] >= KNOWS) make++;
     }
-    if (tribe.fireFirsts & FireFirst.Fed && feed === 0 && tribe.campFire <= 0) {
+    if (tribe.fireFirsts & FireFirst.Fed && feed === 0 && tribe.campFire <= 0 && !bygone(tribe)) {
       tribe.fireFirsts &= ~(FireFirst.Fed | FireFirst.Carried | FireFirst.Kept);
       chronicle.add(tick, `Plus personne dans la tribu ${tribe.name} ne sait entretenir le feu : ce savoir est perdu.`, tribe.id);
     }
-    if (tribe.fireFirsts & FireFirst.Made && make === 0) {
+    if (tribe.fireFirsts & FireFirst.Made && make === 0 && !bygone(tribe)) {
       tribe.fireFirsts &= ~FireFirst.Made;
       chronicle.add(tick, `Le secret pour allumer le feu s'est perdu dans la tribu ${tribe.name}.`, tribe.id);
     }

@@ -67,6 +67,8 @@ export interface Modern {
   renown: number;
   /** Part des enfants qui ont un banc à l'école (0..1). */
   desks: number;
+  /** Part des enfants de cet âge qui travaillent à l'atelier ou à la mine (voir rights.ts). */
+  minors: number;
   /** Les bâtiments que ses maisons contournent (voir blocks.ts). */
   blocks: Block[];
 }
@@ -76,7 +78,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, blocks: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, blocks: [],
   } as Modern,
 });
 

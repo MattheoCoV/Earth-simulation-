@@ -14,7 +14,7 @@ import { FIRST_ERA } from './eras';
 import { farewell } from './farewell';
 import { dareFeats } from './feats';
 import { FX_IDS, TECH_IDS, type Fx } from './ids';
-import { SCHOOL_AGE, consume, dealings, employ, produce, workRisk, isService } from './industry';
+import { SCHOOL_AGE, consume, dealings, MILLS, employ, produce, workRisk, isService } from './industry';
 import { layLines, linesOf, rustLines } from './lines';
 import { pullsOf } from './needs';
 import { applyProgram, govern } from './programs';
@@ -25,6 +25,8 @@ import { buildingsOf, bygone, openTown, useOf } from './state';
 import { RUNS, TECHS } from './techs';
 import { flu, monthlyCity, monthlyWorld } from './today';
 import { fallout } from './warfare';
+import { wrong } from '../society/laws';
+import { applyRights, hiresMinors, roadToll } from './rights';
 import { widen } from './worldwide';
 import { startYards, wideOf } from './yards';
 
@@ -81,7 +83,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     sayCalling(p, t, chronicle, tick);
     layLines(p, world, t, rng, chronicle, tick);
     widen(p, t, rng, chronicle, tick);
-    dayToDay(p, t, rng);
+    dayToDay(p, t, rng, chronicle, tick);
     drawIn(p, t, rng);
     pullDownWalls(p, t, chronicle, tick);
     trouble(p, t, rng, chronicle, tick);
@@ -135,9 +137,25 @@ export function effects(p: People, t: Tribe, tick: number): void {
   // Tout le monde chez soi : les ateliers aussi.
   if (m.ill >= 0 && t.shut) fx.industrie -= 0.4;
   applyProgram(t);
+  applyRights(t);
 }
 
-function dayToDay(p: People, t: Tribe, rng: Rng): void {
+/** Des voitures partout, et personne n'a encore dit de quel côté rouler. */
+function crossings(p: People, t: Tribe, members: number[], rng: Rng, chronicle: Chronicle, tick: number): void {
+  const toll = (roadToll(t) * members.length) / 12;
+  let n = Math.floor(toll) + (rng.chance(toll % 1) ? 1 : 0);
+  for (; n > 0; n--) {
+    const i = members[rng.int(members.length)];
+    if (!p.alive[i] || p.age[i] < 3 || p.army[i] >= 0) continue;
+    p.lostOnRoad.add(i);
+    wrong(t, 'route', 0.12);
+    if (p.tribes.some((o) => o.modern.told.includes('carrefour'))) continue;
+    t.modern.told.push('carrefour');
+    chronicle.add(tick, `${p.names[i]} traverse sans regarder, comme on l’a toujours fait à ${t.city || t.name}. Le conducteur descend, le chapeau à la main, et répète qu’il ne roulait pas vite. C’est la première fois que l’on meurt ainsi, et chacun comprend qu’il y en aura d’autres.`, t.id);
+  }
+}
+
+function dayToDay(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
   const m = t.modern, n = t.population, members = p.members[t.id] ?? [];
   t.silver += 0.02 * n * m.fx.tresor * (0.3 + t.market);
   // On ne se fâche pas d'être pauvre, mais de le redevenir. Et d'attendre devant une grille fermée.
@@ -152,7 +170,10 @@ function dayToDay(p: People, t: Tribe, rng: Rng): void {
   const read = p.know.writing;
   let kids = 0;
   for (const i of members) if (p.alive[i] && p.age[i] >= SCHOOL_AGE[0] && p.age[i] < SCHOOL_AGE[1]) kids++;
-  m.desks = seats > 0 && bygone(t) ? Math.min(1, seats / Math.max(1, kids)) : 0;
+  // Tant qu'aucune loi ne le défend, les plus pauvres envoient les leurs à l'atelier, école ou pas.
+  const mills = hiresMinors(t) && buildingsOf(p, t).some((b) => b.built >= 1 && MILLS.has(b.works.id));
+  m.desks = seats > 0 && bygone(t) ? Math.min(mills ? 0.65 : 1, seats / Math.max(1, kids)) : 0;
+  m.minors = mills ? Math.min(0.45, 0.6 * (1 - m.desks)) : 0;
   if (seats > 0) for (const i of members) if (seats > 0 && p.alive[i] && p.age[i] >= 7 && p.age[i] < 16) (seats--, (read[i] = Math.min(0.85, read[i] + 0.022 * (0.7 + 0.6 * p.curiosity[i]))));
   // Dans une ville qui lit des gazettes, quelques adultes s'y mettent aussi.
   if (m.fx.nouvelles > 0.2) for (const i of members) if (p.alive[i] && p.age[i] >= 16 && read[i] < KNOWS && rng.chance(0.01 * m.fx.nouvelles * p.curiosity[i])) read[i] = KNOWS + 0.05;
@@ -162,6 +183,7 @@ function dayToDay(p: People, t: Tribe, rng: Rng): void {
     const r = workRisk(p, i, t);
     if (r && rng.chance(r / 12)) p.lostAtWork.add(i);
   }
+  crossings(p, t, members, rng, chronicle, tick);
   rehouse(t);
 }
 

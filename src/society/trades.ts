@@ -586,10 +586,11 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
     if (!before && t.levy > 0) {
       const again = t.told & TOLD_LEVY;
       t.told |= TOLD_LEVY;
-      chronicle.add(tick, `${t.rule === 'chef' ? `${p.names[chief]}, à la tête de la tribu ${t.name}, garde désormais pour ${p.sex[chief] ? 'lui' : 'elle'} et les siens une part de chaque récolte` : `${title(p, t)} met désormais de côté une part de chaque récolte pour les dépenses de tous`}${again ? " : l'impôt revient" : " : c'est le premier impôt"}.`, t.id);
+      if (bygone(t)) chronicle.add(tick, `${title(p, t)} ${again ? 'rétablit' : 'crée'} l’impôt : une part de chaque salaire et de chaque récolte, sur un formulaire en trois exemplaires.`, t.id);
+      else chronicle.add(tick, `${t.rule === 'chef' ? `${p.names[chief]}, à la tête de la tribu ${t.name}, garde désormais pour ${p.sex[chief] ? 'lui' : 'elle'} et les siens une part de chaque récolte` : `${title(p, t)} met désormais de côté une part de chaque récolte pour les dépenses de tous`}${again ? " : l'impôt revient" : " : c'est le premier impôt"}.`, t.id);
     } else if (before && !t.levy) {
       t.reserved = 0;
-      chronicle.add(tick, `La tribu ${t.name} ne prélève plus rien sur les récoltes : le grain est de nouveau à tous.`, t.id);
+      chronicle.add(tick, bygone(t) ? `À ${t.city || t.name}, on supprime l’impôt. On défile, on embrasse des inconnus, et personne ne demande qui paiera les écoles.` : `La tribu ${t.name} ne prélève plus rien sur les récoltes : le grain est de nouveau à tous.`, t.id);
     }
   }
 

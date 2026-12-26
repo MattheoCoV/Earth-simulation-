@@ -1,3 +1,4 @@
+import { bygone, useOf } from '../modern/state';
 import { FireFirst, dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -168,6 +169,7 @@ function vote(p: People, t: Tribe, ruler: number, r: number, chronicle: Chronicl
   if (out === ruler) t.chief = t.ruler = stays;
   t.faction *= 0.35;
   t.riotAt = tick;
+  if (bygone(t)) return void chronicle.add(tick, `${inCity(t)}, ${voters} citoyens glissent un nom dans une enveloppe, et ${p.names[out]} perd. ${p.sex[out] ? 'Il' : 'Elle'} parle de complot, fait ses valises, et part écrire ses mémoires ${host.city ? `à ${host.city}` : `chez la tribu ${host.name}`}.`, t.id);
   chronicle.add(tick, `${inCity(t)}, chacun des ${voters} citoyens écrit un nom sur un tesson : celui de ${p.names[out]} sort le plus souvent. ${p.sex[out] ? 'Il' : 'Elle'} doit partir dix ans, garde ses biens, et trouve un toit ${host.city ? `à ${host.city}` : `dans la tribu ${host.name}`}.`, t.id);
 }
 
@@ -230,7 +232,7 @@ function revolt(p: People, t: Tribe, ruler: number, r: number, rng: Rng, chronic
   t.riotAt = tick;
   chronicle.add(
     tick,
-    `${inCity(t)}, on se bat dans la rue. ${p.names[r]} et ${rebels.length - 1} autres barrent la place avec des charrettes ; ${p.names[ruler]} tient ${t.hallKind === 'palais' && t.hall > 0.5 ? 'le palais' : t.granary > 0.5 ? 'le grenier' : 'la porte'} avec ${loyal.length - 1} fidèles.${freed ? ` ${weak === rebels ? p.names[r] : p.names[ruler]} promet la liberté aux captifs : ${freed} le rejoignent.` : ''}${enemy ? ` La tribu ${enemy.name} fait passer des armes ${p.sex[r] ? 'au rival' : 'à la rivale'}.` : ''}`,
+    `${inCity(t)}, on se bat dans la rue. ${p.names[r]} et ${rebels.length - 1} autres barrent ${bygone(t) ? `les rues avec des pavés, des lits et ${useOf(t, 'automobile') > 0.3 ? 'deux autobus' : 'des omnibus renversés'}` : 'la place avec des charrettes'} ; ${p.names[ruler]} tient ${bygone(t) ? (useOf(t, 'radio') > 0.3 ? 'la radio et la caserne' : 'la caserne et la poste') : t.hallKind === 'palais' && t.hall > 0.5 ? 'le palais' : t.granary > 0.5 ? 'le grenier' : 'la porte'} avec ${loyal.length - 1} fidèles.${freed ? ` ${weak === rebels ? p.names[r] : p.names[ruler]} promet la liberté aux captifs : ${freed} le rejoignent.` : ''}${enemy ? ` La tribu ${enemy.name} fait passer des armes ${p.sex[r] ? 'au rival' : 'à la rivale'}.` : ''}`,
     t.id,
   );
 }

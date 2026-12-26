@@ -1003,18 +1003,23 @@ export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (
   const figures = z >= FIGURE_ZOOM;
   ctx.textAlign = 'center';
   ctx.font = `600 ${z >= NAME_ZOOM ? 11 : 12}px system-ui, sans-serif`;
+  // Dans une ville, on n'écrit que quelques noms, bien espacés : ceux qui mènent d'abord, et toujours les mêmes.
+  const room = Math.max(8, (cam.viewW * cam.viewH) / 11000), leads = new Set(v.leaders);
   const taken: [number, number, number, number][] = [];
   const order: number[] = [];
   for (let k = 0; k < v.id.length; k++) if (v.id[k] === s.selectedId) order.unshift(k);
-  if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId && !(v.gear[k] && (v.action[k] === Action.Fight || v.action[k] === Action.Defend || v.action[k] === Action.Fallen)) && !(v.gear[k] & (Gear.Aboard | Gear.Indoors))) order.push(k);
+  if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId && !(v.gear[k] && (v.action[k] === Action.Fight || v.action[k] === Action.Defend || v.action[k] === Action.Fallen)) && !(v.gear[k] & (Gear.Aboard | Gear.Indoors)) && !offscreen(cam, screenX(cam, s.x[k], worldW), screenY(cam, s.y[k]), 40)) order.push(k);
+  const gap = order.length > 1.5 * room ? 24 : 0;
+  if (gap) order.sort((a, b) => Number(v.id[b] === s.selectedId) - Number(v.id[a] === s.selectedId) || Number(leads.has(v.id[b])) - Number(leads.has(v.id[a])) || (v.id[a] % 97) - (v.id[b] % 97) || v.id[a] - v.id[b]);
   for (const k of order) {
+    if (gap && taken.length >= room) break;
     const sx = screenX(cam, s.x[k], worldW), sy = screenY(cam, s.y[k]);
     if (offscreen(cam, sx, sy, 40)) continue;
     const name = v.names[k];
     const w = ctx.measureText(name).width + 6;
     const ly = sy + (figures ? 13 : 16);
     const box: [number, number, number, number] = [sx - w / 2, ly - 10, w, 13];
-    if (taken.some((b) => b[0] < box[0] + box[2] && box[0] < b[0] + b[2] && b[1] < box[1] + box[3] && box[1] < b[1] + b[3])) continue;
+    if (taken.some((b) => b[0] < box[0] + box[2] + gap && box[0] < b[0] + b[2] + gap && b[1] < box[1] + box[3] + gap && box[1] < b[1] + b[3] + gap)) continue;
     taken.push(box);
     const sel = v.id[k] === s.selectedId;
     ctx.lineWidth = 3;

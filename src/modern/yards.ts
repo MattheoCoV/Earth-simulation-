@@ -272,7 +272,7 @@ export function wreck(p: People, t: Tribe, chance: number, rng: Rng, chronicle: 
     lost++;
     name ||= EDIFICES[b.works.id].names[0];
   }
-  if (lost) chronicle.add(tick, lost === 1 ? `À ${t.city || t.name}, ${name} n’est plus qu’une carcasse ${how}. Il faudra tout reprendre.` : `À ${t.city || t.name}, ${lost} bâtiments, dont ${name}, ne sont plus que des carcasses ${how}. Il faudra des années pour tout relever.`, t.id);
+  if (lost) chronicle.add(tick, lost === 1 ? `À ${t.city || t.name}, ${name} n’est plus qu’une carcasse ${how}. Il faudra tout reprendre.` : `À ${t.city || t.name}, ${lost} bâtiments, dont ${name}, ne sont plus que des carcasses ${how === 'noircie' ? 'noircies' : how}. Il faudra des années pour tout relever.`, t.id);
   return lost;
 }
 

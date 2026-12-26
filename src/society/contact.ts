@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -219,7 +220,8 @@ export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tr
       const c = SKILL_CONCEPT[s];
       const word = c && To.words[c] === undefined ? From.words[c] : undefined;
       if (c && word) To.words[c] = word;
-      chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}${word ? ` (et l'appelle comme eux : « ${word} »)` : ''}.`, To.id);
+      // En ville, personne ne raconte plus que quelqu'un a appris à tresser une corde.
+      if (!bygone(To)) chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}${word ? ` (et l'appelle comme eux : « ${word} »)` : ''}.`, To.id);
     }
   }
 }
