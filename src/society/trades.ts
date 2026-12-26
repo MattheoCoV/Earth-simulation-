@@ -8,13 +8,21 @@ import { honor } from './prestige';
 import { BAND_SIZE, isVillage } from './cohesion';
 import { gnawed } from './companions';
 import { makes } from './goods';
+import { isOutlaw } from './outlaws';
+import { isApart } from './roamers';
 import { wantsScholars } from './scholars';
 import { isCaptive, isFree, isHired } from './bondage';
 import { LEVY_CAP, hasLaw, wrong } from './laws';
 import { head, shake, title, vacancy, will } from './polity';
 import { freedArms, leaveMill, raiseMill, wantsMill } from './mills';
 import { building, raiseMonument } from './monuments';
+import { guildFull, guildSkill } from './charter';
+import { cloisterHour, monkPlaces } from './cloister';
+import { raiseWork, workWaits, yardWaits } from './works';
+import { betterWaits, raiseBetter } from './upgrades';
+import { bornToIt, castleWaits, knightPlaces, mounted, raiseCastle, rideOut } from './castles';
 import { forgeArms, metalOf, needsArms } from './war';
+import { raiseShop, shopWaits, shopWork } from './workshops';
 import { pipedWater, raiseWaterwork, wantsAqueduct, wantsCanal, wantsDrains } from './water';
 
 /**
@@ -39,9 +47,11 @@ export enum Job {
   Merchant,
   Weaver,
   Scholar,
+  Knight,
+  Monk,
 }
 
-export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant, Job.Weaver, Job.Scholar];
+export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant, Job.Weaver, Job.Scholar, Job.Knight, Job.Monk];
 
 /** Nom du métier : au masculin, au féminin, au pluriel. */
 export const JOB_NAMES: Record<Job, [string, string, string]> = {
@@ -57,6 +67,8 @@ export const JOB_NAMES: Record<Job, [string, string, string]> = {
   [Job.Merchant]: ['marchand', 'marchande', 'marchands'],
   [Job.Weaver]: ['tisserand', 'tisserande', 'tisserands'],
   [Job.Scholar]: ['savant', 'savante', 'savants'],
+  [Job.Knight]: ['chevalier', 'chevalière', 'chevaliers'],
+  [Job.Monk]: ['moine', 'moniale', 'moines'],
 };
 
 /** Pourquoi il ou elle travaille (affiché dans sa fiche). */
@@ -73,10 +85,12 @@ export const JOB_REASONS: Record<Job, string> = {
   [Job.Merchant]: 'pèse, compte et marchande devant la porte du village',
   [Job.Weaver]: 'croise les fils sur son métier, nourri par le grenier',
   [Job.Scholar]: 'lit, observe et note, nourri par le grenier',
+  [Job.Knight]: 's’exerce à cheval, la lance sous le bras',
+  [Job.Monk]: 'vit au monastère : bêche, prie et recopie des livres',
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
-export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin' | 'canal' | 'égouts' | 'aqueduc';
+export type Site = '' | 'grenier' | 'temple' | 'palais' | 'rempart' | 'port' | 'monument' | 'moulin' | 'canal' | 'égouts' | 'aqueduc' | 'château' | 'ouvrage' | 'faubourg' | 'mieux' | 'atelier';
 
 /** Un chantier en mots : ce que fait celui qui y travaille, et son nom dans la fiche de tribu. */
 export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
@@ -89,6 +103,11 @@ export const SITE_TEXT: Record<Exclude<Site, ''>, [string, string]> = {
   port: ['bâtit les pontons du port', 'Un port, bâti'],
   canal: ['creuse et cure les canaux des champs', 'Des canaux, creusés'],
   égouts: ['pose les briques des égouts', 'Des égouts, posés'],
+  château: ['porte la terre et les pierres du château', 'Un château, bâti'],
+  ouvrage: ['travaille au grand chantier, hors les murs', 'Un ouvrage, bâti'],
+  faubourg: ['bâtit au faubourg, hors les murs', 'Un bâtiment du faubourg, élevé'],
+  mieux: ['refait en mieux ce qui est vieux', 'Du neuf, bâti'],
+  atelier: ['bâtit un atelier pour les gens de métier', 'Un atelier, bâti'],
   aqueduc: ['bâtit les arches de l’aqueduc', 'Un aqueduc, bâti'],
 };
 
@@ -162,7 +181,7 @@ export function jobSlots(t: Tribe): number {
 }
 
 /** Le grain qu'elle peut garder à l'abri : paniers, grenier et jarres. */
-export const grainRoom = (t: Tribe) => (LOOSE_PER_PERSON + GRANARY_PER_PERSON * t.granary) * t.population + GRAIN_PER_JAR * t.jars;
+export const grainRoom = (t: Tribe) => (LOOSE_PER_PERSON + GRANARY_PER_PERSON * t.granary + 30 * t.barn) * t.population + GRAIN_PER_JAR * t.jars;
 
 /** Part du grain perdue chaque jour : à l'abri il se garde, en trop dans des paniers il moisit et les rongeurs s'y mettent. */
 export function grainLoss(p: People, t: Tribe): number {
@@ -180,7 +199,7 @@ export function takeLevy(t: Tribe, food: number, free = true): void {
 }
 
 /** Une heure de travail à son métier. */
-export function performWork(p: People, i: number, t: Tribe, world: World, rng: Rng): void {
+export function performWork(p: People, i: number, t: Tribe, world: World, rng: Rng, tick = 0): void {
   honor(p, i, 0.00015);
   switch (p.job[i] as Job) {
     case Job.Potter:
@@ -190,18 +209,20 @@ export function performWork(p: People, i: number, t: Tribe, world: World, rng: R
         break;
       }
       if (!supply(t, world, potterCost)) break;
-      t.jars = Math.min(5 * t.population, t.jars + (p.know.potwheel[i] >= KNOWS ? 0.12 : 0.06));
+      t.jars = Math.min(5 * t.population, t.jars + (p.know.potwheel[i] >= KNOWS ? 0.12 * shopWork(t, 'potier') : 0.06) * guildSkill(t, Job.Potter));
       learn(p, i, 'pottery', 0.001);
       if (rng.chance(0.05)) teach(p, i, p.know.potwheel[i] >= KNOWS && rng.chance(0.5) ? 'potwheel' : 'pottery', rng);
       break;
     case Job.Smith: {
-      const metal = p.know.iron[i] >= KNOWS ? 'iron' : p.know.bronze[i] >= KNOWS ? 'bronze' : p.know.copper[i] >= KNOWS ? 'copper' : 'polish';
+      // Sans forge, plus de métal : on taille des outils de pierre, plus lentement (voir workshops.ts).
+      const forge = shopWork(t, 'forge') > 0;
+      const metal = !forge ? 'polish' : p.know.iron[i] >= KNOWS ? 'iron' : p.know.bronze[i] >= KNOWS ? 'bronze' : p.know.copper[i] >= KNOWS ? 'copper' : 'polish';
       if (t.tools >= 0.5 * t.population - 1 && (metal === 'polish' || !needsArms(t))) {
         performHaul(t, world);
         break;
       }
       if (!supply(t, world, smithCost(metal !== 'polish'))) break;
-      t.tools = Math.min(0.5 * t.population, t.tools + 0.03);
+      t.tools = Math.min(0.5 * t.population, t.tools + (forge ? 0.03 : 0.012) * guildSkill(t, Job.Smith) * (1 + 0.4 * t.hammers));
       if (metal !== 'polish') forgeArms(t);
       learn(p, i, metal, 0.001);
       if (rng.chance(0.05)) teach(p, i, metal, rng);
@@ -215,6 +236,13 @@ export function performWork(p: People, i: number, t: Tribe, world: World, rng: R
       break;
     case Job.Soldier:
       honor(p, i, 0.0001);
+      break;
+    case Job.Monk:
+      cloisterHour(p, i, t, world.width, tick);
+      break;
+    case Job.Knight:
+      honor(p, i, 0.0002);
+      rideOut(p, i, t, world.width, tick);
       break;
     case Job.Sailor:
       // Au large, un filet nourrit deux ou trois personnes.
@@ -251,6 +279,16 @@ export function performRaise(p: People, i: number, t: Tribe, world: World, chron
     if (t.granary >= 1) t.site = '';
   } else if (t.site === 'monument') {
     raiseMonument(p, t, chronicle, tick);
+  } else if (t.site === 'château') {
+    raiseCastle(p, t, chronicle, tick);
+  } else if (t.site === 'ouvrage') {
+    raiseWork(p, t, chronicle, tick);
+  } else if (t.site === 'faubourg') {
+    raiseWork(p, t, chronicle, tick, 'yard');
+  } else if (t.site === 'mieux') {
+    raiseBetter(p, t, chronicle, tick);
+  } else if (t.site === 'atelier') {
+    raiseShop(p, t, chronicle, tick);
   } else if (t.site === 'moulin') {
     raiseMill(p, t, chronicle, tick);
   } else if (t.site === 'canal' || t.site === 'égouts' || t.site === 'aqueduc') {
@@ -297,10 +335,15 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
   if (t.granary < (t.site === 'grenier' ? 1 : 0.7) && each > 6) return 'grenier';
   // Les canaux avant tout le reste : sans eux, pas de grain l'an prochain.
   if (wantsCanal(t)) return 'canal';
+  // Puis de quoi travailler : un forgeron sans forge ne sert à rien.
+  if (shopWaits(t)) return 'atelier';
   if (each > 6 && wantsMill(t)) return 'moulin';
   // Des pirogues, la mer devant soi et de quoi nourrir des marins : autant avoir un port.
   if (t.harbour >= 0 && t.population >= 35 && each > 6 && t.found.includes('boat') && t.port < (t.site === 'port' || !(t.told & TOLD_PORT) ? 1 : 0.7)) return 'port';
   const faith = t.beliefs.reduce((m, b) => Math.max(m, b.strength), 0);
+  // Le seigneur d'abord : c'est lui qui commande les journées de travail.
+  if (castleWaits(p, t)) return 'château';
+  if (workWaits(p, t) && tick - t.attackedAt > 24 * 360) return 'ouvrage';
   // Un rempart : tout de suite si l'on est attaqué, sinon quand il y a beaucoup à défendre.
   const danger = t.atWar.length > 0 || tick - t.attackedAt < 24 * 360 * 20;
   const wallTo = t.site === 'rempart' || !(t.told & TOLD_WALL) ? 1 : 0.7;
@@ -310,6 +353,13 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
     if (wantsDrains(t)) return 'égouts';
     if (wantsAqueduct(t)) return 'aqueduc';
   }
+  if (t.hall >= 0.7 || t.city) {
+    // Une ville a toujours deux ou trois chantiers : on va de l'un à l'autre, un mois ici, un mois là.
+    const turn = Math.floor(tick / (24 * 30) + t.id) % 3;
+    if (yardWaits(p, t) && (turn === 0 || !betterWaits(t))) return 'faubourg';
+    if (betterWaits(t) && (turn !== 2 || !(workWaits(p, t, true) || building(t)))) return 'mieux';
+  }
+  if (t.hall >= 0.7 && workWaits(p, t, true)) return 'ouvrage';
   if (t.hall >= 0.7 && building(t)) return 'monument';
   // Tant que la grande maison n'a jamais été finie, on y revient ; ensuite on ne fait que la réparer.
   if (t.population < 60 || each < 10 || t.hall >= (t.site || !(t.told & TOLD_HALL) ? 1 : 0.7)) return '';
@@ -323,6 +373,7 @@ function need(p: People, t: Tribe, job: Job, tick: number): number {
   const have = countJob(p, t, job);
   const share = (each: number) => Math.max(0, 1 - have / Math.max(1, t.population / each));
   const faith = t.beliefs.reduce((m, b) => Math.max(m, b.strength), 0);
+  if (guildFull(p, t, job)) return 0;
   switch (job) {
     case Job.Keeper:
       return have ? 0 : 1.2;
@@ -340,7 +391,16 @@ function need(p: People, t: Tribe, job: Job, tick: number): number {
       return t.port >= 0.5 ? 0.85 * share(25) : 0;
     case Job.Soldier:
       // Une armée de métier coûte cher : il faut un chef qui prélève, du métal à leur donner, et des gens à tenir ou à craindre.
+      if (t.standing && metalOf(t)) return 1.2 * share(9);
       return t.levy > 0 && metalOf(t) && (t.kingdom || t.empire || t.atWar.length || tick - t.attackedAt < 24 * 360 * 10) ? (t.atWar.length ? 1.15 : 0.7 + t.levy) * share(t.kingdom || t.empire ? 10 : 16) : 0;
+    case Job.Knight: {
+      const room = knightPlaces(t);
+      return have < room ? 1.05 - (0.4 * have) / room : 0;
+    }
+    case Job.Monk: {
+      const room = monkPlaces(p, t);
+      return have < room ? 0.95 - (0.4 * have) / room : 0;
+    }
     case Job.Merchant:
       return t.market > 0.12 ? (0.5 + 0.5 * t.market) * share(40) : 0;
     case Job.Weaver:
@@ -368,6 +428,11 @@ function gift(p: People, i: number, job: Job): number {
     case Job.Guard:
     case Job.Soldier:
       return p.age[i] <= 45 ? 1 - p.caution[i] + 0.5 * p.drive[i] + 0.3 * p.health[i] : -1;
+    case Job.Knight:
+      return p.age[i] <= 38 ? 1 - p.caution[i] + 0.5 * p.drive[i] + 0.3 * p.health[i] + 0.2 * p.prestige[i] + (bornToIt(p, i) ? 0.8 : 0) - (p.sex[i] ? 0 : 0.5) : -1;
+    case Job.Monk:
+      // Des calmes, des curieux, des solitaires ; ceux qui n'ont pas de famille à nourrir.
+      return p.partner[i] >= 0 && p.alive[p.partner[i]] ? -1 : 0.4 + p.caution[i] + 0.5 * p.curiosity[i] + 0.5 * p.generosity[i] - 0.6 * p.sociability[i];
     case Job.Scribe:
       return p.know.writing[i] >= KNOWS ? p.know.writing[i] + 0.5 * p.caution[i] : -1;
     case Job.Sailor:
@@ -395,6 +460,8 @@ const FIRST: Record<Job, (n: string, t: Tribe, male: boolean) => string> = {
   [Job.Soldier]: (n, t, m) => `${n} n'aura plus d'autre métier que la guerre : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit et ${m ? 'le' : 'la'} fait s'exercer, en temps de paix aussi.`,
   [Job.Merchant]: (n, t) => `${n} ne cultive ni ne fabrique rien : acheter ici ce qui manque ailleurs suffit à vivre. La tribu ${t.name} découvre le métier de marchand.`,
   [Job.Weaver]: (n, t, m) => `Du matin au soir, ${n} croise des fils sur un cadre de bois : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est ${m ? 'son premier tisserand' : 'sa première tisserande'}.`,
+  [Job.Knight]: (n, t, m) => `${n} reçoit ${mounted(t) ? 'un cheval, une épée et une terre pour les nourrir' : 'une épée, une armure de fer et une terre pour vivre'}, et jure de venir chaque fois qu’on l’appellera : la tribu ${t.name} a ${m ? 'son premier chevalier' : 'sa première chevalière'}.${mounted(t) ? '' : ' Il n’y a pas de chevaux ici : on se battra à pied.'}`,
+  [Job.Monk]: (n, t, m) => `${n} se rase la tête, donne ce qu’${m ? 'il' : 'elle'} a, et entre au monastère de ${t.city || `la tribu ${t.name}`} pour ne plus en sortir.`,
   [Job.Scholar]: (n, t, m) => `${n} pose des questions auxquelles personne ne sait répondre. Au lieu de s'en agacer, ${t.city || `la tribu ${t.name}`} ${m ? 'le' : 'la'} nourrit pour qu'${m ? 'il' : 'elle'} cherche : c'est ${m ? 'son premier savant' : 'sa première savante'}.`,
 };
 
@@ -409,7 +476,7 @@ export function dailyTrades(p: People, rng: Rng, chronicle: Chronicle, tick: num
     }
     t.granary = Math.max(0, t.granary - 0.0003);
     t.hall = Math.max(0, t.hall - 0.0002);
-    t.wall = Math.max(0, t.wall - 0.0001);
+    t.wall = Math.max(0, t.wall - 0.0001 * (1 - 0.8 * t.masonry));
     if (t.hall <= 0) t.hallKind = '';
     t.jars *= 0.998;
     t.site = nextSite(p, t, tick);
@@ -459,7 +526,7 @@ function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, 
     let best = -1, bestGift = 0;
     for (const i of members) {
       // Qui sait écrire peut laisser son ancien métier ; pour les autres, on prend des bras libres.
-      if (!p.alive[i] || !isFree(p, i) || p.army[i] >= 0 || (job === Job.Scribe ? p.job[i] === job : p.job[i]) || i === t.chief || p.age[i] < 16 || p.age[i] > 60 || p.health[i] < 0.5) continue;
+      if (!p.alive[i] || !isFree(p, i) || p.army[i] >= 0 || isOutlaw(t, i) || isApart(t, i) || i === t.jester || i === t.taster || (job === Job.Scribe ? p.job[i] === job : p.job[i]) || (p.serf[i] && (job === Job.Knight || job === Job.Merchant || job === Job.Scribe || job === Job.Scholar)) || i === t.chief || p.age[i] < 16 || p.age[i] > 60 || p.health[i] < 0.5) continue;
       const g = gift(p, i, job);
       if (g > bestGift) (bestGift = g), (best = i);
     }
@@ -474,7 +541,7 @@ function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, 
 }
 
 /** Dans la disette, on garde en dernier le gardien du grain, puis les gardes si l'on est en guerre. */
-const usefulness = (t: Tribe, job: number) => (job === Job.Keeper ? 5 : job === Job.Guard || job === Job.Soldier ? (t.atWar.length ? 4 : 0.5) : job === Job.Scribe ? 4.5 : job === Job.Smith ? 3 : job === Job.Sailor ? 2.5 : job === Job.Potter ? 2 : 1);
+const usefulness = (t: Tribe, job: number) => (job === Job.Keeper ? 5 : job === Job.Knight ? 4 : job === Job.Guard || job === Job.Soldier ? (t.atWar.length ? 4 : 0.5) : job === Job.Scribe ? 4.5 : job === Job.Smith ? 3 : job === Job.Sailor ? 2.5 : job === Job.Potter ? 2 : 1);
 
 function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   const chief = t.chief;
@@ -491,7 +558,7 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
     const can = t.population >= 50 && t.granary > 0.5 && tick > t.levyBan;
     // Un conseil et des citoyens prélèvent aussi, moins, et pour tous : des murs, des navires, du grain pour les mauvais jours.
     const share = t.rule === 'citoyens' ? 0.1 : greed > 0.5 ? Math.min(0.3, 0.05 + 0.5 * (greed - 0.5)) : t.rule === 'conseil' ? 0.08 : 0;
-    t.levy = can ? Math.min(share, hasLaw(t, 'impot') ? LEVY_CAP : 1) : 0;
+    t.levy = can ? Math.min(share, hasLaw(t, 'impot') ? LEVY_CAP : 1) * (1 - 0.5 * t.scarce) * (t.pledged ? 0.7 : 1) : 0; // quand les bras manquent, on ne prend plus ce que l'on veut
     if (!before && t.levy > 0) {
       const again = t.told & TOLD_LEVY;
       t.told |= TOLD_LEVY;
@@ -516,7 +583,8 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
     return;
   }
   // Sinon les affamés se révoltent, d'autant moins volontiers qu'il y a des gardes.
-  const guards = countJob(p, t, Job.Guard) + countJob(p, t, Job.Soldier);
+  // Un château sert aussi à cela : on ne force pas la porte de celui qui dort en haut de sa butte.
+  const guards = countJob(p, t, Job.Guard) + countJob(p, t, Job.Soldier) + 2 * countJob(p, t, Job.Knight) + 3 * t.keep;
   if (!rng.chance((0.02 * (t.grudge - 0.35)) / (1 + 0.5 * guards))) return;
   t.levy = t.reserved = 0;
   t.grudge = 0.05;

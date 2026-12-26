@@ -1,3 +1,5 @@
+import { LISTS } from '../society/chivalry';
+import { MONK_LOOK, PENITENT_LOOK } from '../society/bondage';
 import type { TribeView } from '../agents/people';
 import type { MonumentKind } from '../society/monuments';
 
@@ -8,6 +10,10 @@ import type { MonumentKind } from '../society/monuments';
 export const STELE: [number, number] = [0.155, -0.045];
 /** Un captif ne porte pas la couleur de la tribu qui le garde : de la laine brute. */
 export const UNDYED: [number, number, number] = [156, 144, 122];
+/** Les moines ne portent pas les couleurs de leur tribu : bure brune, laine blanche, toile safran ou grenat, selon le pays (voir society/cloister.ts). */
+const ROBES: Record<string, [number, number, number]> = { longue: [104, 74, 50], terrasse: [226, 218, 200], ronde: [120, 84, 58], tertre: [132, 40, 46] };
+const PENITENT: [number, number, number] = [236, 230, 214];
+export const bodyColor = (bound: number, t: { culture: { tradition: string }; color: [number, number, number] }): [number, number, number] => (bound === 1 ? UNDYED : bound === PENITENT_LOOK ? PENITENT : bound === MONK_LOOK ? ROBES[t.culture.tradition] ?? [222, 134, 44] : t.color);
 /** Hauteur de la pierre, en cases (un adulte fait 0,05). */
 export const STELE_HEIGHT = 0.052;
 
@@ -47,4 +53,4 @@ export function drawStele(ctx: CanvasRenderingContext2D, x: number, y: number, z
 }
 
 /** Largeur d'un monument, en cases : bien plus grand que les maisons autour. */
-export const MONUMENT_SIZE: Record<MonumentKind, number> = { tombeau: 0.24, dieu: 0.25, phare: 0.24, theatre: 0.23, bibliotheque: 0.2, gardien: 0.2, stade: 0.29 };
+export const MONUMENT_SIZE: Record<MonumentKind, number> = { tombeau: 0.24, dieu: 0.25, phare: 0.24, theatre: 0.23, bibliotheque: 0.2, gardien: 0.2, stade: 0.29, chateau: 0.27, vent: 0.16, beffroi: 0.17, sanctuaire: 0.29, monastere: 0.25, lices: LISTS, fosse: 0.17, halle: 0.21, hospice: 0.21, bains: 0.17, college: 0.22, relais: 0.19, colombier: 0.13, maisonguilde: 0.18, horloge: 0.17, imprimerie: 0.16, leproserie: 0.2, banque: 0.18, laboratoire: 0.14, taverne: 0.15, saurisserie: 0.16, repaire: 0.13 };

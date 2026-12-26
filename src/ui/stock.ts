@@ -40,8 +40,8 @@ function reserves(t: TribeView): string[] {
 }
 
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
-const PIECE_ICON: Record<Piece, string> = { spears: 'swords', bows: 'swords', slings: 'swords', shields: 'shield', armour: 'shield', chariots: 'paw-print' };
-const PIECE_NOTE: Partial<Record<Piece, string>> = { chariots: `Deux chevaux et ${CREW} personnes par char`, shields: 'De bois et de cuir : ils arrêtent les flèches', armour: 'De cuir épais' };
+const PIECE_ICON: Record<Piece, string> = { spears: 'swords', bows: 'swords', slings: 'swords', shields: 'shield', armour: 'shield', chariots: 'paw-print', crossbows: 'target', mail: 'shield', guns: 'flame', cannons: 'flame' };
+const PIECE_NOTE: Partial<Record<Piece, string>> = { chariots: `Deux chevaux et ${CREW} personnes par char`, shields: 'De bois et de cuir : ils arrêtent les flèches', armour: 'De cuir épais', crossbows: 'Lentes à tendre, mais elles percent une cotte', mail: 'Un hiver de forge chacune', guns: 'Du bruit, de la fumée, et rien ne les arrête', cannons: 'Aucun rempart ne leur tient tête longtemps' };
 
 /** Le métal et le sel : ce qu'elle garde, et s'il y a une mine à portée. */
 function ores(t: TribeView): string[] {
@@ -64,6 +64,7 @@ function weapons(t: TribeView): string[] {
     const here = Math.floor(s.kit[k]), away = Math.floor(s.kitAway[k]);
     if (here + away) out.push(row(PIECE_ICON[k], cap(PIECE_NAMES[k][1]), num(here + away), [away ? `${num(here)} au village, ${num(away)} avec l’armée` : '', PIECE_NOTE[k] ?? ''].filter(Boolean).join('. ')));
   }
+  if (s.engines) out.push(row('shield', 'Trébuchets', 'sait en bâtir', 'On les monte devant le rempart, avec les arbres du pays'));
   if (s.rams) out.push(row('shield', 'Béliers', 'sait en bâtir', 'On les construit sur place, pendant un siège'));
   return out;
 }

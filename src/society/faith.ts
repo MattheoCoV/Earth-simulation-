@@ -40,6 +40,8 @@ export interface Faith {
   /** Déjà raconté : la première fête où l'on a posé les armes, et la religion partagée par des peuples qui ne se comprennent pas. */
   truce: boolean;
   wide: boolean;
+  /** Depuis quand on ne se bat plus toute l'année entre gens de cette foi (voir cloister.ts). */
+  peace?: number;
 }
 
 const YEAR = 360 * TICKS_PER_DAY;
@@ -234,7 +236,8 @@ function feast(p: People, f: Faith, chronicle: Chronicle, tick: number): void {
   const home = p.tribes[f.shrine];
   for (const t of all) {
     if (t === home) continue;
-    const gift = 0.03 * t.silver;
+    // Un grand sanctuaire et ses reliques font marcher plus de monde (voir cloister.ts).
+    const gift = (home.relic ? 0.05 : 0.03) * t.silver;
     t.silver -= gift;
     home.silver += gift;
     if (atWar(t, home)) continue;

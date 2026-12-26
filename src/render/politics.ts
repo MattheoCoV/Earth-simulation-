@@ -7,7 +7,7 @@ import { STATUS_COLOR, tiePairs, type MapMode, type Status } from './mapModes';
 
 /** Une catastrophe en cours, telle que l'affichage la reçoit. */
 export interface AnomalyView {
-  kind: 'secheresse' | 'froid';
+  kind: 'secheresse' | 'froid' | 'pluie';
   x: number;
   y: number;
   radius: number;
@@ -166,7 +166,7 @@ export function drawAnomalies(ctx: CanvasRenderingContext2D, cam: Camera, list: 
     const y = cam.viewH / 2 + (a.y + 0.5 - cam.cy) * z;
     const r = a.radius * z;
     if (x + r < 0 || x - r > cam.viewW || y + r < 0 || y - r > cam.viewH) continue;
-    const c = a.kind === 'secheresse' ? '214,160,80' : '190,215,240';
+    const c = a.kind === 'secheresse' ? '214,160,80' : a.kind === 'pluie' ? '110,140,170' : '190,215,240';
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, `rgba(${c},${0.5 * a.s * fade})`);
     g.addColorStop(0.7, `rgba(${c},${0.3 * a.s * fade})`);
@@ -179,7 +179,7 @@ export function drawAnomalies(ctx: CanvasRenderingContext2D, cam: Camera, list: 
       ctx.font = '600 13px "Familjen Grotesk", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const label = a.kind === 'secheresse' ? 'Sécheresse' : 'Grand froid';
+      const label = a.kind === 'secheresse' ? 'Sécheresse' : a.kind === 'pluie' ? 'Pluies sans fin' : 'Grand froid';
       ctx.lineWidth = 3;
       ctx.strokeStyle = `rgba(20,17,13,${0.6 * fade})`;
       ctx.strokeText(label, x, y);

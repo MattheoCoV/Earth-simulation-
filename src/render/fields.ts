@@ -1,3 +1,4 @@
+import { SHOPS, type Shop } from '../society/workshops';
 import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
@@ -50,16 +51,18 @@ export interface Plot {
  *   c'est là que l'on travaille le cuir des vêtements et des chaussures ;
  * - le four du potier est lui aussi à l'écart, près de l'eau et de l'argile (le Céramique d'Athènes) ;
  * - le moulin à eau est là où la rivière le veut (sa place vient de society/mills.ts) ;
+ * - la fonderie, qui peut tout brûler, est à l'opposé de la porte ; l'armurier et le tisserand sont près de leurs clients, le brasseur près de l'eau.
+ *   Aucun atelier n'est là tant qu'on ne l'a pas bâti : voir society/workshops.ts ;
  * - les chasseurs s'installent plus loin, vers le gibier (choix du jeu).
  */
-export type OuterKind = 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'moulin';
+export type OuterKind = 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'vigne';
 export interface Outlying {
   kind: OuterKind;
   x: number;
   y: number;
   rot: number;
   size: number;
-  /** Le chantier d'un moulin, 0..1 (absent : c'est fini). */
+  /** Le chantier d'un moulin ou d'un atelier, 0..1 (absent : c'est fini). */
   built?: number;
 }
 
@@ -143,8 +146,9 @@ function survey(campX: number, campY: number, tradition: Tradition, waters: Wate
     const x = campX + cellX(c), y = campY + cellY(c);
     const r = (river[c] = waters.riverDistance(x, y)), lake = waters.lakeDistance(x, y);
     const steep = Math.hypot(...slope(x, y));
-    // Une rivière se passe à gué, avec peine ; ni la mer ni un lac.
-    if (waters.elevationAt(x, y) < 12 || lake < 0.02) effort[c] = Infinity;
+    // Une rivière se passe à gué, avec peine ; ni la mer ni un lac. Une plaine basse se cultive, mais pas le bord de la grève.
+    const up = waters.elevationAt(x, y);
+    if (up < 1 || (up < 12 && up < 0.3 * steep) || lake < 0.02) effort[c] = Infinity;
     else effort[c] = (r < 0.01 ? 7 : r < 0.3 ? 0.65 : 1) + steep / 500 + 0.8 * (1 - waters.fertility(x, y));
     arable[c] = effort[c] < Infinity && r > 0.03 && lake > 0.04 && steep < 1600 ? 1 : 0;
   }
@@ -220,7 +224,9 @@ function sites(seed: number, cost: Float32Array, river: Float32Array, arable: Ui
 }
 
 type Place = { x: number; y: number };
-type Farmer = Pick<TribeView, 'id' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'homes' | 'farms' | 'metal' | 'skills' | 'mill'>;
+/** Les ateliers que l'on voit, et où en est leur chantier. */
+type Crafts = Map<Shop, number>;
+type Farmer = Pick<TribeView, 'id' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'homes' | 'farms' | 'shops' | 'mill' | 'table'>;
 
 const countries = new WeakMap<Waterways, Map<string, Country>>();
 const plans = new WeakMap<Waterways, Map<string, FieldPlan>>();
@@ -241,6 +247,9 @@ function remember<T>(of: WeakMap<Waterways, Map<string, T>>, waters: Waterways, 
 
 /** Ce qu'on voit du chantier d'un moulin, par paliers : couvert dès 0,7, le reste est du travail à l'intérieur. */
 const millStage = (built: number) => (built >= 0.7 ? 1 : Math.ceil(built * 10) / 7);
+
+/** Un atelier n'a son toit et son feu que le jour où il sert. */
+const shopStage = (built: number) => (built >= 1 ? 1 : Math.ceil(built * 6) / 7);
 
 /** Part des champs de la tribu qui entoure ses fermes lointaines. */
 const rural = (t: Farmer) => Math.min(0.7, (farmHomes(t) * PER_HOME) / Math.max(1, t.population));
@@ -267,9 +276,8 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
   const outer = outerHomes(t);
   const mill = t.mill.built > 0.02 ? t.mill : null;
   if (cells < 1 && !outer && !mill) return EMPTY;
-  // Pas de forge sans métal, pas de four sans potier, pas de tannerie sans savoir coudre le cuir.
-  const knows = (thing: string) => t.skills.some((s) => s.thing === thing && s.share > 0);
-  const crafts: OuterKind[] = outer ? [...(t.metal && t.metal !== 'métal' ? ['forge' as const] : []), ...(knows('des aiguilles en os') ? ['tannerie' as const] : []), ...(knows('des poteries') ? ['potier' as const] : [])] : [];
+  // Ce qui est bâti, et ce qui est en chantier.
+  const crafts: Crafts = outer ? new Map(SHOPS.filter((k) => t.shops.built[k] > 0.02).map((k) => [k, shopStage(t.shops.built[k])])) : new Map();
   // La surface avance par paliers de 5 %, pour ne pas tout retracer sans cesse.
   const step = cells < 1 ? -1 : Math.max(0, Math.round(Math.log(cells / 8) / Math.log(1.05)));
   const W = waters.world.width;
@@ -286,7 +294,7 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
   if (mill) kept.push({ x: mill.x, y: mill.y });
   const place = (o: Farmer) => `${o.campX},${o.campY}`;
   const land = `${place(t)}/${t.culture.tradition}`;
-  const key = `${land}/${t.village}/${t.reach.toFixed(2)}/${step}/${outer}${crafts}/${near.map(place).join()}/${linked.map((o) => place(o) + o.reach.toFixed(1)).join()}/${kept.map((m) => `${m.x.toFixed(2)},${m.y.toFixed(2)}`).join()}/${mill ? millStage(mill.built) : ''}`;
+  const key = `${land}/${t.village}/${t.reach.toFixed(2)}/${step}/${outer}/${t.table.vines}/${[...crafts].join()}/${near.map(place).join()}/${linked.map((o) => place(o) + o.reach.toFixed(1)).join()}/${kept.map((m) => `${m.x.toFixed(2)},${m.y.toFixed(2)}`).join()}/${mill ? millStage(mill.built) : ''}`;
   if (patient && !plans.get(waters)?.has(key)) {
     const from = performance.now();
     if (from < rest) return EMPTY;
@@ -300,7 +308,7 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
   });
 }
 
-function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: TribeView[], country: Country, cells: number, outer: number, crafts: OuterKind[], key: string, W: number, kept: Place[], waters: Waterways): FieldPlan {
+function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: TribeView[], country: Country, cells: number, outer: number, crafts: Crafts, key: string, W: number, kept: Place[], waters: Waterways): FieldPlan {
   const { plot, order, effort, angle } = country;
   const wrap = (x: number) => x - Math.round(x / W) * W;
   // Ce que le village, les routes et les voisins gardent pour eux.
@@ -369,23 +377,37 @@ function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: Tribe
 }
 
 /** Qui s'installe où, hors les murs. Les places des ateliers sont gardées d'avance : personne n'aura à déménager. */
-function settle(t: Farmer, { sites }: Country, outer: number, crafts: OuterKind[], free: (c: number) => boolean): Outlying[] {
+function settle(t: Farmer, { sites }: Country, outer: number, crafts: Crafts, free: (c: number) => boolean): Outlying[] {
   if (!outer) return [];
   const edge = (x: number, y: number) => Math.hypot(x, y / FLAT) - t.reach;
-  const open = sites.filter((s) => edge(s.x, s.y) > 0.12 && edge(s.x, s.y) < 1.1 && [[0, 0], ...STEPS].every(([dx, dy]) => free(cellOf(s.x + dx * G, s.y + dy * G))));
-  const take = (kind: OuterKind, score: (s: (typeof open)[number]) => number): Outlying[] => {
+  const room = (from: number, to: number) => sites.filter((s) => edge(s.x, s.y) > from && edge(s.x, s.y) < to && [[0, 0], ...STEPS].every(([dx, dy]) => free(cellOf(s.x + dx * G, s.y + dy * G))));
+  const open = room(0.12, 1.1);
+  // Une ville serrée entre la mer et ses monuments met ses ateliers un peu plus loin.
+  if (open.length < 7 + t.table.vines) open.push(...room(1.1, 1.8));
+  const take = (kind: Shop, score: (s: (typeof open)[number]) => number): Outlying[] => {
     let best = -1;
     open.forEach((s, k) => (best < 0 || score(s) < score(open[best])) && (best = k));
     if (best < 0) return [];
     const [{ x, y, rot }] = open.splice(best, 1);
-    return crafts.includes(kind) ? [{ kind, x, y, rot, size: 1 }] : [];
+    const built = crafts.get(kind);
+    return built ? [{ kind, x, y, rot, size: 1, built }] : [];
   };
   const gate = t.reach * FLAT, water = (s: { river: number }) => Math.min(1.5, s.river);
   // La forge, au bord du chemin qui sort de la porte ; sa façade ouverte le regarde.
   const forge = take('forge', (s) => Math.hypot(Math.abs(s.x) - 0.27, s.y - gate - 0.12)).map((o) => ({ ...o, rot: Math.atan2(-o.x, 0.12) }));
   // La tannerie et le four, près de l'eau et de préférence loin de la porte.
   const wet = (s: (typeof open)[number]) => 2 * water(s) + 0.4 * edge(s.x, s.y) + 0.25 * (s.y / gate);
-  const out = [...forge, ...take('tannerie', wet), ...take('potier', wet)];
+  const near = (s: (typeof open)[number]) => Math.hypot(s.x, s.y - gate), far = (s: (typeof open)[number]) => s.y / gate + 0.5 * Math.abs(edge(s.x, s.y) - 0.35);
+  const out = [...forge, ...take('tannerie', wet), ...take('potier', wet), ...take('armurerie', near), ...take('tissage', near), ...take('brasserie', wet), ...take('fonderie', far)];
+  // La vigne veut la pente et le sec, pas trop loin de la porte.
+  const apart = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y) > 0.27;
+  for (let n = 0; n < t.table.vines; n++) {
+    const fit = open.filter((s) => out.every((o) => apart(o, s)));
+    if (!fit.length) break;
+    const s = fit.reduce((a, b) => (edge(b.x, b.y) - 0.5 * water(b) < edge(a.x, a.y) - 0.5 * water(a) ? b : a));
+    open.splice(0, open.length, ...open.filter((o) => apart(o, s)));
+    out.push({ kind: 'vigne', x: s.x, y: s.y, rot: s.rot, size: 1.5 });
+  }
   // Trois fermes pour un chasseur.
   const farms = open.filter((s) => s.kind === 'ferme'), hunters = open.filter((s) => s.kind === 'chasse');
   for (let n = 0; n < outer; n++) {

@@ -41,7 +41,7 @@ describe('le temps ralentit pour une bataille', () => {
 });
 
 describe('les armées à l’écran', () => {
-  const army = (over: Partial<ArmyView> = {}): ArmyView => ({ id: 1, tribe: 0, enemy: 1, target: 1, aid: false, state: 'marche', x: 10, y: 10, men: 30, mounted: 0, captain: 'Nou', food: 20, days: 1, fleet: [], sail: false, ram: false, ahead: [12, 10, 14, 10], ...over });
+  const army = (over: Partial<ArmyView> = {}): ArmyView => ({ id: 1, tribe: 0, enemy: 1, target: 1, aid: false, state: 'marche', x: 10, y: 10, men: 30, mounted: 0, captain: 'Nou', food: 20, days: 1, fleet: [], sail: false, ram: false, engine: false, guns: 0, ahead: [12, 10, 14, 10], ...over });
   const view = (armies: ArmyView[], battles: BattleView[] = []) => ({ armies, battles }) as unknown as PeopleView;
 
   it('en accéléré, son chemin reste quelques secondes après son retour, puis s’efface', () => {

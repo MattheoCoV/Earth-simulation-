@@ -192,4 +192,4 @@ export class Shape {
 }
 
 export const S = () => new Shape();
-export const W = Tint.Wall, R = Tint.Roof, B = Tint.Wood, P = Tint.Stone, T = Tint.Trim, C = Tint.Cloth, D = Tint.Dark, O = Tint.Pale;
+export const W = Tint.Wall, R = Tint.Roof, B = Tint.Wood, P = Tint.Stone, T = Tint.Trim, C = Tint.Cloth, D = Tint.Dark, O = Tint.Pale, G = Tint.Green;

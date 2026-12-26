@@ -38,6 +38,7 @@ import { Director, type Shot } from './ui/director';
 import { LOOKS, renderSettings } from './ui/settings';
 import { BREATH_PER_PAGE, DEED } from './society/deeds';
 import { Flight } from './render/flight';
+import { drawBanners } from './render/crest';
 import { Gestures, drawAim } from './render/gestures';
 import { PlanetsPanel } from './ui/planets';
 import { cards } from './worker/shelf';
@@ -322,6 +323,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     selectedPerson = -1;
     selectedTribe = -1;
     mapTribe = -1;
+    // Sans cela, la caméra d'une planète reprise repartait vers la tribu que l'on regardait sur la précédente.
+    watching = -1;
     following = -1;
     inspectorEl.hidden = true;
     loadingEl.hidden = true;
@@ -723,7 +726,7 @@ function showLand(id: number) {
 }
 
 /** Ce que la tribu possède, en petites icônes au trait (avec leur nom pour qui survole). */
-function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; blaze: number; hardship: string[] }): string {
+function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; blaze: number; hardship: string[]; plague: { ill: number; famine: boolean } }): string {
   if (!t.population) return '';
   const has: [string, string][] = [];
   if (t.campFire > 0) has.push(['flame', 'Feu au camp']);
@@ -736,6 +739,9 @@ function tribeHas(t: { population: number; campFire: number; store: number; fiel
   if (t.blaze > 0.2) trials.push(['flame', 'Incendie dans la ville']);
   if (t.sick) trials.push(['biohazard', 'Épidémie']);
   if (t.hardship.includes('secheresse')) trials.push(['thermometer-sun', 'Sécheresse']);
+  if (t.hardship.includes('pluie')) trials.push(['cloud-rain', 'Pluies sans fin']);
+  if (t.plague.ill) trials.push(['biohazard', `Peste : ${t.plague.ill}`]);
+  if (t.plague.famine) trials.push(['wheat', 'Famine']);
   if (t.hardship.includes('froid')) trials.push(['thermometer-snowflake', 'Hiver terrible']);
   return (
     (has.length ? `<span class="has">${has.map(([n, l]) => icon(n, 14, l)).join('')}</span>` : '') +
@@ -805,6 +811,7 @@ function updateMapModes() {
   const useful: Partial<Record<MapMode, boolean>> = {
     monnaies: tribes.some((t) => t.money.weighed || t.money.coin >= 0),
     religions: faithZones(latest.people.tribes).length > 0,
+    royaumes: tribes.some((t) => t.realm.vassals.length > 0),
     produits: tribes.some((t) => t.goods.made.length > 0),
   };
   const key = JSON.stringify(useful) + mapMode;
@@ -1408,6 +1415,7 @@ function draw(now: number) {
   if (!camera) return;
   drawPlanet(now);
   const v3 = mode3d ? view3d : null;
+  if (latest?.people && mapMode === 'normal') drawBanners(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, latest.people.tribes, visualTime);
   gestures.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, now);
   if (powers.chosen && aim) drawAim(ctx, aim[0], aim[1], powers.chosen, camera.zoom);
 }

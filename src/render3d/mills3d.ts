@@ -1,9 +1,16 @@
 import * as THREE from 'three';
-import type { TribeView } from '../agents/people';
-import { BEAST_MILL, BEAST_RING, BEAST_SIZE, MILL_SIZE, WHEEL, beastTurn, wheelSpot, wheelTurn } from '../render/mills';
+import type { PeopleView, TribeView } from '../agents/people';
+import { MONUMENT_SIZE } from '../render/civic';
+import { BEAST_MILL, BEAST_RING, BEAST_SIZE, MILL_SIZE, SAILS, WHEEL, YARD_TURN, beastTurn, hasSails, sailTurn, wheelSpot, wheelTurn } from '../render/mills';
 import { Batch, merge, tint } from './batch';
 import type { Heights } from './heights';
 import { beastShape } from './market3d';
+
+/** Le pied d'un grand bâtiment : le coin le plus bas, pour qu'aucun ne flotte. */
+export function groundUnder(heights: Heights, x: number, y: number, size: number): number {
+  const h = size * 0.7;
+  return Math.max(0.003, Math.min(heights.at(x, y), heights.at(x - h, y - h), heights.at(x + h, y - h), heights.at(x - h, y + h), heights.at(x + h, y + h)));
+}
 
 /** La roue des moulins à eau et la meule à âne, en relief (voir render/mills.ts). La maison du moulin, elle, est un bâtiment comme un autre. */
 export class Mills3D {
@@ -12,6 +19,8 @@ export class Mills3D {
   private readonly stone: Batch;
   private readonly beam: Batch;
   private readonly ass: Batch;
+  private readonly sails: Batch;
+  private readonly mats: Batch;
   private readonly batches: Batch[];
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private readonly m = new THREE.Matrix4();
@@ -19,6 +28,7 @@ export class Mills3D {
   private readonly spin = new THREE.Quaternion();
   private readonly up = new THREE.Vector3(0, 1, 0);
   private readonly axle = new THREE.Vector3(1, 0, 0);
+  private readonly face = new THREE.Vector3(0, 0, 1);
   private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
 
@@ -38,12 +48,36 @@ export class Mills3D {
     // Le bras va du centre vers la bête (+x), longueur 1.
     this.beam = new Batch(wood(new THREE.BoxGeometry(1.3, 0.06, 0.06).translate(0.35, 0, 0)), this.mat, 64, shadows);
     this.ass = new Batch(beastShape('ane'), this.mat, 64, shadows);
-    this.batches = [this.wheel, this.stone, this.beam, this.ass];
+    // Quatre ailes de toile sur leurs lattes, face à +z ; et six nattes debout autour d'un axe.
+    const cloth = (g: THREE.BufferGeometry) => tint(g, 236, 226, 202), R = SAILS.moulinpivot.r, arms: THREE.BufferGeometry[] = [];
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2, turned = (g: THREE.BufferGeometry) => arms.push(g.rotateZ(a));
+      turned(cloth(new THREE.BoxGeometry(R - 0.2, 0.18, 0.012).translate((R + 0.2) / 2, 0.1, 0)));
+      turned(wood(new THREE.BoxGeometry(R, 0.035, 0.035).translate(R / 2, 0, 0.012), 0.8));
+      for (const x of [0.2, 0.4, 0.6, R]) turned(wood(new THREE.BoxGeometry(0.018, 0.2, 0.024).translate(x, 0.1, 0.006), 0.8));
+    }
+    this.sails = new Batch(merge(arms), this.mat, 64, shadows);
+    const r2 = SAILS.moulinperse.r, reed: THREE.BufferGeometry[] = [wood(new THREE.CylinderGeometry(0.025, 0.025, 0.74, 6).translate(0, 0.36, 0))];
+    for (let k = 0; k < 6; k++) reed.push(tint(new THREE.BoxGeometry(r2 * 0.85, 0.62, 0.02).translate(r2 * 0.575, 0.31, 0).rotateY((k / 6) * Math.PI * 2), 206, 178, 120));
+    this.mats = new Batch(merge(reed), this.mat, 32, shadows);
+    this.batches = [this.wheel, this.stone, this.beam, this.ass, this.sails, this.mats];
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
-  update(tribes: TribeView[], cx: number, cy: number, dist: number, time: number): void {
+  /** `low` : la hauteur du sol sous un monument, la même que pour ses murs. */
+  update(tribes: TribeView[], monuments: PeopleView['monuments'], cx: number, cy: number, dist: number, time: number): void {
     for (const b of this.batches) b.begin();
+    if (dist < 14)
+      for (const m of monuments) {
+        if (!hasSails(m.form) || m.built < 1 || m.ruin) continue;
+        const x = m.x - Math.round((m.x - cx) / this.width) * this.width, reach = Math.max(4, dist * 2.5);
+        if (Math.abs(x - cx) > reach || Math.abs(m.y - cy) > reach) continue;
+        const S = SAILS[m.form], size = MONUMENT_SIZE[m.kind], turn = sailTurn(m.x, tribes[m.tribe].besieged >= 0, time);
+        this.q.setFromAxisAngle(this.up, YARD_TURN);
+        this.p.set(x + Math.sin(YARD_TURN) * S.z * size, groundUnder(this.heights, x, m.y, size) + S.y * size, m.y + Math.cos(YARD_TURN) * S.z * size);
+        this.q.multiply(this.spin.setFromAxisAngle(S.upright ? this.up : this.face, S.upright ? -turn : turn));
+        (S.upright ? this.mats : this.sails).add(this.m.compose(this.p, this.q, this.s.setScalar(size)));
+      }
     if (dist < 14)
       for (const t of tribes) {
         const x = t.campX - Math.round((t.campX - cx) / this.width) * this.width, y = t.campY, reach = Math.max(4, dist * 2.5);

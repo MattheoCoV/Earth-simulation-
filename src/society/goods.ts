@@ -1,7 +1,9 @@
+import { shopWork } from './workshops';
 import { leaderOf, tileAt, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
+import { guildSkill } from './charter';
 import { isVillage } from './cohesion';
 import { remember } from './diplomacy';
 import { type Country, countryAt } from './monuments';
@@ -163,12 +165,12 @@ function make(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
       if (t.knack[g]) t.knack[g] = Math.max(0, t.knack[g] - 0.001);
       continue;
     }
-    const hands = (g === 'étoffe' ? 3 * countJob(p, t, Job.Weaver) : 0) + spare / kinds.length;
+    const hands = (g === 'étoffe' ? 3 * countJob(p, t, Job.Weaver) * guildSkill(t, Job.Weaver) * shopWork(t, 'tissage') : 0) + spare / kinds.length;
     if (hands <= 0) continue;
     const knack = (t.knack[g] = Math.min(1, (t.knack[g] ?? 0) + 0.0005 * Math.min(2, hands / 3)));
     // Au-delà de ce que l'on use et de ce que l'on vend, on fait autre chose.
     if (stockOf(t, g) > 3 * plenty(t, g) + 5) continue;
-    put(t, g, 10 * GOODS[g].yield * hands * (0.5 + knack), t.id, 0);
+    put(t, g, 10 * GOODS[g].yield * hands * (0.5 + knack) * (g === 'bière' ? shopWork(t, 'brasserie') : 1), t.id, 0);
     if (g === 'bière') t.grain = Math.max(0, t.grain - 0.4 * hands);
     if (knack > 0.85 && !t.routesTold.includes(`renom ${g}`) && buyers(p, t, g) >= 3) {
       t.routesTold.push(`renom ${g}`);

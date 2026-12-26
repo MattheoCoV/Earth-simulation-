@@ -466,6 +466,7 @@ export class View3D {
     const farmed: [TribeView, FieldPlan][] = [];
     /** Le village sous la caméra : son centre, et jusqu'où l'on efface les arbres devant lui. */
     let around: [number, number, number] | null = null;
+    const camped = (f.people?.armies ?? []).filter((a) => a.state === 'siège' || (a.state === 'bataille' && a.target !== a.tribe));
     for (const t of tribes) {
       if (t.population <= 0) continue;
       for (const h of t.hamlets) clearings.push([h.x, h.y, HAMLET_RADIUS]);
@@ -478,16 +479,18 @@ export class View3D {
       });
       const { radius } = villagePlan(t, waters);
       clearings.push([t.campX, t.campY, t.village ? radius + 0.04 : radius - 0.04]);
-      if (t.village && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < radius) around = [t.campX, t.campY, radius + 0.16];
+      // Pendant un siège, on veut aussi voir ceux qui sont dehors.
+      const wide = radius + (camped.some((a) => a.target === t.id) ? 0.6 : 0);
+      if (t.village && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < wide) around = [t.campX, t.campY, wide + 0.16];
       // La place du marché, devant la porte.
-      if (t.money.market >= 0.08) clearings.push([t.campX, t.campY + radius * 0.86 + 0.12, 0.2]);
+      if (t.money.market >= 0.08) clearings.push([t.campX, t.campY + radius * 0.86 + (t.town.fair ? 0.2 : 0.12), t.town.fair ? 0.38 : 0.2]);
       // Loin de la vue, les champs ne se voient pas : inutile de les tracer.
       if ((t.tilled > 0 || t.village) && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) farmed.push([t, fieldPlan(t, tribes, waters, f.people?.monuments)]);
     }
     // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
-    for (const a of f.people?.armies ?? []) if (a.state === 'siège') clearings.push([a.x, a.y, 0.36]);
+    for (const a of camped) clearings.push([a.x, a.y, a.engine ? 0.55 : 0.36]);
     for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
-    for (const m of f.people?.monuments ?? []) if (m.built > 0.02) clearings.push([m.x, m.y, 0.3]);
+    for (const m of f.people?.monuments ?? []) if (m.built > 0.02) clearings.push([m.x, m.y, m.kind === 'chateau' ? 0.42 : m.kind === 'lices' ? 0.46 : 0.3]);
     flora.setCamps(clearings);
     flora.setFields(farmed.map(([, p]) => p.key).join('|'), () => farmed.flatMap(([t, p]) => p.plots.flatMap((f) => points(f.verts, t)).concat(p.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y])))
       .concat(p.outskirts.flatMap((o) => [-0.07, 0, 0.07].flatMap((dx) => [-0.07, 0, 0.07].map((dy): [number, number] => [t.campX + o.x + dx, t.campY + o.y + dy]))))));
@@ -497,7 +500,7 @@ export class View3D {
     this.bridges?.update(f.people?.bridges ?? [], world.width, cam.cx, cam.cy, dist);
     this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, [...(f.war?.ships(tribes, f.herdTime) ?? []), ...(f.people ? fleets(f.people.seaFights, tribes, f.tick, f.herdTime) : [])]);
     this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime);
-    this.mills?.update(tribes, cam.cx, cam.cy, dist, f.time);
+    this.mills?.update(tribes, f.people?.monuments ?? [], cam.cx, cam.cy, dist, f.time);
     this.canals?.update(farmed, tribes, cam.cx, cam.cy, dist);
     this.armies?.begin();
     flora.update(cam.cx, cam.cy, dist, f.now);

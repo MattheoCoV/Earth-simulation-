@@ -23,7 +23,7 @@ export function herbsAt(world: World, climate: Climate, tile: number): number {
 
 /** Quelqu'un qui cueille alors qu'il souffre mâche parfois des feuilles amères : ça fait du bien. */
 export function chewHerbs(p: People, i: number, tribe: Tribe, world: World, climate: Climate, tile: number, rng: Rng, chronicle: Chronicle, tick: number): void {
-  const suffering = p.sick[i] > 0 || p.health[i] < 0.7;
+  const suffering = p.health[i] > 0 && (p.sick[i] > 0 || p.health[i] < 0.7);
   if (!suffering) return;
   const herbs = herbsAt(world, climate, tile);
   if (!rng.chance(herbs * 0.25)) return;
@@ -55,7 +55,7 @@ export function dailyMedicine(p: People, chronicle: Chronicle, tick: number, W: 
       }
       continue;
     }
-    const patients = members.filter((i) => (p.sick[i] > 0 || p.health[i] < 0.6) && dist(p.x[i], p.y[i], t.campX, t.campY, W) < CAMP_RADIUS * 2);
+    const patients = members.filter((i) => p.health[i] > 0 && (p.sick[i] > 0 || p.health[i] < 0.6) && dist(p.x[i], p.y[i], t.campX, t.campY, W) < CAMP_RADIUS * 2);
     let k = 0;
     for (const h of healers) {
       for (let n = 0; n < 3 && k < patients.length; n++, k++) {

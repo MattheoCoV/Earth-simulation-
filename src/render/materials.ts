@@ -45,8 +45,10 @@ export enum Tint {
   Dark,
   /** Os, chaux, corde claire. */
   Pale,
+  /** Feuilles : la vigne et les jardins. */
+  Green,
 }
-export const TINT_COUNT = 8;
+export const TINT_COUNT = 9;
 export type RGB = [number, number, number];
 export type Palette = RGB[];
 
@@ -95,6 +97,7 @@ function palette(culture: Culture, color: RGB, biome: Biome, tiled: boolean): Pa
   out[Tint.Cloth] = mix(color, [120, 100, 80], 0.15);
   out[Tint.Dark] = [34, 24, 18];
   out[Tint.Pale] = [228, 218, 196];
+  out[Tint.Green] = [92, 124, 54];
   return out;
 }
 

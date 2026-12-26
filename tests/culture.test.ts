@@ -68,7 +68,8 @@ describe('les bâtiments', () => {
         seen.add(JSON.stringify(faces.map((f) => f.v)));
         expect(homeWords(tradition, kind)).toBeTruthy();
       }
-      expect(seen.size).toBe(TRADITIONS.length);
+      // Contre les canons, les murs bas en étoile ont eu le même tracé partout ; seule la matière change.
+      if (kind !== 'glacis' && kind !== 'bastion') expect(seen.size).toBe(TRADITIONS.length);
     }
   });
 

@@ -73,9 +73,11 @@ const coast = (c: Ctx) => {
 };
 
 /** Job.Potter, Job.Smith et Job.Sailor (voir trades.ts). */
-const POTTER = 2, SMITH = 3, SAILOR = 7;
+const POTTER = 2, SMITH = 3, SAILOR = 7, SCRIBE = 6, SCHOLAR = 11, KNIGHT = 12, MONK = 13;
 const metal = (c: Ctx) => c.tribe.found.includes('copper') || c.tribe.found.includes('bronze') || c.tribe.found.includes('iron');
 const knownHere = (c: Ctx, s: Invention) => c.tribe.found.includes(s);
+/** Une cité, ou des gens qui écrivent : assez de monde et de loisir pour changer une façon de labourer vieille de mille ans. */
+const learned = (c: Ctx) => (c.tribe.city || knownHere(c, 'writing') ? 1 : 0.05);
 /** Un métier du feu (potier ou artisan), ou quelqu'un qui n'a pas de métier et fait un peu de tout. Voir Job dans trades.ts. */
 const atKiln = (c: Ctx) => c.p.job[c.i] === 0 || c.p.job[c.i] === 2 || c.p.job[c.i] === 3;
 
@@ -522,6 +524,174 @@ export const INVENTIONS: Def[] = [
     first: (w, t) => `Après le feu, dans les cendres, il ne reste debout que le four du potier. ${w} aplatit de l'argile, la cuit, et en couvre un toit : la tribu ${t} sait faire des tuiles.`,
     lost: 'cuire des tuiles',
   },
+  {
+    id: 'plough',
+    verb: 'labourer à la charrue lourde',
+    thing: 'des charrues lourdes',
+    // Un soc de fer, des bœufs, et un avant-train que l'on imagine mieux quand on a déjà des roues.
+    needs: ['iron', 'sow'],
+    during: ['Sow', 'Work'],
+    where: (c) => (c.tribe.herd >= 6 && c.tribe.population >= 80 ? c.tribe.heavy : 0) * (knownHere(c, 'wheel') ? 1 : 0.2) * learned(c),
+    rate: 1.2e-05,
+    deed: 'a retourné la terre lourde',
+    first: (w, t) => `La terre d'ici colle au soc et se referme derrière. ${w} forge une lame qui coupe, une planche qui retourne, et pose le tout sur des roues : la tribu ${t} laboure enfin ses terres lourdes.`,
+    lost: 'labourer à la charrue lourde',
+  },
+  {
+    id: 'collar',
+    verb: 'atteler un cheval au collier',
+    thing: 'des colliers d’épaule pour les chevaux',
+    needs: ['horse', 'cord'],
+    during: ['Tend', 'Work'],
+    // Il faut avoir vu un cheval s'étrangler dans un harnais fait pour les bœufs.
+    where: (c) => (c.tribe.horses >= 4 && isVillage(c.tribe) ? 1 : 0) * (knownHere(c, 'wheel') || knownHere(c, 'plough') ? 1 : 0) * (knownHere(c, 'weave') ? 1 : 0.4) * learned(c),
+    rate: 5e-06,
+    deed: 'a mis un collier au premier cheval de trait',
+    first: (w, t) => `Le cheval s'étrangle dès qu'il tire. ${w} rembourre un cadre de bois et le pose sur ses épaules : dans la tribu ${t}, un cheval fait maintenant plus vite le travail des bœufs.`,
+    lost: 'atteler un cheval au collier',
+  },
+  {
+    id: 'rotation',
+    verb: 'tourner sur trois champs',
+    thing: 'la rotation sur trois champs',
+    needs: ['sow'],
+    during: ['Sow'],
+    // Des pluies d'été pour les pois et l'avoine, des années comptées, et assez de monde pour que la terre au repos fasse envie.
+    where: (c) => (c.tribe.population >= 100 && knownHere(c, 'count') && knownHere(c, 'iron') ? c.tribe.summer * Math.min(1, c.tribe.population / Math.max(1, c.tribe.capacity)) * learned(c) : 0),
+    rate: 8e-06,
+    deed: 'a partagé la terre en trois',
+    first: (w, t) => `La moitié des champs dort chaque année. ${w} propose de couper la terre en trois : du blé, puis des pois et de l'avoine, puis du repos. La tribu ${t} récolte plus sans défricher.`,
+    lost: 'tourner sur trois champs',
+  },
+  {
+    id: 'mail',
+    verb: 'tresser des cottes de mailles',
+    thing: 'des cottes de mailles',
+    needs: ['iron'],
+    during: ['Work'],
+    // Des mois d'anneaux rivés un par un : personne ne s'y met sans quelqu'un d'assez riche pour attendre.
+    where: (c) => (c.p.job[c.i] === SMITH && isVillage(c.tribe) ? 1 : 0) * (c.tribe.rank || c.tribe.kingdom ? 1 : 0.1) * learned(c),
+    rate: 1.2e-05,
+    deed: 'a tressé la première cotte de mailles',
+    first: (w, t) => `${w} rive un anneau de fer dans quatre autres, et recommence pendant tout un hiver. Au printemps, une lame glisse dessus sans mordre : la tribu ${t} a sa première cotte de mailles.`,
+    lost: 'tresser des mailles',
+  },
+  {
+    id: 'crossbow',
+    verb: 'faire des arbalètes',
+    thing: 'des arbalètes',
+    needs: ['bow', 'iron'],
+    during: ['Work', 'Defend'],
+    // On cherche à percer ce qui arrête les flèches, ou à armer des gens qui n'ont pas appris l'arc.
+    where: (c) => (isVillage(c.tribe) && c.tribe.population >= 60 ? 1 : 0) * (c.tribe.atWar.length || c.tick - c.tribe.attackedAt < 24 * 360 * 20 ? 1 : 0.25) * learned(c),
+    rate: 3e-06,
+    deed: 'a fait la première arbalète',
+    first: (w, t) => `${w} couche un arc court et très dur sur un morceau de bois, avec un crochet pour garder la corde tendue. C'est lent, mais un enfant pourrait viser : la tribu ${t} a ses premières arbalètes.`,
+    lost: 'faire des arbalètes',
+  },
+  {
+    id: 'pike',
+    verb: 'tenir une haie de piques',
+    thing: 'des piquiers en rangs serrés',
+    needs: ['spear', 'iron'],
+    during: ['Defend', 'Fight'],
+    // Il faut avoir vu venir des chevaux, à pied, et n'avoir nulle part où courir.
+    where: (c) => (c.p.armies.some((a) => a.tribe !== c.tribe.id && c.tribe.atWar.includes(a.tribe) && a.mounted >= 4 && a.men.some((i) => c.p.job[i] === KNIGHT)) ? 1 : 0),
+    rate: 3e-05,
+    deed: 'a appris aux siens à tenir devant les chevaux',
+    first: (w, t) => `Un cheval ne se jette pas sur une pointe. ${w} fait couper des hampes deux fois plus longues, les plante en terre, épaule contre épaule, et interdit de reculer : les gens à pied de la tribu ${t} peuvent maintenant attendre des chevaliers.`,
+    lost: 'tenir une haie de piques',
+  },
+  {
+    id: 'trebuchet',
+    verb: 'bâtir des trébuchets',
+    thing: 'des trébuchets',
+    needs: ['ram', 'build'],
+    during: ['Besiege'],
+    where: (c) => (knownHere(c, 'iron') ? 1 : 0) * (knownHere(c, 'wheel') ? 1 : 0.3) * (c.tribe.age >= 7 ? 1 : 0.1) * learned(c),
+    rate: 1.5e-05,
+    deed: 'a bâti le premier trébuchet',
+    first: (w, t) => `${w} regarde un puits à balancier, puis le rempart. Un long bras, une caisse pleine de terre d'un côté, une fronde de l'autre : l'armée de la tribu ${t} a son premier trébuchet.`,
+    lost: 'bâtir des trébuchets',
+  },
+  {
+    id: 'windmill',
+    verb: 'bâtir des moulins à vent',
+    thing: 'des moulins à vent',
+    needs: ['quern', 'build'],
+    during: ['Harvest', 'Work'],
+    // Il faut connaître la meule et la voile, ou avoir vu tourner un moulin sur l'eau, et ne pas avoir de rivière qui suffise.
+    where: (c) => (c.tribe.population >= 90 && isVillage(c.tribe) ? 1 : 0) * (knownHere(c, 'watermill') || knownHere(c, 'sail') ? 1 : 0.15) * (c.tribe.mill >= 0.7 ? 0.3 : 1) * (knownHere(c, 'iron') ? 1 : 0.1) * learned(c),
+    rate: 4e-06,
+    deed: 'a fait moudre le vent',
+    first: (w, t) => `Le vent arrache la toile d'un étal et la fait tourner au bout de sa corde. ${w} en met quatre sur un essieu, et une meule au bout : la tribu ${t} sait bâtir des moulins à vent.`,
+    lost: 'bâtir des moulins à vent',
+  },
+  {
+    id: 'powder',
+    verb: 'faire de la poudre et des canons',
+    thing: 'la poudre à canon',
+    needs: ['iron', 'writing'],
+    during: ['Work'],
+    // Du salpêtre gratté sur les murs, du soufre, du charbon : il faut des savants qui notent, des cloches ou du bronze déjà coulés, et beaucoup d'essais.
+    where: (c) => (c.p.job[c.i] === SMITH || c.p.job[c.i] === SCRIBE ? 1 : 0) * (c.tribe.city && c.tribe.age >= 8 && c.tribe.population >= 150 ? 1 : 0) * (knownHere(c, 'bronze') ? 1 : 0.4),
+    rate: 1.5e-06,
+    deed: 'a fait parler la poudre',
+    first: (w, t) => `Du salpêtre gratté sur un vieux mur, du soufre, du charbon. ${w} approche une braise : on retrouve ses sourcils, mais pas le mortier. La tribu ${t} connaît la poudre.`,
+    lost: 'faire de la poudre',
+  },
+  {
+    id: 'compass',
+    verb: 'suivre une aiguille aimantée',
+    thing: 'la boussole',
+    needs: ['iron', 'boat'],
+    during: ['Work', 'Idle'],
+    // Une pierre qui attire le fer, un forgeron qui y a frotté une aiguille, et des marins qui se perdent dès qu'il y a de la brume.
+    where: (c) => (c.tribe.port >= 0.5 && isVillage(c.tribe) ? Math.min(1, 0.3 + 0.2 * c.tribe.ships) : 0) * (knownHere(c, 'sail') ? 1 : 0.3) * learned(c),
+    rate: 1e-06,
+    deed: 'a trouvé le nord dans un bol d’eau',
+    first: (w, t) => `${w} frotte une aiguille contre la pierre qui attire le fer, la pose sur un brin de paille et le brin dans un bol. Elle tourne, s'arrête, et montre toujours le même côté du ciel. Les marins de la tribu ${t} peuvent sortir par temps de brume : c'est la boussole.`,
+    lost: 'se servir d’une boussole',
+  },
+  {
+    id: 'glasses',
+    verb: 'tailler des lunettes',
+    thing: 'des lunettes',
+    needs: ['writing', 'polish'],
+    during: ['Work'],
+    // Il faut des gens qui lisent encore quand leurs yeux ne veulent plus, et du cristal que l'on sait déjà polir.
+    where: (c) => (c.p.age[c.i] >= 38 && (c.p.job[c.i] === SCRIBE || c.p.job[c.i] === SCHOLAR || c.p.job[c.i] === MONK) ? 1 : 0) * (c.tribe.city && c.tribe.age >= 8 ? 1 : 0) * (c.tribe.school >= 0.5 ? 1 : 0.2),
+    rate: 5e-06,
+    deed: 'a rendu les livres à ceux qui ne les voyaient plus',
+    first: (w, t) => `Depuis deux ans, ${w} ne lit plus qu'à bout de bras. Une boule de cristal posée sur la page grossit les lettres ; il suffit d'en couper deux tranches et de les tenir devant ses yeux. Dans la tribu ${t}, les vieux savants se remettent au travail avec des lunettes sur le nez.`,
+    lost: 'tailler des lunettes',
+  },
+  {
+    id: 'clock',
+    verb: 'monter une horloge',
+    thing: 'des horloges',
+    needs: ['iron', 'count'],
+    during: ['Work'],
+    // Des gens qui doivent se lever à la même heure toutes les nuits, un forgeron patient, et des roues dentées déjà vues au moulin.
+    where: (c) => (c.p.job[c.i] === SMITH || c.p.job[c.i] === SCHOLAR || c.p.job[c.i] === MONK ? 1 : 0) * (c.tribe.city && c.tribe.age >= 8 && c.tribe.population >= 130 ? 1 : 0) * (knownHere(c, 'watermill') || knownHere(c, 'windmill') ? 1 : 0.25) * (c.p.monuments.some((m) => m.tribe === c.tribe.id && (m.kind === 'monastere' || m.kind === 'beffroi') && m.built >= 1) ? 1 : 0.3),
+    rate: 1.5e-06,
+    deed: 'a mis le temps dans une boîte',
+    first: (w, t) => `Un poids descend, une roue veut tourner, et une petite pièce de fer la retient puis la lâche, encore et encore. ${w} écoute : on dirait un cœur. La tribu ${t} a sa première horloge, et une heure d'hiver y dure autant qu'une heure d'été.`,
+    lost: 'monter des horloges',
+  },
+  {
+    id: 'press',
+    verb: 'imprimer',
+    thing: 'des livres imprimés',
+    needs: ['writing', 'seal'],
+    during: ['Work'],
+    // Un sceau laisse deux fois la même marque. Il faut des gens qui veulent plus de livres que l'on ne peut en recopier.
+    where: (c) => (c.p.job[c.i] === SCRIBE || c.p.job[c.i] === SMITH || c.p.job[c.i] === MONK ? 1 : 0) * (c.tribe.city && c.tribe.age >= 8 && c.tribe.population >= 150 ? 1 : 0) * (c.tribe.university ? 1 : c.tribe.school >= 0.8 ? 0.4 : 0),
+    rate: 2e-06,
+    deed: 'a fait le même livre cent fois',
+    first: (w, t) => `Un sceau laisse toujours la même marque. ${w} grave une page entière à l'envers, l'encre, y pose une feuille et appuie. Puis une autre feuille, et une autre. Avant la nuit, la tribu ${t} a cent fois la même page, et les copistes se regardent sans rien dire.`,
+    lost: 'imprimer',
+  },
 ];
 
 const BY_ID = new Map(INVENTIONS.map((d) => [d.id, d]));
@@ -575,7 +745,8 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
     if (k[i] >= KNOWS) {
       // On pratique : on garde la main, et ceux qui regardent apprennent.
       k[i] = Math.min(1, k[i] + 0.002);
-      if (shown && rng.chance(0.03)) teach(p, i, d.id as Skill, rng);
+      // (Une fois sur cent, trois leçons d'un coup : on apprend aussi vite, et le jeu cherche trois fois moins souvent qui regarde.)
+      if (shown && rng.chance(0.01)) teach(p, i, d.id as Skill, rng, 3);
       continue;
     }
     if (!d.rate || !needs.every((n) => n[i] >= KNOWS)) continue;
@@ -629,7 +800,7 @@ export function mourn(p: People, dead: number, tribe: Tribe, rng: Rng, chronicle
 }
 
 /**
- * Les âges de la préhistoire, puis l'Antiquité (une ville et l'écriture, avec ou sans métal).
+ * Les âges de la préhistoire, puis l'Antiquité (une ville et l'écriture, avec ou sans métal) et le Moyen Âge (une terre mieux travaillée, tenue par serment).
  * Chaque âge a ses conditions ; une tribu peut en sauter un (on cultive sans avoir connu l'arc),
  * et redescendre si elle perd ses savoirs.
  */
@@ -708,6 +879,16 @@ export const AGE_STEPS: AgeStep[] = [
       ['l’écriture', has('writing')],
     ],
     text: (t) => `Une cité et des signes sur l'argile : la tribu ${t} entre dans l'Antiquité. Ce qu'elle compte, promet et décide peut maintenant durer plus longtemps que ceux qui l'ont vécu.`,
+  },
+  {
+    // Ni une date ni une arme : une terre mieux travaillée, et un pouvoir qui passe par des serments (ou une cité qui s'en passe).
+    name: 'Moyen Âge',
+    needs: [
+      ['le fer', has('iron')],
+      ['deux savoirs parmi la charrue lourde, le collier d’épaule, les trois champs et le moulin à eau', (t) => countOf(['plough', 'collar', 'rotation', 'watermill'])(t) >= 2],
+      ['une terre tenue par serment (seigneurie, comté, duché ou royaume de seigneurs), ou une cité sans chef qui commande à d’autres villages', (t) => t.rank !== '' || (t.kingdom && t.rule !== 'chef')],
+    ],
+    text: (t) => `La charrue ou le moulin nourrissent plus de monde, et chacun tient sa place d'un serment ou d'une charte : la tribu ${t} entre dans le Moyen Âge.`,
   },
 ];
 

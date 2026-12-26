@@ -2,6 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import type { Rank } from './crown';
 import { isWise } from './faith';
 import { freshMoney } from './money';
 import { freshBondage, isCaptive, isFree } from './bondage';
@@ -78,13 +79,24 @@ export function shake(t: Tribe, amount: number): void {
   t.crisis = Math.min(1, t.crisis + amount);
 }
 
+/** Comment on appelle la personne qui mène, selon le rang de sa terre. */
+const RANK_WORDS: Record<Rank, [string, string]> = {
+  '': ['le chef', 'la cheffe'],
+  seigneurie: ['le seigneur', 'la dame'],
+  comté: ['le comte', 'la comtesse'],
+  duché: ['le duc', 'la duchesse'],
+  royaume: ['le roi', 'la reine'],
+};
+
 /** « le chef Oum de la tribu Bral », « le conseil de Brolgat », « l'assemblée de Brolgat ». */
 export function head(p: People, t: Tribe, place = true): string {
   const c = leaderOf(p, t);
   const of = place ? (t.city && t.rule !== 'chef' ? ` de ${t.city}` : ` de la tribu ${t.name}`) : '';
   if (t.rule === 'conseil') return `le conseil${of}`;
   if (t.rule === 'citoyens') return `l'assemblée${of}`;
-  return c < 0 ? `le chef${of}` : `${p.sex[c] ? 'le chef' : 'la cheffe'} ${p.names[c]}${of}`;
+  // Celui qui gouverne pour un enfant n'est ni roi ni duc (voir throne.ts).
+  const words: [string, string] = c >= 0 && t.minor >= 0 && t.regent === c ? ['le régent', 'la régente'] : RANK_WORDS[t.rank];
+  return c < 0 ? `${words[0]}${of}` : `${words[p.sex[c] ? 0 : 1]} ${p.names[c]}${of}`;
 }
 export const title = (p: People, t: Tribe) => {
   const s = head(p, t);
@@ -92,8 +104,8 @@ export const title = (p: People, t: Tribe) => {
 };
 
 /** Le titre de la personne qui mène la tribu, pour sa fiche. */
-export const leaderTitle = (rule: Rule, male: boolean) =>
-  rule === 'conseil' ? (male ? 'premier du conseil' : 'première du conseil') : rule === 'citoyens' ? (male ? 'magistrat élu' : 'magistrate élue') : male ? 'chef de la tribu' : 'cheffe de la tribu';
+export const leaderTitle = (rule: Rule, male: boolean, rank: Rank = '') =>
+  rule === 'conseil' ? (male ? 'premier du conseil' : 'première du conseil') : rule === 'citoyens' ? (male ? 'magistrat élu' : 'magistrate élue') : rank ? RANK_WORDS[rank][male ? 0 : 1].replace(/^l[ea] /, '') : male ? 'chef de la tribu' : 'cheffe de la tribu';
 
 const adults = (p: People, t: Tribe) => (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.tribe[i] === t.id && p.age[i] >= 18 && isFree(p, i));
 
@@ -102,7 +114,7 @@ export const citizens = (p: People, t: Tribe) => adults(p, t).filter((i) => p.or
 
 /** Le poids de ceux qui ne gouvernent pas, tel qu'il devrait être aujourd'hui. */
 function weight(p: People, t: Tribe): number {
-  const men = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 16 && p.age[i] <= 48 && (p.sex[i] === 1 || p.job[i] === Job.Soldier) && !isCaptive(p, i));
+  const men = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 16 && p.age[i] <= 48 && (p.sex[i] === 1 || p.job[i] === Job.Soldier || p.job[i] === Job.Knight) && !isCaptive(p, i));
   const out = p.armies.reduce((s, a) => s + (a.tribe === t.id ? a.armed : 0), 0);
   // Une hache de pierre vaut celle du chef. Le bronze est rare : quelques-uns ont des armes, les autres non. Le fer en redonne à tous.
   const armed = !metalOf(t) ? 0.6 : men.length ? Math.min(1, (t.arms + out) / men.length) : 0;
@@ -151,6 +163,13 @@ export function seizePower(p: People, t: Tribe, who: number, rule: 'chef' | 'cit
   for (const i of p.members[t.id] ?? []) if (p.alive[i] && i !== who) p.prestige[who] = Math.max(p.prestige[who], p.prestige[i] + 0.4);
   t.chief = t.ruler = who;
   if (rule !== 'chef') temper(p, t);
+}
+
+/** Une ville qui a sa charte choisit les siens pour la gouverner (voir charter.ts). Faux s'ils sont trop peu. */
+export function commune(p: People, t: Tribe, tick: number): boolean {
+  if (t.rule !== 'chef' || notables(p, t).length < 5) return false;
+  setRule(p, t, 'conseil', tick);
+  return true;
 }
 
 function setRule(p: People, t: Tribe, rule: Rule, tick: number): void {

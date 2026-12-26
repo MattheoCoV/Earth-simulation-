@@ -1,3 +1,4 @@
+import { boonDay } from '../society/estates';
 import { CAMP_RADIUS, FireFirst, dist, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import { calendar } from '../society/scholars';
@@ -9,6 +10,7 @@ import { describeTraits } from './personality';
 import type { Invention } from './invention-ids';
 import { isBound } from '../society/bondage';
 import { haul } from '../society/mills';
+import { ploughing } from '../society/plough';
 import { grainLoss, takeLevy } from '../society/trades';
 import { villagePlan } from '../render/village';
 import { waterways } from '../world/waterways';
@@ -35,12 +37,12 @@ const FIELD_PER_PERSON = 0.6;
 export const FIELD_LAND = 90;
 
 /**
- * De quoi travailler la terre, 0..1 : des haches polies pour défricher, des bêtes dont le fumier l'enrichit,
+ * De quoi travailler la terre, 0..1 dans l'Antiquité, jusqu'à 2 environ avec la charrue, le collier et les trois champs : des haches polies pour défricher, des bêtes dont le fumier l'enrichit,
  * du métal pour l'ouvrir (le fer, dont on peut faire des socs pour tous, mieux que les autres), un calendrier pour semer au bon moment.
  */
 export function tillage(t: Tribe): number {
   const has = (s: Invention) => t.found.includes(s);
-  return 0.2 + (has('polish') ? 0.25 : 0) + (t.herd >= 4 ? 0.2 : 0) + (has('iron') ? 0.3 : has('copper') || has('bronze') ? 0.2 : 0) + (has('count') ? 0.15 : 0);
+  return 0.2 + (has('polish') ? 0.25 : 0) + (t.herd >= 4 ? 0.2 : 0) + (has('iron') ? 0.3 : has('copper') || has('bronze') ? 0.2 : 0) + (has('count') ? 0.15 : 0) + ploughing(t);
 }
 
 /** Ce que la tribu peut semer en tout : un village bien équipé cultive bien plus grand, et plus loin s'il a des charrettes pour rentrer la récolte. */
@@ -65,11 +67,12 @@ export function performSow(p: People, i: number, tribe: Tribe, rng: Rng): void {
   p.provisions[i] -= put * 0.5; // une graine, c'est un peu de nourriture qu'on ne mange pas
   tribe.field += put;
   learn(p, i, 'sow', 0.01);
-  teach(p, i, 'sow', rng);
+  // Un semis sur quatre, quatre leçons d'un coup : on apprend aussi vite, pour bien moins de calcul.
+  if (rng.chance(0.25)) teach(p, i, 'sow', rng, 4);
 }
 
 /** Récolter ce qui a mûri : le grain va dans les réserves, le reste dans les provisions. */
-export function performHarvest(p: People, i: number, tribe: Tribe): void {
+export function performHarvest(p: People, i: number, tribe: Tribe, day = 0): void {
   if (tribe.crop < 1 || tribe.field <= 0) return;
   const take = Math.min(0.08, tribe.field);
   tribe.field -= take;
@@ -80,7 +83,7 @@ export function performHarvest(p: People, i: number, tribe: Tribe): void {
   if (tribe.found.includes('count')) food *= 1.15;
   learn(p, i, 'sow', 0.005);
   tribe.grain += food * 0.8;
-  takeLevy(tribe, food * 0.8, !isBound(p, i));
+  takeLevy(tribe, food * 0.8, !isBound(p, i) && !boonDay(p, i, day));
   food *= 0.2;
   p.provisions[i] = Math.min(1, p.provisions[i] + food);
   tribe.harvested += take;
@@ -107,6 +110,9 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
     if (tribe.field > 0) {
       if (frost && tribe.crop < 1) tribe.crop = Math.max(0, tribe.crop - 0.05);
       else if (grow && tribe.crop < 1) tribe.crop = Math.min(1, tribe.crop + 0.012 * (0.5 + plants));
+      // Trop de pluie : les épis pourrissent debout, et la terre glisse des champs.
+      const soaked = climate.anomalies?.soaked(tribe.campX, tribe.campY, day) ?? 0;
+      if (soaked > 0.15) (tribe.field *= 1 - 0.009 * soaked), (tribe.grain *= 1 - 0.0015 * soaked);
       // Mûr et pas récolté : les grains tombent, les bêtes mangent.
       if (tribe.crop >= 1) tribe.field *= 0.985;
       if (tribe.field < 0.01) (tribe.field = 0), (tribe.crop = 0);

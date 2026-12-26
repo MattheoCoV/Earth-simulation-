@@ -7,7 +7,7 @@ import { isVillage, scribes } from './cohesion';
 import { allied, atWar, remember, strength } from './diplomacy';
 import { title, will } from './polity';
 import { honor } from './prestige';
-import { canRule, moveHome, rupture, sameRealm, submit, vassalsOf } from './realm';
+import { canRule, moveHome, realmOf, rupture, sameRealm, submit, vassalsOf } from './realm';
 
 /**
  * Tenir les autres par la famille ou par les armes, plutôt que par le grain.
@@ -19,6 +19,8 @@ import { canRule, moveHome, rupture, sameRealm, submit, vassalsOf } from './real
  *   éloignés, et chacun fait ce qu'il veut chez lui (la Chine des Zhou, vers 1000 à 770 avant notre ère) ;
  * - une cité que plusieurs gouvernent ne prend pas de grain à ceux qu'elle a vaincus : elle leur demande des soldats. À force de se battre
  *   pour elle, ces **alliés** veulent y voter aussi. Si elle refuse, ils se lèvent ensemble (Rome et ses alliés, 91 avant notre ère) ;
+ * - un village qui s'est mis sous la protection d'un autre finit par en recevoir sa propre terre : c'est l'**hommage**. Le chef reste chez lui,
+ *   ses enfants aussi, et ils doivent des guerriers ;
  * - deux familles de chefs s'unissent par un **mariage** : tant que le couple vit, on se fait moins facilement la guerre.
  */
 export interface Union {
@@ -30,6 +32,8 @@ export interface Union {
 
 const YEAR = 360 * TICKS_PER_DAY;
 const FIEF_SHARE = 0.04;
+/** Années de protection avant qu'un serment devienne un hommage. */
+const HOMAGE = 10;
 /** Un royaume de seigneurs : au moins tant de villages confiés à des proches. */
 const LORDS = 3;
 /** Ce qui reste de la parenté quand un enfant succède à son père ou à sa mère, quand un inconnu prend la place, et quand le roi change. */
@@ -87,6 +91,7 @@ export function entrust(V: Tribe, lord: number): void {
   V.lord = lord;
   V.lineage = 1;
   V.kin = 1;
+  V.lapsed = false;
   V.strain = Math.min(V.strain, 0.1);
 }
 
@@ -100,7 +105,8 @@ export function dailyLords(p: People, rng: Rng, chronicle: Chronicle, tick: numb
     if (!isVillage(t)) continue;
     const L = t.overlord >= 0 ? p.tribes[t.overlord] : null;
     // Un village vaincu, ou né du sien : le roi s'y sent chez lui.
-    if (L && (t.bond === 'conquête' || (t.bond === 'serment' && t.stem === L.id))) grant(p, t, L, rng, chronicle, tick);
+    if (L && (t.bond === 'conquête' || (t.bond === 'serment' && (t.stem === L.id || t.lapsed)))) grant(p, t, L, rng, chronicle, tick);
+    if (L && t.bond === 'serment') homage(p, t, L, rng, chronicle, tick);
     if (!L) cousins(p, t, rng, chronicle, tick);
     if (L && t.bond === 'alliance') vote(p, t, L, rng, chronicle, tick);
     if (t.rule === 'chef') wedding(p, t, rng, chronicle, tick);
@@ -109,12 +115,12 @@ export function dailyLords(p: People, rng: Rng, chronicle: Chronicle, tick: numb
 }
 
 /** Un roi a-t-il de quoi donner des villages aux siens ? */
-const reigns = (t: Tribe) => canRule(t) && t.rule === 'chef' && (t.kingdom || t.hallKind === 'palais');
+const reigns = (t: Tribe) => canRule(t) && t.rule === 'chef' && (t.kingdom || t.rank === 'duché' || t.hallKind === 'palais');
 
 /** Un village soumis est confié à quelqu'un de la famille : c'est la façon de gouverner de ceux qui n'écrivent pas. */
 function grant(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
   // Avec des scribes, on préfère un gouverneur que l'on peut rappeler (voir realm.ts) ; pas toujours.
-  if (!reigns(L) || tick - V.bondSince < 2 * YEAR || !rng.chance(L.city && scribes(p, L) ? 0.012 : 0.05)) return;
+  if (!reigns(L) || V.chartered || tick - V.bondSince < 2 * YEAR || !rng.chance(L.city && scribes(p, L) ? 0.012 : 0.05)) return;
   const king = leaderOf(p, L);
   if (king < 0) return;
   let best = -1, bestScore = 0;
@@ -135,6 +141,17 @@ function grant(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, ti
   V.council = [];
   entrust(V, best);
   chronicle.add(tick, `${title(p, L)} confie le village de la tribu ${V.name} à ${kinWord(p, best, king)} ${p.names[best]}. ${p.sex[best] ? 'Il' : 'Elle'} en gardera presque tout le grain, et ses enfants après ${p.sex[best] ? 'lui' : 'elle'}, mais viendra avec ses guerriers quand on l'appellera.`, L.id);
+}
+
+/** Un serment qui dure passe aux enfants : le chef protégé reçoit sa propre terre des mains de l'autre, et la gardera. */
+function homage(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
+  if (V.rule !== 'chef' || L.rule !== 'chef' || V.chartered || !canRule(L) || tick - V.bondSince < HOMAGE * YEAR || V.strain > 0.4 || !rng.chance(0.03)) return;
+  const lord = leaderOf(p, V), king = leaderOf(p, L);
+  if (lord < 0 || king < 0) return;
+  entrust(V, lord);
+  V.kin = 0.5;
+  const m = p.sex[lord] === 1;
+  chronicle.add(tick, `${p.names[lord]}, à la tête de la tribu ${V.name}, s’agenouille devant ${p.names[king]} et met ses mains entre les siennes. ${m ? 'Il' : 'Elle'} donne sa terre et la reçoit aussitôt : elle passera à ses enfants, tant qu’ils viendront se battre pour la tribu ${L.name}.`, V.id);
 }
 
 /** Un village né du royaume, mené par quelqu'un de la famille : il reconnaît le roi comme l'aîné. */
@@ -169,7 +186,8 @@ export function newKing(V: Tribe): void {
 }
 
 function kingdom(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
-  const fiefs = vassalsOf(p, t).filter((v) => v.bond === 'fief');
+  // Les seigneurs d'un duc comptent aussi : ils tiennent leur terre du royaume (voir crown.ts).
+  const fiefs = realmOf(p, t).filter((v) => v !== t && v.bond === 'fief'), direct = fiefs.filter((v) => v.overlord === t.id);
   if (!t.lords) {
     if (fiefs.length < LORDS) return;
     t.lords = true;
@@ -182,7 +200,8 @@ function kingdom(p: People, t: Tribe, chronicle: Chronicle, tick: number): void 
     if (fiefs.length || t.overlord < 0) chronicle.add(tick, `Les seigneurs de la tribu ${t.name} sont devenus maîtres chez eux : ${fiefs.length ? 'un seul vient encore à la cour' : 'plus aucun ne vient à la cour'}.`, t.id);
     return;
   }
-  const strong = fiefs.reduce((a, b) => (strength(p, b) > strength(p, a) ? b : a));
+  if (!direct.length) return;
+  const strong = direct.reduce((a, b) => (strength(p, b) > strength(p, a) ? b : a));
   if (t.hollow || strong.kin > 0.45 || strength(p, strong) < strength(p, t)) return;
   t.hollow = true;
   chronicle.add(tick, `La tribu ${strong.name} a maintenant plus de guerriers que la tribu ${t.name}, dont elle tient son village. On salue encore le roi, mais c'est chez son seigneur que l'on va demander justice.`, strong.id);

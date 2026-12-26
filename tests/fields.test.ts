@@ -4,6 +4,7 @@ import { fieldPlan, isSown } from '../src/render/fields';
 import { roadWidths } from '../src/render/politics';
 import { roadPath } from '../src/world/roads';
 import { FLAT, clash, villagePlan } from '../src/render/village';
+import { NO_SHOPS, SHOPS } from '../src/society/workshops';
 import { TRADITIONS } from '../src/society/culture';
 
 /** Surface d'un contour (formule du lacet). */
@@ -73,14 +74,15 @@ describe('les champs et les chemins', () => {
   });
 
   it('hors les murs : des fermes au milieu des champs, la forge près de la porte, la tannerie et le four au bord de l’eau', () => {
-    const skills = [{ thing: 'des poteries', share: 0.2 }, { thing: 'des aiguilles en os', share: 0.5 }];
+    const shops = (on: string[]) => ({ ...NO_SHOPS, built: { ...NO_SHOPS.built, ...Object.fromEntries(on.map((s) => [s, 1])) } });
+    const all = shops(SHOPS);
     for (const tradition of TRADITIONS) {
       const culture = { ...tribe(0, 1).culture, tradition };
-      const { t, plan } = fields(300, { culture, metal: 'bronze', skills });
+      const { t, plan } = fields(300, { culture, shops: all });
       const of = (kind: string) => plan.outskirts.filter((o) => o.kind === kind);
       expect(of('ferme').length).toBeGreaterThan(4);
       expect(of('chasse').length).toBeGreaterThan(0);
-      for (const kind of ['forge', 'tannerie', 'potier']) expect(of(kind)).toHaveLength(1);
+      for (const kind of SHOPS) expect(of(kind)).toHaveLength(1);
       for (const o of plan.outskirts) {
         expect(Math.hypot(o.x, o.y / FLAT)).toBeGreaterThan(t.reach + 0.1);
         expect(waters.isWet(t.campX + o.x, t.campY + o.y, 0.05)).toBe(false);
@@ -90,8 +92,8 @@ describe('les champs et les chemins', () => {
       const river = (o: { x: number; y: number }) => waters.riverDistance(t.campX + o.x, t.campY + o.y);
       const farms = of('ferme').map(river).sort((a, b) => a - b);
       if (farms[0] < 1) expect(river(of('tannerie')[0])).toBeLessThan(farms[Math.floor(farms.length / 2)]);
-      // Sans métal, pas de forge ; et l'arrivée d'un forgeron ne fait déménager personne.
-      const before = fields(300, { culture, skills }).plan.outskirts;
+      // Tant qu'elle n'est pas bâtie, pas de forge ; et l'arrivée d'un forgeron ne fait déménager personne.
+      const before = fields(300, { culture, shops: shops(SHOPS.filter((s) => s !== 'forge')) }).plan.outskirts;
       expect(before.some((o) => o.kind === 'forge')).toBe(false);
       expect(plan.outskirts.filter((o) => o.kind !== 'forge')).toEqual(before);
     }

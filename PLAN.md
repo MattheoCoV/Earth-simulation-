@@ -370,11 +370,110 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
     - Le risque de mourir suit maintenant cette courbe. Un orphelin risque plus, un petit dont la grand-mère vit au camp risque moins ([Sear et Mace, 2008](https://hraf.yale.edu/ehc/documents/1074)). Une naissance peut coûter la vie à la mère. Les anciens enseignent et racontent mieux que les autres.
     - Les âges se suivent mieux : une tribu qui a la roue et des canaux ne reste plus au Mésolithique faute d'un seul savoir.
     - Mesuré sur deux parties de 75 et 85 ans : âge moyen à la mort de 20 à 24 ans avant, 31 à 33 ans après ; 39 % des morts ont moins de 5 ans, environ un quart ont plus de 60 ans. La population monte toujours.
-61. **Le carnet et le souffle** (`society/deeds.ts`, `ui/carnet.ts`). Quarante et une pages à remplir, de la première pierre taillée à l'empire. Chaque page donne un souffle, dix années aussi. La page retient, d'une planète à l'autre, ce que l'on a déjà vu et en quel an au plus tôt. Le carnet ne touche jamais au hasard de la partie.
+61. **Le carnet et le souffle** (`society/deeds.ts`, `ui/carnet.ts`). Des dizaines de pages à remplir, de la première pierre taillée à l'empire. Chaque page donne un souffle, dix années aussi. La page retient, d'une planète à l'autre, ce que l'on a déjà vu et en quel an au plus tôt. Le carnet ne touche jamais au hasard de la partie.
 62. **Agir sur la nature** (`society/powers.ts`, `ui/powers-bar.ts`). Pluie, troupeaux, guérison, rêve, signe de paix, foudre, sécheresse, grand froid : on choisit, on touche l'endroit, cela coûte du souffle. On n'agit jamais sur les gens : la foudre peut donner le feu à une tribu, mais c'est elle qui le garde ou non, et le rêve ne fait trouver qu'une chose que la tribu était prête à comprendre. Sans y toucher, une planète vit seule comme avant.
 63. **Le mode cinéma** (`ui/director.ts`, `render/flight.ts`). Le temps file vu de haut, ralentit quand il se passe quelque chose, et la caméra descend voir les gens. Toutes les caméras volent maintenant d'un lieu à l'autre au lieu de sauter ([van Wijk et Nuij, 2003](https://typeset.io/pdf/smooth-and-efficient-zooming-and-panning-339ds7zmn1.pdf)).
 64. **Des menus plus clairs.** Une carte illustrée pour chaque grand moment, une fiche de tribu en cinq onglets avec portraits, une chronique par année, tous les réglages dans un panneau, un seul bouton pour les cartes (monnaies, religions et produits n'y apparaissent que lorsqu'il y en a). Sur téléphone, le reste passe dans un menu.
 65. **La planète vue de loin.** Mer sans reflets blancs, hauts-fonds adoucis, nuages plus fins et absents des cartes à thème, pluie seulement quand on descend. Une nouvelle planète s'ouvre en entier, puis la caméra rejoint le premier camp.
+
+### Le Moyen Âge (demande de Mat du 25/12)
+
+Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan](https://claude.ai/artifact/YDj3LBicuJGXuRVDBQKTUu). Comme pour l'Antiquité, rien n'est écrit d'avance : le jeu reconnaît les formes quand elles apparaissent.
+
+66. **Rois, ducs et comtes** (`society/crown.ts`). Mat demandait si un royaume pouvait avoir des duchés : oui.
+    - Un roi qui a plus de trois vassaux directs ne peut plus tous les entendre. Il confie ceux d'une région à un seigneur sûr : c'est un duché (deux vassaux ou plus) ou un comté (un vassal, ou une ville). Le roi souffle, mais le duc devient fort, et ses vassaux le suivent d'abord lui. Au XIe siècle, en France, les pouvoirs se sont [émiettés](https://courses.lumenlearning.com/suny-worldhistory/chapter/feudalism/) de cette façon.
+    - Le rang se lit dans les liens et change avec eux. On dit alors le roi, la duchesse, le comte, la dame.
+    - Un seigneur mort sans famille rend sa terre au roi, et l'héritier paie pour la garder ([fief](https://en.wikipedia.org/wiki/Fief)). Qui trahit et perd la guerre perd aussi ses vassaux, comme Jean d'Angleterre perdit la Normandie en [1204](https://en.wikipedia.org/wiki/Crown_lands_of_France).
+    - Les enfants d'un roi se partagent d'abord son royaume, comme à [Verdun en 843](https://en.wikipedia.org/wiki/Treaty_of_Verdun). Une famille qui s'en souvient finit par tout laisser à un seul. Les autres reçoivent une terre ([apanage](https://en.wikipedia.org/wiki/Appanage)), ou prennent les armes avec un seigneur mécontent.
+    - Une cité où l'on vote n'a ni duc ni roi : elle peut entrer dans le Moyen Âge à sa façon.
+67. **Labourer autrement** (`society/plough.ts`).
+    - La charrue lourde retourne les terres humides, et n'apporte rien ailleurs. Au Danemark, les pays d'argile se sont couverts de villes [après l'an mil](https://ideas.repec.org/p/hes/wpaper/0070.html). Il faut du fer et des bœufs.
+    - Le [collier d'épaule](https://en.wikipedia.org/wiki/Horse_collar) laisse le cheval tirer sans s'étrangler. Les [trois champs](https://en.wikipedia.org/wiki/Three-field_system) ne marchent que là où il pleut l'été.
+    - L'âge « Moyen Âge » demande le fer, deux savoirs de la terre ou de l'eau, et une terre tenue par serment (ou une cité sans chef qui en commande d'autres). L'ampleur des récoltes est un choix du jeu.
+    - À voir : la carte « Royaumes » (une couleur par royaume, une nuance par grand vassal), et dans la fiche d'une tribu son rang, ses grands vassaux et la façon dont la couronne se transmet.
+
+68. **Châteaux et chevaliers** (`society/castles.ts`, dessins dans `render/monument-shapes.ts`). Un rempart antique protège une cité ; un château protège une famille. C'est ce que le Moyen Âge a de nouveau.
+    - **L'hommage** (`society/lords.ts`) : un serment de dix ans ou plus devient un fief qui passe aux enfants. Sans lui, aucune partie laissée libre n'arrivait aux châteaux.
+    - **Mesuré** sur trois planètes laissées libres jusque vers l'an 180 : sur deux d'entre elles, premier château en l'an 177 et 179, serfs en 177 et 180 ; la troisième a une grande cité libre, sans vassaux. Peste, tournois et canons n'ont été vus que dans des scènes préparées.
+    - Un seigneur qui tient sa terre d'un serment (ou un roi qui en reçoit) et qui a peur (guerre, vassaux ou paysans en colère, voisin qui vient de bâtir le sien) fait lever une **motte** en quelques semaines, puis, des années plus tard, un château qui dure. Onze formes selon le pays : donjon, brique, double enceinte, murs plissés de la steppe, tour à étages, tours de terre, coupoles, nid d'aigle… Les paysans y donnent des journées, et cela les fâche.
+    - Le village peut tomber sans que le château tombe : le vainqueur pille et s'en va, il ne règne pas. Une tour de bois, elle, brûle souvent. Un vassal qui a un château obéit moins ; une révolte y réussit moins.
+    - **Chevaliers** : une terre, un cheval, une cuirasse. Ils s'exercent autour du village et partent en tête. L'enfant d'un chevalier est écuyer de 14 à 20 ans, puis adoubé si la terre peut en nourrir un de plus.
+    - **Quarante jours** : passé ce délai, le vassal rentre chez lui, même au milieu d'un siège, sauf si son suzerain paie.
+    - **Rançon** : un chevalier à terre n'est pas tué. On le garde à table, on écrit aux siens ; faute d'argent pendant cinq ans, il part sur parole.
+
+69. **Les armes du Moyen Âge** (`society/arms.ts`, `society/war.ts`).
+    - **Arbalète** : lente, mais elle traverse le bouclier et la cotte, et un mois suffit pour apprendre. La première fois qu'un inconnu à pied abat un chevalier, les seigneurs crient à la honte.
+    - **Cotte de mailles** : presque aucune lame ne passe. Elle coûte un hiver de forge.
+    - **Piquiers** : l'idée ne vient qu'à des gens à pied qui voient arriver des chevaliers. Devant une haie de piques, les chevaux s'arrêtent.
+    - **Trébuchet** : monté devant le rempart en une semaine, avec les arbres du pays. Le mur s'écroule en deux mois au lieu de tenir une saison, et les châteaux de pierre ne sont plus sûrs.
+    - Qui a des chevaliers ne fait plus de chars.
+
+70. **Des villes sur la terre d'un autre** (`society/charter.ts`, `society/works.ts`).
+    - **Moulin à vent** : pas besoin de rivière. Sur pivot, en tour, ou à nattes debout entre deux murs, selon le pays. Il est au seigneur, et l'on paie pour y moudre.
+    - **Charte** : une ville achète par écrit le droit de se gouverner, ou l'arrache. Un vainqueur peut la déchirer. Un serf qui s'y cache un an et un jour est libre.
+    - **Guildes** : même prix, même qualité, sept ans d'apprentissage, et pas trop de maîtres.
+    - **Foires** de deux semaines là où trois routes se croisent, puis **lettres de change**. **Beffroi**, tour du tambour ou tour du crieur.
+71. **La foi, un pouvoir à côté des rois** (`society/cloister.ts`).
+    - **Monastères** : on y défriche, on y recopie, on y garde du grain pour les affamés. Un par pays : cloître, coupole blanche, cloches de pierre, murs accrochés à la pente.
+    - **Grands sanctuaires**, huit formes, une génération de chantier. **Reliques**, pèlerins sur les routes, reliques volées par le vainqueur.
+    - **Paix jurée** entre gens de même foi (Charroux, 989), et **exclusion** de qui la viole : ses vassaux ne lui doivent plus rien, jusqu'à ce qu'il vienne pieds nus.
+    - **Universités** : école, ville libre et livres.
+72. **Ceux qui prient, ceux qui se battent, ceux qui travaillent** (`society/estates.ts`, `society/chivalry.ts`).
+    - **Serfs** : la peur des pillards fait donner son champ au seigneur. Des journées dues, des enfants attachés aussi. Les captifs deviennent serfs.
+    - **Duel** de deux champions plutôt qu'une guerre ; **tournois** de six jours dans un pré clos, avec tribune, tentes et spectateurs.
+73. **La grande peste et ce qui vient après** (`society/plague.ts`).
+    - Elle ne naît que dans un monde de villes et de marchands, et suit leurs routes, leurs foires, leurs navires et leurs armées. Un malade sur deux meurt ; une ville frappée perd autour d'un tiers de ses habitants, comme l'Europe entre [1347 et 1351](https://en.wikipedia.org/wiki/Black_Death). Qui en guérit ne la reprend plus : elle revient chercher les enfants.
+    - Processions, fosse commune ou bûcher, voisins accusés, danse des morts sur un mur. Qui l'a déjà vue ferme ses portes quarante jours : la **quarantaine**.
+    - Ensuite, les bras manquent : on libère les serfs, ou l'on fait une loi pour l'empêcher. Alors les fourches montent au château. Le plus souvent, elles perdent.
+    - **Pluies sans fin** (1315) : le grain pourrit debout, et la famine est reconnue quand elle dure.
+74. **La fin du Moyen Âge** (`society/diet.ts`, `society/arms.ts`, `society/castles.ts`).
+    - **Assemblée du royaume** quand le roi manque d'argent : prêtres, seigneurs et villes. Elle accorde, refuse, ou fait signer à la couronne ce qu'elle n'a plus le droit de faire (1215).
+    - Un impôt qui revient chaque année paie des **soldats toute l'année**. Sans solde, ils se servent chez les gens.
+    - **Poudre** : bâtons à feu, et canons en batterie derrière des paniers de terre. Un rempart tombe en quelques jours, un château de pierre ne protège presque plus. Les villes répondent par des murs bas et en étoile.
+75. **Des bâtiments qui s'améliorent, et ceux du Moyen Âge** (`society/upgrades.ts`, `society/suburb.ts`, `render/town-shapes.ts`, `render/suburb-shapes.ts`). Demande de Mat du 25/12.
+    - Une ville ne change plus d'un coup : on refait **une maison à la fois**. Quand le rempart serre, on ajoute des [étages](https://en.wikipedia.org/wiki/Jettying) qui logent plus de monde ; un marchand riche se bâtit un hôtel. Refaire toute une ville prend une génération.
+    - Après les arbalètes et les trébuchets, on refait le mur en **muraille à tours**, avec une vraie porte ; après les canons, en murs bas et en étoile. Les rues se pavent (Paris, [vers 1186](https://fr.wikisource.org/wiki/Dictionnaire_raisonn%C3%A9_de_l%E2%80%99architecture_fran%C3%A7aise_du_XIe_au_XVIe_si%C3%A8cle/Pavage)). Le grenier devient une grande grange, la maison du seigneur un logis.
+    - La roue du moulin soulève des **marteaux** pour fouler le drap et battre le fer ([Lucas, 2005](https://muse.jhu.edu/journals/technology_and_culture/v046/46.1lucas.pdf)).
+    - Hors les murs : halle, hospice (les [102 hôpitaux](https://en.wikipedia.org/wiki/Arogayasala) de Jayavarman VII, l'Hôtel-Dieu, les bimaristans), bains, collège, relais, colombier, maison des guildes. Chacun a son effet, et sa forme selon le pays.
+    - Personne ne les commande : ils viennent d'un manque, d'une peste, de la pluie sur le drap, de la richesse, et il faut le savoir, les bras et les matériaux.
+76. **La cour et la rue** (`society/court.ts`, `render/crest.ts`). Demande de Mat du 25/12 : « Continue d'alimenter ».
+    - **Blasons** : sous un casque fermé, on ne se reconnaît plus, alors chaque maison peint un signe sur ses boucliers ([origine au 12e siècle](https://www.worldhistory.org/Medieval_Heraldry/)). Elle le choisit d'après ce qu'elle a : une tour, un port, des bêtes. Un vassal reprend souvent celui de son seigneur, avec une marque en plus. Une bannière flotte près de la porte.
+    - **Chasse** : le seigneur garde une forêt pour lui. Le gibier y revient, la colère aussi, et qui y prend un lièvre un jour de faim est battu.
+    - **Guet et couvre-feu** : une cloche dit de [couvrir les braises](https://www.slate.fr/story/199269/couvre-feu-histoire-confinement-nocturne), et des habitants marchent la nuit avec une lanterne, chacun son tour. Le feu prend moins souvent.
+    - **Carnaval** : on couronne un pauvre pour rire, et la colère s'use. Quand il y en a trop, la fête tourne mal, comme à [Romans en 1580](https://content.time.com/time/magazine/article/0,9171,923887,00.html).
+    - **Ce qui n'arrivait jamais** : loin des prairies, aucun royaume n'avait de chevaux, donc ni chevaliers ni tournois. On s'y bat maintenant à pied, en armure, et le tournoi devient une mêlée. Un relais n'a plus besoin de la roue : les [tambos](https://en.wikipedia.org/wiki/Tambo_(Incan_structure)) des Incas servaient des porteurs. La peste peut naître dès cinq peuples reliés, au lieu de sept.
+    - **Défaut corrigé** : une personne frappée à mort pouvait se remettre dans l'heure en mangeant, ou grâce à un guérisseur. La peste annonçait donc des centaines de morts alors que la ville restait pleine.
+    - **Vitesse** : la recherche des voisins, des élèves et des rencontres coûte moins, et au-delà de 1 800 habitants chacun vit six heures d'un coup au lieu de quatre. Comparé sur un an et demi depuis la même planète : même population, mêmes besoins.
+77. **Hors la loi, ligues et inventions** (`society/outlaws.ts`, `society/hansa.ts`, `society/friars.ts`). Demande de Mat du 25/12 : « Il faudrait en rajouter encore plus ».
+    - **Bandes de la forêt** : qui fuit le juge, l'impôt ou une dette part la nuit avec quelques autres ([les Folville](https://en.wikipedia.org/wiki/Folville_gang), [les Coterel](https://en.wikipedia.org/wiki/Coterel_gang)). On les craint ou on les nourrit ; on les pend, ou on leur pardonne contre une guerre.
+    - **Seigneurs brigands et ligues de villes** : un [péage forcé](https://en.wikipedia.org/wiki/Robber_baron_(feudalism)) sous un château, et des villes qui se jurent aide, comme la [ligue du Rhin](https://en.wikipedia.org/wiki/Rhine_league).
+    - **Pieds nus sur la place** : un prêcheur pauvre devient un ordre mendiant si le pouvoir le laisse faire, une hérésie si on le fait taire ([Pierre Valdo](https://www.wikipedia.org/wiki/Peter_Waldo), [les Pauvres catholiques](https://en.wikipedia.org/wiki/Poor_Catholics)).
+    - **Boussole, lunettes, horloge, imprimerie** : chacune change la mer, l'étude ou l'école. La tour à eau vient de [Su Song](https://www.wikipedia.org/wiki/Su_Song), les planches gravées de [l'Asie de l'Est](https://www.wikipedia.org/wiki/History_of_printing_in_East_Asia).
+78. **Pas de métier sans son atelier** (`society/workshops.ts`). Demande de Mat du 25/12 : à partir d'une époque, il faut le bon bâtiment pour produire.
+    - Avant cette époque, rien ne change : on polit la pierre, on cuit les pots dans un feu de branches, on tisse le soir.
+    - **Forge** (dès le cuivre) : sans elle, ni outils ni armes de métal, le forgeron retourne à la pierre. **Tannerie** (dès le bronze) : pas de cuirasses sans elle. **Armurerie** : mailles et arbalètes. **Fonderie** : canons et bâtons à feu ; les fondeurs de cloches faisaient souvent [d'autres métiers du métal, dont les armes à feu](https://en.wikipedia.org/wiki/Bellfounding), et moulaient dans une fosse.
+    - **Four de potier** (dès le tour), **tissage** et **brasserie** (dans une cité qui a le fer) : sans eux, il reste 35 à 40 % de la production. À la fin du Moyen Âge, la bière passe [de la maison à des ateliers de huit à dix personnes](https://en.wikipedia.org/wiki/History_of_beer).
+    - Un incendie ou un pillage peut arrêter un atelier jusqu'à ce qu'on le rebâtisse. Durées et parts sont des choix du jeu.
+    - La forge, le four et la tannerie n'étaient que des dessins, présents d'un coup. On les voit maintenant monter, et chaque façon de bâtir a les siens. Une petite ville serrée peut manquer de place pour les montrer tous.
+    - Une planète d'avant ces règles garde les ateliers des métiers qu'elle connaissait déjà.
+79. **Ceux qui passent** (`society/roamers.ts`). Demande de Mat du 25/12 : ajouter le plus de choses possible.
+    - **Grands voyageurs** : quelqu'un de curieux suit des marchands et marche vraiment de ville en ville, quelques mois dans chacune. Au retour, il rapporte ce qu'il a appris et dicte un livre ([la Rihla d'Ibn Battûta](https://wikipedia.com/wiki/The_Rihla)). **Troubadours** : de cour en cour, avec les chants de leur tribu.
+    - **Mystères** : au début de l'été, les guildes d'une ville jouent sur des chariots, devant la porte ([York](https://en.wikipedia.org/wiki/York_Mystery_Plays)). Le toit des chariots est celui du pays.
+    - **Alchimiste** : payé par un seigneur, il ne trouve jamais d'or, mais parfois l'eau-de-vie, ou la poudre à ses dépens. **Lépreux** : une cloche, une vie hors de la porte, puis [une maison à eux](https://blog.nationalarchives.gov.uk/living-with-leprosy-in-late-medieval-england).
+80. **Autour du trône** (`society/throne.ts`).
+    - **Enfant roi** : un régent gouverne jusqu'à ses 18 ans, puis rend la couronne ou non, selon son caractère ([Édouard V](https://en.wikipedia.com/wiki/Edward_V)).
+    - **Banques** : elles prêtent aux princes, et un prince qui ne rend rien les ruine ([les Bardi](https://en.wikipedia.org/wiki/Compagnia_dei_Bardi)).
+    - **Justice** : [le fer rouge](https://en.wikipedia.org/wiki/Trial_by_ordeal), puis douze voisins qui jurent. **Bouffon** : il peut faire baisser l'impôt, ou perdre sa place.
+    - **Relique volée** : les villes de même foi peuvent partir ensemble la reprendre.
+    - Nouveaux bâtiments, deux formes chacun selon le pays : maison des lépreux, banque, tour de l'alchimiste. Durées et chances sont des choix du jeu.
+81. **Ce qui se dit à voix basse** (`society/intrigue.ts`). Demande de Mat du 25/12 : « Continue ».
+    - **Ambassadeurs** : ils marchent jusqu'à l'autre cour avec des cadeaux, bien reçus ou humiliés selon l'hôte et le passé. **Espions** : des mois chez le voisin pour rapporter un savoir, comme [les moines aux œufs de vers à soie](https://en.wikipedia.org/wiki/Smuggling_of_silkworm_eggs_into_the_East_Roman_Empire), ou la corde.
+    - **Complots** : une personne ambitieuse, des amis recrutés un par un, des langues trop longues. Poison, pardon ou exécution. Ensuite, un **goûteur** mange avant le prince.
+82. **La table et la terre** (`society/table.ts`).
+    - **Vignes** : des années avant de boire, un gel de printemps qui en détruit une partie, une cuve devant la porte à la vendange. **Tavernes** : une personne sur cinq y passe la soirée.
+    - **Poisson gardé** au sel ou à la fumée dans les ports, ouvert quand le grain manque.
+    - **Grand compte** : un roi fait compter ses terres, une fois par règne ([le Domesday Book](https://EN.wikipedia.com/wiki/Domesday)).
+    - Défaut corrigé : une ville de plaine très basse (moins de 12 m) n'avait ni champs, ni fermes, ni ateliers dessinés autour d'elle. Les villes serrées cherchent aussi un peu plus loin.
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 
@@ -399,8 +498,8 @@ L'Antiquité n'est pas « un roi de plus » : cités, ligues, royaumes, vassaux 
 - **Dans les murs** (`render/village.ts`) : chaque tribu a son propre plan, et chaque maison sa taille et son orientation. Cours de famille pour les maisons rondes, pâtés mitoyens posés de travers pour les terrasses, ruelles courbes pour les pilotis, tentes éparpillées dos au vent, longues maisons presque parallèles qui dévient peu à peu vers la gauche (mesuré au Néolithique, [Müller-Scheeßel et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC6953813/)). Le rempart n'est plus un ovale parfait.
 - **Hors les murs** (`outskirts` dans `render/fields.ts`), à partir d'une cinquantaine d'habitants, jusqu'à 3 maisons sur 10 :
   - les fermes, au milieu des champs (Thucydide, II, 14 et 16 : la plupart des Athéniens vivaient à la campagne) ;
-  - la forge, si la tribu connaît un métal, au bord du chemin près de la porte : feu, fumée et clients de passage ([forge du XIIe siècle](https://the-past.com/feature/iron-in-the-time-of-anarchy-investigating-a-smithy-site-forged-in-12th-century-civil-war/)) ;
-  - la tannerie, si elle sait coudre le cuir, près de l'eau et loin des maisons, à cause de l'odeur : on y fait vêtements et chaussures ;
+  - la forge, dès qu'elle est bâtie (étape 78), au bord du chemin près de la porte : feu, fumée et clients de passage ([forge du XIIe siècle](https://the-past.com/feature/iron-in-the-time-of-anarchy-investigating-a-smithy-site-forged-in-12th-century-civil-war/)) ;
+  - la tannerie, dès qu'elle est bâtie, près de l'eau et loin des maisons, à cause de l'odeur : on y fait vêtements et chaussures ;
   - le four du potier, à l'écart et près de l'eau, comme au Céramique d'Athènes ;
   - les chasseurs, plus loin que les fermes (choix du jeu, pas une source précise).
 - Ces maisons toutes proches restent un dessin : ceux qui y vivent sont comptés au village. Les fermes lointaines, elles, sont vraiment habitées depuis l'étape 46.

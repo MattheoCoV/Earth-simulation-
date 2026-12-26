@@ -126,7 +126,7 @@ function whoLeaves(p: People, t: Tribe, rng: Rng): number {
   let best = -1, most = 0;
   const held = new Set(t.hostages.map((h) => h.who));
   for (const i of p.members[t.id] ?? []) {
-    if (!p.alive[i] || p.tribe[i] !== t.id || p.age[i] < 16 || p.age[i] > 50 || i === t.chief || held.has(i) || p.army[i] >= 0 || !isFree(p, i) || p.sick[i] > 0 || p.health[i] < 0.4) continue;
+    if (!p.alive[i] || p.tribe[i] !== t.id || p.age[i] < 16 || p.age[i] > 50 || i === t.chief || held.has(i) || p.army[i] >= 0 || !isFree(p, i) || p.serf[i] || p.sick[i] > 0 || p.health[i] < 0.4) continue;
     const mate = p.partner[i];
     if (mate >= 0 && (mate === t.chief || p.army[mate] >= 0 || p.tribe[mate] !== t.id)) continue;
     const w = (0.4 + p.curiosity[i] + 0.5 * p.drive[i] - 0.6 * p.caution[i] + 0.5 * p.hunger[i] + (p.job[i] ? -0.3 : 0) - 0.4 * Math.min(1, p.prestige[i])) * (0.5 + rng.next());

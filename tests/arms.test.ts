@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { leaderOf, packPeople } from '../src/agents/people';
-import { PIECES, addKit, armsWanted, dailyArms, dropKit, guardOf, kitPower, kitWords, noKit, shareArms, takeKit, volley } from '../src/society/arms';
+import { PIECES, addKit, armsWanted, boltShare, dailyArms, dropKit, guardOf, kitPower, kitWords, noKit, shareArms, takeKit, volley } from '../src/society/arms';
 import { Gear, armyOf, gearOf } from '../src/society/war';
+import { Job } from '../src/society/trades';
 import { stockBlock } from '../src/ui/stock';
 import { front } from './front';
 
@@ -56,7 +57,7 @@ describe('lances, arcs, boucliers', () => {
 
   it('rien ne se crée ni ne se perd quand on emporte, partage ou ramasse', () => {
     const { A, B } = front(60, 40);
-    A.kit = { spears: 40, bows: 30, slings: 10, shields: 20, armour: 5, chariots: 3 };
+    A.kit = { spears: 40, bows: 30, slings: 10, shields: 20, armour: 5, chariots: 3, crossbows: 0, mail: 0, guns: 0, cannons: 0 };
     A.horses = 20;
     const out = takeKit(A, 20, false);
     expect(out).toMatchObject({ spears: 20, bows: 8, shields: 20, armour: 5, chariots: 3 });
@@ -106,5 +107,67 @@ describe('les armes à la guerre', () => {
     // Rien ne s'est créé en route.
     expect(A.kit.spears + B.kit.spears).toBeLessThanOrEqual(140.001);
     expect(A.arms + B.arms).toBeLessThanOrEqual(120.001);
+  });
+});
+
+describe('armes du Moyen Âge', () => {
+  it('une arbalète perce ce qui arrête les flèches et les lames', () => {
+    const bows = { ...noKit(), bows: 20 }, bolts = { ...noKit(), crossbows: 20 }, bare = noKit(), shields = { ...noKit(), shields: 40 }, mail = { ...noKit(), mail: 40 };
+    const kept = (k: typeof bows) => volley(k, shields, 40) / volley(k, bare, 40);
+    expect(kept(bolts)).toBeGreaterThan(kept(bows) * 1.5);
+    expect(guardOf(mail, 40)).toBeGreaterThan(2 * guardOf({ ...noKit(), armour: 40 }, 40));
+    expect(guardOf(mail, 40, 1)).toBeLessThan(0.4 * guardOf(mail, 40));
+    expect(boltShare(bolts)).toBe(1);
+    expect(boltShare(bows)).toBe(0);
+  });
+
+  it('arbalètes et mailles demandent un savoir et du fer', () => {
+    const f = front(120, 40), { p, A } = f;
+    A.wood = 1000;
+    A.found = ['copper', 'bronze', 'iron'];
+    A.ores.iron = 500;
+    make(f, 300);
+    expect(A.kit.crossbows + A.kit.mail).toBe(0);
+    A.found.push('crossbow', 'mail');
+    const iron = A.ores.iron;
+    make(f, 600);
+    expect(A.kit.crossbows).toBeGreaterThan(4);
+    expect(A.kit.mail).toBeGreaterThan(1);
+    expect(A.ores.iron).toBeLessThan(iron);
+    expect(armsWanted(p, A, 0).mail).toBeLessThan(armsWanted(p, A, 0).crossbows);
+    expect(f.told('à l\'arbalète')).toBe(true);
+  });
+
+  it('un trébuchet se monte sur place et abat le rempart bien plus vite que des béliers', () => {
+    const wallAfter = (engine: boolean) => {
+      const f = front(150, 60, 1), { A, B } = f;
+      A.found.push('ram');
+      if (engine) A.found.push('trebuchet');
+      const army = f.march();
+      expect(f.days(60, () => B.besieged >= 0)).toBe(true);
+      army.patience = 1e9;
+      B.grain = 1e5;
+      army.food = 1e5;
+      f.days(25);
+      expect(!!army.engine).toBe(engine);
+      expect(f.told('un trébuchet')).toBe(engine);
+      return B.wall;
+    };
+    expect(wallAfter(true)).toBeLessThan(wallAfter(false) - 0.15);
+  });
+
+  it('devant des piquiers, les chevaliers n’enfoncent plus rien', () => {
+    const toll = (pike: boolean) => {
+      const g = front(120, 80);
+      g.A.horses = 60;
+      g.B.kit.spears = 80;
+      for (const i of g.p.members[g.A.id].slice(0, 20)) g.p.job[i] = Job.Knight;
+      if (pike) g.B.found.push('pike');
+      g.p.caution[g.march().captain] = 0;
+      g.days(60, () => g.p.battles.some((b) => b.end >= 0));
+      const b = g.p.battles[0];
+      return b ? b.deadA - b.deadB : 99;
+    };
+    expect(toll(true)).toBeGreaterThanOrEqual(toll(false));
   });
 });

@@ -41,7 +41,7 @@ export function pasture(tribe: Tribe, world: World, climate: Climate): number {
 export function performTend(p: People, i: number, tribe: Tribe, rng: Rng): void {
   tribe.tended += 1;
   learn(p, i, 'herd', 0.004);
-  if (rng.chance(0.2)) teach(p, i, 'herd', rng);
+  if (rng.chance(1 / 15)) teach(p, i, 'herd', rng, 3);
 }
 
 /**

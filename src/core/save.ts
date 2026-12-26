@@ -8,6 +8,7 @@ import { Sea } from '../world/sea';
 import { Noise3 } from '../world/noise';
 import { Waterways } from '../world/waterways';
 import { Territory } from '../society/territory';
+import { noKit } from '../society/arms';
 import { Rng } from './rng';
 import { Simulation } from './simulation';
 
@@ -309,6 +310,8 @@ export function complete(sim: Simulation): void {
     // Les petites tables d'une tribu (ses manques, ses réserves…) peuvent aussi avoir une ligne de plus.
     for (const [k, v] of Object.entries(newborn)) if (isTable(v) && isTable(t[k])) addMissing(t[k] as object, v as object);
   }
+  // Les armes emportées par une armée partie avant que l'on sache en faire d'autres.
+  for (const a of p.armies) (addMissing(a.kit, noKit()), addMissing(a.loot.kit, noKit()));
   addMissing(sim, fresh);
 }
 

@@ -3,7 +3,9 @@ import type { MonumentForm } from '../society/monuments';
 import { hash } from '../core/hash';
 import { Mat, Tint } from './materials';
 import { MONUMENTS } from './monument-shapes';
-import { type Face, type V3, type Shape, B, C, D, O, P, R, S, T, W } from './shape';
+import { SUBURB } from './suburb-shapes';
+import { TOWN, TOWN_KINDS, type TownKind } from './town-shapes';
+import { type Face, type V3, type Shape, B, C, D, G, O, P, R, S, T, W } from './shape';
 
 /**
  * Les bâtiments de chaque tradition, décrits une seule fois sous forme de facettes texturées :
@@ -15,8 +17,8 @@ import { type Face, type V3, type Shape, B, C, D, O, P, R, S, T, W } from './sha
 /** Ce qu'on bâtit : abri d'un camp, maison d'un village, maison d'une cité, puis les bâtiments communs. */
 type Core = 'camp' | 'village' | 'cite' | 'grenier' | 'temple' | 'palais' | 'rempart';
 /** Puis ce qu'on bâtit hors les murs : la maison de chaque tradition, avec ce qu'il faut au métier de ses gens. */
-export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'moulin' | MonumentForm;
-export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'moulin'];
+export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'marteaux' | 'mysteres' | 'vigne' | 'cuve' | TownKind | MonumentForm;
+export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'tissage', 'brasserie', 'armurerie', 'fonderie', 'moulin', 'marteaux', 'mysteres', 'vigne', 'cuve', ...TOWN_KINDS];
 
 /** Des cornes ou des perches croisées au bout d'un faîte. */
 const horns = (s: Shape, x: number, y: number, z: number, size: number, tint = B) =>
@@ -418,9 +420,9 @@ const hide = (s: Shape, x: number, z: number, turn = 0.1) => {
   return s.poly([[x - dx * 0.8, 0.09, z + turn * 0.3], [x + dx * 0.72, 0.07, z + turn * 0.3], [x + dx * 0.82, y - 0.04, z + turn], [x - dx * 0.76, y - 0.04, z + turn]], [x, 0.2, z - 1], O, Mat.Hide);
 };
 /** Où brûle le feu d'un atelier (x, hauteur, z), et sa taille : la vue en relief y met une flamme et de la fumée. */
-export const HEARTHS: Partial<Record<Kind, [number, number, number, number]>> = { forge: [0.5, 0.3, -0.12, 0.16], potier: [0.5, 0.12, 0.27, 0.12] };
+export const HEARTHS: Partial<Record<Kind, [number, number, number, number]>> = { forge: [0.5, 0.3, -0.12, 0.16], potier: [0.5, 0.12, 0.27, 0.12], brasserie: [0.52, 0.06, 0.2, 0.1], fonderie: [0.42, 0.14, -0.06, 0.15] };
 
-const OUTER: Record<Exclude<Kind, Core | MonumentForm>, (t: Tradition) => Shape> = {
+const OUTER: Record<Exclude<Kind, Core | TownKind | MonumentForm>, (t: Tradition) => Shape> = {
   // La meule de paille, l'appentis des bêtes et des outils, la clôture de la cour.
   ferme: (t) => {
     const s = lean(homestead(t), t, 0.5, -0.36, 0.5, 0.4, 0.42);
@@ -456,11 +458,102 @@ const OUTER: Record<Exclude<Kind, Core | MonumentForm>, (t: Tradition) => Shape>
     for (const [x, z, h] of [[-0.42, 0.62, 0.16], [-0.27, 0.66, 0.14], [-0.35, 0.76, 0.15]]) s.lathe(x, 0, z, [[0.07, 0], [0.085, h * 0.5], [0.035, h], [0, h]], 7, O, Mat.Plain);
     return s;
   },
+  // Le même moulin, plus grand : un étage de plus, et un hangar où l'arbre de la roue soulève de gros marteaux.
+  marteaux: (t) => {
+    const s = OUTER.moulin(t).move(0, 0, 0).add(SETS[t].cite().move(-0.08, 0.34, 0, 0.84)).add(S().box(-0.08, 0.1, 0, 0.84, 0.28, 0.94, P, Mat.Stone));
+    s.add(lean(S(), t, -0.86, 0.1, 0.56, 0.9, 0.5));
+    for (const z of [-0.18, 0.08, 0.34]) s.pole([-1.06, 0.2, z], [-0.7, z ? 0.34 : 0.24, z], 0.026).box(-1.04, 0.1, z, 0.12, 0.16, 0.11, D, Mat.Plain).box(-1.04, 0, z, 0.17, 0.09, 0.17, P, Mat.Stone);
+    return s.pole([-0.62, 0.28, -0.3], [-0.62, 0.28, 0.5], 0.05);
+  },
+  // Des rangs de vigne sur leurs piquets ; en treille haute là où l'on bâtit léger. Une cabane pour les outils.
+  vigne: (t) => {
+    const s = S(), high = t === 'pilotis' || t === 'feutre' || t === 'terrasse', h = high ? 0.3 : 0.19;
+    for (let r = 0; r < 6; r++) {
+      const z = -0.75 + r * 0.3, w = 0.95 - 0.09 * Math.abs(r - 2.5);
+      for (let k = 0; k < 9; k++) {
+        const x = (-1 + k * 0.25) * w, j = hash(r * 9 + k, 17);
+        if (r === 5 && x > 0.35) continue;
+        s.pole([x, 0, z], [x, h + 0.05, z], 0.01);
+        s.dome(x + 0.03 * (j - 0.5), high ? h - 0.04 : 0.05, z, 0.075 + 0.03 * j, high ? 0.1 : 0.14 + 0.04 * j, 6, G, Mat.Plain, 2);
+        if (j > 0.4) s.box(x + 0.05, high ? h - 0.07 : 0.07, z + 0.075, 0.026, 0.05, 0.026, D, Mat.Plain);
+      }
+      s.pole([-w, h, z], [r === 5 ? 0.3 : w, h, z], 0.006);
+    }
+    return s.add(SETS[t].camp().move(1.25, 0, 1.35, 0.5));
+  },
+  // La cuve où l'on foule : des douelles, un cercle clair, du raisin noir, une échelle.
+  cuve: (t) => {
+    const s = t === 'terrasse' || t === 'ronde' || t === 'feutre' ? S().box(0, 0, 0, 1.2, 0.34, 0.9, W, Mat.Adobe).box(0, 0.34, 0, 1.0, 0.012, 0.7, D, Mat.Plain) : S().lathe(0, 0, 0, [[0.5, 0], [0.58, 0.36], [0.54, 0.36], [0.52, 0.3]], 16, B, t === 'tertre' ? Mat.Logs : Mat.Planks).drum(0, 0.28, 0, 0.53, 0.03, 16, D, Mat.Plain).lathe(0, 0.1, 0, [[0.535, 0], [0.545, 0.03]], 16, O, Mat.Plain);
+    for (const [x, z] of [[-0.2, 0.1], [0.1, -0.15], [0.24, 0.16]]) s.dome(x, 0.3, z, 0.07, 0.07, 6, G, Mat.Plain, 2);
+    for (const [x, z] of [[0.86, 0.2], [-0.84, 0.34], [0.8, 0.52]]) s.lathe(x, 0, z, [[0.09, 0], [0.13, 0.15], [0, 0.16]], 8, B, t === 'pilotis' ? Mat.Leaf : Mat.Sticks).dome(x, 0.14, z, 0.11, 0.06, 7, D, Mat.Plain, 2);
+    // Un abri du pays, pour ceux qui attendent leur tour.
+    return s.ladder([0, 0, 0.86], [0, 0.36, 0.5], 0.18).add(SETS[t].camp().move(-1.35, 0, -0.5, 0.6));
+  },
+  // Deux chariots des guildes : le ciel peint d'étoiles sur l'un, la gueule de l'enfer sur l'autre.
+  mysteres: (t) => {
+    const s = S();
+    for (const [x, tint] of [[-0.62, T], [0.62, R]] as const) {
+      s.box(x, 0.24, 0, 0.92, 0.05, 0.6, B, Mat.Planks);
+      for (const e of [-1, 1]) for (const z of [-0.33, 0.33]) s.poly(Array.from({ length: 10 }, (_, k) => [x + e * 0.29 + 0.14 * Math.cos(k * 0.628), 0.14 + 0.14 * Math.sin(k * 0.628), z] as [number, number, number]), [x, 0.14, 0], B, Mat.Planks);
+      for (const e of [-1, 1]) for (const z of [-0.26, 0.26]) s.pole([x + e * 0.42, 0.29, z], [x + e * 0.42, 0.92, z], 0.02);
+      s.box(x, 0.29, -0.27, 0.84, 0.56, 0.02, tint, Mat.Felt).box(x, 0.12, 0.35, 0.92, 0.13, 0.015, tint, Mat.Motif0);
+      // Le ciel de toile a la forme des toits d'ici.
+      if (t === 'ronde') s.cone(x, 0.92, 0, 0.5, 0.34, 12, tint, Mat.Thatch);
+      else if (t === 'longue') s.gable(x, 0.92, 0, 0.94, 0.7, 0.3, tint, Mat.Felt);
+      else if (t === 'terrasse') s.box(x, 0.9, 0, 0.98, 0.04, 0.7, tint, Mat.Felt).box(x, 0.94, 0.33, 0.98, 0.1, 0.03, O, Mat.Motif0);
+      else if (t === 'pilotis') s.frustum(x, 0.9, 0, 1.06, 0.13, 0.8, 0.6, 0.4, tint, Mat.Leaf).frustum(x, 1.06, 0, 0.7, 0.16, 0.5, 0.3, 0.05, tint, Mat.Leaf);
+      else if (t === 'feutre') s.frustum(x, 0.92, 0, 0.96, 0.06, 0.68, 0.7, 0.56, tint, Mat.Felt).dome(x, 0.98, 0, 0.3, 0.2, 12, tint, Mat.Felt);
+      else s.frustum(x, 0.92, 0, 1.0, 0.24, 0.7, 0.2, 0.1, tint, Mat.Planks);
+      for (const e of [-1, 1]) s.pole([x + e * 0.42, 0.92, 0.26], [x + e * 0.42, 1.24, 0.26], 0.012).poly([[x + e * 0.42, 1.22, 0.26], [x + e * 0.42 + 0.17, 1.17, 0.26], [x + e * 0.42, 1.1, 0.26]], [x, 1.1, -1], O, Mat.Plain);
+    }
+    for (let k = 0; k < 7; k++) s.box(-0.95 + k * 0.11, 0.48 + 0.26 * hash(k, 91), -0.25, 0.035, 0.035, 0.015, O, Mat.Plain);
+    // La gueule : deux yeux, des dents, et du noir au fond.
+    s.box(0.62, 0.29, -0.25, 0.48, 0.32, 0.02, D, Mat.Plain);
+    for (let k = 0; k < 5; k++) s.frustum(0.44 + k * 0.09, 0.51, -0.235, 0.02, 0.1, 0.02, 0.07, 0.02, O, Mat.Plain);
+    return s.dome(0.48, 0.68, -0.25, 0.05, 0.05, 7, O, Mat.Plain, 2).dome(0.76, 0.68, -0.25, 0.05, 0.05, 7, O, Mat.Plain, 2);
+  },
   // Des cuves de pierre pour tremper les peaux, d'autres peaux sur leurs cadres.
   tannerie: (t) => {
     const s = homestead(t, 0.72);
     for (const [x, z, r] of [[0.32, 0.36, 0.14], [0.64, 0.42, 0.13], [0.5, 0.1, 0.13]]) s.drum(x, 0, z, r, 0.12, 10, P, Mat.Stone).lathe(x, 0.122, z, [[r * 0.76, 0], [0, 0.002]], 10, D, Mat.Plain);
     return hide(hide(hide(s, 0.3, -0.36), 0.7, -0.4), 0.9, 0.06, -0.1);
+  },
+  // Le métier sous l'auvent, son drap à moitié fait, et les pièces teintes qui sèchent sur des perches.
+  tissage: (t) => {
+    const s = lean(homestead(t, 0.8), t, 0.5, -0.16, 0.7, 0.56, 0.62);
+    for (const x of [0.28, 0.72]) for (const z of [-0.3, 0.02]) s.pole([x, 0, z], [x, 0.36, z], 0.022);
+    s.pole([0.26, 0.2, 0.02], [0.74, 0.2, 0.02], 0.034).pole([0.26, 0.2, -0.3], [0.74, 0.2, -0.3], 0.034).pole([0.26, 0.36, -0.14], [0.74, 0.36, -0.14], 0.018).box(0.5, 0.2, -0.14, 0.38, 0.015, 0.3, W, Mat.Plain).box(0.5, 0, 0.14, 0.4, 0.13, 0.1, B, Mat.Planks);
+    s.pole([0.12, 0, 0.56], [0.12, 0.5, 0.56], 0.02).pole([0.98, 0, 0.4], [0.98, 0.5, 0.4], 0.02).pole([0.1, 0.48, 0.565], [1, 0.48, 0.395], 0.013);
+    [T, O, W].forEach((tint, k) => {
+      const a = 0.17 + k * 0.27, b = a + 0.21, z = (x: number) => 0.56 - ((x - 0.12) / 0.86) * 0.16, low = 0.13 + 0.05 * hash(k, 77);
+      s.poly([[a, low, z(a) + 0.02], [b, low + 0.02, z(b) + 0.02], [b, 0.485, z(b)], [a, 0.485, z(a)]], [a, 0.2, -1], tint, Mat.Plain);
+    });
+    return s;
+  },
+  // La grande cuve sur son foyer, la cheminée, et les tonneaux qui attendent la charrette.
+  brasserie: (t) => {
+    const s = lean(homestead(t, 0.84), t, 0.52, -0.06, 0.66, 0.6, 0.72);
+    s.drum(0.52, 0, 0, 0.23, 0.16, 12, P, Mat.Stone).box(0.52, 0, 0.21, 0.14, 0.12, 0.05, D, Mat.Plain).lathe(0.52, 0.16, 0, [[0.2, 0], [0.24, 0.1], [0.22, 0.2], [0.17, 0.2]], 14, B, Mat.Plain).lathe(0.52, 0.33, 0, [[0.17, 0], [0, 0.004]], 14, W, Mat.Plain);
+    s.frustum(0.84, 0, -0.3, 0.2, 0.96, 0.2, 0.13, 0.13, P, Mat.Stone);
+    for (const [x, z, h, k] of [[0.1, 0.52, 0, 1], [0.27, 0.6, 0, 1.08], [0.19, 0.55, 0.21, 0.9], [0.92, 0.36, 0, 1.1]]) s.lathe(x, h, z, [[0.07 * k, 0], [0.09 * k, 0.1 * k], [0.07 * k, 0.2 * k], [0, 0.2 * k]], 10, B, Mat.Planks);
+    return s;
+  },
+  // L'enclume, la cotte de mailles sur sa croisée de bois, les boucliers et les épieux contre le mur.
+  armurerie: (t) => {
+    const s = lean(homestead(t, 0.82), t, 0.52, -0.16, 0.74, 0.56, 0.62);
+    s.drum(0.36, 0, 0, 0.075, 0.16, 8, B, Mat.Plain).box(0.36, 0.16, 0, 0.19, 0.07, 0.09, D, Mat.Plain).box(0.62, 0, -0.3, 0.42, 0.22, 0.14, B, Mat.Planks);
+    s.pole([0.66, 0, 0.42], [0.66, 0.52, 0.42], 0.02).lathe(0.66, 0.2, 0.42, [[0.12, 0], [0.09, 0.14], [0.115, 0.24], [0.045, 0.29], [0, 0.29]], 10, P, Mat.Plain).lathe(0.66, 0.49, 0.42, [[0.055, 0], [0.05, 0.05], [0, 0.1]], 9, D, Mat.Plain);
+    for (const [x, z, tint] of [[0.2, 0.5, T], [0.4, 0.55, R]] as const) s.pole([x, 0, z], [x, 0.3, z - 0.06], 0.016).box(x, 0.08, z + 0.01, 0.15, 0.2, 0.025, tint, Mat.Planks);
+    for (let k = 0; k < 4; k++) s.pole([0.82 + k * 0.05, 0, 0.16 - k * 0.03], [0.87 + k * 0.045, 0.66 + 0.05 * hash(k, 78), -0.1], 0.011);
+    return s;
+  },
+  // Le four haut comme une maison, la cloche pendue à sa chèvre au-dessus de la fosse, et un canon qui refroidit.
+  fonderie: (t) => {
+    const s = homestead(t, 0.74).lathe(0.42, 0, -0.3, [[0.28, 0], [0.27, 0.3], [0.17, 0.66], [0.13, 1.02], [0.1, 1.02]], 12, P, Mat.Stone).box(0.42, 0, -0.04, 0.22, 0.26, 0.08, D, Mat.Plain);
+    s.drum(0.74, 0, 0.3, 0.23, 0.05, 14, P, Mat.Stone).lathe(0.74, 0.052, 0.3, [[0.18, 0], [0, 0.002]], 14, D, Mat.Plain);
+    for (const [x, z] of [[0.52, 0.12], [0.98, 0.14], [0.76, 0.6]]) s.pole([x, 0, z], [0.74, 0.76, 0.3], 0.022);
+    s.pole([0.74, 0.5, 0.3], [0.74, 0.74, 0.3], 0.01).lathe(0.74, 0.24, 0.3, [[0.14, 0], [0.1, 0.08], [0.075, 0.2], [0.04, 0.26], [0, 0.27]], 12, R, Mat.Plain);
+    return s.pole([0.12, 0.08, 0.66], [0.44, 0.1, 0.56], 0.05, D).pole([0.16, 0, 0.6], [0.2, 0.05, 0.7], 0.03).pole([0.36, 0, 0.52], [0.4, 0.05, 0.62], 0.03);
   },
 };
 
@@ -469,13 +562,22 @@ const cache = new Map<string, Face[]>();
 export function building(tradition: Tradition, kind: Kind): Face[] {
   const key = `${tradition}/${kind}`;
   let f = cache.get(key);
-  if (!f) cache.set(key, (f = (kind in MONUMENTS ? MONUMENTS[kind as MonumentForm]() : kind in OUTER ? OUTER[kind as keyof typeof OUTER](tradition) : SETS[tradition][kind as Core]()).faces));
+  if (!f) cache.set(key, (f = (kind in SUBURB ? SUBURB[kind]() : kind in TOWN ? TOWN[kind as TownKind](tradition) : kind in MONUMENTS ? MONUMENTS[kind as MonumentForm]!() : kind in OUTER ? OUTER[kind as keyof typeof OUTER](tradition) : SETS[tradition][kind as Core]()).faces));
   return f;
 }
 
 /** Le bâtiment qui sert d'habitation à une tribu : abri de camp, maison de village, maison de cité. */
 export const dwelling = (t: { village: boolean; city: string }): Kind => (t.city ? 'cite' : t.village ? 'village' : 'camp');
 
+/** Celles à étages, et les hôtels des plus riches. */
+export const TALL_HOMES: Record<Tradition, [string, string]> = {
+  ronde: ['maisons-tours à terrasse', 'grandes maisons de terre à pilastres et à pointes'],
+  longue: ['maisons à pans de bois, dont les étages avancent sur la rue', 'hôtels de pierre à tourelle'],
+  terrasse: ['hautes maisons aux fenêtres de bois ajouré', 'demeures à cour, avec une tour qui attrape le vent'],
+  pilotis: ['maisons à galeries, un toit par étage', 'demeures à portique et à lanternes'],
+  feutre: ['maisons de brique à loggia', 'demeures à haute porte voûtée et à coupoles vernies'],
+  tertre: ['hautes maisons de pierre à gradins', 'maisons-tours à échauguettes'],
+};
 const HOMES: Record<Tradition, [string, string, string]> = {
   ronde: ['huttes rondes de paille', 'maisons rondes de terre, à toit de chaume en cône', 'maisons-tours rondes, à toit de chaume'],
   longue: ['abris de branches à deux pentes', 'longues maisons de bois et de torchis', 'maisons à étage, en pierre et pans de bois'],

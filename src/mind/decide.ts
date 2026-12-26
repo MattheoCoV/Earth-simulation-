@@ -7,13 +7,22 @@ import { KNOWS, fireValue } from './learning';
 import { homesNeeded, roofless } from '../society/homes';
 import { fieldMax, growingSeason } from './farm';
 import { believes } from '../society/beliefs';
+import { sitsInDiet } from '../society/diet';
+import { hasPest, isPenitent, procession } from '../society/plague';
+import { gallery } from '../society/chivalry';
+import { drinks } from '../society/table';
+import { crowdAt } from '../society/roamers';
+import { boonDay } from '../society/estates';
 import { isBound, isCaptive } from '../society/bondage';
 import { called, seat } from '../society/polity';
 import { dancer, feasting } from '../society/festival';
 import { AT_VILLAGE, countryHome, farmWork, hamletWork, motherAway, roadReason } from '../society/country';
 import { localHour } from '../climate/sun';
 import { pipedWater } from '../society/water';
-import { JOB_REASONS, SITE_TEXT, grainFor, type Job } from '../society/trades';
+import { mounted } from '../society/castles';
+import { WATCHING, onWatch, patrol } from '../society/court';
+import { idleWords } from '../society/workshops';
+import { JOB_REASONS, Job, SITE_TEXT, grainFor } from '../society/trades';
 import { HAUL_REASONS, hasTimber, hauls, shortest } from '../society/materials';
 import { isVillage } from '../society/cohesion';
 import { nearestStone } from './tools';
@@ -285,11 +294,43 @@ export function decide(i: number, ctx: DecideContext): Choice {
     }
   }
 
+  // --- La peste --- (on se couche, ou l'on marche pour que cela s'arrête)
+  if (hasPest(p, i)) add(2.4 - thirsty, Action.Sleep, 'a la peste, ne peut plus se lever', [tribe.campX + (x - tribe.campX) * 0.5, tribe.campY + (y - tribe.campY) * 0.5]);
+  else if (tribe.penance > 0 && !away && atCamp && isPenitent(p, tribe, i)) {
+    const hour = localHour(ctx.day * 24, x, W);
+    if (hour >= 9 && hour < 17) add(1.3 - hungry * 0.6 - thirsty * 0.7, Action.Assemble, 'marche pieds nus en se frappant le dos', () => procession(tribe, i, Math.floor(ctx.day * 24), W));
+  }
+
   // --- La fête ---
   if (atCamp && !away && tribe.feastDay >= 0) {
     const hour = localHour(ctx.day * 24, x, W);
     if (feasting(tribe, Math.floor(ctx.day), hour)) add(1.1 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, p.age[i] >= 60 ? 'regarde danser les autres' : 'danse autour du grand feu', () => dancer(tribe, i, hour));
   }
+
+  // --- Le tournoi --- (deux sur trois y vont ; il faut bien quelqu'un au four)
+  if (tribe.joust > 0 && !night && !child && i % 3 && homeD < 2.4) {
+    const hour = localHour(ctx.day * 24, x, W), spot = hour >= 10 && hour < 17 ? gallery(p, tribe, i, W) : null;
+    if (spot) add(1.05 - hungry * 0.6 - thirsty * 0.7, Action.Assemble, 'regarde les chevaliers jouter', spot);
+  }
+
+  // --- Les mystères --- (voir society/roamers.ts)
+  if (tribe.play > 0 && !night && i % 2 && homeD < 1.2) {
+    const hour = localHour(ctx.day * 24, x, W);
+    if (hour >= 9 && hour < 18) add(0.95 - hungry * 0.6 - thirsty * 0.7, Action.Assemble, 'regarde les guildes jouer les mystères sur leurs chariots', crowdAt(tribe, i, W));
+  }
+
+  // --- La taverne et les vendanges --- (voir society/table.ts)
+  if (!child && homeD < 1.2 && !hasPest(p, i)) {
+    const day = Math.floor(ctx.day), hour = localHour(ctx.day * 24, x, W), table = drinks(p, tribe, i, day, hour);
+    if (table) add(1.1 - hungry * 0.5 - thirsty * 0.3, Action.Assemble, 'boit à la taverne, et parle plus fort que d’habitude', table);
+    if (tribe.picking && i % 4 === 0 && hour >= 14 && hour < 20) add(1 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, 'foule le raisin, pieds nus dans la cuve', crowdAt(tribe, i, W));
+  }
+
+  // --- L'assemblée du royaume ---
+  if (tribe.diet > 0 && atCamp && !away && sitsInDiet(p, tribe, i, localHour(ctx.day * 24, x, W))) add(1.15 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, i === tribe.chief ? 'demande de l’argent au royaume' : 'siège à l’assemblée du royaume', () => seat(tribe, i));
+
+  // --- Le guet ---
+  if (night && tribe.watch && atCamp && !away && onWatch(p, tribe, i, Math.floor(ctx.day * 24), W)) add(1.2 - hungry * 0.5 - thirsty * 0.6, Action.Assemble, WATCHING, () => patrol(tribe, i, Math.floor(ctx.day * 24), W));
 
   // --- Deux camps dans la rue ---
   if (tribe.riot && !child && atCamp && !away) {
@@ -308,7 +349,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const d = atCamp ? 0 : homeD;
     if (tribe.crop >= 1 && tribe.field > 0) {
       // La moisson n'attend pas : tout le monde s'y met.
-      if (atCamp) add(0.55 + 0.4 * dr - hungry * 0.2 + toil, Action.Harvest, bound ? 'moissonne pour ses maîtres' : 'le grain est mûr, récolte le champ');
+      if (atCamp) add(0.55 + 0.4 * dr - hungry * 0.2 + toil, Action.Harvest, bound ? 'moissonne pour ses maîtres' : boonDay(p, i, ctx.day) ? 'moissonne le champ du seigneur : c’est son jour de corvée' : 'le grain est mûr, récolte le champ');
       else if (d < 3) add(0.35 + 0.3 * dr - d * 0.05, Action.GoCamp, 'rentre pour la moisson', [homeX, homeY]);
     } else if (p.kSow[i] >= KNOWS && tribe.crop < 0.3 && tribe.field < fieldMax(tribe) && growingSeason(climate, tile) && p.provisions[i] > 0.1) {
       if (atCamp) add(0.25 + 0.4 * dr + 0.15 * ca - hungry * 0.4 + toil + 0.3 * tribe.wants.nourriture, Action.Sow, bound ? 'sème les champs de ses maîtres' : 'sème des graines pour la saison prochaine');
@@ -318,7 +359,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   // --- Métier ---
   if (!night && job) {
-    if (atCamp) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, JOB_REASONS[job]);
+    if (atCamp || (job === Job.Knight && homeD < tribe.reach + 0.3) || (job === Job.Monk && homeD < tribe.reach + 1.6)) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, job === Job.Knight && !mounted(tribe) ? 's’exerce à l’épée, en armure, contre un compagnon' : idleWords(tribe, job) || JOB_REASONS[job]);
     else add(0.4 + 0.2 * dr - hungry * 0.3 - thirsty * 0.4, Action.GoCamp, 'rentre travailler au village', () => jitter(rng, tribe.campX, tribe.campY, 0.15));
   }
 

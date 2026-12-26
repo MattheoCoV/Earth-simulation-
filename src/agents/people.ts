@@ -22,7 +22,7 @@ import { encounters, hostileNear } from '../society/contact';
 import { dailyTools, performKnap, toolBonus, wearTool } from '../mind/tools';
 import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '../society/beliefs';
 import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
-import { dailyBondage, statusLine } from '../society/bondage';
+import { MONK_LOOK, PENITENT_LOOK, dailyBondage, statusLine } from '../society/bondage';
 import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '../society/faith';
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
 import { type GoodsState, type GoodsView, NO_GOODS, dailyGoods, freshGoods, goodsView } from '../society/goods';
@@ -42,6 +42,27 @@ import { ELDER, grandmother, yearlyRisk } from '../society/lifespan';
 import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, pipedWater, waterView } from '../society/water';
 import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
+import { dailyPlough, freshPlough } from '../society/plough';
+import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
+import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
+import { type RoamView, type Roamer, NO_ROAM, apartHour, dailyRoamers, freshRoamers, isApart, isLeper, roamView } from '../society/roamers';
+import { type IntrigueView, NO_INTRIGUE, type Plot, dailyIntrigue, freshIntrigue, intrigueView } from '../society/intrigue';
+import { NO_TABLE, type Survey, type TableView, dailyTable, freshTable, tableView } from '../society/table';
+import { NO_THRONE, type ThroneView, dailyThrone, freshThrone, throneView } from '../society/throne';
+import { dailyFriars, freshFriars } from '../society/friars';
+import { type HansaView, NO_HANSA, dailyHansa, freshHansa, hansaView } from '../society/hansa';
+import { NO_OUTLAWS, type OutlawView, dailyOutlaws, freshOutlaws, isOutlaw, outlawHour, outlawView } from '../society/outlaws';
+import { type CourtView, type Crest, NO_COURT, courtView, dailyCourt, freshCourt, huntHour, inHunt, WATCHING } from '../society/court';
+import { type EstatesView, NO_ESTATES, dailyEstates, estatesView, freshEstates } from '../society/estates';
+import { type PlagueView, NO_PLAGUE, dailyPlague, freshPlague, isPenitent, plagueView } from '../society/plague';
+import { type DietView, NO_DIET, dailyDiet, dietView, freshDiet } from '../society/diet';
+import { type CloisterView, NO_CLOISTER, cloisterView, dailyCloister, freshCloister } from '../society/cloister';
+import { dailyWorks, freshWorks } from '../society/works';
+import { dailySuburb, freshSuburb } from '../society/suburb';
+import { type Shop, type ShopView, NO_SHOPS, dailyWorkshops, freshWorkshops, shopView } from '../society/workshops';
+import { type Better, type BetterView, NO_BETTER, betterView, dailyUpgrades, freshUpgrades } from '../society/upgrades';
+import { type HeldKnight, dailyCastles, freshCastles, heldForRansom, squireOf } from '../society/castles';
+import { type Custom, type Rank, dailyCrown, freshCrown, monthlyCustom } from '../society/crown';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
 import { type Kit, dailyArms, freshArms } from '../society/arms';
 import { type Feud, freshFeuds } from '../society/feuds';
@@ -169,6 +190,7 @@ export enum Cause {
   Fever,
   Sea,
   Birth,
+  Pest,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -182,6 +204,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Fight]: 'de ses blessures après un affrontement',
   [Cause.Fever]: "de la fièvre qui frappe la tribu",
   [Cause.Sea]: 'en mer',
+  [Cause.Pest]: 'de la peste',
 };
 
 export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
@@ -366,6 +389,148 @@ export interface Tribe extends WaterState, GoodsState, MovingState, ScholarState
   millTold: boolean;
   millDry: number;
   unions: Union[];
+  /** Rang, héritage de la couronne, trahisons (voir society/crown.ts). */
+  rank: Rank;
+  rankTold: string;
+  crowned: number;
+  custom: Custom;
+  splits: number;
+  lapsed: boolean;
+  felon: number;
+  felonAt: number;
+  /** La terre d'ici, vue par un laboureur (voir society/plough.ts) : lourde, et arrosée l'été (0..1). */
+  heavy: number;
+  summer: number;
+  /** Son château et ses chevaliers (voir society/castles.ts, qui explique chaque valeur). */
+  castle: number;
+  keep: 0 | 1 | 2;
+  bastions: boolean;
+  castleAt: number;
+  knightTold: number;
+  /** Ouvrage en chantier et moulins à vent (works.ts, mills.ts) ; charte, guildes, foires et lettres (charter.ts). */
+  opus: number;
+  /** Le chantier du faubourg (suburb.ts) ; ce que l'on a refait en mieux (voir society/upgrades.ts, qui explique chaque valeur). */
+  yard: number;
+  solid: number;
+  storeys: number;
+  mansions: number;
+  rooms: number;
+  masonry: number;
+  paved: number;
+  barn: number;
+  manor: number;
+  hammers: number;
+  better: Better;
+  betterTold: number;
+  /** Les ateliers sans lesquels on ne produit plus, à partir d'une certaine époque (workshops.ts). */
+  shops: Record<Shop, number>;
+  shop: Shop | '';
+  shopTold: number;
+  windmills: number;
+  chartered: boolean;
+  charterAt: number;
+  guilds: number[];
+  fair: number;
+  fairs: number;
+  credit: boolean;
+  freed: number;
+  /** Monastère, reliques, exclusion, université (voir society/cloister.ts, qui explique chaque valeur). */
+  alms: number;
+  almsAt: number;
+  relic: string;
+  serfs: number;
+  serfTold: number;
+  pest: number;
+  pestFolk: number;
+  pestDead: number;
+  pestSafe: number;
+  pests: number;
+  shut: number;
+  gated: boolean;
+  penance: number;
+  scarce: number;
+  statute: boolean;
+  famine: number;
+  famineDead: number;
+  revoltAt: number;
+  diet: number;
+  dietAt: number;
+  diets: number;
+  pledged: boolean;
+  standing: boolean;
+  arrears: number;
+  joust: number;
+  jousters: number[];
+  joustAt: number;
+  // Hors-la-loi (voir society/outlaws.ts), seigneurs brigands et ligues de villes (hansa.ts), frères mendiants (friars.ts).
+  outlaws: number[];
+  outlawAt: number;
+  den: number;
+  denWork: number;
+  kindly: boolean;
+  robbed: number;
+  robber: boolean;
+  robberAt: number;
+  tolls: number;
+  hansa: number;
+  hansaAt: number;
+  friars: boolean;
+  // Voyageurs, troubadours, mystères, alchimiste et lépreux (voir society/roamers.ts, qui explique chaque valeur).
+  roamers: Roamer[];
+  travels: number;
+  traveller: string;
+  play: number;
+  playAt: number;
+  alchemist: number;
+  alchemyAt: number;
+  spirits: boolean;
+  lepers: number[];
+  leperTold: boolean;
+  // Régence, dettes de la couronne, justice, bouffon et relique volée (voir society/throne.ts).
+  minor: number;
+  regent: number;
+  owed: number;
+  lender: number;
+  owedAt: number;
+  bank: boolean;
+  ruinedAt: number;
+  justice: '' | 'ordalie' | 'jury';
+  trials: number;
+  jester: number;
+  jesterAt: number;
+  stolen: string;
+  thief: number;
+  calledAt: number;
+  // Complots, goûteur, ambassades et secrets (voir society/intrigue.ts).
+  plot: Plot | null;
+  plots: number;
+  plottedAt: number;
+  taster: number;
+  embassies: number;
+  envoyAt: number;
+  secrets: number;
+  // Vignes, poisson salé, taverne et grand compte (voir society/table.ts).
+  vines: number;
+  vinesTold: boolean;
+  fishStock: number;
+  fishTold: boolean;
+  survey: Survey | null;
+  picking: boolean;
+  brawls: number;
+  preachedAt: number;
+  // Blason, chasse, guet et carnaval (voir society/court.ts).
+  crest: Crest | null;
+  hunting: number;
+  hunters: number[];
+  huntAt: number;
+  chase: number;
+  watch: boolean;
+  carnivalAt: number;
+  fool: number;
+  carnivals: number;
+  outcast: number;
+  outcastBy: number;
+  university: boolean;
   wedAt: Record<number, number>;
   ruler: number;
   dynasty: number;
@@ -488,6 +653,8 @@ export class People {
   /** Les chants que l'on se passe de peuple en peuple (voir society/epics.ts). */
   epics: Epic[] = [];
   monuments: Monument[] = [];
+  /** Les chevaliers que l'on garde contre rançon (voir society/castles.ts). */
+  heldKnights: HeldKnight[] = [];
   count = 0;
   /** L'affichage regarde de près, au ralenti : chacun est suivi heure par heure (voir strideFor). */
   closeUp = false;
@@ -568,6 +735,9 @@ export class People {
   /** Libre, captif ou serviteur pour dette (voir society/bondage.ts), depuis quand ; la tribu à laquelle on l'a pris (-1 : il est d'ici) ; grain dû au chef. */
   readonly status: Uint8Array;
   readonly boundAt: Int32Array;
+  /** Attaché à la terre d'un seigneur (voir society/estates.ts) ; parti jouter (voir society/chivalry.ts). */
+  readonly serf: Uint8Array;
+  readonly joust: Uint8Array;
   readonly origin: Int16Array;
   /** Venu·e vivre ici de son plein gré à ce tick (-1 : né·e ici, ou amené·e de force ; voir society/moving.ts). */
   readonly movedAt: Int32Array;
@@ -585,6 +755,8 @@ export class People {
   readonly woundedAt: Float32Array;
   /** Malade de l'épidémie (0 = non, 1 = au plus fort). */
   readonly sick: Float32Array;
+  /** La peste : 0 jamais eue, jours depuis qu'elle est là, -1 guéri pour toujours (voir society/plague.ts). */
+  readonly pest: Int16Array;
   /** Tribu de celui qui a blessé (−1 = personne). */
   readonly woundedBy: Int16Array;
   /** Branche enflammée portée à la main (0 = rien, 1 = flamme vive). */
@@ -664,6 +836,8 @@ export class People {
     this.army = new Int32Array(capacity).fill(-1);
     this.status = new Uint8Array(capacity);
     this.boundAt = new Int32Array(capacity);
+    this.serf = new Uint8Array(capacity);
+    this.joust = new Uint8Array(capacity);
     this.origin = new Int16Array(capacity).fill(-1);
     this.movedAt = new Int32Array(capacity).fill(-1);
     this.debt = f();
@@ -690,6 +864,7 @@ export class People {
     this.woundedAt = new Float32Array(capacity).fill(-1e9);
     this.woundedBy = new Int16Array(capacity).fill(-1);
     this.sick = new Float32Array(capacity);
+    this.pest = new Int16Array(capacity);
     this.torch = f();
     this.action = new Uint8Array(capacity);
     this.livedAt = new Int32Array(capacity);
@@ -902,14 +1077,15 @@ function takeCover(people: People, i: number, tribe: Tribe, choice: Choice, W: n
 
 /**
  * Combien d'heures chacun vit d'un coup. Une petite population est suivie heure par heure ;
- * une grande, par tranches de deux puis quatre heures (mêmes besoins, mêmes gestes, moins d'hésitations).
+ * une grande, par tranches de deux, quatre, puis six heures (mêmes besoins, mêmes gestes, moins d'hésitations).
  * Quand on regarde de près, au ralenti, tout le monde repasse à l'heure par heure.
  */
+const BUSY = 1800;
 function strideFor(p: People): number {
   if (p.closeUp) return 1;
   let n = 0;
   for (const m of p.members) n += m.length;
-  return n < 300 ? 1 : n < 600 ? 2 : 4;
+  return n < 300 ? 1 : n < 600 ? 2 : n < BUSY ? 4 : 6;
 }
 
 /** Une heure de vie pour tous les habitants. */
@@ -1004,7 +1180,8 @@ export function updatePeople(
       h -= burning * 0.015 * hours;
       learn(people, i, 'burn', 0.05);
     }
-    people.health[i] = Math.min(1, h);
+    // Qui vient d'être frappé à mort ne se remet pas en dînant.
+    people.health[i] = people.health[i] <= 0 ? 0 : Math.min(1, h);
 
     // --- Mort ---
     // Le risque de mourir de vieillesse ou de maladie suit l'âge, et qui veille sur les petits (voir society/lifespan.ts).
@@ -1013,7 +1190,7 @@ export function updatePeople(
     else if (people.lostInFire.size && people.lostInFire.delete(i)) cause = Cause.Fire;
     else if (people.lostInBirth.size && people.lostInBirth.delete(i)) cause = Cause.Birth;
     else if (people.health[i] <= 0) {
-      cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
+      cause = people.pest[i] > 0 ? Cause.Pest : tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else {
       // Avant 100 ans le risque ne dépasse jamais 4 par an : le plus souvent, inutile de le calculer.
       const luck = (rng.next() * TICKS_PER_YEAR) / hours;
@@ -1037,7 +1214,8 @@ export function updatePeople(
       if (partner >= 0) people.partner[partner] = -1;
       tribe.population--;
       // Les morts d'une bataille sont comptés avec elle (voir society/war.ts) ; un chef a droit à sa ligne.
-      if (cause !== Cause.Fight || people.army[i] < 0 || tribe.ruler === i) chronicle.add(
+      // Ceux de la peste aussi : il y en a trop (voir society/plague.ts).
+      if ((cause !== Cause.Fight && cause !== Cause.Pest) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
         tick,
         `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} à ${Math.floor(people.age[i])} ans.`,
         tribe.id,
@@ -1068,6 +1246,27 @@ export function updatePeople(
     if (people.army[i] >= 0) {
       soldierHour(people, i, tribe, hours, climate, tile, rng);
       for (let q = 0; q < hours; q++) inventHour(people, i, people.action[i] as Action, tribe, world, climate, tile, rng, chronicle, tick);
+      continue;
+    }
+
+    // Au tournoi, les chevaliers vivent dans leurs tentes au bord du pré.
+    if (people.joust[i]) {
+      joustHour(people, i, world, tick);
+      continue;
+    }
+
+    if (isApart(tribe, i)) {
+      apartHour(people, i, tribe, W, tick, hours);
+      continue;
+    }
+
+    if (tribe.outlaws.length && isOutlaw(tribe, i)) {
+      outlawHour(people, i, tribe, W, tick, hours);
+      continue;
+    }
+
+    if (tribe.hunting && inHunt(tribe, i)) {
+      huntHour(people, i, tribe, W, tick, hours);
       continue;
     }
 
@@ -1114,7 +1313,7 @@ export function updatePeople(
       if (q > 0 && (BRIEF.has(people.action[i]) || (WALKING.has(people.action[i]) && arrivedAt(people, i)))) think(here);
       if (!performFireAction(people, i, people.action[i] as Action, tribe, world, fire, rng, here, chronicle, tick, step))
         if (people.action[i] === Action.MakeClothes) performMakeClothes(people, i, rng);
-        else if (people.action[i] === Action.Work) performWork(people, i, tribe, world, rng);
+        else if (people.action[i] === Action.Work) performWork(people, i, tribe, world, rng, tick);
         else if (people.action[i] === Action.Build && tribe.site && tribe.shelter >= 0.5) {
           performRaise(people, i, tribe, world, chronicle, tick);
           // Qui sait tracer un angle droit et monter une poulie va plus vite.
@@ -1129,7 +1328,7 @@ export function updatePeople(
         else if (people.action[i] === Action.Store) performStore(people, i, tribe, rng, chronicle, tick);
         else if (people.action[i] === Action.TakeStore) performTakeStore(people, i, tribe, heat > 0.2 && wildHeat < heat);
         else if (people.action[i] === Action.Sow) performSow(people, i, tribe, rng);
-        else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe);
+        else if (people.action[i] === Action.Harvest) performHarvest(people, i, tribe, Math.floor(tick / TICKS_PER_DAY));
         else if (people.action[i] === Action.Tend) performTend(people, i, tribe, rng);
         else if (people.action[i] === Action.Knap) performKnap(people, i, tribe, world, rng, here, chronicle, tick, step);
         else perform(people, i, people.action[i] as Action, world, climate, fire, rng, here, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
@@ -1148,6 +1347,7 @@ export function updatePeople(
     updateFamilies(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyFire(people, chronicle, tick);
     dailyDisease(people, rng, chronicle, tick);
+    dailyPlague(people, world, rng, chronicle, tick, Math.floor(day));
     dailyMedicine(people, chronicle, tick, W);
     dailyPrestige(people, chronicle, tick);
     dailyTools(people, chronicle, tick);
@@ -1156,10 +1356,12 @@ export function updatePeople(
     dailyStore(people, chronicle, tick, Math.floor(day));
     dailyFarm(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyHerd(people, world, climate, rng, chronicle, tick);
+    dailyPlough(people, world, Math.floor(day));
     dailyMills(people, world, climate, chronicle, tick, Math.floor(day));
     dailyWater(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyForest(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyCityFire(people, world, climate, rng, chronicle, tick, Math.floor(day));
+    dailyWorkshops(people);
     dailyTrades(people, rng, chronicle, tick, Math.floor(day));
     dailyBondage(people, rng, chronicle, tick, world);
     dailyPolity(people, rng, chronicle, tick, Math.floor(day));
@@ -1177,13 +1379,32 @@ export function updatePeople(
     dailyBridges(people, world, rng, chronicle, tick, Math.floor(day));
     dailyRealm(people, world, rng, chronicle, tick, Math.floor(day));
     dailyLords(people, rng, chronicle, tick, Math.floor(day));
+    dailyCrown(people, W, rng, chronicle, tick, Math.floor(day));
+    dailyDiet(people, rng, chronicle, tick, Math.floor(day));
+    monthlyCustom(people, rng, chronicle, tick, Math.floor(day));
+    dailyCastles(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyEstates(people, rng, chronicle, tick, Math.floor(day));
+    dailyChivalry(people, world, climate, rng, chronicle, tick, Math.floor(day));
+    dailyCourt(people, world, climate, rng, chronicle, tick, Math.floor(day));
+    dailyOutlaws(people, world, rng, chronicle, tick, Math.floor(day));
     dailyMoney(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyHansa(people, W, rng, chronicle, tick, Math.floor(day));
+    dailyCharter(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyWorks(people, world, rng, chronicle, tick, Math.floor(day));
+    dailySuburb(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyUpgrades(people, rng, tick, Math.floor(day));
     dailyGoods(people, world, rng, chronicle, tick, Math.floor(day));
     dailyScholars(people, world, rng, chronicle, tick, Math.floor(day));
     dailySky(people, world, chronicle, tick, Math.floor(day));
     dailyMoving(people, rng, chronicle, tick, Math.floor(day), W);
     dailyBeliefs(people, rng, chronicle, tick, Math.floor(day));
     dailyFaith(people, rng, chronicle, tick, Math.floor(day));
+    dailyCloister(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyRoamers(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyIntrigue(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyTable(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyThrone(people, W, rng, chronicle, tick, Math.floor(day));
+    dailyFriars(people, rng, chronicle, tick, Math.floor(day));
     dailyFestival(people, rng, chronicle, tick, Math.floor(day), W);
     dailyEpics(people, rng, chronicle, tick, Math.floor(day));
     dailyCompanions(people, world, climate, rng, chronicle, tick, Math.floor(day));
@@ -1544,6 +1765,27 @@ export function freshTribeState() {
     ...freshTrades(),
     ...freshRealm(),
     ...freshLords(),
+    ...freshCrown(),
+    ...freshPlough(),
+    ...freshCastles(),
+    ...freshWorks(),
+    ...freshSuburb(),
+    ...freshUpgrades(),
+    ...freshWorkshops(),
+    ...freshCharter(),
+    ...freshCloister(),
+    ...freshEstates(),
+    ...freshChivalry(),
+    ...freshCourt(),
+    ...freshOutlaws(),
+    ...freshHansa(),
+    ...freshFriars(),
+    ...freshRoamers(),
+    ...freshThrone(),
+    ...freshIntrigue(),
+    ...freshTable(),
+    ...freshPlague(),
+    ...freshDiet(),
     ...freshFaith(),
     ...freshMonuments(),
     ...freshMills(),
@@ -1616,15 +1858,23 @@ function walk(people: People, i: number, world: World, W: number, H: number) {
 
 /** Nombre de membres de la même tribu à proximité (au plus `max`), éventuellement occupés à une action donnée. */
 export function countNear(people: People, i: number, radius: number, max: number, action = -1): number {
+  const folk = people.members[people.tribe[i]] ?? [], size = folk.length, x = people.x[i], y = people.y[i];
+  if (size < 2 || max <= 0) return 0;
+  // On cherche d'abord là où l'on a trouvé quelqu'un la dernière fois : le compte est le même, et l'on s'arrête bien plus tôt.
+  const from = beside[i] < size ? beside[i] : 0;
   let n = 0;
-  for (const j of people.members[people.tribe[i]] ?? []) {
-    if (n >= max) break;
-    if (j === i || !people.alive[j]) continue;
-    if (action >= 0 && people.action[j] !== action) continue;
-    if (Math.abs(people.x[j] - people.x[i]) < radius && Math.abs(people.y[j] - people.y[i]) < radius) n++;
+  for (let k = 0, at = from; k < size; k++, at++) {
+    if (at === size) at = 0;
+    const j = folk[at];
+    if (j === i || (action >= 0 && people.action[j] !== action)) continue;
+    if (Math.abs(people.x[j] - x) >= radius || Math.abs(people.y[j] - y) >= radius || !people.alive[j]) continue;
+    if (!n) beside[i] = at;
+    if (++n >= max) break;
   }
   return n;
 }
+/** Où commencer à chercher les voisins de chacun, dans la liste de sa tribu. Un simple raccourci : il ne change aucun résultat. */
+const beside: number[] = [];
 
 /** La personne la plus affamée à côté (même tribu), parmi celles qui ont vraiment faim, ou -1. */
 export function hungriestNear(people: People, i: number): number {
@@ -1732,7 +1982,7 @@ export interface PeopleView {
   clothes: Uint8Array;
   tool: Uint8Array;
   /** Ce que porte un soldat, en bits (voir Gear dans society/war.ts), 0 pour les autres. */
-  gear: Uint16Array;
+  gear: Uint32Array;
   generation: Uint16Array;
   leaders: number[];
   tribes: TribeView[];
@@ -1742,7 +1992,7 @@ export interface PeopleView {
   bridges: BridgeView[];
 }
 
-const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, lord: '', lineage: 0, kin: 0, franchise: false, lords: false, unions: [], vassals: [], kingdom: false, league: '', roads: [] };
+const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, lord: '', lineage: 0, kin: 0, franchise: false, lords: false, unions: [], vassals: [], kingdom: false, rank: '', custom: 'partage', league: '', roads: [] };
 const NO_SEA: SeaView = { port: 0, ships: 0, harbour: -1, sail: false, lanes: [], mother: -1, colonies: [], power: false };
 
 /** Ce que l'affichage reçoit d'une tribu. */
@@ -1830,7 +2080,7 @@ export interface TribeView {
   /** Rempart (0..1) ; nom de la cité, ou ''. */
   wall: number;
   city: string;
-  /** Catastrophes en cours sur le camp ('secheresse', 'froid'). */
+  /** Catastrophes en cours sur le camp ('secheresse', 'froid', 'pluie'). */
   hardship: string[];
   /** Ce qui lui manque et ce qu'elle y fait ; ses hameaux, loin du village. */
   needs: NeedView[];
@@ -1839,6 +2089,28 @@ export interface TribeView {
   farms: { x: number; y: number; homes: number }[];
   /** Ses moulins et ses charrettes. */
   mill: MillView;
+  /** Sa charte, ses guildes, ses foires. */
+  town: TownView;
+  /** Ses maisons à étages, sa muraille, ses pavés, sa grange ; et combien de gens de plus logent ces étages. */
+  better: BetterView;
+  shops: ShopView;
+  court: CourtView;
+  bandits: OutlawView;
+  hanse: HansaView;
+  friars: boolean;
+  roam: RoamView;
+  throne: ThroneView;
+  intrigue: IntrigueView;
+  table: TableView;
+  rooms: number;
+  /** Ses moines, ses reliques, ses pèlerins. */
+  cloister: CloisterView;
+  /** Ses serfs, ceux qui prient, ceux qui se battent, son tournoi. */
+  estates: EstatesView;
+  /** La peste, la quarantaine, la famine, et les bras qui manquent. */
+  plague: PlagueView;
+  /** L'assemblée du royaume, la grande charte et l'armée payée. */
+  diet: DietView;
   /** Ses canaux, ses égouts, son aqueduc, et ce que l'eau lui coûte. */
   water: WaterView;
   /** Ce que valent encore les bois d'alentour (-1 : ce n'est pas un village), et ses pentes nues, 0..1 (voir society/forest.ts). */
@@ -1900,7 +2172,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     torch: new Uint8Array(n),
     clothes: new Uint8Array(n),
     tool: new Uint8Array(n),
-    gear: new Uint16Array(n),
+    gear: new Uint32Array(n),
     armies: armyViews(p, tick),
     battles: battleViews(p, tick),
     seaFights: seaFightViews(p),
@@ -1976,6 +2248,22 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       hamlets: [],
       farms: [],
       mill: NO_MILL,
+      town: NO_TOWN,
+      better: NO_BETTER,
+      shops: NO_SHOPS,
+      court: NO_COURT,
+      bandits: NO_OUTLAWS,
+      hanse: NO_HANSA,
+      friars: false,
+      roam: NO_ROAM,
+      throne: NO_THRONE,
+      intrigue: NO_INTRIGUE,
+      table: NO_TABLE,
+      rooms: 0,
+      cloister: NO_CLOISTER,
+      estates: NO_ESTATES,
+      plague: NO_PLAGUE,
+      diet: NO_DIET,
       water: NO_WATER,
       songs: [],
       pets: NO_PETS,
@@ -2003,9 +2291,25 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     const c = v.leaders[t.id];
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
+    v2.better = betterView(t);
+    v2.shops = shopView(t);
+    v2.court = courtView(p, t);
+    v2.bandits = outlawView(p, t);
+    v2.hanse = hansaView(p, t);
+    v2.friars = t.friars;
+    v2.roam = roamView(p, t);
+    v2.throne = throneView(p, t);
+    v2.intrigue = intrigueView(p, t);
+    v2.table = tableView(t);
+    v2.rooms = t.rooms;
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);
     v2.mill = millView(t);
+    v2.town = townView(p, t);
+    v2.cloister = cloisterView(p, t);
+    v2.estates = estatesView(p, t);
+    v2.plague = plagueView(p, t);
+    v2.diet = dietView(t);
     v2.water = waterView(t);
     v2.goods = goodsView(p, t);
     v2.moving = movingView(p, t, tick);
@@ -2061,10 +2365,10 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.family.push(full ? familyLine(p, i, children) : '');
     v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
     v.fame.push(full ? p.fame[i] ?? '' : '');
-    v.job.push(!full ? '' : JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
-    v.status.push(!full ? '' : statusLine(p, i, tick) || hostageLine(p, i));
-    v.bound[k] = p.status[i];
-    v.torch[k] = p.torch[i] > 0 ? 1 : 0;
+    v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
+    v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
+    v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : !p.status[i] && (isPenitent(p, p.tribes[p.tribe[i]], i) || isLeper(p.tribes[p.tribe[i]], i)) ? PENITENT_LOOK : p.status[i];
+    v.torch[k] = p.torch[i] > 0 || (p.action[i] === Action.Assemble && p.reason[i] === WATCHING) ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
     v.tool[k] = p.tool[i] > 0 ? 1 : 0;
     v.gear[k] = gear.get(i) ?? 0;

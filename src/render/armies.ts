@@ -45,7 +45,7 @@ export interface ShownBattle {
 
 /** Une tente, un feu ou un bélier d'un camp de siège. */
 export interface CampThing {
-  kind: 'tente' | 'feu' | 'bélier' | 'barricade';
+  kind: 'tente' | 'feu' | 'bélier' | 'trébuchet' | 'canon' | 'barricade';
   x: number;
   y: number;
   /** Où il est tourné (angle sur la carte). */
@@ -134,6 +134,18 @@ export class ArmyTracker {
         if (k % 4 === 1) out.push({ kind: 'feu', x: a.x + Math.cos(ang + 1) * r * 1.15, y: a.y + Math.sin(ang + 1) * r, angle: 0, tribe: a.tribe, seed: a.id * 17 + k });
       }
       const assault = a.state === 'bataille' && [...this.battles.values()].some((b) => b.live && b.view.kind === 'assaut' && b.view.a === a.tribe);
+      if (a.guns && (a.state === 'siège' || assault)) {
+        // En batterie : côte à côte, la gueule vers le rempart.
+        const r = T.reach + 0.24, n = Math.min(5, a.guns);
+        for (let k = 0; k < n; k++) {
+          const side = 0.17 + k * 0.1;
+          out.push({ kind: 'canon', x: T.campX - Math.cos(toward) * r - Math.sin(toward) * side, y: T.campY - Math.sin(toward) * r + Math.cos(toward) * side, angle: toward - (side * 0.8) / r, tribe: a.tribe, seed: a.id * 7 + k });
+        }
+      } else if (a.engine && (a.state === 'siège' || assault)) {
+        // Entre les tentes et le rempart, un peu de côté.
+        const r = T.reach + 0.26, side = 0.24;
+        out.push({ kind: 'trébuchet', x: T.campX - Math.cos(toward) * r - Math.sin(toward) * side, y: T.campY - Math.sin(toward) * r + Math.cos(toward) * side, angle: toward - side / r, tribe: a.tribe, seed: a.id });
+      }
       if (a.ram && (a.state === 'siège' || assault)) out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * (T.reach + 0.1), y: T.campY - Math.sin(toward) * (T.reach + 0.1), angle: toward, tribe: a.tribe, seed: a.id });
     }
     // Une ville où l'on se bat entre soi : des charrettes renversées en travers de trois rues.
@@ -277,6 +289,155 @@ function caption(ctx: CanvasRenderingContext2D, text: string, x: number, y: numb
   ctx.fillText(text, x, y);
 }
 
+/**
+ * Le tir d'un trébuchet : la caisse tombe, le bras se lève, la pierre part ; puis on le redescend au treuil.
+ * `arm` : 0 couché, 1 dressé vers l'avant. `stone` : où en est la pierre en vol (0..1), -1 si elle ne vole pas.
+ */
+export function slinging(time: number, seed: number): { arm: number; stone: number } {
+  const u = (time / 9000 + hash(seed, 5)) % 1;
+  if (u < 0.5) return { arm: 0, stone: -1 };
+  const f = Math.min(1, (u - 0.5) / 0.07);
+  const sway = u > 0.57 ? Math.exp(-(u - 0.57) * 30) * Math.sin((u - 0.57) * 160) * 0.12 : 0;
+  const down = u > 0.75 ? (u - 0.75) / 0.25 : 0;
+  return { arm: f * f * (1 - down) + sway, stone: u > 0.56 && u < 0.74 ? (u - 0.56) / 0.18 : -1 };
+}
+/** Jusqu'où vole la pierre, en cases : dans le rempart. */
+export const THROW = 0.3;
+
+/**
+ * Le tir d'un canon : la flamme, le recul, puis la fumée qui s'en va ; on le remet en place et l'on recharge longtemps.
+ * `flash` et `smoke` 0..1 (-1 : pas de fumée), `back` : le recul.
+ */
+export function cannonade(time: number, seed: number): { flash: number; smoke: number; back: number; ball: number } {
+  const u = ((time / 11000 + hash(seed, 9)) % 1) * 11;
+  return { flash: u < 0.14 ? 1 - u / 0.14 : 0, smoke: u < 3.2 ? u / 3.2 : -1, back: u < 0.12 ? u / 0.12 : Math.max(0, 1 - (u - 0.12) / 2.5), ball: u < 0.3 ? u / 0.3 : -1 };
+}
+
+function drawCannon(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: CampThing, time: number): void {
+  const H = 0.062 * z, c = Math.cos(t.angle), s = Math.sin(t.angle), { flash, smoke, back, ball } = cannonade(time, t.seed);
+  const at = (along: number, up: number, side = 0): [number, number] => [x + (c * along - s * side) * H, y + (s * along + c * side) * H * 0.75 - up * H];
+  const line = (a: [number, number], b: [number, number], w: number, col: string) => {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(1, w * H);
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.stroke();
+  };
+  const k = -0.28 * back;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, H * 0.75, H * 0.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const wheel = (side: number) => {
+    const [wx, wy] = at(k + 0.05, 0.24, side);
+    ctx.strokeStyle = 'rgb(96,68,40)';
+    ctx.lineWidth = Math.max(1, H * 0.08);
+    ctx.beginPath();
+    ctx.ellipse(wx, wy, H * 0.24 * (0.35 + 0.65 * Math.abs(c)), H * 0.25, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+  // Une roue, l'affût, le tube, l'autre roue ; devant, deux paniers pleins de terre.
+  wheel(s > 0 ? 0.24 : -0.24);
+  line(at(k - 0.75, 0.05), at(k + 0.15, 0.3), 0.14, 'rgb(112,80,48)');
+  line(at(k - 0.4, 0.34), at(k + 0.62, 0.48), 0.24, 'rgb(64,60,58)');
+  line(at(k - 0.4, 0.38), at(k + 0.55, 0.52), 0.07, 'rgb(132,124,112)');
+  line(at(k + 0.6, 0.47), at(k + 0.68, 0.49), 0.3, 'rgb(48,45,44)');
+  wheel(s > 0 ? -0.24 : 0.24);
+  for (const side of [-0.52, 0.52]) {
+    const [gx, gy] = at(0.55, 0, side);
+    ctx.fillStyle = 'rgb(150,116,72)';
+    ctx.fillRect(gx - H * 0.17, gy - H * 0.42, H * 0.34, H * 0.42);
+    ctx.strokeStyle = 'rgba(70,50,30,0.8)';
+    ctx.lineWidth = Math.max(0.6, H * 0.03);
+    for (const h of [0.12, 0.26]) line([gx - H * 0.17, gy - H * h], [gx + H * 0.17, gy - H * h], 0.03, 'rgba(84,60,36,0.9)');
+    ctx.fillStyle = 'rgb(92,70,48)';
+    ctx.beginPath();
+    ctx.ellipse(gx, gy - H * 0.42, H * 0.17, H * 0.07, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (smoke >= 0)
+    for (let i = 0; i < 6; i++) {
+      const [px, py] = at(0.8 + (0.35 * i + 0.8 * Math.sqrt(smoke)) * (0.6 + 0.4 * hash(t.seed, i)), 0.5 + smoke * 0.9 + 0.1 * (i % 3), (hash(t.seed + i, 2) - 0.5) * smoke * 1.4);
+      ctx.fillStyle = `rgba(226,222,214,${0.62 * (1 - smoke) ** 1.3})`;
+      ctx.beginPath();
+      ctx.arc(px, py, H * (0.14 + 0.42 * Math.sqrt(smoke)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  if (flash > 0) {
+    const [fx, fy] = at(0.95, 0.52);
+    ctx.fillStyle = `rgba(255,214,120,${flash})`;
+    ctx.beginPath();
+    ctx.arc(fx, fy, H * 0.34 * flash, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (ball >= 0) {
+    ctx.fillStyle = 'rgb(40,38,38)';
+    ctx.beginPath();
+    ctx.arc(x + (c * ball * 0.24) * z, y + s * ball * 0.24 * z - H * 0.5, H * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawTrebuchet(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: CampThing, time: number): void {
+  const H = 0.13 * z, d = Math.cos(t.angle) < 0 ? -1 : 1, { arm, stone } = slinging(time, t.seed);
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, H * 0.62, H * 0.13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const line = (pts: number[], w: number, c: string) => {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = Math.max(1, w * H);
+    ctx.beginPath();
+    for (let k = 0; k < pts.length; k += 2) k ? ctx.lineTo(x + d * pts[k] * H, y - pts[k + 1] * H) : ctx.moveTo(x + d * pts[k] * H, y - pts[k + 1] * H);
+    ctx.stroke();
+  };
+  const dark = 'rgb(84,60,36)', wood = 'rgb(126,92,56)', light = 'rgb(158,120,76)';
+  // Le châssis du fond, les poutres au sol, le bras, puis le châssis de devant.
+  line([-0.34, 0.07, 0.02, 0.8, 0.4, 0.07], 0.05, dark);
+  line([-0.6, 0.02, 0.5, 0.02], 0.07, dark);
+  const a = Math.PI * (1.17 - 0.75 * arm), px = 0, py = 0.78, ux = Math.cos(a), uy = Math.sin(a);
+  const tip = [px + ux * 0.86, py + uy * 0.86], tail = [px - ux * 0.24, py - uy * 0.24];
+  line([...tail, ...tip], 0.05, light);
+  // La caisse pleine de terre, toujours d'aplomb sous le bout court.
+  ctx.fillStyle = 'rgb(112,82,50)';
+  ctx.strokeStyle = 'rgb(58,42,28)';
+  ctx.lineWidth = Math.max(0.8, H * 0.025);
+  const bx = x + d * tail[0] * H, by = y - tail[1] * H;
+  ctx.beginPath();
+  ctx.moveTo(bx - H * 0.13, by + H * 0.04);
+  ctx.lineTo(bx + H * 0.13, by + H * 0.04);
+  ctx.lineTo(bx + H * 0.1, by + H * 0.3);
+  ctx.lineTo(bx - H * 0.1, by + H * 0.3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // La fronde et sa pierre.
+  if (stone < 0 && arm < 0.6) {
+    const sx = tip[0] + 0.3, sy = Math.max(0.05, tip[1] - 0.12 + arm);
+    line([...tip, sx, sy], 0.016, 'rgb(214,200,166)');
+    ctx.fillStyle = 'rgb(150,146,140)';
+    ctx.beginPath();
+    ctx.arc(x + d * sx * H, y - sy * H, H * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  line([-0.4, 0, 0, 0.82, 0.36, 0], 0.055, wood);
+  line([-0.2, 0.4, 0.19, 0.4], 0.04, wood);
+  if (stone >= 0) {
+    const far = stone * THROW * z, up = 4 * stone * (1 - stone) * 0.16 * z + (1 - stone) * 1.5 * H;
+    ctx.fillStyle = 'rgb(120,116,110)';
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(t.angle) * far, y + Math.sin(t.angle) * far - up, H * 0.06, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 // --- De près, sur la carte 2D : les tentes, et ce que porte un soldat ---
 
 export function drawCampThing(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: CampThing, tribes: TribeView[], time: number): void {
@@ -330,7 +491,9 @@ export function drawCampThing(ctx: CanvasRenderingContext2D, x: number, y: numbe
       ctx.quadraticCurveTo(x + s * 0.4 * k, y - s * k, x + s * 0.6 * k, y);
       ctx.fill();
     }
-  } else if (t.kind === 'barricade') {
+  } else if (t.kind === 'canon') drawCannon(ctx, x, y, z, t, time);
+  else if (t.kind === 'trébuchet') drawTrebuchet(ctx, x, y, z, t, time);
+  else if (t.kind === 'barricade') {
     // Une charrette couchée sur le flanc, une roue en l'air, des planches et des sacs contre elle.
     const L = 0.08 * z, h = 0.038 * z, lean = 0.35 * Math.sin(t.angle);
     ctx.save();
@@ -409,7 +572,7 @@ export function sideOf(gear: number): number {
 }
 
 /** Un cheval de profil, sous son cavalier. H : taille d'un adulte. */
-export function drawHorse(ctx: CanvasRenderingContext2D, x: number, y: number, H: number, facing: number, moving: boolean, time: number, id: number): void {
+export function drawHorse(ctx: CanvasRenderingContext2D, x: number, y: number, H: number, facing: number, moving: boolean, time: number, id: number, cloth: [number, number, number] | null = null): void {
   const coat = ['rgb(112,74,46)', 'rgb(78,54,38)', 'rgb(150,112,74)', 'rgb(176,164,146)'][Math.floor(hash(id, 41) * 4)];
   const f = facing, L = H * 1.05;
   ctx.strokeStyle = coat;
@@ -443,6 +606,35 @@ export function drawHorse(ctx: CanvasRenderingContext2D, x: number, y: number, H
   ctx.lineTo(x + f * L * 0.55, y - H * 1.01);
   ctx.moveTo(x - f * L * 0.5, y - H * 0.56);
   ctx.quadraticCurveTo(x - f * L * 0.68, y - H * 0.44, x - f * L * 0.64, y - H * 0.18);
+  ctx.stroke();
+  if (!cloth) return;
+  // La housse du cheval d'un chevalier, aux couleurs de son seigneur, bordée de clair.
+  const flap = moving ? Math.sin(time * 0.018 + id) * H * 0.04 : 0, hem = y - H * 0.16;
+  ctx.fillStyle = `rgb(${cloth.join(',')})`;
+  ctx.strokeStyle = 'rgba(20,14,10,0.65)';
+  ctx.lineWidth = Math.max(0.8, H * 0.03);
+  ctx.beginPath();
+  ctx.moveTo(x - f * L * 0.5, y - H * 0.6);
+  ctx.quadraticCurveTo(x, y - H * 0.74, x + f * L * 0.36, y - H * 0.72);
+  ctx.lineTo(x + f * L * 0.6, y - H * 0.98);
+  ctx.lineTo(x + f * L * 0.7, y - H * 0.8);
+  ctx.lineTo(x + f * L * 0.52, y - H * 0.5);
+  ctx.lineTo(x + f * L * 0.5 + flap, hem);
+  ctx.lineTo(x + f * L * 0.1, hem + H * 0.02);
+  ctx.lineTo(x + f * L * 0.06, y - H * 0.34);
+  ctx.lineTo(x - f * L * 0.06, y - H * 0.34);
+  ctx.lineTo(x - f * L * 0.1, hem + H * 0.02);
+  ctx.lineTo(x - f * L * 0.54 + flap, hem);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgb(240,230,208)';
+  ctx.lineWidth = Math.max(1, H * 0.045);
+  ctx.beginPath();
+  ctx.moveTo(x + f * L * 0.48 + flap, hem - H * 0.04);
+  ctx.lineTo(x + f * L * 0.12, hem - H * 0.02);
+  ctx.moveTo(x - f * L * 0.12, hem - H * 0.02);
+  ctx.lineTo(x - f * L * 0.51 + flap, hem - H * 0.04);
   ctx.stroke();
 }
 
@@ -507,12 +699,83 @@ function drawBow(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: numbe
   ctx.stroke();
 }
 
+/** Une arbalète : un arc court et dur couché sur son fût, tenu à l'épaule pour tirer, la tête en bas pour la tendre. */
+function drawCrossbow(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, time: number, id: number): void {
+  const load = fighting && thrustOf(id, time * 0.35) < 0;
+  ctx.save();
+  ctx.translate(sx + facing * H * (load ? 0.26 : 0.12), sy + H * (load ? 0.28 : fighting ? 0 : 0.2));
+  ctx.scale(facing, 1);
+  ctx.rotate(load ? Math.PI / 2 : fighting ? -0.04 : 0.5);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgb(112,78,44)';
+  ctx.lineWidth = Math.max(1.2, H * 0.075);
+  ctx.beginPath();
+  ctx.moveTo(-H * 0.06, 0);
+  ctx.lineTo(H * 0.42, 0);
+  ctx.stroke();
+  // L'arc est à plat : on ne le voit que de trois quarts.
+  ctx.strokeStyle = 'rgb(150,150,154)';
+  ctx.lineWidth = Math.max(1, H * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(H * 0.27, -H * 0.19);
+  ctx.quadraticCurveTo(H * 0.5, 0, H * 0.27, H * 0.19);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(236,226,204,0.9)';
+  ctx.lineWidth = Math.max(0.6, H * 0.02);
+  ctx.beginPath();
+  ctx.moveTo(H * 0.27, -H * 0.19);
+  ctx.lineTo(H * (load ? 0.25 : 0.08), 0);
+  ctx.lineTo(H * 0.27, H * 0.19);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Un bâton à feu : un tube de fer au bout d'une perche, que l'on tient sous le bras ; une flamme, puis un nuage. */
+function drawGun(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, time: number, id: number): void {
+  const u = fighting ? (time / 5200 + hash(id, 17)) % 1 : 0.5, y = sy + H * (fighting ? 0.1 : 0.22), tip = sx + facing * H * 0.72, ty = y - H * (fighting ? 0.04 : 0.32);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgb(118,84,50)';
+  ctx.lineWidth = Math.max(1, H * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(sx - facing * H * 0.34, y + H * (fighting ? 0.06 : 0.3));
+  ctx.lineTo(tip, ty);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgb(70,68,70)';
+  ctx.lineWidth = Math.max(1.4, H * 0.1);
+  ctx.beginPath();
+  ctx.moveTo(sx + facing * H * 0.36, y + (ty - y) * 0.6);
+  ctx.lineTo(tip, ty);
+  ctx.stroke();
+  if (!fighting || u > 0.3) return;
+  const s = u / 0.3;
+  ctx.fillStyle = `rgba(228,224,216,${0.7 * (1 - s)})`;
+  for (let k = 0; k < 3; k++) {
+    ctx.beginPath();
+    ctx.arc(tip + facing * H * (0.15 + 0.3 * s + 0.16 * k), ty - H * 0.25 * s * (1 + 0.3 * k), H * (0.08 + 0.22 * s), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (s < 0.12) {
+    ctx.fillStyle = 'rgb(255,206,110)';
+    ctx.beginPath();
+    ctx.arc(tip + facing * H * 0.1, ty, H * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 /** Lance ou arc, bouclier aux couleurs de la tribu, et l'enseigne de celui qui mène. (sx, sy) : l'épaule. */
 export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, color: [number, number, number], gear: number, time: number, id: number): void {
+  if (gear & Gear.Gun) return drawGun(ctx, sx, sy, H, facing, fighting, time, id);
+  if (gear & Gear.Crossbow) return drawCrossbow(ctx, sx, sy, H, facing, fighting, time, id);
   if (gear & Gear.Bow) return drawBow(ctx, sx, sy, H, facing, fighting, time, id);
   const thrust = fighting ? thrustOf(id, time) * H * 0.16 : 0;
   const metal = gear & Gear.Helmet ? 'rgb(206,190,150)' : 'rgb(150,146,140)';
-  const [ax, ay, bx, by] = fighting
+  // Une pique fait trois fois la hauteur d'un homme : tenue basse face aux chevaux, droite comme un arbre sinon.
+  const pike = (gear & Gear.Pike) > 0, brace = facingOf(gear) !== null && pike;
+  const [ax, ay, bx, by] = brace
+    ? [sx - facing * H * 0.5 + facing * thrust * 0.4, sy + H * 0.55, sx + facing * H * 1.75 + facing * thrust * 0.4, sy - H * (0.3 + 0.35 * hash(id, 12))]
+    : pike
+    ? [sx - facing * H * 0.2, sy + H * 0.74, sx - facing * H * 0.1, sy - H * 1.7]
+    : fighting
     ? [sx - facing * H * 0.35 + facing * thrust, sy + H * 0.2, sx + facing * H * 0.85 + facing * thrust, sy + H * 0.02]
     : [sx - facing * H * 0.2, sy + H * 0.74, sx - facing * H * 0.14, sy - H * 0.55];
   ctx.strokeStyle = 'rgb(110,80,46)';
@@ -554,6 +817,28 @@ export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, 
   }
   if (!(gear & Gear.Shield)) return;
   const cx = sx + facing * H * 0.16, cy = sy + H * 0.2;
+  if (gear & Gear.Knight) {
+    // Un long écu en pointe, avec une bande ou un chevron clair.
+    const w = H * 0.15, top = cy - H * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(cx - w, top);
+    ctx.quadraticCurveTo(cx, top - H * 0.06, cx + w, top);
+    ctx.quadraticCurveTo(cx + w, cy + H * 0.1, cx, cy + H * 0.32);
+    ctx.quadraticCurveTo(cx - w, cy + H * 0.1, cx - w, top);
+    ctx.closePath();
+    ctx.fillStyle = `rgb(${color.join(',')})`;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgb(244,236,216)';
+    ctx.lineWidth = H * 0.1;
+    ctx.beginPath();
+    if (id % 2) ctx.moveTo(cx - w, top), ctx.lineTo(cx + w, cy + H * 0.16);
+    else ctx.moveTo(cx - w * 1.2, cy + H * 0.14), ctx.lineTo(cx, cy - H * 0.06), ctx.lineTo(cx + w * 1.2, cy + H * 0.14);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   ctx.fillStyle = `rgb(${color.join(',')})`;
   ctx.beginPath();
   ctx.ellipse(cx, cy, H * 0.15, H * 0.19, 0, 0, Math.PI * 2);
@@ -580,5 +865,25 @@ export function drawHelmet(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.lineWidth = Math.max(1, r * 0.45);
   ctx.beginPath();
   ctx.arc(x, y - r * 0.1, r * 1.35, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+}
+
+/** Le heaume d'un chevalier : un seau d'acier, une fente pour les yeux. */
+export function drawGreatHelm(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, facing: number): void {
+  ctx.fillStyle = 'rgb(172,174,178)';
+  ctx.strokeStyle = 'rgb(52,52,56)';
+  ctx.lineWidth = Math.max(0.8, r * 0.2);
+  ctx.beginPath();
+  ctx.moveTo(x - r * 1.05, y + r * 1.15);
+  ctx.lineTo(x - r * 1.0, y - r * 0.95);
+  ctx.quadraticCurveTo(x, y - r * 1.35, x + r * 1.0, y - r * 0.95);
+  ctx.lineTo(x + r * 1.05, y + r * 1.15);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.lineWidth = Math.max(1, r * 0.32);
+  ctx.beginPath();
+  ctx.moveTo(x - facing * r * 0.1, y - r * 0.1);
+  ctx.lineTo(x + facing * r * 1.0, y - r * 0.1);
   ctx.stroke();
 }

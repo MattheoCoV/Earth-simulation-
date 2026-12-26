@@ -8,6 +8,9 @@ import { witness } from './beliefs';
 import { isVillage } from './cohesion';
 import { atHome } from './country';
 import { PER_HOME, addHomes, farmHomes } from './homes';
+import { hasWork } from './works';
+import { burnBetter, sturdy } from './upgrades';
+import { wreckShops } from './workshops';
 import { hasLaw, wrong } from './laws';
 import { haul } from './materials';
 import { title, will } from './polity';
@@ -84,7 +87,7 @@ export function dailyCityFire(p: People, world: World, climate: Climate, rng: Rn
 function spark(t: Tribe, dry: number): number {
   const n = townHomes(t);
   if (n < 8) return 0;
-  return ((n / 100) * (0.3 + 0.7 * dense(n)) * (0.4 + dry) * (1 - 0.7 * tiled(t)) * (hasLaw(t, 'feu') ? 0.6 : 1) * (t.besieged >= 0 ? 12 : 1)) / (360 * 4.5);
+  return ((n / 100) * (0.3 + 0.7 * dense(n)) * (0.4 + dry) * (1 - 0.7 * tiled(t)) * (1 - 0.25 * sturdy(t)) * (hasLaw(t, 'feu') ? 0.6 : 1) * (t.watch ? 0.7 : 1) * (t.besieged >= 0 ? 12 : 1)) / (360 * 4.5);
 }
 
 /** Le feu prend. */
@@ -101,6 +104,8 @@ function burn(p: People, t: Tribe, world: World, dry: number, water: number, rng
   const n = townHomes(t), clay = tiled(t);
   const taken = Math.min(n, n * 0.18 * t.blaze * (1 - 0.75 * clay) * (0.6 + 0.8 * rng.next()));
   addHomes(t, -taken);
+  burnBetter(t, taken / Math.max(1, n));
+  wreckShops(t, (1.2 * taken) / Math.max(1, n), 'feu', rng, chronicle, tick);
   t.tileRoofs = Math.max(0, t.tileRoofs - 0.25 * taken * clay);
   t.blazeHomes += taken;
   t.wood *= 1 - 0.2 * t.blaze;
@@ -125,7 +130,7 @@ function burn(p: People, t: Tribe, world: World, dry: number, water: number, rng
   }
   // De l'eau tout près, beaucoup de bras, des rues assez larges.
   const buckets = 0.1 + 0.16 * clamp01(water / 160) + (pipedWater(t) ? 0.16 : 0) + (t.well ? 0.04 : 0) + 0.08 * t.canal;
-  const fight = buckets * (t.besieged >= 0 ? 0.5 : 1) + (hasLaw(t, 'feu') ? 0.14 : 0) + 0.05 * Math.min(6, (tick - t.blazeSince) / TICKS_PER_DAY);
+  const fight = buckets * (t.besieged >= 0 ? 0.5 : 1) + (hasLaw(t, 'feu') ? 0.14 : 0) + (hasWork(p, t, 'beffroi') ? 0.12 : 0) + 0.05 * Math.min(6, (tick - t.blazeSince) / TICKS_PER_DAY);
   const push = (0.13 + 0.52 * dense(n)) * (0.4 + 0.9 * dry) * (1 - 0.7 * clay) * (0.3 + 1.4 * rng.next());
   t.blaze = clamp01(t.blaze + push - fight);
   if (t.blaze < 0.05) out(p, t, chronicle, tick);

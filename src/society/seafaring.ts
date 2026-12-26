@@ -138,7 +138,7 @@ function voyages(p: People, A: Tribe, alive: Tribe[], crew: number, rng: Rng, ch
       continue;
     }
     if (known < -0.3 || A.ships < 1 || !rng.chance((0.3 * zeal) / (1 + 0.35 * far))) continue;
-    if (rng.chance(0.0007 * (far / SEA_EASE) * (A.found.includes('sail') ? 1 : 1.5) * (storm ? 5 : 1) * (lighthouse(p, A) || lighthouse(p, B) ? 0.4 : 1) * (knowsArt(A, 'ciel', 2) ? 0.6 : 1))) wreck(p, A, B, storm, rng, chronicle, tick);
+    if (rng.chance(0.0007 * (far / SEA_EASE) * (A.found.includes('sail') ? 1 : 1.5) * (storm ? 5 : 1) * (lighthouse(p, A) || lighthouse(p, B) ? 0.4 : 1) * (knowsArt(A, 'ciel', 2) ? 0.6 : 1) * (A.found.includes('compass') ? 0.6 : 1))) wreck(p, A, B, storm, rng, chronicle, tick);
     else land(p, A, B, rng, chronicle, tick);
   }
 }

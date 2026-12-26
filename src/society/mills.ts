@@ -60,6 +60,8 @@ export function freshMills() {
     mill: 0,
     milling: false,
     millTold: false,
+    /** Ses moulins à vent qui tournent (voir works.ts). */
+    windmills: 0,
     /** Dernière fois que la chronique a parlé d'une rivière trop basse. */
     millDry: -1e9,
   };
@@ -76,16 +78,18 @@ export function leaveMill(t: Tribe): void {
 export const haul = (t: Tribe) => (t.found.includes('wheel') && t.herd >= 2 ? t.rolling : 0);
 
 /** Qui moud le grain, du plus pénible au plus commode. */
-export type Grinding = '' | 'main' | 'tournante' | 'bete' | 'eau';
+export type Grinding = '' | 'main' | 'tournante' | 'bete' | 'vent' | 'eau';
 export function grinding(t: Tribe): Grinding {
   if (t.milling) return 'eau';
+  if (t.windmills && t.besieged < 0) return 'vent';
   if (isVillage(t) && t.found.includes('beastmill') && t.herd >= BEASTS) return 'bete';
   return t.found.includes('quern') ? 'tournante' : t.found.includes('grind') ? 'main' : '';
 }
 
 /** Part des gens que les moulins libèrent pour un métier (moudre à la main occupait quelqu'un dans chaque maison). */
-const FREED: Record<Grinding, number> = { '': 0, main: 0, tournante: 0.015, bete: 0.03, eau: 0.05 };
-export const freedArms = (t: Tribe) => FREED[grinding(t)];
+const FREED: Record<Grinding, number> = { '': 0, main: 0, tournante: 0.015, bete: 0.03, vent: 0.05, eau: 0.05 };
+/** (Le vent s'ajoute à la rivière : plus personne n'attend son tour.) */
+export const freedArms = (t: Tribe) => FREED[grinding(t)] + (t.windmills && t.milling ? 0.02 : 0);
 
 /** Faut-il bâtir ou réparer le moulin à eau ? */
 export const wantsMill = (t: Tribe) => t.millAt !== null && t.found.includes('watermill') && t.population >= MILL_PEOPLE && t.besieged < 0 && t.mill < (t.site === 'moulin' || !t.mill ? 1 : 0.7);
