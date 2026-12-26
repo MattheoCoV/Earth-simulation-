@@ -33,13 +33,18 @@ export const STARTS: readonly Start[] = [
   },
   {
     id: 'chateaux', file: 'temps-des-chateaux.planete', sign: 'castle', title: 'Le temps des châteaux', year: 221, size: 4.7,
-    about: 'Près de 3 000 habitants, une ville libre qui se gouverne seule, des comtes dans leurs châteaux. La plus peuplée : elle demande un bon téléphone.',
+    about: 'Près de 3 000 habitants, une ville libre qui se gouverne seule, des comtes dans leurs châteaux. Elle demande un bon téléphone.',
     arrival: 'Chiate est gouvernée par ses citoyens. Deux comtes, dans leurs châteaux, lui doivent fidélité.',
   },
   {
     id: 'caravelles', file: 'temps-des-caravelles.planete', sign: 'compass', title: 'Le temps des caravelles', year: 236, size: 5.3,
     about: 'La même planète, quinze ans plus tard. Chiate a ses canons, ses arquebuses et sa compagnie, et l’on a déjà nommé deux terres nouvelles. 4 500 habitants : pour un très bon téléphone ou un ordinateur.',
     arrival: 'Des navires de Chiate sont revenus d’une côte que personne n’avait dessinée. Vetchat, elle, s’est entourée d’un fort en étoile. La carte « Monde connu » montre ce qu’il reste à trouver.',
+  },
+  {
+    id: 'vapeur', file: 'temps-de-la-vapeur.planete', sign: 'factory', title: 'Le temps de la vapeur', year: 271, size: 7.4,
+    about: 'Toujours la même planète. À Tartur, les cheminées poussent et les champs se vident. Les trains, eux, restent à inventer. 7 600 habitants : plutôt pour un ordinateur.',
+    arrival: 'Un vapeur de Chiate vient de découvrir Tartur, 1 600 habitants, qui se croyait seule au monde et vit déjà au sifflet de ses usines. Le bouton Savoirs montre l’arbre des inventions, et ce qu’il manque pour la suite.',
   },
 ];
 

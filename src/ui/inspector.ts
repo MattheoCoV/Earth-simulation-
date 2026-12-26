@@ -532,7 +532,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (pa.play) rows.push(['Au théâtre', `« ${escapeHtml(pa.play)} »`]);
   if (rf.sun) rows.push(['Sa place dans le ciel', rf.sun === 1 ? `Ici, on dit avec ${escapeHtml(rf.sunBy)} que la Terre tourne autour du Soleil` : `Il est interdit de lire ${escapeHtml(rf.sunBy)}, qui dit que la Terre tourne`]);
   if (rf.halves) rows.push(['Une foi coupée en deux', `${escapeHtml(rf.halves[0])}, et ${escapeHtml(rf.halves[1].replace(/^La /, 'la ').replace(/^Le /, 'le '))}${rf.strife ? '. On se bat dans les rues' : rf.edict ? '. Un édit laisse chacun prier comme il veut' : '. On se regarde de travers'}`]);
-  const w = wordsLine(t.words);
+  const w = wordsLine(t.words, modern(t));
   if (w) rows.push(['Sa langue', w]);
   for (const [k, f] of t.faiths.entries()) {
     const born = v.tribes[f.from], where = f.from === id ? 'née ici' : `née dans la tribu ${escapeHtml(born.name)}`;

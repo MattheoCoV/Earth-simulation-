@@ -39,7 +39,9 @@ const badgePaths = new Map<string, Path2D>();
 export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, tribes: TribeView[], W: number, mode: MapMode = 'normal', focus = -1): void {
   const z = cam.zoom;
   const diplomacy = mode === 'diplomatie';
-  const alpha = z > 60 ? 0.35 : 0.9;
+  // Au milieu d'une ville, on regarde les gens : les traités s'effacent (la carte diplomatique, elle, les montre toujours).
+  const alpha = z <= 60 ? 0.9 : diplomacy ? 0.35 : 0.35 * Math.max(0, Math.min(1, (110 - z) / 40));
+  if (!alpha) return;
   const badges: [number, number, Status][] = [];
   ctx.save();
   ctx.lineCap = 'round';

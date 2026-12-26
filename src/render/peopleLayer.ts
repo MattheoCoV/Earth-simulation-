@@ -1004,7 +1004,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (
   ctx.textAlign = 'center';
   ctx.font = `600 ${z >= NAME_ZOOM ? 11 : 12}px system-ui, sans-serif`;
   // Dans une ville, on n'écrit que quelques noms, bien espacés : ceux qui mènent d'abord, et toujours les mêmes.
-  const room = Math.max(8, (cam.viewW * cam.viewH) / 11000), leads = new Set(v.leaders);
+  const room = Math.max(8, (cam.viewW * cam.viewH) / 16000), leads = new Set(v.leaders);
   const taken: [number, number, number, number][] = [];
   const order: number[] = [];
   for (let k = 0; k < v.id.length; k++) if (v.id[k] === s.selectedId) order.unshift(k);
@@ -1013,6 +1013,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (
   if (gap) order.sort((a, b) => Number(v.id[b] === s.selectedId) - Number(v.id[a] === s.selectedId) || Number(leads.has(v.id[b])) - Number(leads.has(v.id[a])) || (v.id[a] % 97) - (v.id[b] % 97) || v.id[a] - v.id[b]);
   for (const k of order) {
     if (gap && taken.length >= room) break;
+    if (gap && v.action[k] === Action.Sleep && v.id[k] !== s.selectedId) continue;
     const sx = screenX(cam, s.x[k], worldW), sy = screenY(cam, s.y[k]);
     if (offscreen(cam, sx, sy, 40)) continue;
     const name = v.names[k];

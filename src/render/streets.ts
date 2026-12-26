@@ -79,7 +79,8 @@ export class Streets {
       // Chacun son heure : la ville ne se couche pas d'un coup.
       const own = hash(i, 301), up = town.hour >= 5.2 + 2.2 * own && town.hour < 20.2 + 3 * own, late = town.hour >= 17.5 && town.hour < 23;
       const at = doorOf(v.hearth[k], town.doors.length), door = town.doors[at];
-      if (!up) {
+      // (Qui dort déjà dort dans son lit, pas devant sa porte.)
+      if (!up || v.action[k] === Action.Sleep) {
         [this.tx[i], this.ty[i]] = door;
         this.home[i] = v.torch[k] ? 0 : 1;
         continue;

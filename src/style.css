@@ -836,6 +836,7 @@ body.cinema::after { border-width: 8vh 0 15vh; }
 body:has(#caption:not([hidden])) #map-tools { display: none; }
 #tools { z-index: 7; }
 #caption { position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + var(--controls-h) + 40px); width: min(680px, calc(100% - 32px)); transform: translateX(-50%); text-align: center; text-shadow: 0 1px 3px #000, 0 0 18px rgba(0, 0, 0, 0.85); pointer-events: none; animation: rise 0.9s ease-out; }
+#caption::before { content: ''; position: absolute; inset: -34px -60px -26px; z-index: -1; background: radial-gradient(closest-side, rgba(16, 14, 9, 0.78), rgba(16, 14, 9, 0.5) 60%, transparent); }
 #caption[hidden], #cinema-exit[hidden] { display: none; }
 #caption p { margin: 0; font-size: 16px; line-height: 1.4; text-wrap: balance; }
 #caption .d { color: var(--accent); font-size: 14px; }
