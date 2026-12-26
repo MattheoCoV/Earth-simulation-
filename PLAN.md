@@ -521,7 +521,11 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
 107. **L'écran « Savoirs »** (`ui/lore/`) : arbre des techniques, encyclopédie (bâtiments, métiers, matières, pouvoir), économie d'une ville, peuples côte à côte, frise des premières fois.
 108. **Un cinquième départ tout prêt**, « Le temps de la vapeur » (an 271).
     - Défauts trouvés en mesurant : une ville de 2 250 habitants n'avait que 312 employés (les services embauchent maintenant les bras libres) ; les usines vidaient les fermes ; la peste tuait 632 personnes en plein âge atomique ; les sécheresses étaient racontées ville par ville.
-    - Pas vu en partie libre : le vote des six lois modernes (vu seulement dans les tests).
+    - En partie libre (graine 77, ans 278 à 295) : les six lois sont votées d'elles-mêmes, la retraite en dernier (an 292).
+109. **Des tribus aux pays** (`events/nations.ts`). Depuis les usines, la chronique, les fiches, les courbes et les batailles disent « Tartur » et non plus « la tribu Bialial ». Ce qui est déjà écrit dans l'histoire garde les mots de son temps. Deux villes ne portent plus le même nom.
+110. **Vitesse**. Rencontres rangées par carreaux, liste des vivants, flammes et braises distinguées : 102 à 70 s de calcul par année simulée avec 7 600 habitants (mesuré ici). La carte 2D recopie les ombres, et peint moins finement quand l'appareil peine (`render/sharpness.ts`), puis revient au plus fin.
+111. **On s'habille comme son époque** (`render/wear.ts`) : lin, laine teinte, bas blancs, noir du charbon et casquettes, puis robes, jeans et bras nus. On grisonne plus tard quand on vit plus vieux. Au centre des villes, un hôtel de ville et des silos à la place du palais et des greniers de paille ; personne ne marche plus dans la fontaine.
+112. **Un sixième départ tout prêt**, « Le monde moderne » (an 287, 8 500 habitants) : quatre villes ont des fusées, huit tribus chassent encore.
 
 ### L'aspect : 32 ou 64 bits, et une architecture par culture (Mat, 22/12)
 

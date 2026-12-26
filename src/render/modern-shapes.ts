@@ -711,7 +711,8 @@ export const HEART_SHAPES: Record<ModernHeart, (m: Manner) => Shape> = {
     s.box(0.26, 0, -0.06, 0.24, 1.36, 0.26, N, Mat.Slab).gable(0.26, 1.36, -0.06, 0.28, 0.3, 0.1, M, Mat.Sheet);
     s.box(-0.14, 1.12, -0.06, 0.62, 0.07, 0.1, M, Mat.Sheet);
     for (const h of [0.35, 0.65, 0.95]) s.box(0.26, h, 0.075, 0.09, 0.1, 0.01, X, Mat.Curtain);
-    barn(s, m, 0.56, -0.16, 0.32, 0.26, 0.6, 0.1);
+    // Le bureau du peseur, lui, est une maison du pays.
+    manor(s, m, 0.56, -0.2, 0.32, 0.26, 0.5, 1);
     rod(s, [0.3, 0.7, 0.07], [0.42, 0.24, 0.36], 0.022, M);
     return car(s, 0.42, 0.42, F, true);
   },
