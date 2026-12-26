@@ -1,3 +1,4 @@
+import { shortName } from '../events/nations';
 import { TICKS_PER_DAY, TICKS_PER_YEAR } from '../core/time';
 import type { ChronicleEvent } from '../events/chronicle';
 import { dateLabel, escapeHtml } from './chronicle';
@@ -8,6 +9,9 @@ interface Tribe {
   name: string;
   color: [number, number, number];
   population: number;
+  city?: string;
+  ageRank?: number;
+  modern?: { open: boolean };
   land: number;
   skills: unknown[];
 }
@@ -374,7 +378,7 @@ export class HistoryView {
       }
       const color = rgb(t.color);
       front += `<polyline points="${l.points}" fill="none" stroke="${color}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>`;
-      ends.push({ ...l.end, name: t.population ? t.name : `${t.name} †`, color });
+      ends.push({ ...l.end, name: t.population ? shortName(t) : `${t.name} †`, color });
     });
     // Les noms au bout des courbes, écartés pour ne pas se chevaucher et reliés à leur courbe.
     const ys = spread(ends.map((e) => e.y), 15, pad.t + 4, H - pad.b);
@@ -412,7 +416,7 @@ export class HistoryView {
         const t = this.tribes[id];
         const c = alive ? this.change(id, tick, this.measure) : null;
         const delta = c?.delta ? `<i class="${c.delta < 0 ? 'down' : ''}" title="En un an">${c.delta > 0 ? '+' : '−'}${Math.abs(c.delta)}</i>` : '<i></i>';
-        return `<li class="${alive ? '' : 'gone'}"><button data-pick="${id}" aria-pressed="${this.picked.has(id)}"><span class="sw ${lit.has(id) ? '' : 'off'}" style="--c:${rgb(t.color)}"></span><span class="nm">${escapeHtml(t.name)}</span>${delta}<b>${alive ? value : 'disparue'}</b></button>${alive ? `<button class="go" data-go="${id}" aria-label="Voir la tribu ${escapeHtml(t.name)} sur la carte" title="Voir sur la carte">${icon('locate', 15)}</button>` : ''}</li>`;
+        return `<li class="${alive ? '' : 'gone'}"><button data-pick="${id}" aria-pressed="${this.picked.has(id)}"><span class="sw ${lit.has(id) ? '' : 'off'}" style="--c:${rgb(t.color)}"></span><span class="nm">${escapeHtml(shortName(t))}</span>${delta}<b>${alive ? value : 'disparue'}</b></button>${alive ? `<button class="go" data-go="${id}" aria-label="Voir ${escapeHtml(shortName(t))} sur la carte" title="Voir sur la carte">${icon('locate', 15)}</button>` : ''}</li>`;
       })
       .join('');
     return `<ul class="tribe-list">${rows}</ul>`;
@@ -422,7 +426,7 @@ export class HistoryView {
   private lanes(t0: number, x: (t: number) => number, right: number): string {
     this.groups = [];
     let html = '';
-    const names = [...this.picked].map((id) => this.tribes[id]?.name).filter(Boolean) as string[];
+    const names = [...this.picked].map((id) => shortName(this.tribes[id])).filter(Boolean) as string[];
     MARKS.forEach((kind, row) => {
       let open: { at: number; list: number[] } | null = null;
       const found: { at: number; list: number[] }[] = [];
@@ -460,7 +464,7 @@ export class HistoryView {
         const t = this.tribes[id];
         const l = this.line(id, samples, x, y);
         if (!l && !alive) return ''; // disparue avant la période affichée
-        return `<button class="card ${alive ? '' : 'gone'}" data-pick="${id}"><span class="card-head"><span class="sw" style="--c:${rgb(t.color)}"></span><span class="nm">${escapeHtml(t.name)}</span><b>${alive ? value : 'disparue'}</b></span>
+        return `<button class="card ${alive ? '' : 'gone'}" data-pick="${id}"><span class="card-head"><span class="sw" style="--c:${rgb(t.color)}"></span><span class="nm">${escapeHtml(shortName(t))}</span><b>${alive ? value : 'disparue'}</b></span>
           <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><line x1="0" x2="${W}" y1="${y(max)}" y2="${y(max)}" class="grid"/><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="base"/>${
             l ? `<polyline points="${l.points}" fill="none" stroke="${rgb(t.color)}" stroke-width="2" stroke-linejoin="round"/><circle cx="${l.end.x}" cy="${l.end.y}" r="3" fill="${rgb(t.color)}"/>` : ''
           }</svg></button>`;
@@ -518,7 +522,7 @@ export class HistoryView {
     const all = this.tribes.filter((t) => at.s.pops[t.id] > 0).sort((a, b) => at.s[this.measure][b.id] - at.s[this.measure][a.id]);
     const shown = all.filter((t) => lit.has(t.id) || t.id === near).slice(0, 12);
     const rows = shown
-      .map((t) => `<li class="${t.id === near ? 'near' : ''}"><span class="sw" style="--c:${rgb(t.color)}"></span>${escapeHtml(t.name)}<b>${at.s[this.measure][t.id]}</b></li>`)
+      .map((t) => `<li class="${t.id === near ? 'near' : ''}"><span class="sw" style="--c:${rgb(t.color)}"></span>${escapeHtml(shortName(t))}<b>${at.s[this.measure][t.id]}</b></li>`)
       .join('');
     const more = all.length - shown.length;
     tip.innerHTML = `<time>${dateLabel(at.s.tick)}</time><ul>${rows}</ul>${more > 0 ? `<p>et ${more} autre${more > 1 ? 's' : ''} en gris</p>` : ''}`;

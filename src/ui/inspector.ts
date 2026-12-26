@@ -1,3 +1,4 @@
+import { nationWords, nationsOf, shortName } from '../events/nations';
 import { WORLD_WIDTH } from '../world/world';
 import { said } from '../modern/words';
 import type { TechId } from '../modern/ids';
@@ -130,7 +131,7 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <div class="id">${portrait({ id: v.id[k], tribe: t.id, color: t.color, male, age: v.age[k], leader, era: eraOf(t) }, 64)}<div>
     <h2>${v.names[k]}</h2>
-    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu <button class="person-link" data-goto="${t.id}">${t.name}</button>${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${titleOf(t, male)}` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
+    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · ${shortName(t) === t.city ? 'de ' : 'tribu '}<button class="person-link" data-goto="${t.id}">${shortName(t)}</button>${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${titleOf(t, male)}` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
     </div></div>
     ${v.status[k] ? `<p class="sub">${cap(v.status[k])}.</p>` : ''}
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
@@ -444,15 +445,15 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (m.market >= 0.08) rows.push(['Son marché', `${m.market > 0.6 ? 'On vient de loin y acheter et y vendre' : m.market > 0.3 ? 'Animé' : 'Quelques étals devant la porte'}`]);
   rows.push(...wareRows(t, v));
   if (m.hired) rows.push(['Soldats payés', `${m.hired} étranger${m.hired > 1 ? 's' : ''}, ${m.coin >= 0 ? 'payés en pièces' : 'payés en argent'}`]);
-  const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
+  const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '', short = (id: number) => shortName(v.tribes[id]);
   if (r.bond === 'fief') {
     const tie = r.kin > 0.6 ? 'Il se sent encore de la famille' : r.kin > 0.3 ? 'La parenté s’éloigne' : 'Ce ne sont plus que des cousins éloignés';
     rows.push(['Son seigneur', `${r.lord}, qui tient ce village de la tribu ${nameOf(r.overlord)}${r.lineage > 1 ? `, ${r.lineage}e génération` : ''}. ${tie.replace('Il se sent', 'On se sent')} : ${pct(r.tribute)} du grain, et des guerriers quand on les appelle`]);
   } else if (r.bond === 'alliance') {
-    rows.push(['Alliée de', `${nameOf(r.overlord)}, qui l’a vaincue : pas de tribut, mais des soldats pour toutes ses guerres${r.franchise ? '. Ses gens y votent comme les autres' : ''}`]);
+    rows.push(['Alliée de', `${short(r.overlord)}, qui l’a vaincue : pas de tribut, mais des soldats pour toutes ses guerres${r.franchise ? '. Ses gens y votent comme les autres' : ''}`]);
   } else if (r.overlord >= 0) {
     const mood = r.strain > 0.6 ? 'Elle est prête à rompre' : r.strain > 0.35 ? 'Elle s’en plaint' : 'Elle lui est fidèle';
-    rows.push(['Sa suzeraine', `${nameOf(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : r.bond === 'province' ? `qui la fait gouverner par ${r.governor}` : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
+    rows.push(['Sa suzeraine', `${short(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : r.bond === 'province' ? `qui la fait gouverner par ${r.governor}` : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
   }
   const le = t.learning;
   if (le.school) rows.push(['Son école', `${le.pupils ? `${le.pupils} enfant${le.pupils > 1 ? 's' : ''} y apprennent à écrire`.replace(/^1 enfant y apprennent/, '1 enfant y apprend') : 'Personne n’y apprend en ce moment'}. ${le.readers} habitant${le.readers > 1 ? 's' : ''} sur ${t.population} ${le.readers > 1 ? 'savent' : 'sait'} lire`]);
@@ -493,9 +494,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (q.given.length) rows.push(['En otage ailleurs', listFr(q.given.map((h) => `${link(h)}, dans la tribu ${nameOf(h.at)}`))]);
   if (q.broken > 0.1) rows.push(['Sa parole', q.broken > 0.5 ? 'Plus personne ne s’y fie : elle a trahi ses alliés' : 'On s’en méfie un peu : elle n’a pas toujours tenu ses promesses']);
   if (r.unions.length) rows.push([r.unions.length > 1 ? 'Ses mariages' : 'Un mariage', listFr(r.unions.map((u) => `${u.names} (avec la tribu ${nameOf(u.id)})`))]);
-  if (r.vassals.length) rows.push([r.empire ? `Empire de ${r.empire}` : r.kingdom && g.rule === 'chef' ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(nameOf))}, qui ${r.vassals.every((k) => ['fief', 'alliance'].includes(v.tribes[k].realm.bond)) ? `lui ${r.vassals.length > 1 ? 'envoient' : 'envoie'} des guerriers` : `lui ${r.vassals.length > 1 ? 'versent' : 'verse'} un tribut`}${r.relays ? '. Des relais portent ses ordres' : ''}`]);
+  if (r.vassals.length) rows.push([r.empire ? `Empire de ${r.empire}` : r.kingdom && g.rule === 'chef' ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(short))}, qui ${r.vassals.every((k) => ['fief', 'alliance'].includes(v.tribes[k].realm.bond)) ? `lui ${r.vassals.length > 1 ? 'envoient' : 'envoie'} des guerriers` : `lui ${r.vassals.length > 1 ? 'versent' : 'verse'} un tribut`}${r.relays ? '. Des relais portent ses ordres' : ''}`]);
   const dukes = r.vassals.filter((k) => ['duché', 'comté'].includes(v.tribes[k].realm.rank));
-  if (dukes.length) rows.push(['Ses grands vassaux', `<ul class="laws">${dukes.map((k) => `<li>${rankTitle(v.tribes[k].realm.rank, nameOf(k))}${v.tribes[k].realm.vassals.length ? ` <span class="sub">(qui tient ${listFr(v.tribes[k].realm.vassals.map(nameOf))})</span>` : ''}</li>`).join('')}</ul>`]);
+  if (dukes.length) rows.push(['Ses grands vassaux', `<ul class="laws">${dukes.map((k) => `<li>${rankTitle(v.tribes[k].realm.rank, short(k))}${v.tribes[k].realm.vassals.length ? ` <span class="sub">(qui tient ${listFr(v.tribes[k].realm.vassals.map(short))})</span>` : ''}</li>`).join('')}</ul>`]);
   if (r.rank === 'royaume') rows.push(['La couronne', r.custom === 'aîné' ? 'Elle passe entière à un seul enfant' : 'Les enfants du roi se la partagent']);
   if (r.league) rows.push(['Sa ligue', `Ligue de ${r.league}, avec ${listFr(v.tribes.filter((o) => o.id !== id && o.population && o.realm.league === r.league).map((o) => o.name))}`]);
   const partners = v.tribes.filter((o) => o.id !== id && o.population && (t.sea.lanes.some(([k, u]) => k === o.id && u >= SEA_LANE) || o.sea.lanes.some(([k, u]) => k === id && u >= SEA_LANE)));
@@ -513,8 +514,8 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     const text = [say(false), say(true), cut ? `celui qui mène à la tribu ${to(cut)} est coupé` : '', site ? `on en bâtit un vers la tribu ${to(site)}, à ${pct(site.built)}` : ''].filter(Boolean).join(', ');
     rows.push([spans.length > 1 ? 'Ses ponts' : 'Son pont', text[0].toUpperCase() + text.slice(1)]);
   }
-  if (t.sea.mother >= 0) rows.push(['Sa cité mère', `${nameOf(t.sea.mother)}, d’où ses fondateurs ont apporté le feu`]);
-  if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses colonies' : 'Sa colonie', listFr(t.sea.colonies.map(nameOf))]);
+  if (t.sea.mother >= 0) rows.push(['Sa cité mère', `${short(t.sea.mother)}, d’où ses fondateurs ont apporté le feu`]);
+  if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses colonies' : 'Sa colonie', listFr(t.sea.colonies.map(short))]);
   // La haute mer (voir society/voyages.ts et exchange.ts).
   const vy = t.voyages, ex = t.exchange, pa = t.patrons, rf = t.reform;
   for (const e of v.voyages.filter((o) => o.tribe === id)) {
@@ -553,7 +554,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     .map((tie) => {
       const o = v.tribes[tie.id];
       return `<li>
-        <button class="tribe-link" data-tribe="${o.id}"><span class="mark" style="background:rgb(${o.color.join(',')})"></span>${o.name}</button>
+        <button class="tribe-link" data-tribe="${o.id}"><span class="mark" style="background:rgb(${o.color.join(',')})"></span>${shortName(o)}</button>
         <span class="status ${STATUS_TONE[tie.status]}">${tie.status === 'en guerre' ? icon('swords', 15) : tie.status === 'alliée' || tie.status === 'liguée' ? icon('handshake', 15) : ''}${tie.status}</span>
         ${tie.why ? `<p>${tie.why}.</p>` : ''}
       </li>`;
@@ -626,11 +627,14 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
         : ''
     }${history.length ? `<ol class="story">${history.map((e) => `<li><time>${dateLabel(e.tick)}</time>${escapeHtml(e.text)}</li>`).join('')}</ol>` : '<p class="sub">Rien de marquant pour l’instant.</p>'}`,
   };
+  // (Ce qui est écrit dans l'histoire l'a été avec les mots de son temps : on n'y touche pas.)
+  const nations = nationsOf(v.tribes);
+  for (const k of ['apercu', 'village', 'gens', 'monde'] as const) tabs[k] = nationWords(tabs[k], nations);
   const shown = t.population ? tab : 'histoire';
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>${elide(t.city || `Tribu ${t.name}`)}</h2>
-    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${modern(t) ? (t.realm.empire ? ' · un empire' : '') : t.realm.empire ? ' · un empire' : t.realm.kingdom ? (r.rank === 'royaume' ? ' · un royaume de seigneurs' : g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : r.rank && r.rank !== 'royaume' ? ` · ${r.rank === 'seigneurie' ? 'une' : 'un'} ${r.rank}` : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · ${rungOf(t.stature).name.replace(/^une? /, '')} de la tribu ${t.name}`) : t.village ? ` · ${rungOf(Math.max(1, t.stature)).name}` : ''}` : 'Disparue'}</p>
+    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${modern(t) ? (t.realm.empire ? ' · un empire' : '') : t.realm.empire ? ' · un empire' : t.realm.kingdom ? (r.rank === 'royaume' ? ' · un royaume de seigneurs' : g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : r.rank && r.rank !== 'royaume' ? ` · ${r.rank === 'seigneurie' ? 'une' : 'un'} ${r.rank}` : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · ${rungOf(t.stature).name.replace(/^une? /, '')}${shortName(t) === t.city ? `, autrefois la tribu ${t.name}` : ` de la tribu ${t.name}`}`) : t.village ? ` · ${rungOf(Math.max(1, t.stature)).name}` : ''}` : 'Disparue'}</p>
     ${
       t.population
         ? `<div class="acts">

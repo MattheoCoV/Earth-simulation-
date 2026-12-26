@@ -8,6 +8,7 @@ import { bodyColor } from '../render/civic';
 import { MONK_LOOK } from '../society/bondage';
 import type { Armies3D } from './armies3d';
 import { RED_HAIR, redHaired } from '../render/looks';
+import { greying, wearOf } from '../render/wear';
 
 /** Taille d'un adulte, en cases (comme sur la carte 2D). */
 export const PERSON_HEIGHT = 0.05;
@@ -84,6 +85,9 @@ export class People3D {
   private readonly skirt: Batch;
   private readonly head: Batch;
   private readonly hair: Batch;
+  private readonly hat: Batch;
+  /** Une robe jusqu'aux genoux, à étirer jusqu'aux chevilles. */
+  private readonly gown: Batch;
   private readonly arm: Batch;
   private readonly leg: Batch;
   private readonly flame: Batch;
@@ -114,11 +118,13 @@ export class People3D {
     this.skirt = part(new THREE.CylinderGeometry(0.118, 0.15, 0.17, 6).scale(1, 1, 0.7).translate(0, -0.06, 0));
     this.head = part(new THREE.IcosahedronGeometry(0.1, 1).translate(0, 0.47, 0));
     this.hair = part(new THREE.SphereGeometry(0.108, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.55).rotateX(-0.35).translate(0, 0.475, 0));
+    this.hat = part(new THREE.CylinderGeometry(0.1, 0.125, 0.07, 8).translate(0, 0.565, 0.015));
+    this.gown = part(new THREE.CylinderGeometry(0.115, 0.2, 0.24, 7).scale(1, 1, 0.8).translate(0, -0.1, 0));
     this.arm = part(new THREE.CylinderGeometry(0.042, 0.034, 0.36, 5).translate(0, -0.18, 0), capacity * 2);
     this.leg = part(new THREE.CylinderGeometry(0.058, 0.044, 0.46, 5).translate(0, -0.23, 0), capacity * 2);
     this.flame = new Batch(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 200);
     this.shade = shadows ? null : new Batch(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0a0c06, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), capacity);
-    this.batches = [this.torso, this.skirt, this.head, this.hair, this.arm, this.leg, this.flame];
+    this.batches = [this.torso, this.skirt, this.gown, this.head, this.hair, this.hat, this.arm, this.leg, this.flame];
     if (this.shade) {
       this.shade.mesh.renderOrder = 3;
       this.batches.push(this.shade);
@@ -167,7 +173,7 @@ export class People3D {
       if (Math.abs(dx) > range || Math.abs(y - f.cy) > range) continue;
       const id = v.id[k];
       const ground = Math.max(0.004, this.heights.at(x, y));
-      const tribe = v.tribes[v.tribe[k]];
+      const tribe = v.tribes[v.tribe[k]], rank = tribe.ageRank;
       const age = v.age[k];
       const size = PERSON_HEIGHT * (age < 16 ? 0.45 + 0.55 * (age / 16) : 1) * (v.sex[k] ? 1 : 0.95);
       if (dotAlpha > 0 && dots < this.capacity) {
@@ -287,31 +293,37 @@ export class People3D {
       if (roll) Hf.multiply(R.makeRotationX(roll));
 
       const skin = SKIN[Math.floor(hash(v.tribe[k] * 7 + 1, 2) * 3 + hash(id, 1) * 2.99) % SKIN.length];
-      const hair = age > 30 && hash(id, 4) < (age - 30) / 12 ? ([176, 172, 166] as const) : redHaired(id) ? RED_HAIR : HAIR[Math.floor(hash(id, 6) * HAIR.length)];
-      const dress = gear ? dressOf(gear, tribe.color) : null;
-      if (dress) this.skirt.add(Hf, ...dress.coat);
+      const hair = greying(id, age, rank) ? ([176, 172, 166] as const) : redHaired(id) ? RED_HAIR : HAIR[Math.floor(hash(id, 6) * HAIR.length)];
+      const dress = gear ? dressOf(gear, tribe.color) : null, mail = (gear & (Gear.Knight | Gear.Mail)) > 0;
+      const wear = dress || mail || v.bound[k] ? null : wearOf(id, rank, v.sex[k] === 0, age, !!v.clothes[k], tribe.color);
+      if (wear?.gown) this.gown.add(wear.gown === 2 ? M.copy(Hf).multiply(T.makeScale(1.05, 1.7, 1.05)) : Hf, ...wear.coat);
+      else if (wear) this.skirt.add(Hf, ...(wear.legs ?? wear.coat));
+      else if (dress) this.skirt.add(Hf, ...dress.coat);
       else if (v.bound[k] >= MONK_LOOK) this.skirt.add(Hf, tc[0] * 0.92, tc[1] * 0.92, tc[2] * 0.92);
       else this.skirt.add(Hf, 96 + tc[0] * 0.3, 70 + tc[1] * 0.3, 44 + tc[2] * 0.3);
       for (const side of [-1, 1]) {
         M.copy(Hf).multiply(T.makeTranslation(side * 0.07, 0, 0)).multiply(R.makeRotationX(side < 0 ? l1 : l2));
-        if (dress) this.leg.add(M, ...dress.legs);
-        else if (gear & (Gear.Knight | Gear.Mail)) this.leg.add(M, 142, 144, 150);
+        if (wear?.legs) this.leg.add(M, ...wear.legs);
+        else if (dress) this.leg.add(M, ...dress.legs);
+        else if (mail) this.leg.add(M, 142, 144, 150);
         else this.leg.add(M, skin[0], skin[1], skin[2]);
       }
       X.copy(Hf).multiply(R.makeRotationX(lean));
-      const mail = (gear & (Gear.Knight | Gear.Mail)) > 0;
-      if (dress) this.torso.add(X, ...dress.coat);
+      if (wear) this.torso.add(X, ...wear.coat);
+      else if (dress) this.torso.add(X, ...dress.coat);
       else if (mail || v.bound[k] >= MONK_LOOK) this.torso.add(X, tc[0], tc[1], tc[2]);
       else if (v.clothes[k]) this.torso.add(X, 150 + 30 * hash(id, 7), 112 + 20 * hash(id, 8), 76);
       else this.torso.add(X, skin[0], skin[1], skin[2]);
       if (gear && pose !== 'lie') this.arms?.kit(X, gear, tc, fighting ? work : null, f.time, id);
       this.head.add(X, skin[0], skin[1], skin[2]);
       if (!(gear & Gear.Knight)) this.hair.add(X, hair[0], hair[1], hair[2]);
+      if (wear?.hat) this.hat.add(X, ...wear.hat);
       for (const side of [-1, 1]) {
         // Une torche se tient levée.
         const a = side > 0 && v.torch[k] ? -1.9 : side < 0 ? a1 : a2;
         M.copy(X).multiply(T.makeTranslation(side * 0.175, 0.33, 0)).multiply(R.makeRotationX(a));
-        if (dress) this.arm.add(M, ...dress.coat);
+        if (wear?.sleeves) this.arm.add(M, ...wear.sleeves);
+        else if (dress) this.arm.add(M, ...dress.coat);
         else if (mail) this.arm.add(M, 150, 152, 158);
         else this.arm.add(M, skin[0], skin[1], skin[2]);
         if (side > 0 && v.torch[k]) {

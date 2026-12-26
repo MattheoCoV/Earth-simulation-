@@ -1,4 +1,4 @@
-import type { People, Tribe } from '../agents/people';
+import type { People, Tribe, TribeView } from '../agents/people';
 import { openTown } from '../modern/state';
 import type { Chronicle } from './chronicle';
 
@@ -40,12 +40,23 @@ export function nationWords(text: string, nations: ReadonlyMap<string, string>):
     const out = said.length > 1 ? `${said.slice(0, -1).join(', ')} et ${said[said.length - 1]}` : said[0];
     return c === 'C' ? out.charAt(0).toUpperCase() + out.slice(1) : out;
   });
+  swap('(?<![\\p{L}])([Dd])ans la tribu ', (city, lead) => `${lead === 'D' ? 'À' : 'à'} ${city}`);
   // Un camp, un village : on n'en est plus là.
   swap("(?<![\\p{L}])([Dd]u|[Aa]u|[Ll]e) (?:camp|village) de la tribu ", (city, lead) => (/^[Ll]e/.test(lead) ? city : `${/^\p{Lu}/u.test(lead) ? (/^D/.test(lead) ? 'De' : 'À') : /^d/.test(lead) ? 'de' : 'à'} ${city}`));
   swap('(?<![\\p{L}])([Ll]a) tribu ', (city) => city);
   swap('(\\()', (city) => `(${city}`);
   return text;
 }
+
+/** Les mêmes noms à l'écran : la fiche d'une ville, le bandeau d'une bataille. */
+export function nationsOf(tribes: readonly TribeView[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const t of tribes) if (t.population > 0 && t.city && t.modern.open && t.ageRank >= 12 && !tribes.some((o) => o !== t && o.city === t.city && o.population > t.population)) out.set(t.name, t.city);
+  return out;
+}
+/** Le nom court d'un peuple : sa ville, si c'est un pays. */
+export const shortName = (t: { name: string; city?: string; population: number; ageRank?: number; modern?: { open: boolean } } | undefined): string =>
+  !t ? '' : t.population > 0 && t.city && t.modern?.open && (t.ageRank ?? 0) >= 12 ? t.city : t.name;
 
 /** Ce que la chronique écrit vraiment. */
 export function retell(chronicle: Chronicle, text: string): string {

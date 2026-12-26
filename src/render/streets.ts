@@ -3,7 +3,7 @@ import { localHour } from '../climate/sun';
 import { hash } from '../core/hash';
 import { Gear } from '../society/war';
 import type { Waterways } from '../world/waterways';
-import { FLAT, villagePlan } from './village';
+import { FLAT, SQUARE, hasSquare, villagePlan } from './village';
 
 /**
  * Où l'on voit les gens d'une ville.
@@ -45,6 +45,17 @@ const smooth = (a: number, b: number, v: number) => {
   const k = Math.max(0, Math.min(1, (v - a) / (b - a)));
   return k * k * (3 - 2 * k);
 };
+
+/** On s'assoit au bord de la fontaine, on ne marche pas dedans. */
+function roundPool(m: { x: Float32Array; y: Float32Array }, k: number, t: TribeView, W: number): void {
+  let dx = m.x[k] - t.campX;
+  dx -= Math.round(dx / W) * W;
+  const dy = m.y[k] - t.campY, r = Math.hypot(dx, dy), edge = SQUARE * 0.96;
+  if (r >= edge) return;
+  const a = r > 1e-4 ? Math.atan2(dy, dx) : k;
+  m.x[k] += Math.cos(a) * edge - dx;
+  m.y[k] += Math.sin(a) * edge - dy;
+}
 
 export class Streets {
   /** Par habitant : son écart au centre maintenant, et celui vers lequel il marche. */
@@ -128,13 +139,17 @@ export class Streets {
       if (fresh) this.ox.set(this.tx), this.oy.set(this.ty);
     }
     if (this.moved !== m.vx) (this.moved = m.vx), (this.still = [m.vx.slice(), m.vy.slice()]);
+    const pool = v.tribes.map(hasSquare);
     const g = 1 - Math.exp(-dt / 900), pace = dt > 0 ? 1000 / dt : 0, [vx, vy] = this.still;
     for (let k = 0; k < v.id.length; k++) {
       const i = v.id[k];
       let { [i]: ox } = this.ox, { [i]: oy } = this.oy;
       const gx = this.tx[i] - ox, gy = this.ty[i] - oy;
       v.gear[k] &= ~Gear.Indoors;
-      if (!ox && !oy && !gx && !gy) continue;
+      if (!ox && !oy && !gx && !gy) {
+        if (pool[v.tribe[k]]) roundPool(m, k, v.tribes[v.tribe[k]], W);
+        continue;
+      }
       // Un pas tranquille, jamais une glissade à travers la ville.
       const far = Math.hypot(gx, gy), go = far < 0.004 ? 1 : g;
       this.ox[i] = ox += gx * go;
@@ -146,6 +161,7 @@ export class Streets {
       if (w <= 0) continue;
       m.x[k] += ox * w;
       m.y[k] += oy * w;
+      if (pool[v.tribe[k]]) roundPool(m, k, t, W);
       m.vx[k] = vx[k] + gx * go * w * pace * 0.4;
       m.vy[k] = vy[k] + gy * go * w * pace * 0.4;
       if (this.home[i] && w > 0.5 && far < 0.05 && i !== selected) v.gear[k] |= Gear.Indoors;

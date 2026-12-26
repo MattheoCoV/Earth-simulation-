@@ -1,3 +1,4 @@
+import { shortName } from '../events/nations';
 import { said } from '../modern/words';
 import { rungOf } from '../society/stature';
 import type { ChronicleEvent } from '../events/chronicle';
@@ -104,7 +105,7 @@ export class Director {
         if (from.length) {
           const k = from[Math.floor(random() * from.length)], age = Math.floor(v.age[k]);
           const lead = v.leaders[t.id] === v.id[k];
-          return { kind, cx: v.x[k], cy: v.y[k], scale: 0.42, tribe: t.id, follow: v.id[k], title: `${v.names[k]}, ${age < 1 ? 'quelques mois' : `${age} an${age > 1 ? 's' : ''}`}`, line: `${said(ACTION_LABELS[v.action[k] as Action], t.modern.open && t.ageRank >= 11).replace(/^./, (c) => c.toUpperCase())}. ${lead ? 'Mène la' : 'De la'} tribu ${t.name}.`, slow: true, ms: 8000 };
+          return { kind, cx: v.x[k], cy: v.y[k], scale: 0.42, tribe: t.id, follow: v.id[k], title: `${v.names[k]}, ${age < 1 ? 'quelques mois' : `${age} an${age > 1 ? 's' : ''}`}`, line: `${said(ACTION_LABELS[v.action[k] as Action], t.modern.open && t.ageRank >= 11).replace(/^./, (c) => c.toUpperCase())}. ${shortName(t) === t.city ? `${lead ? 'Gouverne' : 'Vit à'} ${t.city}` : `${lead ? 'Mène la' : 'De la'} tribu ${t.name}`}.`, slow: true, ms: 8000 };
         }
       }
       return { kind: 'lieu', cx: t.campX, cy: t.campY, scale: 0.8, tribe: t.id, follow: -1, title: t.city || `Tribu ${t.name}`, line: `${t.population} personnes, ${t.village || t.city ? rungOf(Math.max(1, t.stature)).name : 'un camp'}. ${t.age}.`, slow: true, ms: 8000 };

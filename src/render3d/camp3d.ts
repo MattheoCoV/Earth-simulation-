@@ -18,7 +18,7 @@ import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
-import { GRANARY, SQUARE, STATUES, HALL, WELL, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
+import { GRANARY, SQUARE, STATUES, HALL, WELL, granaryLook, hallLook, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
 import { sizeOfMonument, STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
@@ -420,12 +420,14 @@ export class Camp3D {
           puff(hx + age * 0.05, heights.at(hx, hy) + big * (1 + age * 1.6), hy, 0.02 + 0.05 * age, 0.34 * (1 - age) * Math.min(1, age * 6), 0.75);
         }
       });
-      if (t.food > 0.05 && t.dries) place(this.rack, x + RACK[0], y + RACK[1], 0.05, 0.05, 0.05, 0.4);
-      else if (t.food > 0.05) {
+      // (Une ville moderne ne laisse plus sa viande ni son grain dehors, à côté du feu.)
+      const outside = !hasSquare(t);
+      if (outside && t.food > 0.05 && t.dries) place(this.rack, x + RACK[0], y + RACK[1], 0.05, 0.05, 0.05, 0.4);
+      else if (outside && t.food > 0.05) {
         const w = Math.min(0.05, 0.02 + 0.03 * (t.food / Math.max(1, t.population)));
         place(this.pile, x + PILE[0], y + PILE[1], w, w, w, 1);
       }
-      if (t.grain > 0.05) {
+      if (outside && t.grain > 0.05) {
         const n = Math.max(1, Math.min(6, Math.round((t.grain / Math.max(1, t.population)) * 6)));
         for (let b = 0; b < n; b++) place(this.basket, x + BASKETS[0] + (b % 3) * 0.021, y + BASKETS[1] + Math.floor(b / 3) * 0.02, 0.018, 0.018, 0.018, b);
       }
@@ -437,16 +439,16 @@ export class Camp3D {
       for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) build('statue', x + bx, y + by, 0.045, -0.3);
       for (const w of wallParts(t, plan)) build(w.kind, x + w.x, y + w.y, w.size, w.rot);
       if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
-      if (t.granary >= 0.7) build(t.better.barn ? 'grange' : 'grenier', x + GRANARY[0], y + GRANARY[1], t.better.barn ? 0.125 : 0.1, -0.5);
+      if (t.granary >= 0.7) build(granaryLook(t)[0], x + GRANARY[0], y + GRANARY[1], granaryLook(t)[2], -0.5, 1, 1, outside ? colors : tiles);
       else if (t.granary > 0.02) place(this.frameWork, x + GRANARY[0], y + GRANARY[1], 0.1, 0.1, 0.1, -0.5);
       if (t.polity.laws.length) place(this.stele, x + STELE[0], y + STELE[1], STELE_HEIGHT, STELE_HEIGHT, STELE_HEIGHT, -0.35);
       if (t.hall > 0.02) {
-        const temple = t.hallKind === 'temple';
-        if (t.hall >= 0.7) build(temple ? 'temple' : t.better.manor ? 'logis' : 'palais', x + HALL[0], y + HALL[1], temple ? 0.16 : 0.17, -0.7, 1, 1, t.tiles > 0.2 ? tiles : colors);
+        const [kind, , wide] = hallLook(t);
+        if (t.hall >= 0.7) build(kind, x + HALL[0], y + HALL[1], wide, -0.7, 1, 1, t.tiles > 0.2 || !outside ? tiles : colors);
         else place(this.frameWork, x + HALL[0], y + HALL[1], 0.16, 0.16, 0.16, -0.7);
       }
-      // Les bêtes gardées paissent au sud-ouest du camp.
-      for (let b = 0; b < Math.min(12, Math.round(t.herd)); b++) {
+      // Les bêtes gardées paissent au sud-ouest du camp (une ville moderne les laisse aux fermes).
+      for (let b = 0; outside && b < Math.min(12, Math.round(t.herd)); b++) {
         const drift = Math.sin(time / 4000 + hash(t.id * 97 + b, 2) * 6) * 0.015;
         const bx = -0.2 + hash(t.id * 97 + b, 0) * 0.17 + drift, by = 0.2 + hash(t.id * 97 + b, 1) * 0.1;
         const grazing = Math.sin(time / 2600 + b * 1.7) > 0;

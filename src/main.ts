@@ -11,6 +11,7 @@ import { drawScars, drawWarSky } from './render/modern-war';
 import { drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke } from './render/modern-map';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
+import { shortName } from './events/nations';
 import { Sharpness } from './render/sharpness';
 import { Streets } from './render/streets';
 import { WeatherLayer, showerAt } from './render/weather';
@@ -913,7 +914,7 @@ function renderTribes() {
     }
     b.className = t.population ? '' : 'gone';
     b.style.order = String(rank.get(t.id));
-    b.title = t.population ? t.city ? `Aller voir ${t.city}, de la tribu ${t.name}` : `Aller voir la tribu ${t.name}` : `La tribu ${t.name} a disparu`;
+    b.title = t.population ? t.city ? `Aller voir ${t.city}${shortName(t) === t.city ? '' : `, de la tribu ${t.name}`}` : `Aller voir la tribu ${t.name}` : `La tribu ${t.name} a disparu`;
   });
   tribesEl.classList.toggle('many', latest.people.tribes.length > 6);
   while (tribesEl.children.length > latest.people.tribes.length) tribesEl.lastElementChild!.remove();
@@ -1563,7 +1564,7 @@ function filmBattle(v: Snapshot) {
   const b = v.people.battles.find((x) => x.id === v.battle);
   if (!b) return;
   filmed = v.battle;
-  const name = (t: number) => v.people.tribes[t].name;
+  const name = (t: number) => shortName(v.people.tribes[t]);
   director.cut({ kind: 'événement', cx: b.x, cy: b.y, scale: 0.7, tribe: b.a, follow: -1, title: `${name(b.a)} contre ${name(b.b)}`, line: `${b.men[0]} contre ${b.men[1]}${b.kind === 'mer' ? ' navires' : ' combattants'}.`, slow: true, ms: 22000 }, performance.now());
   send({ type: 'watchBattle', watch: true });
 }
@@ -1661,7 +1662,7 @@ function updateControls() {
       : `${Math.round(latest.measuredTps / 24) || '…'} jours/s`;
   const council = latest.deliberating.length ? latest.people.tribes[latest.deliberating[0]] : undefined;
   infoEl.title = `Monde n°${latest.seed}`;
-  infoEl.textContent = `${latest.people.id.length.toLocaleString('fr-FR')} habitants · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : latest.battle >= 0 ? 'le temps ralentit pour une bataille' : rate}${latest.chill > 1.5 ? ' · âge de glace' : ''}`;
+  infoEl.textContent = `${latest.people.id.length.toLocaleString('fr-FR')} habitants · ${council ? `le conseil de ${shortName(council) === council.name ? `la tribu ${council.name}` : shortName(council)} délibère…` : latest.paused ? 'en pause' : latest.battle >= 0 ? 'le temps ralentit pour une bataille' : rate}${latest.chill > 1.5 ? ' · âge de glace' : ''}`;
 }
 
 const sharpness = new Sharpness();

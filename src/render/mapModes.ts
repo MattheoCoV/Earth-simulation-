@@ -1,3 +1,4 @@
+import { shortName } from '../events/nations';
 import { SEAMS, STUFF } from '../modern/stuff';
 import type { TribeView } from '../agents/people';
 import { elide } from '../core/french';
@@ -132,7 +133,7 @@ export function crowns(tribes: TribeView[]): { top: TribeView; size: number; gre
 
 /** « Empire de Brolgat », « Royaume de Nou », ou simplement le nom de la tribu. */
 export const realmTitle = (t: TribeView) =>
-  elide(t.realm?.empire ? `Empire de ${t.realm.empire}` : t.realm?.kingdom ? (t.polity.rule === 'chef' ? `Royaume de ${t.name}` : `République de ${t.city || t.name}`) : rankTitle(t.realm?.rank ?? '', t.name));
+  elide(t.realm?.empire ? `Empire de ${t.realm.empire}` : t.realm?.kingdom ? (t.polity.rule === 'chef' ? `Royaume de ${shortName(t)}` : `République de ${t.city || t.name}`) : rankTitle(t.realm?.rank ?? '', shortName(t)));
 
 /** Plus on trouve de belles choses à son marché, plus une tribu est claire. */
 export const comfortColor = (comfort: number): Rgb => {
@@ -164,27 +165,27 @@ export function landColors(mode: MapMode, tribes: TribeView[], focus: number, ag
 
 /** Ce qu'on écrit à côté d'une tribu, selon la carte. */
 export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t: TribeView) => string {
-  if (mode === 'territoires') return (t) => `${t.name} · ${t.land} case${t.land > 1 ? 's' : ''}`;
-  if (mode === 'ages') return (t) => `${t.name} · ${t.age}`;
-  if (mode === 'religions') return (t) => `${t.name} · ${t.faiths[0]?.share >= FAITHFUL ? elide(faithWords(t.faiths[0])) : 'ses esprits'}`;
-  if (mode === 'monnaies') return (t) => `${t.name} · ${t.money.coin >= 0 ? MARKS[t.money.mark].name.replace('la pièce ', '') : t.money.weighed ? 'argent pesé' : 'troc'}`;
+  if (mode === 'territoires') return (t) => `${shortName(t)} · ${t.land} case${t.land > 1 ? 's' : ''}`;
+  if (mode === 'ages') return (t) => `${shortName(t)} · ${t.age}`;
+  if (mode === 'religions') return (t) => `${shortName(t)} · ${t.faiths[0]?.share >= FAITHFUL ? elide(faithWords(t.faiths[0])) : 'ses esprits'}`;
+  if (mode === 'monnaies') return (t) => `${shortName(t)} · ${t.money.coin >= 0 ? MARKS[t.money.mark].name.replace('la pièce ', '') : t.money.weighed ? 'argent pesé' : 'troc'}`;
   if (mode === 'produits')
     return (t) => {
       const own = specialty(t, tribes);
-      return own ? `${t.name} · ${own}` : t.name;
+      return own ? `${shortName(t)} · ${own}` : shortName(t);
     };
   if (mode === 'ressources')
     return (t) => {
       const has = [...t.stock.lodes.map((o) => ORE_NAMES[o]), ...SEAMS.filter((s) => (t.modern.made[s] ?? 0) > 0).map((s) => STUFF[s].the.replace(/^(le |la |l’)/, ''))];
-      return has.length ? `${t.name} · ${has.join(', ')}` : t.name;
+      return has.length ? `${shortName(t)} · ${has.join(', ')}` : shortName(t);
     };
   if (mode === 'royaumes') return realmTitle;
   if (mode === 'diplomatie') {
     if (focus < 0) return realmTitle;
     const seen = new Map((tribes[focus]?.ties ?? []).map((t) => [t.id, t.status] as const));
-    return (t) => (t.id === focus || !seen.has(t.id) ? t.name : `${t.name} · ${seen.get(t.id)}`);
+    return (t) => (t.id === focus || !seen.has(t.id) ? shortName(t) : `${shortName(t)} · ${seen.get(t.id)}`);
   }
-  return (t) => `${t.name} · ${t.population}`;
+  return (t) => `${shortName(t)} · ${t.population}`;
 }
 
 export interface TiePair {

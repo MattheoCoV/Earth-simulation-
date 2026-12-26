@@ -11,6 +11,9 @@ import { A, B, C, D, F, G, H, K, L, M, N, O, P, S, T, W, X, Y, E, type Shape } f
  */
 export type ModernHome = 'rangee' | 'immeuble' | 'residence';
 export const MODERN_HOMES: ModernHome[] = ['rangee', 'immeuble', 'residence'];
+/** Au cœur de la ville : là où l'on commande, et là où l'on garde le grain (voir hallKind et granaryKind dans village.ts). */
+export type ModernHeart = 'mairie' | 'cooperative';
+export const MODERN_HEARTS: ModernHeart[] = ['mairie', 'cooperative'];
 
 /** Où sortent les fumées et les flammes : [x, hauteur, z, force]. Rempli en dessinant (voir stacksOf). */
 export type Vent = [number, number, number, number];
@@ -681,6 +684,39 @@ export const HOME_SHAPES: Record<ModernHome, (m: Manner) => Shape> = {
   },
 };
 
+export const HEART_SHAPES: Record<ModernHeart, (m: Manner) => Shape> = {
+  // Un perron, un balcon pour les jours de fête, une horloge que tout le monde regarde.
+  mairie: (m) => {
+    const s = yard(S(), 1.7, 1.25);
+    manor(s, m, -0.52, -0.08, 0.5, 0.46, 0.56, 2);
+    manor(s, m, 0.52, -0.08, 0.5, 0.46, 0.56, 2);
+    const y = manor(s, m, 0, -0.06, 0.56, 0.68, 0.66, 3);
+    m.pride(s, 0, y - 0.06, -0.06, 0.2);
+    for (let k = 0; k < 3; k++) s.box(0, 0, 0.44 - k * 0.05, 0.44, 0.03 * (k + 1), 0.06, O, Mat.Plain);
+    m.gate(s, 0, 0.28, 0.16, 0.3);
+    s.box(0, 0.38, 0.33, 0.46, 0.03, 0.14, O, Mat.Plain).box(0, 0.47, 0.395, 0.46, 0.015, 0.015, D, Mat.Plain);
+    for (const x of [-0.22, -0.11, 0, 0.11, 0.22]) s.pole([x, 0.4, 0.395], [x, 0.48, 0.395], 0.007, D);
+    s.banner(-0.36, 0.5, 0.24, 0.42, 0.18, 0.14).banner(0.36, 0.5, 0.24, 0.42, 0.18, 0.14);
+    for (const x of [-0.7, 0.7]) lamp(tree(s, x, 0.42, 0.85), x * 0.6, 0.52);
+    return s;
+  },
+  // Le grain ne craint plus les rats : quatre tours de béton, un élévateur, et un camion qui attend dessous.
+  cooperative: (m) => {
+    const s = yard(S(), 1.5, 1.2, A, Mat.Slab);
+    for (const [k, [x, z]] of ([[-0.42, -0.24], [-0.06, -0.24], [-0.42, 0.12], [-0.06, 0.12]] as const).entries()) {
+      tank(s, x, z, 0.175, 1.02 + 0.02 * (k % 2), k % 2 ? H : O);
+      for (const h of [0.3, 0.62, 0.92]) s.ringBand(x, h, z, 0.178, 0.02, 14);
+    }
+    // La tour de l'élévateur, et la passerelle qui verse le grain d'un silo à l'autre.
+    s.box(0.26, 0, -0.06, 0.24, 1.36, 0.26, N, Mat.Slab).gable(0.26, 1.36, -0.06, 0.28, 0.3, 0.1, M, Mat.Sheet);
+    s.box(-0.14, 1.12, -0.06, 0.62, 0.07, 0.1, M, Mat.Sheet);
+    for (const h of [0.35, 0.65, 0.95]) s.box(0.26, h, 0.075, 0.09, 0.1, 0.01, X, Mat.Curtain);
+    barn(s, m, 0.56, -0.16, 0.32, 0.26, 0.6, 0.1);
+    rod(s, [0.3, 0.7, 0.07], [0.42, 0.24, 0.36], 0.022, M);
+    return car(s, 0.42, 0.42, F, true);
+  },
+};
+
 const known = new Map<string, Vent[]>();
 /** Une maison moderne prend la place d'une ancienne (voir FOOTPRINT dans village.ts) : on garde sa hauteur, on resserre sa façade. */
 const TIGHT: Record<ModernHome, number> = { rangee: 0.76, immeuble: 0.98, residence: 0.88 };
@@ -691,10 +727,11 @@ function squeeze(s: Shape, kind: ModernHome): Shape {
 }
 /** Une largeur de bâtiment dans modern/edifices.ts en fait à peu près 1,9 sur le terrain, cour comprise. */
 const FIT = 0.9;
-export function modernShape(t: Tradition, kind: EdificeId | ModernHome): Shape {
+export function modernShape(t: Tradition, kind: EdificeId | ModernHome | ModernHeart): Shape {
   vents = [];
   const m = MANNERS[t];
   if (kind in HOME_SHAPES) return squeeze(HOME_SHAPES[kind as ModernHome](m), kind as ModernHome);
+  if (kind in HEART_SHAPES) return HEART_SHAPES[kind as ModernHeart](m);
   // Les plus grandes cours dépassent un peu de leur carré : on les ramène à la taille d'une image.
   const s = EDIFICE_SHAPES[kind as EdificeId](m).move(0, 0, 0, FIT);
   known.set(`${t}/${kind}`, vents.map(([x, h, z, k]) => [x * FIT, h * FIT, z * FIT, k]));
@@ -706,4 +743,4 @@ export function ventsOf(t: Tradition, kind: EdificeId): Vent[] {
   if (!known.has(key)) modernShape(t, kind);
   return known.get(key)!;
 }
-export const isModern = (kind: string): kind is EdificeId | ModernHome => kind in EDIFICE_SHAPES || kind in HOME_SHAPES;
+export const isModern = (kind: string): kind is EdificeId | ModernHome | ModernHeart => kind in EDIFICE_SHAPES || kind in HOME_SHAPES || kind in HEART_SHAPES;

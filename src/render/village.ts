@@ -25,6 +25,12 @@ export const HALL: [number, number] = [0.24, -0.07];
 /** Une ville moderne n'a plus de feu au milieu : une place pavée, et l'eau courante qu'on laisse couler pour le plaisir. */
 export const hasSquare = (t: TribeView) => t.modern.open && t.ageRank >= 11 && t.village;
 export const SQUARE = 0.062;
+/** Où l'on commande, et sa taille à plat puis en relief. Un temple reste un temple ; un palais devient un hôtel de ville. */
+export const hallLook = (t: TribeView): [Kind, number, number] =>
+  t.hallKind === 'temple' ? ['temple', 0.15, 0.16] : t.modern.open && t.ageRank >= 12 ? ['mairie', 0.125, 0.135] : [t.better.manor ? 'logis' : 'palais', 0.15, 0.17];
+/** Où l'on garde le grain. Depuis les tracteurs et les camions, des silos. */
+export const granaryLook = (t: TribeView): [Kind, number, number] =>
+  t.modern.open && t.ageRank >= 13 ? ['cooperative', 0.105, 0.112] : t.better.barn ? ['grange', 0.12, 0.125] : ['grenier', 0.092, 0.1];
 
 export interface Home {
   x: number;
