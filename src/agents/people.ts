@@ -23,7 +23,7 @@ import { TICKS_PER_DAY, TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { type Choice, type DecideContext, decide } from '../mind/decide';
 import { describeTraits, rollTrait } from '../mind/personality';
-import { KNOWS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
+import { KNOWS, QUARTERS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
 import { updateFamilies } from '../society/family';
 import { type Culture, dailyCulture, firstCulture } from '../society/culture';
 import { dailyDisease, feverRisk } from '../society/disease';
@@ -840,13 +840,16 @@ export class People {
   refreshMembers(): void {
     this.members = this.tribes.map(() => []);
     this.hungry = this.tribes.map(() => []);
-    for (let i = this.firstAlive; i < this.count; i++) {
-      if (!this.alive[i]) {
-        // Les plus anciens sont morts depuis longtemps : inutile de les relire à chaque heure.
-        if (i === this.firstAlive) this.firstAlive++;
-        continue;
-      }
-      const t = this.tribe[i];
+    // On ne relit que ceux qui vivaient à l'heure d'avant, et ceux qui sont nés depuis : les morts d'hier ne coûtent plus rien.
+    const l = livingOf(this), { ids } = l;
+    let n = 0;
+    for (let k = 0; k < l.n; k++) if (this.alive[ids[k]]) ids[n++] = ids[k];
+    for (let i = l.next; i < this.count; i++) if (this.alive[i]) ids[n++] = i;
+    l.n = n;
+    l.next = this.count;
+    if (n) this.firstAlive = ids[0];
+    for (let k = 0; k < n; k++) {
+      const i = ids[k], t = this.tribe[i];
       this.members[t].push(i);
       if (this.hunger[i] > HUNGRY) this.hungry[t].push(i);
     }
@@ -1182,6 +1185,24 @@ function quietAtHome(p: People, i: number, t: Tribe, W: number): boolean {
   return !isApart(t, i) && !(t.outlaws.length && isOutlaw(t, i)) && !(t.hunting && inHunt(t, i)) && !p.homeward.has(i);
 }
 
+/** Les vivants, dans l'ordre de leur naissance, au début de l'heure ; `next` : le premier né depuis. Ne se garde pas avec la planète. */
+interface Living {
+  ids: Int32Array;
+  n: number;
+  next: number;
+}
+const livings = new WeakMap<People, Living>();
+function livingOf(p: People): Living {
+  let l = livings.get(p);
+  if (!l) livings.set(p, (l = { ids: new Int32Array(p.capacity), n: 0, next: 0 }));
+  if (l.ids.length < p.capacity) {
+    const more = new Int32Array(p.capacity);
+    more.set(l.ids);
+    l.ids = more;
+  }
+  return l;
+}
+
 /** Une heure de vie pour tous les habitants. */
 export function updatePeople(
   people: People,
@@ -1212,17 +1233,24 @@ export function updatePeople(
   for (const m of people.members) folk += m.length;
   const stride = strideFor(people, folk);
   const calls = !people.closeUp && folk >= CROWD ? morningCalls(people, world, climate, tick, W, attacked) : null;
-  for (let i = people.firstAlive; i < people.count; i++) {
+  const alight = fire.active.length > 0, living = livingOf(people);
+  // Ceux qui vivaient en début d'heure, puis ceux qui naissent pendant qu'on fait le tour.
+  for (let at = 0; ; at++) {
+    const i = at < living.n ? living.ids[at] : living.next + at - living.n;
+    if (i >= people.count) break;
     if (!people.alive[i]) continue;
     const tribe = people.tribes[people.tribe[i]];
     // Quand le monde est très peuplé, chacun vit plusieurs heures d'un coup, chacun son tour (sauf près d'un incendie).
     let wholeDay = false;
-    if (stride > 1 && !(fire.active.length && fire.maybeNear(people.x[i], people.y[i]))) {
+    // (Une ville moderne sait vivre à côté de braises froides : elle ne s'arrête que devant de vraies flammes.)
+    if (stride > 1) {
       const call = calls ? calls[tribe.id] : HOURLY;
       const turn = (i + tick) % stride === 0, wakes = i % (LAST_UP - FIRST_UP) === call;
-      if (!turn && !wakes) continue;
-      wholeDay = call !== HOURLY && quietAtHome(people, i, tribe, W);
-      if (wholeDay ? !wakes : !turn) continue;
+      if (!(alight && fire.maybeNear(people.x[i], people.y[i], bygone(tribe)))) {
+        if (!turn && !wakes) continue;
+        wholeDay = call !== HOURLY && quietAtHome(people, i, tribe, W);
+        if (wholeDay ? !wakes : !turn) continue;
+      }
     }
     const hours = Math.max(1, Math.min(wholeDay ? TICKS_PER_DAY : stride, tick - people.livedAt[i]));
     people.livedAt[i] = tick;
@@ -1888,6 +1916,8 @@ function shareKnowledge(people: People, rng: Rng, tribeId: number) {
   // Dans une grande ville, deux fois moins de conteurs, que l'on écoute deux fois mieux : le même savoir passe, en moitié moins de calcul.
   const big = n > 8 * CIRCLE ? 2 : 1;
   const told = big * eloquence(tribe) * (tribeHas(tribe, 'ochre') ? 1.4 : 1); // les peintures aident à raconter
+  // À l'époque des écoles, une conversation ne porte que sur quelques sujets ; ils en ressortent d'autant mieux sus.
+  const quarter = bygone(tribe);
   for (const i of members) {
     if (!people.alive[i] || !rng.chance((people.sociability[i] * 0.5) / big)) continue;
     // Autour d'un feu on n'est qu'une quarantaine : dans un grand village, chaque conteur a son cercle.
@@ -1896,7 +1926,7 @@ function shareKnowledge(people: People, rng: Rng, tribeId: number) {
       const j = members[(start + k) % n];
       if (j === i || !people.alive[j]) continue;
       if (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR) continue;
-      tellStories(people, i, j, told);
+      tellStories(people, i, j, told, quarter ? rng.int(QUARTERS) : -1);
       if (people.foodValue[i] > people.foodValue[j] * 1.2 && people.foodDay[i] >= people.foodDay[j] - 10) {
         people.foodX[j] = people.foodX[i];
         people.foodY[j] = people.foodY[i];

@@ -108,18 +108,41 @@ export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: numb
   };
   const near = out.map(({ folk, at, mine }, a) => {
     const busy = new Set([...mine].filter((c) => crossed(c, tribes[a].id)));
-    return busy.size ? folk.filter((_, n) => busy.has(at[n])) : [];
+    const some = { folk: [] as number[], at: [] as number[], cells: new Map<number, number[]>() };
+    if (busy.size)
+      for (let n = 0; n < folk.length; n++) {
+        if (!busy.has(at[n])) continue;
+        some.folk.push(folk[n]);
+        some.at.push(at[n]);
+        const same = some.cells.get(at[n]);
+        if (same) same.push(folk[n]);
+        else some.cells.set(at[n], [folk[n]]);
+      }
+    return some;
   });
+  /** Ceux de l'autre tribu qui sont dans ce carreau ou juste à côté, dans l'ordre où on les a comptés. */
+  const around = (there: Map<number, number[]>, c: number): number[] => {
+    const out: number[] = [];
+    for (let dx = -65536; dx <= 65536; dx += 65536)
+      for (let dy = -1; dy <= 1; dy++) {
+        const some = there.get(c + dx + dy);
+        if (some) out.push(...some);
+      }
+    return out.sort((a, b) => a - b);
+  };
   for (let a = 0; a < tribes.length; a++) {
-    if (!near[a].length) continue;
+    if (!near[a].folk.length) continue;
     for (let b = a + 1; b < tribes.length; b++) {
-      if (!near[b].length) continue;
+      if (!near[b].folk.length) continue;
       const A = tribes[a], B = tribes[b];
       if (dist(A.campX, A.campY, B.campX, B.campY, W) > 9) continue;
       let meetings = 0;
-      for (const i of near[a]) {
-        if (meetings >= 4) break;
-        for (const j of near[b]) {
+      const facing = new Map<number, number[]>();
+      for (let n = 0; n < near[a].folk.length && meetings < 4; n++) {
+        const i = near[a].folk[n], c = near[a].at[n];
+        let others = facing.get(c);
+        if (!others) facing.set(c, (others = around(near[b].cells, c)));
+        for (const j of others) {
           // On se voit de loin dans la plaine (une case fait des dizaines de km : c'est « dans les parages »).
           if (Math.abs(p.x[j] - p.x[i]) > SIGHT || Math.abs(p.y[j] - p.y[i]) > SIGHT) continue;
           meet(p, i, j, A, B, rng, chronicle, tick, W);

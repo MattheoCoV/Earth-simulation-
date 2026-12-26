@@ -162,7 +162,8 @@ export class Waterways {
         const sx = P[k + 2] - P[k], sy = P[k + 3] - P[k + 1];
         const t = Math.max(0, Math.min(1, (dx * sx + dy * sy) / (sx * sx + sy * sy || 1)));
         const w = r.w0 + ((r.w1 - r.w0) * (s + t)) / RIVER_STEPS;
-        best = Math.min(best, Math.hypot(dx - sx * t, dy - sy * t) - w / 2);
+        const ox = dx - sx * t, oy = dy - sy * t;
+        best = Math.min(best, Math.sqrt(ox * ox + oy * oy) - w / 2);
       }
     }
     return best;
