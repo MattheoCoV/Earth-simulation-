@@ -6,11 +6,16 @@ import { villagePlan } from '../src/render/village';
 import { dailyCityFire, light, singed, tiled } from '../src/society/cityfire';
 import { waterways } from '../src/world/waterways';
 
+/** Une case de l’intérieur des terres. */
+const LAND = (({ world }) => world.coastDistance.findIndex((d, i) => d > 6 && !!waterways(world).campSpot(i)))(new Simulation(3, 256, 128));
+
 function town(homes = 100, over = {}) {
   const sim = new Simulation(3, 256, 128), { people: p, world, climate, chronicle, rng } = sim;
   p.refreshMembers();
   const [A] = p.tribes;
-  Object.assign(A, { fireFirsts: A.fireFirsts | FireFirst.Village, campX: 100.5, campY: 60.5, population: homes * 5, homes, grain: 500 * homes, granary: 1, city: 'Bral', wood: 100, clay: 100, ...over });
+  // Sur la terre ferme : dans la mer, une ville n’aurait pas une maison.
+  const [campX, campY] = waterways(world).campSpot(LAND)!;
+  Object.assign(A, { fireFirsts: A.fireFirsts | FireFirst.Village, campX, campY, population: homes * 5, homes, grain: 500 * homes, granary: 1, city: 'Bral', wood: 100, clay: 100, ...over });
   climate.rain.fill(0.1);
   climate.temperature.fill(25);
   climate.water.fill(40);

@@ -18,7 +18,7 @@ import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
-import { GRANARY, SQUARE, STATUES, HALL, WELL, granaryLook, hallLook, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
+import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
 import { sizeOfMonument, STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
@@ -346,11 +346,11 @@ export class Camp3D {
       }
     };
     for (const t of o.tribes) {
-      for (const h of t.hamlets) if (seen(h)) cluster(t, h, hamletHomes(t, h));
+      for (const h of t.hamlets) if (seen(h)) cluster(t, h, hamletHomes(t, h, waters));
       t.farms.forEach((f, k) => {
         if (!seen(f)) return;
         farmland(farmstead(t, k));
-        cluster(t, f, farmHouses(t, f));
+        cluster(t, f, farmHouses(t, f, waters));
       });
     }
     for (const t of o.tribes) {
@@ -436,16 +436,16 @@ export class Camp3D {
         const [px, py] = stageOf(t);
         build('mysteres', x + px, y + py, size * 1.5, 0);
       }
-      for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) build('statue', x + bx, y + by, 0.045, -0.3);
+      for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) if (plan.dry(bx, by, 0.02)) build('statue', x + bx, y + by, 0.045, -0.3);
       for (const w of wallParts(t, plan)) build(w.kind, x + w.x, y + w.y, w.size, w.rot);
-      if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
-      if (t.granary >= 0.7) build(granaryLook(t)[0], x + GRANARY[0], y + GRANARY[1], granaryLook(t)[2], -0.5, 1, 1, outside ? colors : tiles);
-      else if (t.granary > 0.02) place(this.frameWork, x + GRANARY[0], y + GRANARY[1], 0.1, 0.1, 0.1, -0.5);
+      if (t.well) place(this.well, x + plan.well[0], y + plan.well[1], 0.034, 0.034, 0.034, 0.6);
+      if (t.granary >= 0.7) build(granaryLook(t)[0], x + plan.granary[0], y + plan.granary[1], granaryLook(t)[2], -0.5, 1, 1, outside ? colors : tiles);
+      else if (t.granary > 0.02) place(this.frameWork, x + plan.granary[0], y + plan.granary[1], 0.1, 0.1, 0.1, -0.5);
       if (t.polity.laws.length) place(this.stele, x + STELE[0], y + STELE[1], STELE_HEIGHT, STELE_HEIGHT, STELE_HEIGHT, -0.35);
       if (t.hall > 0.02) {
         const [kind, , wide] = hallLook(t);
-        if (t.hall >= 0.7) build(kind, x + HALL[0], y + HALL[1], wide, -0.7, 1, 1, t.tiles > 0.2 || !outside ? tiles : colors);
-        else place(this.frameWork, x + HALL[0], y + HALL[1], 0.16, 0.16, 0.16, -0.7);
+        if (t.hall >= 0.7) build(kind, x + plan.hall[0], y + plan.hall[1], wide, -0.7, 1, 1, t.tiles > 0.2 || !outside ? tiles : colors);
+        else place(this.frameWork, x + plan.hall[0], y + plan.hall[1], 0.16, 0.16, 0.16, -0.7);
       }
       // Les bêtes gardées paissent au sud-ouest du camp (une ville moderne les laisse aux fermes).
       for (let b = 0; outside && b < Math.min(12, Math.round(t.herd)); b++) {

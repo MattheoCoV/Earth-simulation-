@@ -9,6 +9,7 @@ import { Noise3 } from '../world/noise';
 import { Waterways } from '../world/waterways';
 import { Territory } from '../society/territory';
 import { noKit } from '../society/arms';
+import { bringAshore } from '../society/monuments';
 import { Rng } from './rng';
 import { Simulation } from './simulation';
 
@@ -315,6 +316,8 @@ export function complete(sim: Simulation): void {
   // Les armes emportées par une armée partie avant que l'on sache en faire d'autres.
   for (const a of p.armies) (addMissing(a.kit, noKit()), addMissing(a.loot.kit, noKit()));
   addMissing(sim, fresh);
+  // Les vieilles planètes avaient des bâtiments dans la mer.
+  for (const t of sim.people.tribes) if (t.population > 0) bringAshore(sim.people, sim.world, t);
 }
 
 const isTable = (v: unknown) => !!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;

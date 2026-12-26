@@ -188,6 +188,13 @@ export class Waterways {
     return this.elevationAt(x, y) < 0;
   }
 
+  /** Un bâtiment de rayon `r` posé là aurait-il les pieds dans l'eau, douce ou salée ? */
+  afloat(x: number, y: number, r = 0): boolean {
+    if (this.isWet(x, y, r) || this.inSea(x, y)) return true;
+    if (r > 0) for (let k = 0; k < 8; k++) if (this.inSea(x + r * Math.cos((k * Math.PI) / 4), y + r * Math.sin((k * Math.PI) / 4))) return true;
+    return false;
+  }
+
   /** Ce que la terre peut porter ici, 0..1. */
   fertility(x: number, y: number): number {
     return this.world.plants[this.tile(x, y)] / 255;

@@ -42,7 +42,7 @@ export function stalls(t: TribeView, waters: Waterways): Stall[] {
   const gate = villagePlan(t, waters).radius * 0.86;
   const spots = t.town.fair ? [...SPOTS, ...FAIR] : SPOTS;
   const n = t.town.fair ? spots.length : Math.min(SPOTS.length, 1 + Math.floor(t.money.market * SPOTS.length));
-  return spots.filter(([x, y]) => !waters.isWet(t.campX + x, t.campY + gate + y, 0.03))
+  return spots.filter(([x, y]) => !waters.afloat(t.campX + x, t.campY + gate + y, 0.03))
     .slice(0, n)
     .map(([x, y], k) => ({ x, y: gate + y, tent: k >= SPOTS.length && k % 2 === 0, cloth: k % 3 === 0 ? t.color : CLOTHS[Math.floor(hash(t.id * 7 + k, 21) * CLOTHS.length)], goods: GOODS[Math.floor(hash(t.id * 7 + k, 22) * GOODS.length)] }));
 }
