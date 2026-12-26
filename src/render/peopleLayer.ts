@@ -6,7 +6,7 @@ import type { Biome } from '../world/biomes';
 import type { Waterways } from '../world/waterways';
 import type { Kind } from './buildings';
 import { isModern } from './modern-shapes';
-import { asphalt, beastTurns, groundOf, hasWheel, lookNow, millSeed, spotSeed, tiledLand } from './ages';
+import { asphalt, beastTurns, greenOf, groundOf, hasWheel, lookNow, millSeed, spotSeed, tiledLand } from './ages';
 import { homeKind } from './town-shapes';
 import { drawBuilding } from './building-sprites';
 import { blazeOf, blazing, burningHomes, hasTiles } from './cityfire';
@@ -101,7 +101,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
       const plan = farmPlan(t, f, s.waters);
       if (!plan.lanes.length) return;
       // Un petit village : la terre battue entre les maisons, et ses ruelles.
-      ctx.fillStyle = 'rgba(150,128,90,0.75)';
+      ctx.fillStyle = t.modern.era < 11 ? 'rgba(150,128,90,0.75)' : rgb(greenOf(t), 0.75);
       ctx.beginPath();
       ctx.ellipse(x, y, plan.yard * z, plan.yard * 0.88 * z, 0, 0, Math.PI * 2);
       ctx.fill();

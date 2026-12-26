@@ -539,6 +539,7 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - Les **villages** (`modern/countryside.ts`) suivent leur ville avec un âge de retard : tuiles, charrue, courant, route. Ils y gagnent un peu de récolte et de santé, et gardent tout si la ville les quitte.
     - Tuiles et ardoises au lieu du chaume, sol pavé puis planté, routes de gravier puis de goudron, ponts de fer puis de béton, fenêtres allumées jusque dans les vieilles pierres.
     - Ajouter une forme : une ligne dans `later.ts`, un dessin dans `render/later-shapes.ts` ; `tests/modern-buildings.test.ts` et `tests/culture.test.ts` vérifient qu'elle existe dans les six styles, et que chaque pays y met sa touche.
+    - Les **petits villages** et les **postes de mine** (étapes « De plus grands champs » et « La ruée vers les ressources ») passent aussi par `lookNow` : maisons à façade, pavillons, mairie-école, chevalement. Vus de loin, les grands champs ne finissent plus au bord d'un carré.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

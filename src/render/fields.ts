@@ -197,9 +197,14 @@ function survey(campX: number, campY: number, tradition: Tradition, waters: Wate
     // Une lisière sépare les voisines ; quelques parcelles restent en bosquet.
     if (d2 - d1 > G * 0.8 && rnd(best, 5) > 0.1) plot[c] = best;
   }
+  // Au loin, les champs s'arrêtent où ils peuvent, pas au bord d'un carré : ni coins, ni parcelles coupées net.
+  const far = new Set<number>(), R = N * G;
+  for (let k = 0; k < px.length; k++) if (Math.abs(px[k] / R) ** 3 + Math.abs(py[k] / R) ** 3 > 0.55 + 0.35 * rnd(k, 7)) far.add(k);
+  for (let k = 0; k < S; k++) for (const c of [k, S * (S - 1) + k, S * k, S * k + S - 1]) far.add(plot[c]);
   const start = new Map<number, number>(), size = new Map<number, number>();
   for (let c = 0; c < S * S; c++)
-    if (plot[c] >= 0) {
+    if (far.has(plot[c])) plot[c] = -1;
+    else if (plot[c] >= 0) {
       start.set(plot[c], Math.min(start.get(plot[c]) ?? Infinity, cost[c]));
       size.set(plot[c], (size.get(plot[c]) ?? 0) + 1);
     }

@@ -116,7 +116,7 @@ export function itsLeader(p: People, t: Tribe, c: number): string {
 /** « le chef Oum de la tribu Bral », « le conseil de Brolgat », « l'assemblée de Brolgat ». */
 export function head(p: People, t: Tribe, place = true): string {
   const c = leaderOf(p, t);
-  const of = place ? (t.city && t.rule !== 'chef' ? ` de ${t.city}` : ` de la tribu ${t.name}`) : '';
+  const of = place ? (t.city ? ` de ${t.city}` : ` de la tribu ${t.name}`) : '';
   if (t.rule === 'conseil') return `le conseil${of}`;
   if (t.rule === 'citoyens') return bygone(t) ? `le gouvernement${of}` : `l'assemblée${of}`;
   // Celui qui gouverne pour un enfant n'est ni roi ni duc (voir throne.ts).
