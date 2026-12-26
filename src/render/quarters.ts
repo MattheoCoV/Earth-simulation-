@@ -1,5 +1,6 @@
 import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
+import { farmRadius } from '../society/homes';
 import { EDIFICES } from '../modern/edifices';
 import type { EdificeId } from '../modern/ids';
 import type { Monument } from '../society/monuments';
@@ -149,11 +150,14 @@ export function drawQuarters(ctx: CanvasRenderingContext2D, toScreen: (x: number
     ctx.fillText(text, at[0], at[1]);
   };
   const near = tribes.filter((t) => {
-    if (t.population <= 0 || !t.city) return false;
+    if (t.population <= 0 || (!t.city && !t.farms.some((f) => f.name))) return false;
     const at = toScreen(t.campX, t.campY);
-    return at !== null && at[0] > -6 * zoom && at[1] > -6 * zoom && at[0] < view[0] + 6 * zoom && at[1] < view[1] + 6 * zoom;
+    return at !== null && at[0] > -10 * zoom && at[1] > -10 * zoom && at[0] < view[0] + 10 * zoom && at[1] < view[1] + 10 * zoom;
   });
-  if (cities) for (const t of [...near].sort((a, b) => b.population - a.population)) write(t.city, t.campX, t.campY - Math.max(0.45 * t.reach, 12 / zoom), far, size + 3);
+  if (cities) for (const t of [...near].sort((a, b) => b.population - a.population)) if (t.city) write(t.city, t.campX, t.campY - Math.max(0.45 * t.reach, 12 / zoom), far, size + 3);
   if (alpha > 0) for (const t of near) for (const q of quartersOf(t, monuments, worldW)) write(q.name, q.x, q.y, alpha * (q.empty ? 0.6 : 0.95), size);
+  // Les petits villages de la campagne, une fois les villes et leurs quartiers écrits.
+  const small = Math.min(far, (zoom - 22) / 12);
+  if (small > 0) for (const t of near) for (const f of t.farms) if (f.name) write(f.name, f.x, f.y - farmRadius(f) - 0.1, 0.9 * small, size - 1);
   ctx.restore();
 }

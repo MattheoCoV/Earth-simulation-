@@ -209,7 +209,7 @@ export const outerHomes = (t: Plannable) => (t.village ? Math.min(60, Math.max(0
 
 type Plannable = Pick<TribeView, 'id' | 'homes' | 'farms' | 'village' | 'culture' | 'campX' | 'campY'> & { blocks?: Block[] };
 /** Vrai si un point, donné par rapport au centre du camp, est au sec. */
-type Dry = (x: number, y: number, margin: number) => boolean;
+export type Dry = (x: number, y: number, margin: number) => boolean;
 
 const plans = new WeakMap<Waterways, Map<string, VillagePlan>>();
 export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
@@ -231,7 +231,7 @@ export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
   return plan;
 }
 
-function village(tradition: Tradition, id: number, n: number, dry: Dry): Home[] {
+export function village(tradition: Tradition, id: number, n: number, dry: Dry): Home[] {
   const key = `${tradition}/${id}`;
   let all = places.get(key);
   if (!all) {
@@ -265,7 +265,7 @@ function camp(id: number, n: number, dry: Dry): Home[] {
  * Les rues : une grande rue va du feu à la porte, et chacun rejoint, depuis son seuil, le chemin le plus commode
  * parmi ceux que les autres ont déjà tracés. Plus il passe de monde quelque part, plus le chemin y est large.
  */
-function streets(homes: Home[], radius: number, deep: number): Lane[] {
+export function streets(homes: Home[], radius: number, deep: number): Lane[] {
   interface Node { x: number; y: number; up: number; far: number; use: number }
   const nodes: Node[] = [{ x: 0, y: 0.05, up: -1, far: 0, use: 0 }];
   const gate = radius * FLAT + 0.03, steps = Math.ceil((gate - 0.05) / 0.08);

@@ -575,6 +575,7 @@ export interface Tribe extends ModernState, StatureState, VoyageState, ExchangeS
   refuge: boolean;
   farms: Farm[];
   farmTold: boolean;
+  villageTold: boolean;
   waterUntil: number;
   carried: boolean;
   wonOver: number;
@@ -2410,7 +2411,7 @@ export interface TribeView {
   needs: NeedView[];
   hamlets: { x: number; y: number; need: Need; ore: Ore | '' }[];
   /** Ses fermes loin du village, et combien de maisons elles ont. */
-  farms: { x: number; y: number; homes: number }[];
+  farms: { x: number; y: number; homes: number; people: number; name: string }[];
   /** Ses moulins et ses charrettes. */
   mill: MillView;
   /** Tout ce qui vient après la Renaissance (voir modern/), et les bâtiments que ses maisons contournent. */
@@ -2692,7 +2693,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.planting = t.planting;
     v2.grove = groveView(t);
     v2.hamlets = t.hamlets.map(({ x, y, need, ore }) => ({ x, y, need, ore }));
-    v2.farms = t.farms.map(({ x, y, homes }) => ({ x, y, homes }));
+    v2.farms = t.farms.map(({ x, y, homes, people, name }) => ({ x, y, homes, people, name }));
     v2.found = foundLine(t);
     v2.age = AGES[t.age];
     v2.ageRank = t.age;

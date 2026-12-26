@@ -1,6 +1,7 @@
 import { hash } from '../core/hash';
 import { dodge, roadPath, type RoadEnd } from '../world/roads';
 import type { Waterways } from '../world/waterways';
+import { farmRadius } from '../society/homes';
 import type { Monument } from '../society/monuments';
 import { EDIFICES, yardOf } from './edifices';
 import { LINES, type Line, type LineKind } from './lines';
@@ -12,7 +13,7 @@ import { LINES, type Line, type LineKind } from './lines';
 type Pt = [number, number];
 interface Town extends RoadEnd {
   population: number;
-  farms: { x: number; y: number }[];
+  farms: { x: number; y: number; homes: number }[];
   hamlets: { x: number; y: number }[];
 }
 export interface Track {
@@ -74,7 +75,7 @@ export function trackOf(l: Pick<Line, 'kind' | 'a' | 'b'>, tribes: Town[], monum
   for (const t of tribes) {
     if (t.population <= 0) continue;
     add(t.campX, t.campY, t.reach + 0.12);
-    for (const f of t.farms) add(f.x, f.y, 0.2);
+    for (const f of t.farms) add(f.x, f.y, farmRadius(f));
     for (const h of t.hamlets) add(h.x, h.y, 0.24);
   }
   for (const m of monuments) if (!(m.ruin && m.works)) add(m.x, m.y, yardOf(m) + 0.04);

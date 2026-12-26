@@ -2,6 +2,7 @@ import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { note } from '../events/ledger';
+import { farmRadius } from '../society/homes';
 import { dressOf } from '../society/monuments';
 import { roadBetween } from '../society/realm';
 import type { World } from '../world/world';
@@ -136,7 +137,7 @@ export function plot(p: People, world: World, t: Tribe, e: Edifice): [number, nu
   const towns = p.tribes.filter((o) => o !== t && o.population > 0 && dist(o.campX, o.campY, t.campX, t.campY, W) < 8);
   const spring = t.springAt, long = spring ? Math.hypot(spring.x, spring.y) : 0;
   // Les routes, les fermes et le moulin étaient là avant.
-  const kept: [number, number, number][] = [...t.farms, ...t.hamlets].map((f) => [f.x, f.y, 0.24]);
+  const kept: [number, number, number][] = [...t.farms.map((f): [number, number, number] => [f.x, f.y, Math.max(0.24, farmRadius(f))]), ...t.hamlets.map((h): [number, number, number] => [h.x, h.y, 0.24])];
   if (t.millAt) kept.push([t.campX + t.millAt.x, t.campY + t.millAt.y, 0.14]);
   for (const o of towns) if (roadBetween(t, o)) for (const [x, y] of roadPath(...((t.id < o.id ? [t, o] : [o, t]) as [Tribe, Tribe]), W, waters)) kept.push([x, y, 0.03]);
   // Tant que les remparts en étoile sont là, avec leur fossé, on bâtit au-delà.
