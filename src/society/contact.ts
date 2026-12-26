@@ -136,12 +136,17 @@ export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: numb
       if (!near[b].folk.length) continue;
       const A = tribes[a], B = tribes[b];
       if (dist(A.campX, A.campY, B.campX, B.campY, W) > 9) continue;
-      let meetings = 0;
+      // Les carreaux de A d'où l'on aperçoit des gens de B : le plus souvent aucun, et l'on passe au peuple suivant sans compter les habitants.
       const facing = new Map<number, number[]>();
+      for (const c of near[a].cells.keys()) {
+        const others = around(near[b].cells, c);
+        if (others.length) facing.set(c, others);
+      }
+      if (!facing.size) continue;
+      let meetings = 0;
       for (let n = 0; n < near[a].folk.length && meetings < 4; n++) {
-        const i = near[a].folk[n], c = near[a].at[n];
-        let others = facing.get(c);
-        if (!others) facing.set(c, (others = around(near[b].cells, c)));
+        const i = near[a].folk[n], others = facing.get(near[a].at[n]);
+        if (!others) continue;
         for (const j of others) {
           // On se voit de loin dans la plaine (une case fait des dizaines de km : c'est « dans les parages »).
           if (Math.abs(p.x[j] - p.x[i]) > SIGHT || Math.abs(p.y[j] - p.y[i]) > SIGHT) continue;
@@ -230,6 +235,8 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
 
 /** j (de la tribu To) apprend de i (tribu From) ce que i sait mieux que lui. */
 export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tribe, u: number, chronicle: Chronicle, tick: number) {
+  // Entre deux pays qui ont leurs écoles, on ne s'apprend plus à tresser une corde : les inventions voyagent par les livres et les machines (voir modern/research.ts).
+  if (bygone(From) && bygone(To)) return;
   const all = skillTables(p).all;
   for (let n = 0; n < SKILLS.length; n++) {
     const s = SKILLS[n], k = all[n];

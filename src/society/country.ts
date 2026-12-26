@@ -7,6 +7,7 @@ import { remember } from './diplomacy';
 import { PER_HOME, addHomes } from './homes';
 import type { Farm } from './farms';
 import type { Hamlet } from './needs';
+import { Job } from './trades';
 
 /**
  * La campagne : qui vit dans les fermes et les hameaux, loin du village.
@@ -67,11 +68,13 @@ export function atHome(p: People, i: number, t: Tribe, W: number, radius = CAMP_
   return !!place && dist(p.x[i], p.y[i], place.x, place.y, W) < radius;
 }
 
-/** Sa mère est-elle trop loin pour qu'un tout-petit la suive : à la guerre, en voyage, ou partie vivre ailleurs ? On le garde alors à la maison. */
+/** Sa mère est-elle trop loin pour qu'un tout-petit la suive : à la guerre, en voyage, partie vivre ailleurs, ou à la mine toute la semaine ? On le garde alors à la maison. */
 const APART = 1.2;
 export function motherAway(p: People, i: number, W: number): boolean {
   const m = p.mother[i];
-  return p.army[m] >= 0 || p.tribe[m] !== p.tribe[i] || dist(p.x[i], p.y[i], p.x[m], p.y[m], W) > APART;
+  if (p.army[m] >= 0 || p.tribe[m] !== p.tribe[i] || dist(p.x[i], p.y[i], p.x[m], p.y[m], W) > APART) return true;
+  const t = p.tribes[p.tribe[i]];
+  return p.job[m] === Job.Worker && !atHome(p, m, t, W, Math.max(CAMP_RADIUS, t.reach));
 }
 
 /** Pourquoi il est en route. */

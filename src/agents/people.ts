@@ -1177,11 +1177,14 @@ function morningCalls(p: People, world: World, climate: Climate, tick: number, W
   });
 }
 
+/** D'âge à passer ses journées en classe ou à l'atelier, dans une ville qui en a (voir toSchool). */
+const isPupil = (p: People, i: number, t: Tribe) => (t.modern.desks > 0 || t.modern.minors > 0) && p.age[i] >= SCHOOL_AGE[0] && p.age[i] < SCHOOL_AGE[1];
+
 /** Rien ne le presse, et il est chez lui : sa journée peut se vivre d'un coup. */
 function quietAtHome(p: People, i: number, t: Tribe, W: number): boolean {
   if (p.army[i] >= 0 || p.joust[i] || p.health[i] <= 0 || p.action[i] === Action.Explore) return false;
-  // (Son travail est peut-être de l'autre côté de la ville, ou à la mine : c'est encore chez lui.)
-  if (!atHome(p, i, t, W, Math.max(CAMP_RADIUS, t.reach)) && p.job[i] !== Job.Worker) return false;
+  // (Son travail est peut-être de l'autre côté de la ville, ou à la mine, et son école au bout du faubourg : c'est encore chez lui.)
+  if (!atHome(p, i, t, W, Math.max(CAMP_RADIUS, t.reach)) && p.job[i] !== Job.Worker && !isPupil(p, i, t)) return false;
   return !isApart(t, i) && !(t.outlaws.length && isOutlaw(t, i)) && !(t.hunting && inHunt(t, i)) && !p.homeward.has(i);
 }
 
@@ -1233,21 +1236,22 @@ export function updatePeople(
   for (const m of people.members) folk += m.length;
   const stride = strideFor(people, folk);
   const calls = !people.closeUp && folk >= CROWD ? morningCalls(people, world, climate, tick, W, attacked) : null;
-  const alight = fire.active.length > 0, living = livingOf(people);
+  const alight = fire.active.length > 0, living = livingOf(people), modern = people.tribes.map(bygone);
   // Ceux qui vivaient en début d'heure, puis ceux qui naissent pendant qu'on fait le tour.
   for (let at = 0; ; at++) {
     const i = at < living.n ? living.ids[at] : living.next + at - living.n;
     if (i >= people.count) break;
     if (!people.alive[i]) continue;
-    const tribe = people.tribes[people.tribe[i]];
     // Quand le monde est très peuplé, chacun vit plusieurs heures d'un coup, chacun son tour (sauf près d'un incendie).
     let wholeDay = false;
+    const of = people.tribe[i], call = calls ? calls[of] : HOURLY;
+    const turn = (i + tick) % stride === 0, wakes = i % (LAST_UP - FIRST_UP) === call;
     // (Une ville moderne sait vivre à côté de braises froides : elle ne s'arrête que devant de vraies flammes.)
+    const safe = stride > 1 && !(alight && fire.maybeNear(people.x[i], people.y[i], modern[of]));
+    if (safe && !turn && !wakes) continue;
+    const tribe = people.tribes[of];
     if (stride > 1) {
-      const call = calls ? calls[tribe.id] : HOURLY;
-      const turn = (i + tick) % stride === 0, wakes = i % (LAST_UP - FIRST_UP) === call;
-      if (!(alight && fire.maybeNear(people.x[i], people.y[i], bygone(tribe)))) {
-        if (!turn && !wakes) continue;
+      if (safe) {
         wholeDay = call !== HOURLY && quietAtHome(people, i, tribe, W);
         if (wholeDay ? !wakes : !turn) continue;
       }
@@ -1429,7 +1433,7 @@ export function updatePeople(
 
     if (wholeDay) dailyRound(people, i, tribe, world, climate, fire, rng, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
     // Au temps des usines, on sait le matin ce que l'on fera de sa journée : inutile d'y réfléchir (voir modern/industry.ts).
-    if ((tribe.modern.desks > 0 || tribe.modern.minors > 0) && people.age[i] >= SCHOOL_AGE[0] && people.age[i] < SCHOOL_AGE[1] && people.hunger[i] < 0.75 && people.thirst[i] < 0.75 && !(wildHeat > 0) && toSchool(people, i, tribe, wholeDay, wholeDay || !night, worked, W, H, tick)) continue;
+    if (isPupil(people, i, tribe) && people.hunger[i] < 0.75 && people.thirst[i] < 0.75 && !(wildHeat > 0) && toSchool(people, i, tribe, wholeDay, wholeDay || !night, worked, W, H, tick)) continue;
     if (people.job[i] === Job.Worker && people.hunger[i] < 0.75 && people.thirst[i] < 0.75 && !(wildHeat > 0) && toWork(people, i, tribe, wholeDay, wholeDay || !night, worked, W, H)) continue;
 
     // --- Perception et mémoire ---
@@ -1917,9 +1921,10 @@ function shareKnowledge(people: People, rng: Rng, tribeId: number) {
   const big = n > 8 * CIRCLE ? 2 : 1;
   const told = big * eloquence(tribe) * (tribeHas(tribe, 'ochre') ? 1.4 : 1); // les peintures aident à raconter
   // À l'époque des écoles, une conversation ne porte que sur quelques sujets ; ils en ressortent d'autant mieux sus.
-  const quarter = bygone(tribe);
+  // Et presque tout s'apprend désormais à l'école ou à l'atelier : la veillée ne transmet plus grand-chose.
+  const quarter = bygone(tribe), rare = quarter ? 4 * big : big;
   for (const i of members) {
-    if (!people.alive[i] || !rng.chance((people.sociability[i] * 0.5) / big)) continue;
+    if (!people.alive[i] || !rng.chance((people.sociability[i] * 0.5) / rare)) continue;
     // Autour d'un feu on n'est qu'une quarantaine : dans un grand village, chaque conteur a son cercle.
     const start = n > CIRCLE ? rng.int(n) : 0;
     for (let k = 0; k < Math.min(n, CIRCLE); k++) {
