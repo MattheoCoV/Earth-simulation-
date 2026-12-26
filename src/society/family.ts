@@ -22,6 +22,7 @@ import { childCulture } from './culture';
 import { shareCompanions } from './companions';
 import { carrySongs } from './epics';
 import { soilLoss } from './forest';
+import { childbedRisk } from './lifespan';
 import { irrigation, saltLoss } from './water';
 
 /** Durée d'une grossesse, en jours. */
@@ -226,6 +227,7 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
   people.waterX[k] = people.waterX[mother];
   people.waterY[k] = people.waterY[mother];
   void world;
+  if (rng.chance(childbedRisk(tribe))) people.lostInBirth.add(mother);
   const parents = father >= 0 ? `${people.names[mother]} et ${people.names[father]}` : people.names[mother];
   chronicle.add(tick, `Naissance de ${people.names[k]} (${tribe.name}), ${people.sex[k] ? 'fils' : 'fille'} de ${parents}.`, tribe.id);
 }

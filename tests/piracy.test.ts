@@ -137,14 +137,16 @@ describe('la mer disputée', () => {
     const { sim, p, temper, days, A, B, C } = strait();
     temper(C, 0.1, 0.1);
     C.piracy = 0.8;
-    days(400, () => ((A.seaRoutes[B.id] = 0.9), (A.ships = B.ships = 6), (A.grain = B.grain = A.silver = B.silver = 0), (C.piracy = 0.8)));
+    // Une rançon ne dure pas toujours : on s'arrête dès que des prisonniers attendent.
+    let day = 0;
+    for (; day < 1200 && !p.ransoms.length; day += 10) days(10, () => ((A.seaRoutes[B.id] = 0.9), (A.ships = B.ships = 6), (A.grain = B.grain = A.silver = B.silver = 0), (C.piracy = 0.8)), day);
     expect(p.ransoms.length).toBeGreaterThan(0);
     const who = p.ransoms[0];
-    burnLair(p, A, C, sim.chronicle, 400 * 24);
+    burnLair(p, A, C, sim.chronicle, day * 24);
     expect(C.piracy).toBe(0);
     expect(C.ships).toBeLessThanOrEqual(1);
     expect(p.tribe[who.who]).toBe(who.home);
-    days(300, () => (A.seaRoutes[B.id] = 0.9), 400);
+    days(300, () => (A.seaRoutes[B.id] = 0.9), day);
     expect(C.piracy).toBe(0);
   });
 });

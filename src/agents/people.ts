@@ -38,7 +38,8 @@ import { type Epic, type EpicState, type SongView, dailyEpics, freshEpics, mourn
 import { type PlantingState, freshPlanting, groveView } from '../society/planting';
 import { type ForestState, dailyForest, freshForest } from '../society/forest';
 import { type FestivalState, type FestivalView, type Games, NO_FESTIVAL, dailyFestival, festivalView, freshFestival } from '../society/festival';
-import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, infantToll, pipedWater, waterView } from '../society/water';
+import { ELDER, grandmother, yearlyRisk } from '../society/lifespan';
+import { type WaterState, type WaterView, NO_WATER, dailyWater, freshWater, pipedWater, waterView } from '../society/water';
 import { type MillPlace, type MillView, NO_MILL, dailyMills, freshMills, haul, millView } from '../society/mills';
 import { type Union, dailyLords, freshLords } from '../society/lords';
 import { type MoneyView, NO_MONEY, dailyMoney, moneyView } from '../society/money';
@@ -167,6 +168,7 @@ export enum Cause {
   Fight,
   Fever,
   Sea,
+  Birth,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -175,6 +177,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Cold]: 'de froid',
   [Cause.Age]: 'de vieillesse',
   [Cause.Illness]: 'de maladie',
+  [Cause.Birth]: 'en donnant la vie',
   [Cause.Fire]: 'dans un incendie',
   [Cause.Fight]: 'de ses blessures après un affrontement',
   [Cause.Fever]: "de la fièvre qui frappe la tribu",
@@ -463,6 +466,8 @@ export class People {
   readonly lostAtSea = new Set<number>();
   /** Ceux qu'un feu de ville vient de prendre (voir society/cityfire.ts). */
   readonly lostInFire = new Set<number>();
+  /** Les mères qu'un accouchement vient de prendre (voir society/lifespan.ts). */
+  readonly lostInBirth = new Set<number>();
   /** Armées en campagne, batailles en cours ou récentes (voir society/war.ts), et le numéro de la prochaine. */
   armies: Army[] = [];
   battles: Battle[] = [];
@@ -841,7 +846,7 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
     people.tribes.push(tribe);
     const size = 15 + rng.int(8);
     for (let k = 0; k < size; k++) {
-      const age = k < 4 ? 2 + rng.next() * 10 : 14 + rng.next() * 28;
+      const age = k < 4 ? 2 + rng.next() * 10 : k === 4 ? 50 + rng.next() * 14 : 14 + rng.next() * 28;
       const i = people.add(
         tribe,
         tribe.campX + rng.range(-0.25, 0.25),
@@ -1002,18 +1007,17 @@ export function updatePeople(
     people.health[i] = Math.min(1, h);
 
     // --- Mort ---
-    // Risque de mourir de vieillesse ou de maladie : élevé chez les tout-petits, puis après 35 ans.
-    // Des guérisseurs dans la tribu : moins de petits emportés par la maladie.
-    const yearlyRisk = () => 0.003 + 0.025 * Math.exp((people.age[i] - 35) / 5) + (people.age[i] < 5 ? 0.06 * infantToll(tribe) : 0) * cure(tribe);
+    // Le risque de mourir de vieillesse ou de maladie suit l'âge, et qui veille sur les petits (voir society/lifespan.ts).
     let cause: Cause | -1 = -1;
     if (people.lostAtSea.size && people.lostAtSea.delete(i)) cause = Cause.Sea;
     else if (people.lostInFire.size && people.lostInFire.delete(i)) cause = Cause.Fire;
+    else if (people.lostInBirth.size && people.lostInBirth.delete(i)) cause = Cause.Birth;
     else if (people.health[i] <= 0) {
       cause = tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else {
-      // Avant 60 ans le risque ne dépasse jamais 4 par an : le plus souvent, inutile de le calculer.
+      // Avant 100 ans le risque ne dépasse jamais 4 par an : le plus souvent, inutile de le calculer.
       const luck = (rng.next() * TICKS_PER_YEAR) / hours;
-      if ((luck < 4 || people.age[i] >= 60) && luck < yearlyRisk()) cause = people.age[i] < 40 ? Cause.Illness : Cause.Age;
+      if ((luck < 4 || people.age[i] >= 100) && luck < yearlyRisk(people, i, tribe)) cause = people.age[i] < ELDER ? Cause.Illness : Cause.Age;
     }
     if (cause !== -1) {
       // Ce qui marque la tribu : la faim, le feu, la mort des anciens.
@@ -1022,7 +1026,7 @@ export function updatePeople(
       if (people.age[i] > 50) witness(tribe, 'ancetres', leaderOf(people, tribe) === i ? 1.5 : 0.5);
       if (cause === Cause.Fight) foughtDeath(people, i, tribe, tick);
       // Ce qu'une catastrophe coûte : les morts de faim, de soif, de froid, de fièvre ou dans les flammes.
-      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea) tribe.deaths++;
+      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea && cause !== Cause.Birth) tribe.deaths++;
       if (tribe.plague > 0) tribe.plagueDeaths++;
       people.alive[i] = 0;
       // Ceux que la mer garde n'ont pas de tombe.
@@ -2078,6 +2082,8 @@ function familyLine(p: People, i: number, children: Map<number, number>): string
   if (pa >= 0) parts.push(`en couple avec ${who(pa)}`);
   const m = p.mother[i], f = p.father[i];
   if (m >= 0) parts.push(`${male ? 'fils' : 'fille'} de ${[m, f].filter((x) => x >= 0).map(who).join(' et ')}`);
+  const g = p.age[i] < 12 ? grandmother(p, i) : -1;
+  if (g >= 0) parts.push(`sa grand-mère ${who(g)} veille sur ${male ? 'lui' : 'elle'}`);
   const c = children.get(i) ?? 0;
   if (c) {
     const kids: number[] = [];

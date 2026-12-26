@@ -200,6 +200,13 @@ export class Fire {
     }
   }
 
+  /** Une bonne pluie : plus de flammes ici, et l'herbe est trop mouillée pour reprendre. */
+  douse(i: number): void {
+    this.flame[i] = 0;
+    this.ember[i] *= 0.2;
+    this.dryness[i] *= 0.1;
+  }
+
   /** Chaleur ressentie à un endroit (0..1) : flammes ou braises sur la case et autour. */
   heatAt(i: number): number {
     if (!this.isActive[i] && !this.nearActive(i)) return 0;

@@ -5,6 +5,7 @@ import { Climate, ECOLOGY_DAYS } from '../climate/climate';
 import { FIRE_STEP_HOURS, Fire } from '../climate/fire';
 import { Anomalies } from '../climate/anomaly';
 import { burnCamps, tellAnomalies } from '../society/disasters';
+import { BREATH_START, type Deed, watchDeeds } from '../society/deeds';
 import { Chronicle } from '../events/chronicle';
 import { generateWorld } from '../world/generate';
 import { WORLD_HEIGHT, WORLD_WIDTH, type World } from '../world/world';
@@ -27,6 +28,9 @@ export class Simulation {
   readonly people = new People();
   readonly chronicle = new Chronicle();
   tick = 0;
+  /** Les pages du carnet déjà remplies, et le souffle qu'il reste pour agir (voir society/deeds.ts et powers.ts). */
+  deeds: Deed[] = [];
+  breath = BREATH_START;
 
   constructor(seed: number, width = WORLD_WIDTH, height = WORLD_HEIGHT) {
     this.seed = seed;
@@ -81,5 +85,6 @@ export class Simulation {
       burnCamps(this.people, this.fire, this.chronicle, this.tick, this.world.width, this.world.height);
     }
     updatePeople(this.people, this.world, this.climate, this.fire, this.rng, this.chronicle, this.tick, this.tick % TICKS_PER_DAY);
+    watchDeeds(this);
   }
 }

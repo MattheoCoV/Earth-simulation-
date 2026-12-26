@@ -1,8 +1,8 @@
 import './style.css';
 import { icon } from './ui/icons';
 import { randomSeed } from './core/rng';
-import { DAYLIGHT_MAX_TPS, SPEEDS } from './core/time';
-import { localTick } from './climate/sun';
+import { DAYLIGHT_MAX_TPS, SPEEDS, TICKS_PER_YEAR } from './core/time';
+import { localHour, localTick } from './climate/sun';
 import { Camera } from './render/camera';
 import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
@@ -14,7 +14,7 @@ import { drawAnimals } from './render/animals';
 import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
-import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/inspector';
+import { renderInspector, renderLegend, renderPerson, renderTribe, type Tab } from './ui/inspector';
 import { drawBridges } from './render/bridges';
 import { drawGroves } from './render/groves';
 import { fleets } from './render/seafight';
@@ -24,13 +24,21 @@ import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './re
 import { drawOres } from './render/ores';
 import { drawTrade } from './render/trade';
 import { drawCaravans } from './render/market';
-import { MAP_MODES, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
+import { MAP_MODES, faithZones, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
 import { renderMapKey } from './ui/map-key';
 import { AGES } from './mind/inventions';
 import { drawTerritory, territoryOutlines, type Outline } from './render/territoryLayer';
 import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
+import { Moments } from './ui/moments';
+import { CarnetPanel } from './ui/carnet';
+import { PowersBar } from './ui/powers-bar';
+import { Director, type Shot } from './ui/director';
+import { LOOKS, renderSettings } from './ui/settings';
+import { BREATH_PER_PAGE, DEED } from './society/deeds';
+import { Flight } from './render/flight';
+import { Gestures, drawAim } from './render/gestures';
 import { PlanetsPanel } from './ui/planets';
 import { cards } from './worker/shelf';
 import type { ClimateView } from './climate/climate';
@@ -49,16 +57,15 @@ import { addEntry, type JournalEntry } from './ui/ai-journal';
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ctx = canvas.getContext('2d')!;
 const dateEl = document.querySelector<HTMLElement>('#date')!;
+const yearEl = document.querySelector<HTMLElement>('#year i')!;
 const infoEl = document.querySelector<HTMLElement>('#info-text')!;
 const playBtn = document.querySelector<HTMLButtonElement>('#play')!;
 const speedsEl = document.querySelector<HTMLElement>('#speeds')!;
-const newWorldBtn = document.querySelector<HTMLButtonElement>('#new-world')!;
 const inspectorEl = document.querySelector<HTMLElement>('#inspector')!;
 const tribesEl = document.querySelector<HTMLElement>('#tribes')!;
 const loadingEl = document.querySelector<HTMLElement>('#loading')!;
 const chronicle = new ChronicleView(
   document.querySelector<HTMLElement>('#chronicle')!,
-  document.querySelector<HTMLElement>('#ticker')!,
   document.querySelector<HTMLButtonElement>('#chronicle-btn')!,
 );
 
@@ -72,6 +79,11 @@ const motion = new Motion();
 const weather = new WeatherLayer();
 const war = new ArmyTracker();
 const battleBanner = new BattleBanner(document.querySelector<HTMLElement>('#battle')!);
+const moments = new Moments(document.querySelector<HTMLElement>('#moment')!);
+const flight = new Flight();
+/** Tribu dont on regarde le camp : la caméra y retourne quand il déménage, tant qu'on n'a pas touché à la carte (-1 : aucune). */
+let watching = -1;
+const gestures = new Gestures();
 let frameDt = 16;
 let camera: Camera | null = null;
 let world: World | null = null;
@@ -86,8 +98,9 @@ let outlines: Outline[] = [];
 /** Pays parcouru (plus large que les terres tenues), et ses contours. */
 let range: Int16Array | null = null;
 let rangeOutlines: Outline[] = [];
-/** Tribu dont la fiche est ouverte, ou -1. */
+/** Tribu dont la fiche est ouverte, ou -1, et l'onglet qu'on y lit. */
 let selectedTribe = -1;
+let tribeTab: Tab = 'apercu';
 /** Carte à thème affichée, et la tribu mise en avant dessus (ou -1). */
 let mapMode: MapMode = 'normal';
 let mapTribe = -1;
@@ -140,13 +153,7 @@ const touchDevice = window.matchMedia('(pointer: coarse)').matches;
 const askedQuality = params.get('qualite') ?? stored('qualite');
 let quality: Quality = askedQuality === 'haute' ? 'high' : askedQuality === 'legere' ? 'low' : touchDevice ? 'low' : 'high';
 let mode3d = hasWebGL && (params.get('vue') ?? stored('vue')) !== '2d';
-/** Style de la vue en relief : 32 bits par défaut (voir Look dans render3d/view3d.ts). */
-const LOOKS: { id: Look; key: string; name: string; about: string }[] = [
-  { id: '16', key: '16', name: '16 bits', about: 'Gros pixels et contours noirs' },
-  { id: '32', key: '32', name: '32 bits', about: 'Pixels fins, plus de couleurs' },
-  { id: '64', key: '64', name: '64 bits', about: 'Image nette et lissée' },
-  { id: 'real', key: 'reel', name: 'Réaliste', about: 'En perspective, inclinable' },
-];
+/** Style de la vue en relief : 32 bits par défaut. */
 let look: Look = LOOKS.find((l) => l.key === (params.get('style') ?? stored('style')))?.id ?? '32';
 let view3d: View3D | null = null;
 /** Zoom maximal en 3D (pixels par case) : un habitant fait alors une centaine de pixels. */
@@ -157,6 +164,8 @@ let seed3d = -1;
 let lastLand: Int16Array | null = null;
 let lastRange: Int16Array | null = null;
 let daylightNow = true;
+/** Au cinéma et à l'arrivée sur une planète, une scène qui tombe en pleine nuit se montre en plein jour. */
+let brighten = false;
 
 /** Construit (ou reconstruit) la planète en 3D si ce n'est pas déjà fait. */
 function sync3d() {
@@ -200,81 +209,52 @@ async function setMode(want3d: boolean) {
   dirty = true;
 }
 
-const modeBtn = document.querySelector<HTMLButtonElement>('#mode-btn')!;
-const qualityBtn = document.querySelector<HTMLButtonElement>('#quality-btn')!;
-const styleBtn = document.querySelector<HTMLButtonElement>('#style-btn')!;
 const northBtn = document.querySelector<HTMLButtonElement>('#north-btn')!;
-function updateViewButtons() {
-  modeBtn.hidden = !hasWebGL;
-  const relief = look === 'real' ? 'Vue 3D' : 'Vue iso';
-  modeBtn.innerHTML = mode3d ? `${icon('map', 14)}<span class="t">Carte 2D</span>` : `${icon(look === 'real' ? 'mountain' : 'box', 14)}<span class="t">${relief}</span>`;
-  modeBtn.setAttribute('aria-label', mode3d ? 'Carte 2D' : relief);
-  styleBtn.hidden = !mode3d;
-  const style = LOOKS.find((l) => l.id === look)!;
-  styleBtn.innerHTML = `${icon(look === 'real' ? 'mountain' : 'grid', 14)}<span class="t">Style ${style.name.toLowerCase()}</span>`;
-  styleBtn.setAttribute('aria-label', `Style : ${style.name}`);
-  styleBtn.title = 'Choisir le style de la vue';
-  modeBtn.title = mode3d ? 'Revenir à la carte vue du ciel' : 'Voir le monde en relief';
-  qualityBtn.hidden = !mode3d;
-  qualityBtn.innerHTML = `${icon('gauge', 14)}<span class="t">${quality === 'high' ? 'Qualité haute' : 'Qualité légère'}</span>`;
-  qualityBtn.setAttribute('aria-label', quality === 'high' ? 'Qualité haute' : 'Qualité légère');
-  qualityBtn.title = quality === 'high' ? 'Ombres, relief fin, forêts denses (pour ordinateur). Toucher pour alléger.' : 'Allégée pour rester fluide (téléphone). Toucher pour la haute qualité.';
-  northBtn.hidden = !mode3d || !view3d || (Math.abs(view3d.yaw % (Math.PI * 2)) < 0.01 && Math.abs(view3d.tilt) < 0.01);
-}
 northBtn.innerHTML = `${icon('compass', 14)}<span class="t">Nord</span>`;
 northBtn.setAttribute('aria-label', 'Nord en haut');
 northBtn.title = 'Remettre le nord en haut';
-modeBtn.addEventListener('click', () => void setMode(!mode3d));
-qualityBtn.addEventListener('click', () => {
-  quality = quality === 'high' ? 'low' : 'high';
-  store('qualite', quality === 'high' ? 'haute' : 'legere');
-  if (view3d) {
-    view3d.setLook(quality, look);
-    seed3d = currentSeed;
-  }
-  updateViewButtons();
-  dirty = true;
-});
-// Le choix du style : un petit menu sous le bouton.
-const styleMenu = document.querySelector<HTMLElement>('#style-menu')!;
-function openStyleMenu(open: boolean) {
-  styleMenu.hidden = !open;
-  styleBtn.setAttribute('aria-expanded', String(open));
-  if (!open) return;
-  styleMenu.innerHTML = LOOKS.map((l) => `<button role="menuitemradio" aria-checked="${l.id === look}" data-look="${l.id}"><b>${l.name}</b><span>${l.about}</span></button>`).join('');
-  const r = styleBtn.getBoundingClientRect();
-  styleMenu.style.top = `${r.bottom + 6}px`;
-  styleMenu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - styleMenu.offsetWidth - 8))}px`;
-  styleMenu.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+const turned = () => !!view3d && (Math.abs(view3d.yaw % (Math.PI * 2)) >= 0.01 || Math.abs(view3d.tilt) >= 0.01);
+function updateViewButtons() {
+  northBtn.hidden = !mode3d || !turned();
+  showSettings();
 }
-styleBtn.addEventListener('click', () => openStyleMenu(!!styleMenu.hidden));
-document.addEventListener('pointerdown', (e) => {
-  if (!styleMenu.hidden && !styleMenu.contains(e.target as Node) && !styleBtn.contains(e.target as Node)) openStyleMenu(false);
-});
-styleMenu.addEventListener('keydown', (e) => {
-  const items = [...styleMenu.querySelectorAll('button')], at = items.indexOf(document.activeElement as HTMLButtonElement);
-  if (e.key === 'Escape') {
-    openStyleMenu(false);
-    styleBtn.focus();
-  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault();
-    items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
-  }
-});
-styleMenu.addEventListener('click', (e) => {
-  const picked = (e.target as HTMLElement).closest<HTMLElement>('[data-look]')?.dataset.look as Look | undefined;
-  if (!picked) return;
-  openStyleMenu(false);
-  styleBtn.focus();
-  if (picked === look) return;
-  look = picked;
-  store('style', LOOKS.find((l) => l.id === look)!.key);
+
+// --- Les réglages : la vue, son style, sa qualité, et les aides. ---
+const settingsEl = document.querySelector<HTMLElement>('#settings')!;
+function showSettings() {
+  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model });
+}
+function restyle() {
   if (view3d) {
     view3d.setLook(quality, look);
     seed3d = currentSeed;
   }
   updateViewButtons();
   dirty = true;
+}
+settingsEl.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement;
+  if (target.closest('.close')) settingsEl.hidden = true;
+  const go = target.closest<HTMLElement>('[data-go]')?.dataset.go;
+  if (go === 'legende') showLegend();
+  else if (go === 'ia') openAi();
+  else if (go === 'partage') void share(target.closest<HTMLElement>('[data-go]')!);
+  const b = target.closest<HTMLElement>('[data-set]');
+  if (!b) return;
+  const { set, value } = b.dataset;
+  if (set === 'vue') void setMode(value === '3d');
+  else if (set === 'qualite') {
+    quality = value === 'haute' ? 'high' : 'low';
+    store('qualite', value!);
+    restyle();
+  } else if (set === 'style' && value !== look) {
+    look = value as Look;
+    store('style', LOOKS.find((l) => l.id === look)!.key);
+    restyle();
+  }
+});
+settingsEl.addEventListener('change', (e) => {
+  if ((e.target as HTMLElement).matches('[data-battles]')) setSlowForBattles((e.target as HTMLInputElement).checked);
 });
 northBtn.addEventListener('click', () => {
   if (view3d) view3d.yaw = view3d.tilt = 0;
@@ -288,6 +268,12 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     for (const q of msg.requests) councilQueue.push({ entry: addEntry(aiJournal, q), at: performance.now() });
     refreshAiPanel();
     void runCouncils();
+    return;
+  }
+  if (msg.type === 'power') {
+    powers.result(msg);
+    gestures.add(msg, performance.now());
+    dirty = true;
     return;
   }
   if (msg.type === 'saved') {
@@ -340,6 +326,10 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     inspectorEl.hidden = true;
     loadingEl.hidden = true;
     chronicle.clear();
+    moments.clear();
+    carnet.clear();
+    flight.stop();
+    stopCinema();
     battleBanner.clear();
     history.clear();
     resumed = msg.page ?? null;
@@ -377,7 +367,12 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     motion.update(msg.seed, msg.tick, msg.people.id, msg.people.x, msg.people.y, world.width, now, ((msg.tick - prevTick) * 1000) / Math.max(0.01, tps));
     mapView.setFire(msg.fire, now);
     if (seed3d === currentSeed) view3d?.setFire(msg.fire, now);
-    chronicle.add(msg.events);
+    const big = chronicle.add(msg.events);
+    if (!first) moments.add(big, msg.people.tribes);
+    director.hear(big, msg.people);
+    for (const d of carnet.update(msg.deeds, first)) moments.deed(DEED.get(d.id)!.title, d.name, DEED.get(d.id)!.icon, BREATH_PER_PAGE);
+    powers.update(msg.breath);
+    updateMapModes();
     // « Jusqu'au prochain grand moment » : on s'arrête dès qu'il arrive.
     if (skipping && msg.events.some((e) => isMajor(e.text))) {
       skipping = false;
@@ -396,8 +391,13 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (first && resumed?.camera && camera) {
       Object.assign(camera, resumed.camera);
       camera.setViewport(canvas.clientWidth, canvas.clientHeight);
-    } else if (first && msg.people.tribes.length) focusTribe(0, false);
+    } else if (first && msg.people.tribes.length) {
+      if (msg.tick < TICKS_PER_YEAR / 10) opening(msg);
+      else focusTribe(0, true);
+    }
     updateControls();
+    if (director.on && msg.battle >= 0 && msg.battle !== filmed) filmBattle(msg);
+    keepWatching(msg);
     battleBanner.update(msg.people, msg.battle, msg.watching, msg.pace <= DAYLIGHT_MAX_TPS);
     if (selectedPerson >= 0) {
       const k = msg.people.id.indexOf(selectedPerson);
@@ -442,6 +442,7 @@ function showTribe(id: number, force = false) {
     saga: { ai: ai.on && !!ai.model, ...sagas.get(id) },
     trend: history.trend(id, latest.tick),
     world,
+    tab: tribeTab,
     followingChief: following >= 0 && chief >= 0 && following === chief,
   });
   if (tmp.innerHTML === tribeHtml && !inspectorEl.hidden) return;
@@ -450,7 +451,8 @@ function showTribe(id: number, force = false) {
   inspectorEl.hidden = false;
 }
 
-function openTribe(id: number) {
+function openTribe(id: number, tab?: Tab) {
+  if (tab) tribeTab = tab;
   aiPanelOpen = false;
   selectedTribe = id;
   mapTribe = id;
@@ -466,6 +468,7 @@ function openTribe(id: number) {
 let askedSeed = Number(new URLSearchParams(location.search).get('graine')) || 0;
 // Faire glisser la carte rend la main : la caméra arrête de suivre.
 const stopFollowing = (e: PointerEvent) => {
+  if (e.buttons) letGo();
   if (e.buttons && following >= 0) {
     following = -1;
     if (latest && selectedPerson >= 0) {
@@ -476,6 +479,11 @@ const stopFollowing = (e: PointerEvent) => {
 };
 canvas.addEventListener('pointermove', stopFollowing);
 host3d.addEventListener('pointermove', stopFollowing);
+for (const el of [canvas, host3d]) el.addEventListener('wheel', letGo, { passive: true });
+function letGo() {
+  flight.stop();
+  watching = -1;
+}
 
 function newWorld() {
   leave(newId());
@@ -509,7 +517,7 @@ function savePlanet(): Promise<void> {
   const card = { id: planets.current, seen: Date.now(), population, tribes: living.length, first: living[0]?.name ?? '', age: living[0]?.age ?? '' };
   const view = camera && { cx: camera.cx, cy: camera.cy, zoom: camera.zoom };
   const told = all.length ? all[all.length - 1].id : -1;
-  send({ type: 'save', card, page: { chronicle: [all, major], history: history.pack(), camera: view, told, speed: skipSpeed ?? latest.speed, paused: latest.paused } });
+  send({ type: 'save', card, page: { chronicle: [all, major], history: history.pack(), camera: view, told, speed: cineSpeed ?? skipSpeed ?? latest.speed, paused: latest.paused } });
   // Une sauvegarde qui ne répond pas ne bloque rien.
   return new Promise((ok) => {
     const timer = setTimeout(ok, 5000);
@@ -560,6 +568,8 @@ async function start() {
 
 function onTap(sx: number, sy: number) {
   if (!camera || !world) return;
+  if (director.on) return stopCinema();
+  if (powers.chosen) return act(sx, sy);
   // Carte à thème : on touche d'abord le repère d'une tribu, sinon ses terres.
   if (mapMode !== 'normal' && latest) {
     const W = world.width;
@@ -649,13 +659,28 @@ function focusTribe(id: number, zoomIn: boolean) {
     frameRegion(id);
     return;
   }
-  if (zoomIn) {
-    const target = Math.min(camera.maxZoom, Math.max(PEOPLE_ZOOM * 3, Math.min(camera.viewW, camera.viewH) / 1.3));
-    camera.zoomAt(target / camera.zoom, camera.viewW / 2, camera.viewH / 2);
-  }
-  camera.cx = t.campX;
-  camera.cy = t.campY;
-  camera.panBy(0, 0);
+  fly(t.campX, t.campY, zoomIn ? closeUp() : camera.zoom);
+  if (zoomIn) watching = id;
+}
+
+/** Un camp remplit l'écran. */
+const closeUp = (scale = 1) => Math.max(PEOPLE_ZOOM * 3, Math.min(camera!.viewW, camera!.viewH) / 1.3 / scale);
+
+/** Le camp que l'on regardait est parti plus loin : la caméra le rejoint. */
+function keepWatching(v: Snapshot) {
+  const t = v.people.tribes[watching];
+  if (!t?.population || !camera || !world || flight.active || following >= 0) return;
+  const dx = Math.abs(t.campX - camera.cx), away = Math.hypot(Math.min(dx, world.width - dx), t.campY - camera.cy);
+  if (away * camera.zoom < Math.min(camera.viewW, camera.viewH) * 0.3) return;
+  fly(t.campX, t.campY, camera.zoom);
+  watching = t.id;
+}
+
+/** La caméra vole jusqu'ici. */
+function fly(cx: number, cy: number, zoom: number, pace = 1) {
+  if (!camera || !world) return;
+  watching = -1;
+  flight.go(camera, { cx, cy, zoom }, world.width, performance.now(), pace);
   dirty = true;
 }
 
@@ -670,11 +695,7 @@ function frameRegion(id: number) {
   const xs = group.map((t) => t.campX - o.campX - Math.round((t.campX - o.campX) / W) * W), ys = group.map((t) => t.campY - o.campY);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const target = Math.min(40, camera.viewW / (x1 - x0 + 9), camera.viewH / (y1 - y0 + 9)) * (mode3d ? 0.8 : 1);
-  camera.zoomAt(target / camera.zoom, camera.viewW / 2, camera.viewH / 2);
-  camera.cx = o.campX + (x0 + x1) / 2;
-  camera.cy = o.campY + (y0 + y1) / 2;
-  camera.panBy(0, 0);
-  dirty = true;
+  fly(o.campX + (x0 + x1) / 2, o.campY + (y0 + y1) / 2, target);
 }
 
 /** Cadre la carte sur toutes les terres d'une tribu (ou sur son camp si elle n'en a pas encore). */
@@ -698,11 +719,7 @@ function showLand(id: number) {
   if (!n) [minX, maxX, minY, maxY] = [-4, 4, -4, 4];
   // En relief, la caméra inclinée voit moins loin qu'à plat : on recule davantage.
   const target = Math.min(camera.maxZoom, Math.min(camera.viewW / (maxX - minX + 5), camera.viewH / (maxY - minY + 5)) * (mode3d ? 0.7 : 1));
-  camera.zoomAt(target / camera.zoom, camera.viewW / 2, camera.viewH / 2);
-  camera.cx = t.campX + (minX + maxX) / 2;
-  camera.cy = t.campY + (minY + maxY) / 2;
-  camera.panBy(0, 0);
-  dirty = true;
+  fly(t.campX + (minX + maxX) / 2, t.campY + (minY + maxY) / 2, target);
 }
 
 /** Ce que la tribu possède, en petites icônes au trait (avec leur nom pour qui survole). */
@@ -770,10 +787,37 @@ tribesEl.addEventListener('wheel', (e) => {
 // --- Les cartes à thème : paysage, territoires, diplomatie, âges, ressources. ---
 const mapModesEl = document.querySelector<HTMLElement>('#map-modes')!;
 const mapKeyEl = document.querySelector<HTMLElement>('#map-key')!;
-mapModesEl.innerHTML = MAP_MODES.map((m) => `<button data-map="${m.id}" title="Carte : ${m.label}" aria-label="${m.label}">${icon(m.icon, 18)}<span class="t">${m.label}</span></button>`).join('');
+mapModesEl.innerHTML = MAP_MODES.map((m) => `<button data-map="${m.id}">${icon(m.icon, 18)}<span>${m.label}</span></button>`).join('');
+const mapBtn = document.querySelector<HTMLButtonElement>('#map-btn')!;
+function openMapModes(open: boolean) {
+  mapModesEl.hidden = !open;
+  mapBtn.setAttribute('aria-expanded', String(open));
+}
+mapBtn.addEventListener('click', () => openMapModes(!!mapModesEl.hidden));
+document.addEventListener('pointerdown', (e) => {
+  if (!mapModesEl.hidden && !(e.target as HTMLElement).closest('#map-modes, #map-btn')) openMapModes(false);
+});
+/** Une carte n'apparaît que lorsqu'elle a quelque chose à montrer. */
+let mapModesKey = '';
+function updateMapModes() {
+  if (!latest) return;
+  const tribes = latest.people.tribes.filter((t) => t.population > 0);
+  const useful: Partial<Record<MapMode, boolean>> = {
+    monnaies: tribes.some((t) => t.money.weighed || t.money.coin >= 0),
+    religions: faithZones(latest.people.tribes).length > 0,
+    produits: tribes.some((t) => t.goods.made.length > 0),
+  };
+  const key = JSON.stringify(useful) + mapMode;
+  if (key === mapModesKey) return;
+  mapModesKey = key;
+  for (const b of mapModesEl.querySelectorAll<HTMLElement>('[data-map]')) b.hidden = useful[b.dataset.map as MapMode] === false && b.dataset.map !== mapMode;
+}
 function setMapMode(m: MapMode) {
   mapMode = m;
   store('carte', m);
+  const shown = MAP_MODES.find((x) => x.id === m)!;
+  mapBtn.innerHTML = `${icon(shown.icon, 18)}<span>${shown.label}</span>${icon('chevron-up', 15)}`;
+  mapBtn.title = 'Choisir une autre carte';
   for (const b of mapModesEl.querySelectorAll<HTMLElement>('[data-map]')) b.setAttribute('aria-pressed', String(b.dataset.map === m));
   updateMapKey(true);
   dirty = true;
@@ -795,6 +839,7 @@ mapModesEl.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-map]');
   if (!b) return;
   const before = mapMode;
+  openMapModes(false);
   setMapMode(b.dataset.map as MapMode);
   // De trop loin (ou de trop près), une carte à thème ne dit rien : on cadre la région la plus proche.
   if (before !== 'normal' || mapMode === 'normal' || !camera || !latest || !world || (camera.zoom > 14 && camera.zoom < 60)) return;
@@ -818,7 +863,7 @@ mapKeyEl.addEventListener('click', (e) => {
   const more = b.closest('details');
   if (more && window.matchMedia('(max-width: 720px)').matches) more.open = false;
   if (b.dataset.key === 'region') frameRegion(Number(b.dataset.tribe));
-  else if (b.dataset.key === 'planet') camera?.fit(), (dirty = true);
+  else if (b.dataset.key === 'planet' && world) fly(world.width / 2, world.height / 2, 0);
   else if (b.dataset.key === 'all') setMapTribe(-1);
   else if (mapTribe >= 0) openTribe(mapTribe);
 });
@@ -847,6 +892,18 @@ inspectorEl.addEventListener('click', (e) => {
     dirty = true;
     return;
   }
+  const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
+  if (tab && selectedTribe >= 0) {
+    tribeTab = tab;
+    showTribe(selectedTribe, true);
+    inspectorEl.scrollTop = 0;
+    return;
+  }
+  const home = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
+  if (home) {
+    openTribe(Number(home.dataset.goto));
+    return;
+  }
   // Un proche cliquable dans la fiche d'un habitant.
   const kin = (e.target as HTMLElement).closest<HTMLElement>('.person-link');
   if (kin && latest) {
@@ -855,11 +912,7 @@ inspectorEl.addEventListener('click', (e) => {
       selectedPerson = latest.people.id[k];
       selectedTribe = -1;
       if (following >= 0) following = selectedPerson;
-      if (camera && motion.x.length > k) {
-        camera.cx = motion.x[k];
-        camera.cy = motion.y[k];
-        camera.panBy(0, 0);
-      }
+      if (camera && motion.x.length > k) fly(motion.x[k], motion.y[k], camera.zoom);
       renderPerson(inspectorEl, latest.people, k, following);
       dirty = true;
     }
@@ -870,7 +923,7 @@ inspectorEl.addEventListener('click', (e) => {
   if (follow && latest) {
     const id = Number(follow.dataset.follow);
     following = following === id ? -1 : id;
-    if (following >= 0 && camera && camera.zoom < PEOPLE_ZOOM * 2) camera.zoomAt((PEOPLE_ZOOM * 3) / camera.zoom, camera.viewW / 2, camera.viewH / 2);
+    if (following >= 0) comeClose(following);
     const k = latest.people.id.indexOf(id);
     if (k >= 0) renderPerson(inspectorEl, latest.people, k, following);
     dirty = true;
@@ -889,7 +942,7 @@ inspectorEl.addEventListener('click', (e) => {
     } else if (act.dataset.act === 'chief') {
       const chief = latest.people.leaders[id];
       following = following === chief ? -1 : chief;
-      if (following >= 0 && camera && camera.zoom < PEOPLE_ZOOM * 2) camera.zoomAt((PEOPLE_ZOOM * 3) / camera.zoom, camera.viewW / 2, camera.viewH / 2);
+      if (following >= 0) comeClose(following);
     }
     showTribe(id, true);
     dirty = true;
@@ -902,6 +955,12 @@ inspectorEl.addEventListener('click', (e) => {
     openTribe(Number(link.dataset.tribe));
   }
 });
+
+/** S'approche assez d'une personne pour la suivre des yeux. */
+function comeClose(id: number) {
+  const k = latest?.people.id.indexOf(id) ?? -1;
+  if (camera && k >= 0 && k < motion.x.length) fly(motion.x[k], motion.y[k], Math.max(camera.zoom, PEOPLE_ZOOM * 3));
+}
 
 // Contrôles du temps
 SPEEDS.forEach((s, i) => {
@@ -942,6 +1001,7 @@ function setSlowForBattles(on: boolean) {
   slowForBattles = on;
   localStorage.setItem(BATTLES_KEY, on ? 'oui' : 'non');
   send({ type: 'setBattles', on });
+  showSettings();
 }
 send({ type: 'setBattles', on: slowForBattles });
 battleBanner.onWatch = (b) => {
@@ -951,33 +1011,26 @@ battleBanner.onWatch = (b) => {
   if (mapMode !== 'normal') setMapMode('normal');
   // Assez près pour voir les deux lignes, et le village derrière.
   const target = Math.min(camera.maxZoom, Math.min(camera.viewW, camera.viewH) / 0.8);
-  camera.zoomAt(target / camera.zoom, camera.viewW / 2, camera.viewH / 2);
-  camera.cx = b.x;
-  camera.cy = b.y;
-  camera.panBy(0, 0);
-  dirty = true;
+  fly(b.x, b.y, target);
 };
 battleBanner.onSkip = () => send({ type: 'watchBattle', watch: false });
 battleBanner.onNever = () => setSlowForBattles(false);
 
 // Partager cette planète : un lien qui la rouvre telle qu'elle est née.
-const shareBtn = document.querySelector<HTMLButtonElement>('#share')!;
-shareBtn.innerHTML = `${icon('link', 14)}<span class="t">Partager</span>`;
-shareBtn.setAttribute('aria-label', 'Partager');
-shareBtn.addEventListener('click', async () => {
+async function share(button: HTMLElement) {
   if (!latest) return;
   const url = `${location.origin}${location.pathname}?graine=${latest.seed}`;
   try {
     if (navigator.share) await navigator.share({ title: 'Earth simulation', text: `Monde n°${latest.seed}`, url });
     else {
       await navigator.clipboard.writeText(url);
-      shareBtn.innerHTML = `${icon('check', 14)}<span class="t">Lien copié</span>`;
-      setTimeout(() => (shareBtn.innerHTML = `${icon('link', 14)}<span class="t">Partager</span>`), 2500);
+      button.querySelector('b')!.textContent = 'Lien copié';
+      setTimeout(showSettings, 2500);
     }
   } catch {
     /* partage annulé */
   }
-});
+}
 
 // --- IA locale (Ollama) : le conseil des chefs et le conteur. ---
 
@@ -1044,19 +1097,15 @@ async function testAi() {
   showAiPanel();
 }
 
-const aiBtn = document.querySelector<HTMLButtonElement>('#ai-btn')!;
-aiBtn.innerHTML = `${icon('cpu', 14)}<span class="t">IA locale</span>`;
-aiBtn.setAttribute('aria-label', 'IA locale');
-aiBtn.addEventListener('click', () => {
+function openAi() {
   selected = null;
   selectedPerson = -1;
   selectedTribe = -1;
   showAiPanel();
   if (aiStatus.state === 'off') void testAi();
   dirty = true;
-});
+}
 inspectorEl.addEventListener('change', (e) => {
-  if ((e.target as HTMLElement).matches('[data-battles]')) return setSlowForBattles((e.target as HTMLInputElement).checked);
   const form = (e.target as HTMLElement).closest<HTMLFormElement>('.ai-form');
   if (!form) return;
   const data = new FormData(form);
@@ -1089,17 +1138,14 @@ async function startSaga(id: number) {
 }
 
 // Légende de la carte.
-const legendBtn = document.querySelector<HTMLButtonElement>('#legend-btn')!;
-legendBtn.innerHTML = `${icon('circle-help', 14)}<span class="t">Légende</span>`;
-legendBtn.setAttribute('aria-label', 'Légende');
-legendBtn.addEventListener('click', () => {
+function showLegend() {
   selected = null;
   selectedPerson = -1;
   selectedTribe = -1;
-  inspectorEl.innerHTML = renderLegend(slowForBattles);
+  inspectorEl.innerHTML = renderLegend();
   inspectorEl.hidden = false;
   dirty = true;
-});
+}
 
 chronicle.onPick = (id) => {
   focusTribe(id, true);
@@ -1115,51 +1161,197 @@ history.onPick = (id) => {
   focusTribe(id, true);
   openTribe(id);
 };
-// La chronique et l'histoire occupent la même place : en ouvrir une ferme l'autre.
-{
-  const chronicleEl = document.querySelector<HTMLElement>('#chronicle')!;
-  const watch = (a: HTMLElement, b: HTMLElement) =>
-    new MutationObserver(() => {
-      if (!a.hidden) b.hidden = true;
-    }).observe(a, { attributes: true, attributeFilter: ['hidden'] });
-  watch(historyEl, chronicleEl);
-  watch(chronicleEl, historyEl);
-  // Les planètes aussi, par-dessus la fiche.
-  for (const el of [historyEl, chronicleEl]) watch(planetsEl, el);
-  for (const el of [historyEl, chronicleEl, inspectorEl]) watch(el, planetsEl);
-  new MutationObserver(() => {
-    if (!planetsEl.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
-  }).observe(planetsEl, { attributes: true, attributeFilter: ['hidden'] });
-}
-document.querySelector('#chronicle-btn')!.innerHTML = `${icon('book-open', 20)}<span class="label">Chronique</span>`;
-newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Planètes</span>`;
-// Sur téléphone, la fiche et la chronique occupent la même place : en ouvrir une ferme l'autre.
+// --- Le carnet, les pouvoirs, et la barre du bas. ---
+const carnetEl = document.querySelector<HTMLElement>('#carnet')!;
+const carnet = new CarnetPanel(carnetEl);
+carnet.onPick = (id) => {
+  focusTribe(id, true);
+  openTribe(id);
+};
+moments.onSee = (id) => {
+  focusTribe(id, true);
+  openTribe(id);
+};
+moments.onCarnet = () => {
+  if (carnetEl.hidden) carnet.toggle();
+};
+const tool = (id: string, sign: string, label: string, title = '') => {
+  const b = document.querySelector<HTMLButtonElement>(id)!;
+  b.innerHTML = `${icon(sign, 20)}<span class="label">${label}</span>`;
+  b.setAttribute('aria-label', label);
+  if (title) b.title = title;
+  return b;
+};
+tool('#chronicle-btn', 'book-open', 'Chronique', 'Ce qui est arrivé, année par année');
+tool('#history-btn', 'chart-line', 'Histoire', 'Les courbes de chaque tribu');
+tool('#carnet-btn', 'notebook-pen', 'Carnet', 'Tout ce qu’il y a à voir naître sur une planète').addEventListener('click', () => carnet.toggle());
+tool('#new-world', 'globe', 'Planètes', 'Reprendre une planète, ou en commencer une autre').addEventListener('click', () => void planets.toggle());
+tool('#settings-btn', 'settings', 'Réglages', 'La vue, son style, la légende').addEventListener('click', () => {
+  settingsEl.hidden = !settingsEl.hidden;
+  showSettings();
+});
+const cinemaBtn = tool('#cinema-btn', 'clapperboard', 'Cinéma', 'Laisser la caméra raconter cette planète');
+const powersBtn = tool('#powers-btn', 'wind', 'Pouvoirs', 'Agir sur la nature');
+powersBtn.insertAdjacentHTML('beforeend', '<i class="badge"></i>');
+const powers = new PowersBar(document.querySelector<HTMLElement>('#powers')!, powersBtn);
+powers.onChange = () => (dirty = true);
+const toolsEl = document.querySelector<HTMLElement>('#tools')!;
+const menuBtn = tool('#menu-btn', 'menu', 'Menu');
+const openMenu = (open: boolean) => {
+  toolsEl.classList.toggle('open', open);
+  menuBtn.setAttribute('aria-expanded', String(open));
+};
+menuBtn.addEventListener('click', () => openMenu(!toolsEl.classList.contains('open')));
+document.addEventListener('click', (e) => {
+  if (!(e.target as HTMLElement).closest('#menu-btn')) openMenu(false);
+});
+
+// Jamais deux panneaux au même endroit : en ouvrir un ferme celui qu'il recouvrirait.
 {
   const narrow = window.matchMedia('(max-width: 720px)');
-  const chronicleEl = document.querySelector<HTMLElement>('#chronicle')!;
-  const oneAtATime = (shown: HTMLElement, other: HTMLElement) =>
+  /** En dessous, la barre des pouvoirs recouvrirait les panneaux des côtés. */
+  const tight = window.matchMedia('(max-width: 1640px)');
+  const el = (id: string) => document.querySelector<HTMLElement>(id)!;
+  const side: [HTMLElement, string][] = [
+    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [historyEl, 'tout'],
+    [planetsEl, 'droite'], [settingsEl, 'droite'], [inspectorEl, 'droite'],
+  ];
+  const close = (p: HTMLElement) => {
+    if (p.hidden) return;
+    // La fiche se ferme par son bouton, pour oublier aussi la case ou l'habitant suivi.
+    if (p === inspectorEl) p.querySelector<HTMLButtonElement>('.close')?.click();
+    p.hidden = true;
+  };
+  const buttons: [HTMLElement, string][] = [[el('#chronicle'), '#chronicle-btn'], [carnetEl, '#carnet-btn'], [historyEl, '#history-btn'], [planetsEl, '#new-world'], [settingsEl, '#settings-btn']];
+  for (const [p, at] of side)
     new MutationObserver(() => {
-      if (narrow.matches && !shown.hidden) other.hidden = true;
-    }).observe(shown, { attributes: true, attributeFilter: ['hidden'] });
-  oneAtATime(inspectorEl, chronicleEl);
-  const historyPanel = document.querySelector<HTMLElement>('#history')!;
-  // L'histoire s'ouvre en grand sur tous les écrans : jamais en même temps qu'une fiche.
-  new MutationObserver(() => {
-    if (!inspectorEl.hidden) historyPanel.hidden = true;
-  }).observe(inspectorEl, { attributes: true, attributeFilter: ['hidden'] });
-  new MutationObserver(() => {
-    if (!historyPanel.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
-  }).observe(historyPanel, { attributes: true, attributeFilter: ['hidden'] });
-  // Fermer la fiche par son bouton, pour oublier aussi la case ou l'habitant suivi.
-  new MutationObserver(() => {
-    if (narrow.matches && !chronicleEl.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
-  }).observe(chronicleEl, { attributes: true, attributeFilter: ['hidden'] });
+      const b = buttons.find(([x]) => x === p);
+      if (b) el(b[1]).classList.toggle('active', !p.hidden);
+      if (p.hidden) return;
+      if (tight.matches && powers.open) powers.toggle(false);
+      for (const [o, where] of side) if (o !== p && (narrow.matches || at === where || at === 'tout' || where === 'tout')) close(o);
+    }).observe(p, { attributes: true, attributeFilter: ['hidden'] });
+  powersBtn.addEventListener('click', () => {
+    if (powers.open) for (const [p, at] of side) if (tight.matches || at === 'tout') close(p);
+    if (powers.open && mapMode !== 'normal') setMapMode('normal');
+  });
 }
+
+/** Le geste choisi tombe ici. */
+function act(sx: number, sy: number) {
+  if (!camera || !world || !powers.chosen) return;
+  let x: number, y: number;
+  const hit = mode3d && view3d ? view3d.pick(sx, sy, { cam: camera, people: latest?.people ?? null, x: motion.x, y: motion.y }) : null;
+  if (hit?.kind === 'person') [x, y] = [motion.x[hit.k], motion.y[hit.k]];
+  else if (hit?.kind === 'tribe') [x, y] = [latest!.people.tribes[hit.id].campX, latest!.people.tribes[hit.id].campY];
+  else if (hit) [x, y] = [hit.x + 0.5, hit.y + 0.5];
+  else if (mode3d) return;
+  else [x, y] = camera.screenToWorld(sx, sy);
+  if (y < 0 || y >= world.height) return;
+  send({ type: 'power', power: powers.chosen, x: ((x % world.width) + world.width) % world.width, y });
+}
+/** Où se trouve la souris, pour montrer ce que le geste couvrira (un doigt, lui, n'annonce rien). */
+let aim: [number, number] | null = null;
+window.addEventListener('pointermove', (e) => {
+  const over = e.target === canvas || host3d.contains(e.target as Node);
+  aim = e.pointerType === 'mouse' && over ? [e.clientX, e.clientY] : null;
+  if (powers.chosen) dirty = true;
+});
+
+// --- Le mode cinéma : la caméra raconte, l'interface s'efface. ---
+const captionEl = document.querySelector<HTMLElement>('#caption')!;
+const exitBtn = document.querySelector<HTMLButtonElement>('#cinema-exit')!;
+let captionTimer = 0;
+function caption(over: string, title: string, line: string, ms = 0) {
+  clearTimeout(captionTimer);
+  [...captionEl.children].forEach((c, k) => (c.textContent = [over, title, line][k]));
+  captionEl.hidden = false;
+  captionEl.style.animation = 'none';
+  void captionEl.offsetWidth;
+  captionEl.style.animation = '';
+  if (ms) captionTimer = window.setTimeout(() => (captionEl.hidden = true), ms);
+}
+const director = new Director(playShot);
+/** Vitesse d'avant le cinéma, rendue en sortant ; bataille déjà filmée. */
+let cineSpeed: number | null = null;
+let filmed = -1;
+const dark = (x: number) => Math.abs(localHour(latest!.tick, x, world!.width) - 12) > 5.5;
+function playShot(s: Shot) {
+  if (!latest || !camera || !world) return;
+  const date = formatDate(Math.floor(localTick(latest.tick, s.cx, world.width))).split(',')[0];
+  caption(s.kind === 'ensemble' ? '' : date, s.title, s.line);
+  send({ type: 'setSpeed', speed: s.slow ? SPEEDS[0].tps : SPEEDS[SPEEDS.length - 1].tps });
+  following = s.follow;
+  brighten = dark(s.cx);
+  fly(s.cx, s.cy, s.scale ? closeUp(s.scale) : Math.max(camera.minZoom * 1.7, camera.viewW / 46), s.slow ? 1.7 : 2.4);
+}
+/** Une bataille commence pendant le film : on y va. */
+function filmBattle(v: Snapshot) {
+  const b = v.people.battles.find((x) => x.id === v.battle);
+  if (!b) return;
+  filmed = v.battle;
+  const name = (t: number) => v.people.tribes[t].name;
+  director.cut({ kind: 'événement', cx: b.x, cy: b.y, scale: 0.7, tribe: b.a, follow: -1, title: `${name(b.a)} contre ${name(b.b)}`, line: `${b.men[0]} contre ${b.men[1]}${b.kind === 'mer' ? ' navires' : ' combattants'}.`, slow: true, ms: 22000 }, performance.now());
+  send({ type: 'watchBattle', watch: true });
+}
+function startCinema() {
+  if (!latest) return;
+  for (const p of document.querySelectorAll<HTMLElement>('.panel:not([hidden])')) p.querySelector<HTMLButtonElement>('.close')?.click();
+  if (powers.open) powers.toggle(false);
+  if (skipping) nextBtn.click();
+  if (mapMode !== 'normal') setMapMode('normal');
+  cineSpeed = latest.speed;
+  filmed = -1;
+  document.body.classList.add('cinema');
+  exitBtn.hidden = false;
+  send({ type: 'setPaused', paused: false });
+  director.start();
+}
+function stopCinema() {
+  if (!director.on) return;
+  director.stop();
+  document.body.classList.remove('cinema');
+  exitBtn.hidden = true;
+  captionEl.hidden = true;
+  brighten = false;
+  following = -1;
+  if (cineSpeed !== null) send({ type: 'setSpeed', speed: cineSpeed });
+  cineSpeed = null;
+}
+cinemaBtn.addEventListener('click', startCinema);
+exitBtn.addEventListener('click', stopCinema);
+
+/** Une planète commence : on la voit entière, puis la caméra descend vers le premier feu de camp. */
+function opening(v: Snapshot) {
+  if (!camera) return;
+  const t = v.people.tribes[0], n = v.people.tribes.filter((x) => x.population > 0).length;
+  camera.fit();
+  camera.cx = t.campX;
+  camera.panBy(0, 0);
+  if (mapMode !== 'normal') return;
+  caption(`Monde n°${v.seed}`, 'Une nouvelle planète', `${v.people.id.length} personnes, ${n} tribus qui ne se connaissent pas. La suite leur appartient.`, 7500);
+  // Le temps attend que la caméra arrive, puis reprend son pas.
+  const pace = v.speed;
+  brighten = dark(t.campX);
+  send({ type: 'setSpeed', speed: SPEEDS[0].tps });
+  setTimeout(() => {
+    if (!director.on) brighten = false;
+    if (latest?.seed === v.seed && latest.speed === SPEEDS[0].tps && !director.on) send({ type: 'setSpeed', speed: pace });
+  }, 7500);
+  fly(t.campX, t.campY, closeUp(1.3), 3.2);
+  watching = t.id;
+}
+
 playBtn.addEventListener('click', () => {
   if (latest) send({ type: 'setPaused', paused: !latest.paused });
 });
-newWorldBtn.addEventListener('click', () => void planets.toggle());
 window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement).closest?.('input, select, textarea')) return;
+  if (e.key === 'Escape') {
+    if (director.on) stopCinema();
+    else if (powers.chosen) powers.choose(null);
+    else if (powers.open) powers.toggle(false);
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     playBtn.click();
@@ -1184,7 +1376,8 @@ function updateControls() {
       ? `${Math.round(latest.measuredTps) || '…'} heure${latest.measuredTps >= 1.5 ? 's' : ''}/s`
       : `${Math.round(latest.measuredTps / 24) || '…'} jours/s`;
   const council = latest.deliberating.length ? latest.people.tribes[latest.deliberating[0]] : undefined;
-  infoEl.textContent = `Monde n°${latest.seed} · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : latest.battle >= 0 ? 'le temps ralentit pour une bataille' : rate}`;
+  infoEl.title = `Monde n°${latest.seed}`;
+  infoEl.textContent = `${latest.people.id.length.toLocaleString('fr-FR')} habitants · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : latest.battle >= 0 ? 'le temps ralentit pour une bataille' : rate}`;
 }
 
 function resize() {
@@ -1212,6 +1405,14 @@ let lastDate = '';
  * bêtes, habitants, fumées, nuit (avec la lumière des feux), flammes, étiquettes.
  */
 function draw(now: number) {
+  if (!camera) return;
+  drawPlanet(now);
+  const v3 = mode3d ? view3d : null;
+  gestures.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, now);
+  if (powers.chosen && aim) drawAim(ctx, aim[0], aim[1], powers.chosen, camera.zoom);
+}
+
+function drawPlanet(now: number) {
   if (!camera) return;
   const themed = mapMode !== 'normal';
   const tribes = latest?.people.tribes ?? [];
@@ -1266,7 +1467,7 @@ function draw(now: number) {
       const v3 = view3d;
       drawArmies(ctx, (x, y) => v3.screenOf(x, y), camera, war, tribes, world.width, visualTime);
     }
-    if (northBtn.hidden !== (Math.abs(view3d.yaw % (Math.PI * 2)) < 0.01 && Math.abs(view3d.tilt) < 0.01)) updateViewButtons();
+    if (northBtn.hidden === turned()) updateViewButtons();
     return;
   }
   mapView.drawTerrain(ctx, camera);
@@ -1357,11 +1558,15 @@ function frame(now: number) {
   // La simulation place les gens à la case près : on ramène au bord ceux qui seraient au milieu d'un lac.
   if (world) waterways(world).ashore(motion.ids, motion.x, motion.y);
   // La caméra suit l'habitant choisi.
-  if (following >= 0 && camera && latest) {
+  if (director.on && latest && camera && world && !latest.paused) director.update(now, latest.people, latest.tick, formatDate(latest.tick).split(',')[0], world.width);
+  if (camera && flight.step(camera, now)) dirty = true;
+  else if (following >= 0 && camera && latest && world) {
     const k = latest.people.id.indexOf(following);
     if (k >= 0 && k < motion.x.length) {
-      camera.cx = motion.x[k];
-      camera.cy = motion.y[k];
+      // Sans à-coup : elle rattrape la personne au lieu de coller à ses pas.
+      const W = world.width, dx = motion.x[k] - camera.cx, ease = 1 - Math.exp(-dt / 220);
+      camera.cx += (dx - Math.round(dx / W) * W) * ease;
+      camera.cy += (motion.y[k] - camera.cy) * ease;
       camera.panBy(0, 0);
       dirty = true;
     } else following = -1;
@@ -1372,16 +1577,19 @@ function frame(now: number) {
   if (dTick > 0) herdTime += Math.min(dTick, (dt / 1000) * 2);
   // Le jour et la nuit ne se montrent que si une journée dure assez longtemps à l'écran (sinon ça clignote).
   // Les cartes à thème se lisent toujours en plein jour.
-  const daylight = !!latest && mapMode === 'normal' && (latest.paused || latest.pace <= DAYLIGHT_MAX_TPS);
+  const daylight = !!latest && !brighten && mapMode === 'normal' && (latest.paused || latest.pace <= DAYLIGHT_MAX_TPS);
   daylightNow = daylight;
   const easing = night.ease(daylight ? 1 : 0, dt);
   if (camera && world) {
     // L'heure affichée est celle du lieu regardé (le soleil ne se lève pas partout en même temps).
     const date = formatDate(Math.floor(localTick(motion.tick, camera.cx, world.width)));
-    if (date !== lastDate) dateEl.textContent = lastDate = date;
+    if (date !== lastDate) {
+      dateEl.textContent = lastDate = date;
+      yearEl.style.left = `${((motion.tick % TICKS_PER_YEAR) / TICKS_PER_YEAR) * 100}%`;
+    }
   }
   // On ne redessine que si quelque chose bouge (économise la batterie).
-  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || (mode3d && view3d?.animating))) {
+  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
   }

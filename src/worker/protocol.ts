@@ -6,6 +6,8 @@ import type { FireView } from '../climate/fire';
 import type { RgbaImage } from '../render/terrain';
 import type { World } from '../world/world';
 import type { CouncilAnswer, CouncilRequest } from '../society/council-ai';
+import type { Deed } from '../society/deeds';
+import type { PowerId, PowerResult } from '../society/powers';
 import type { Card } from './shelf';
 
 /** Messages échangés entre la page (affichage) et le Web Worker (simulation). */
@@ -28,7 +30,9 @@ export type ToWorker =
   /** IA locale (Ollama) pour le conseil des chefs : activée ou non ; ses réponses ; une question abandonnée. */
   | { type: 'setAi'; on: boolean }
   | { type: 'councilAnswer'; answer: CouncilAnswer }
-  | { type: 'councilDrop'; id: number };
+  | { type: 'councilDrop'; id: number }
+  /** Un geste sur la nature, à cet endroit de la planète (voir society/powers.ts). */
+  | { type: 'power'; power: PowerId; x: number; y: number };
 
 /** Ce que la page a retenu d'une planète, et que la simulation ne sait pas. */
 export interface Page {
@@ -71,6 +75,9 @@ export interface Snapshot {
   events: ChronicleEvent[];
   /** Tribus dont le conseil délibère (IA locale) : la simulation attend. */
   deliberating: number[];
+  /** Les pages du carnet déjà remplies, et le souffle qu'il reste. */
+  deeds: Deed[];
+  breath: number;
 }
 
 /** Envoyé une fois par planète : les données de la carte et son image. */
@@ -102,4 +109,7 @@ export interface ClimateMessage {
   anomalies: AnomalyView[];
 }
 
-export type FromWorker = Snapshot | WorldMessage | ClimateMessage | CouncilMessage | ShelfMessage;
+/** Ce qu'a fait un geste. */
+export type PowerMessage = { type: 'power' } & PowerResult;
+
+export type FromWorker = PowerMessage | Snapshot | WorldMessage | ClimateMessage | CouncilMessage | ShelfMessage;

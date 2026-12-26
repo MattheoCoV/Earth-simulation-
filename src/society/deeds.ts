@@ -1,0 +1,116 @@
+import { FireFirst, type People, type Tribe } from '../agents/people';
+import { TICKS_PER_DAY, TICKS_PER_YEAR } from '../core/time';
+import type { Invention } from '../mind/invention-ids';
+import type { Simulation } from '../core/simulation';
+import { ART_LIST, artSteps } from './scholars';
+
+/**
+ * Le carnet : ce qu'une planète peut offrir de voir. Rien n'est provoqué, on regarde seulement si c'est arrivé.
+ * Chaque page remplie donne du souffle, avec lequel on peut agir sur la nature (voir powers.ts).
+ */
+export type DeedGroup = 'vivre' | 'savoir' | 'batir' | 'monde';
+export interface DeedDef {
+  id: string;
+  group: DeedGroup;
+  title: string;
+  /** Ce qu'il faut voir, tant que ce n'est pas arrivé. */
+  hint: string;
+  icon: string;
+  /** La tribu chez qui c'est arrivé (-1 : la planète entière), ou null. */
+  test: (s: Simulation) => number | null;
+}
+
+/** Une page remplie : quand, et par qui. */
+export interface Deed {
+  id: string;
+  tick: number;
+  tribe: number;
+  name: string;
+}
+
+const alive = (p: People) => p.tribes.filter((t) => t.population > 0);
+const some = (ok: (t: Tribe, p: People) => boolean) => (s: Simulation) => alive(s.people).find((t) => ok(t, s.people))?.id ?? null;
+const first = (f: keyof typeof FireFirst) => some((t) => (t.fireFirsts & FireFirst[f]) !== 0);
+const found = (...ids: Invention[]) => some((t) => ids.some((i) => t.found.includes(i)));
+const people = (n: number) => (s: Simulation) => (alive(s.people).reduce((sum, t) => sum + t.population, 0) >= n ? -1 : null);
+const person = (ok: (p: People, i: number) => boolean) => (s: Simulation) => {
+  const p = s.people;
+  for (const t of alive(p)) for (const i of p.members[t.id] ?? []) if (p.alive[i] && ok(p, i)) return t.id;
+  return null;
+};
+
+export const DEEDS: DeedDef[] = [
+  { id: 'peche', group: 'vivre', title: 'À mains nues', hint: 'Une tribu apprend à pêcher.', icon: 'fish', test: found('fish') },
+  { id: 'feu', group: 'vivre', title: 'Le feu apprivoisé', hint: 'Un feu est gardé au camp plusieurs jours.', icon: 'flame', test: first('Kept') },
+  { id: 'etincelle', group: 'vivre', title: 'L’étincelle', hint: 'Quelqu’un fait naître le feu sans attendre la foudre.', icon: 'flame-kindling', test: first('Made') },
+  { id: 'vetement', group: 'vivre', title: 'Une seconde peau', hint: 'On s’habille contre le froid.', icon: 'shirt', test: first('Clothes') },
+  { id: 'abri', group: 'vivre', title: 'Un toit', hint: 'Une tribu bâtit son premier abri.', icon: 'tent', test: first('Shelter') },
+  { id: 'soins', group: 'vivre', title: 'Feuilles amères', hint: 'Une tribu a ses guérisseurs.', icon: 'leaf', test: some((t) => t.healers > 0) },
+  { id: 'chien', group: 'vivre', title: 'Le premier ami', hint: 'Des loups restent près du feu, et deviennent des chiens.', icon: 'paw-print', test: some((t) => t.dogs >= 1) },
+  { id: 'cheval', group: 'vivre', title: 'Au galop', hint: 'Une tribu dresse des chevaux.', icon: 'gauge', test: some((t) => t.horses >= 4) },
+  { id: 'ancien', group: 'vivre', title: 'Mémoire vivante', hint: 'Quelqu’un atteint quatre-vingts ans.', icon: 'hourglass', test: person((p, i) => p.age[i] >= 80) },
+  { id: 'lignee', group: 'vivre', title: 'Dix générations', hint: 'Une famille arrive à sa dixième génération.', icon: 'users', test: person((p, i) => p.generation[i] >= 9) },
+  { id: 'cent', group: 'vivre', title: 'Deux cents', hint: 'La planète compte 200 habitants.', icon: 'users', test: people(200) },
+  { id: 'mille', group: 'vivre', title: 'Mille voix', hint: 'La planète compte 1 000 habitants.', icon: 'users', test: people(1000) },
+
+  { id: 'outil', group: 'savoir', title: 'L’éclat qui coupe', hint: 'On taille la première pierre.', icon: 'pickaxe', test: first('Tool') },
+  { id: 'musique', group: 'savoir', title: 'Une flûte dans la nuit', hint: 'On joue de la musique.', icon: 'music', test: found('music') },
+  { id: 'peinture', group: 'savoir', title: 'Mains sur la paroi', hint: 'On peint avec de l’ocre.', icon: 'palette', test: found('ochre') },
+  { id: 'tombe', group: 'savoir', title: 'Ne pas oublier', hint: 'On enterre un mort avec ses affaires.', icon: 'flower-2', test: found('burial') },
+  { id: 'arc', group: 'savoir', title: 'La corde et le bois', hint: 'Une tribu chasse à l’arc.', icon: 'target', test: found('bow') },
+  { id: 'poterie', group: 'savoir', title: 'Terre cuite', hint: 'On cuit une poterie.', icon: 'amphora', test: found('pottery') },
+  { id: 'roue', group: 'savoir', title: 'La roue', hint: 'Quelque chose roule.', icon: 'circle-dot', test: found('wheel') },
+  { id: 'cuivre', group: 'savoir', title: 'La pierre qui fond', hint: 'On fond le premier métal.', icon: 'gem', test: found('copper', 'bronze', 'iron') },
+  { id: 'fer', group: 'savoir', title: 'L’âge du fer', hint: 'Une forge travaille le fer.', icon: 'swords', test: found('iron') },
+  { id: 'ecriture', group: 'savoir', title: 'Des signes sur l’argile', hint: 'Une tribu invente l’écriture.', icon: 'feather', test: found('writing') },
+  { id: 'savant', group: 'savoir', title: 'Lever les yeux', hint: 'Un savant fait une découverte.', icon: 'telescope', test: some((t) => ART_LIST.some((a) => artSteps(t, a) > 0)) },
+
+  { id: 'champ', group: 'batir', title: 'La première récolte', hint: 'On récolte ce que l’on a semé.', icon: 'wheat', test: first('Harvest') },
+  { id: 'village', group: 'batir', title: 'Rester', hint: 'Une tribu fonde un village.', icon: 'house', test: first('Village') },
+  { id: 'grandvillage', group: 'batir', title: 'Trop de monde pour se connaître', hint: 'Un village dépasse 150 habitants.', icon: 'house', test: some((t) => t.population >= 150) },
+  { id: 'moulin', group: 'batir', title: 'L’eau travaille', hint: 'Un moulin tourne au bord d’une rivière.', icon: 'circle-dot', test: some((t) => t.mill >= 0.7) },
+  { id: 'port', group: 'batir', title: 'Prendre la mer', hint: 'Une tribu a un port et des navires.', icon: 'sailboat', test: some((t) => t.port >= 0.7 && t.ships > 0) },
+  { id: 'rempart', group: 'batir', title: 'Derrière le mur', hint: 'Un village s’entoure d’un rempart.', icon: 'shield', test: some((t) => t.wall >= 0.7) },
+  { id: 'cite', group: 'batir', title: 'La cité', hint: 'Un village devient une cité.', icon: 'landmark', test: some((t) => t.city !== '') },
+  { id: 'aqueduc', group: 'batir', title: 'L’eau sur des arches', hint: 'Un aqueduc arrive en ville.', icon: 'landmark', test: some((t) => t.aqueduct >= 0.7) },
+  { id: 'monument', group: 'batir', title: 'Pour qu’on s’en souvienne', hint: 'Un monument est achevé.', icon: 'landmark', test: (s) => s.people.monuments.find((m) => m.built >= 1 && !m.ruin)?.tribe ?? null },
+
+  { id: 'troc', group: 'monde', title: 'Contre quelques peaux', hint: 'Deux tribus font du troc.', icon: 'handshake', test: some((t) => Object.values(t.trades).some((n) => n > 0)) },
+  { id: 'dix', group: 'monde', title: 'Dix peuples', hint: 'Dix tribus vivent en même temps.', icon: 'globe', test: (s) => (alive(s.people).length >= 10 ? -1 : null) },
+  { id: 'alliance', group: 'monde', title: 'Parole donnée', hint: 'Deux tribus s’allient.', icon: 'handshake', test: some((t) => t.allies.length > 0) },
+  { id: 'guerre', group: 'monde', title: 'Le premier sang', hint: 'Une guerre éclate.', icon: 'swords', test: some((t) => t.atWar.length > 0) },
+  { id: 'dieu', group: 'monde', title: 'Un nom pour le ciel', hint: 'Une tribu croit à un esprit.', icon: 'cloud-lightning', test: some((t) => t.beliefs.length > 0) },
+  { id: 'loi', group: 'monde', title: 'Écrit pour tous', hint: 'Une cité grave sa première loi.', icon: 'scale', test: some((t) => t.laws.length > 0) },
+  { id: 'monnaie', group: 'monde', title: 'Ça se compte', hint: 'Une cité frappe sa monnaie.', icon: 'coins', test: some((t) => t.coin === t.id) },
+  { id: 'royaume', group: 'monde', title: 'Une couronne', hint: 'Un royaume réunit plusieurs villages.', icon: 'crown', test: some((t) => t.kingdom) },
+  { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
+];
+
+export const DEED = new Map(DEEDS.map((d) => [d.id, d]));
+
+/** Le souffle : ce qu'il faut pour agir sur la nature. */
+export const BREATH_START = 4;
+export const BREATH_MAX = 12;
+/** Ce que donne une page du carnet ; dix années qui passent donnent autant. */
+export const BREATH_PER_PAGE = 1;
+const YEARS_PER_BREATH = 10;
+const LOOK_EVERY = 5 * TICKS_PER_DAY;
+
+export function giveBreath(s: Simulation, n: number): void {
+  s.breath = Math.min(BREATH_MAX, s.breath + n);
+}
+
+/** Tous les cinq jours : quelque chose de nouveau est-il arrivé quelque part ? Ne touche jamais au hasard de la partie. */
+export function watchDeeds(s: Simulation): void {
+  if (s.tick % (YEARS_PER_BREATH * TICKS_PER_YEAR) === 0) giveBreath(s, 1);
+  if (s.tick % LOOK_EVERY) return;
+  // Une planète gardée d'avant le carnet : ce qu'elle a déjà vécu s'écrit d'un coup, sans donner de souffle.
+  const old = !s.deeds.length && s.tick > TICKS_PER_YEAR;
+  for (const d of DEEDS) {
+    if (s.deeds.some((x) => x.id === d.id)) continue;
+    const tribe = d.test(s);
+    if (tribe === null) continue;
+    s.deeds.push({ id: d.id, tick: old ? -1 : s.tick, tribe, name: s.people.tribes[tribe]?.name ?? '' });
+    if (!old) giveBreath(s, BREATH_PER_PAGE);
+  }
+}
