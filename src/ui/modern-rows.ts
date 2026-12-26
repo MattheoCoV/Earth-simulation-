@@ -42,6 +42,7 @@ export function modernRows(t: TribeView, v: PeopleView, worldW: number): [string
   if (m.smog > 0.12) rows.push(['Son air', m.smog > 0.55 ? 'Jaune, épais, et il fait tousser les enfants' : m.smog > 0.3 ? 'On ne voit plus les étoiles, et le linge sèche gris' : 'Il sent un peu le charbon']);
   const homes: [number, string, string][] = [[m.fronts, 'maison à façade', 'maisons à façade'], [m.rows, 'maison en rangée', 'maisons en rangée'], [m.flats, 'immeuble sur rue', 'immeubles sur rue'], [m.towers, 'grande barre', 'grandes barres'], [m.glass, 'tour de verre', 'tours de verre'], [m.gardens, 'maison-jardin', 'maisons-jardins']];
   if (homes.some(([n]) => n)) rows.push(['Ses immeubles', listFr(homes.filter(([n]) => n).map(([n, one, many]) => `${n} ${n > 1 ? many : one}`))]);
+  if (m.families.length) rows.push(['Ses familles', `${listFr(m.families.slice(0, 5).map(([n, k]) => `${escapeHtml(n)} (${k})`))} sont les noms les plus portés. Ils viennent ${m.mothers ? 'de la mère' : 'du père'}`]);
   if (m.guests >= 5) rows.push(['Ses visiteurs', `Chaque mois, ${m.guests} personnes viennent de loin voir ses vieilles pierres, et y laissent de l’argent`]);
   const lines = v.lines.filter((l) => (l.a === t.id || l.b === t.id) && l.built >= 1);
   if (lines.length) rows.push(['Ses lignes', `<ul class="laws">${lines.map((l) => `<li>${cap(LINES[l.kind].name)} vers ${name(l.a === t.id ? l.b : l.a)}${l.cut ? ' <span class="sub">(coupée)</span>' : ''}</li>`).join('')}</ul>`]);

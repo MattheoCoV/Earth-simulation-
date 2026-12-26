@@ -540,6 +540,7 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - Tuiles et ardoises au lieu du chaume, sol pavé puis planté, routes de gravier puis de goudron, ponts de fer puis de béton, fenêtres allumées jusque dans les vieilles pierres.
     - Ajouter une forme : une ligne dans `later.ts`, un dessin dans `render/later-shapes.ts` ; `tests/modern-buildings.test.ts` et `tests/culture.test.ts` vérifient qu'elle existe dans les six styles, et que chaque pays y met sa touche.
     - Les **petits villages** et les **postes de mine** (étapes « De plus grands champs » et « La ruée vers les ressources ») passent aussi par `lookNow` : maisons à façade, pavillons, mairie-école, chevalement. Vus de loin, les grands champs ne finissent plus au bord d'un carré.
+118. **L'état civil** (`modern/registry.ts`). Quand les droits de chacun entrent dans la vie d'une ville, un commis écrit un nom de famille pour tous, en un an : un surnom (« le Jeune », Lejeune), un lieu (Dupont), un métier (Potier) ou un aïeul. Il passe aux enfants, par le père ou par la mère selon le peuple. Impôt et ordre un peu meilleurs. Les surnoms d'avant sont plus variés (362 « Langue-Pendue » sur 9 398 habitants, avant). Vérifié : `tests/registry.test.ts`, et la fiche d'une ville et d'une famille à l'écran.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

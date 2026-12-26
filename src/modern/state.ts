@@ -3,6 +3,7 @@ import type { Grip, Mission } from './abroad';
 import type { Block } from './blocks';
 import type { Program } from './programs';
 import type { Load } from './recipes';
+import type { Registry } from './registry';
 import type { Calling } from './renown';
 import type { Monument } from '../society/monuments';
 import type { People, Tribe } from '../agents/people';
@@ -46,6 +47,8 @@ export interface Modern {
   flats: number;
   /** L'âge que la ville voisine a apporté à ses maisons et à ses champs (0 : rien, voir countryside.ts). */
   lent: number;
+  /** L'état civil : qui y est écrit, et les noms de famille les plus portés (voir registry.ts). */
+  registry: Registry;
   /** Ce que la chronique a déjà raconté ici, et quand une crise a commencé (-1 : aucune). */
   told: string[];
   slump: number;
@@ -80,7 +83,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, lent: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, blocks: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, lent: 0, registry: { since: -1, share: 0, top: [] }, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, blocks: [],
   } as Modern,
 });
 

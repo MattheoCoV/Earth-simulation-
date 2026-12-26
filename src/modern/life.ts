@@ -19,6 +19,7 @@ import { layLines, linesOf, rustLines } from './lines';
 import { pullsOf } from './needs';
 import { applyProgram, govern } from './programs';
 import { politics, regimeOf } from './regimes';
+import { dailyRegistry, registered } from './registry';
 import { callingOf, edge, sayCalling } from './renown';
 import { forget, research, teachersOf } from './research';
 import { buildingsOf, bygone, openTown, useOf } from './state';
@@ -60,6 +61,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
       continue;
     }
     if (m.open) (smoke += m.smog * t.population), (taken += m.fx.puits);
+    if (m.open) dailyRegistry(p, t, chronicle, tick, day);
     if (m.ill >= 0 && (day + t.id * 7) % 30 === 0) flu(p, t, rng, chronicle, tick);
     if ((day + t.id * 7) % 30) continue;
     reach(p, t, world.width, rng, chronicle, tick);
@@ -146,6 +148,7 @@ export function effects(p: People, t: Tribe, tick: number): void {
   if (m.ill >= 0 && t.shut) fx.industrie -= 0.4;
   applyProgram(t);
   applyRights(t);
+  registered(t);
 }
 
 /** Des voitures partout, et personne n'a encore dit de quel côté rouler. */
