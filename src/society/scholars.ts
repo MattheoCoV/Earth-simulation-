@@ -232,9 +232,11 @@ function measure(p: People, t: Tribe, world: World, who: number, chronicle: Chro
   const days = far ? measureEarth(world, t, far) : 0;
   t.girth = days;
   if (who >= 0) honor(p, who, 1, 'a compris que la Terre est ronde');
+  // Les deux premiers font parler d'eux ; ensuite, cela s'enseigne.
+  if (p.tribes.filter((o) => o !== t && o.artsTold.includes('terre3')).length > 1) return;
   chronicle.add(
     tick,
-    days
+    days > 700 && days < 3600
       ? `Le même jour à midi, un bâton planté à ${place} et un autre dans le village de la tribu ${far.name} n'ont pas la même ombre. ${name} fait compter les pas entre les deux, trace un cercle, et n'en croit pas ses calculs : la Terre est une boule, et il faudrait ${days.toLocaleString('fr-FR')} jours de marche pour en faire le tour.`
       : `Les navires qui s'éloignent disparaissent par la coque avant la voile, et l'ombre de la Terre sur la Lune est toujours ronde. ${name}, à ${place}, ose l'écrire : la Terre est une boule.`,
     t.id,

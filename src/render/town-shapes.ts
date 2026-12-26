@@ -386,9 +386,12 @@ export function homeKind(t: { id: number; village: boolean; better: { solid: num
   const b = t.better, m = t.modern, key = n - Math.floor(hash(t.id * 17 + n, 71) * Math.min(n, 9));
   const all = m ? m.rows + m.flats + m.towers : 0;
   if (m && all) {
-    // La vieille ville reste au milieu : on refait autour. Les immeubles d'abord, puis les rangées, et les tours là où il restait de la place.
+    // La vieille ville reste au milieu : on refait autour. Une rangée devient un immeuble, un immeuble devient une tour, et jamais l'inverse.
     const old = 9 + (t.id % 5), k = key - old;
-    if (k >= 0 && k < all) return k < m.flats ? 'immeuble' : (n * 7 + t.id) % (m.rows + m.towers) < m.towers ? 'residence' : 'rangee';
+    if (k >= 0 && k < all) {
+      const r = hash(t.id * 31 + n, 97) * all;
+      return r < m.towers ? 'residence' : r < m.towers + m.flats ? 'immeuble' : 'rangee';
+    }
   }
   if (n % 5 === t.id % 5 && Math.floor(n / 5) < b.mansions) return 'hotel';
   return key < b.storeys ? 'etage' : key < b.solid ? 'cite' : 'village';

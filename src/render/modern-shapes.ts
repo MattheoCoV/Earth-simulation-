@@ -673,9 +673,9 @@ export const HOME_SHAPES: Record<ModernHome, (m: Manner) => Shape> = {
   // Une tour d'habitation et ses balcons, sur un carré d'herbe.
   residence: (m) => {
     const s = floor(S(), 0, 0, 1.3, 1.2, G, Mat.Turf, 0.02);
-    block(s, 0, 0, -0.1, 0.72, 1.5, 0.6, [N, Mat.Facade], 9);
-    for (let k = 1; k < 9; k++) s.box(-0.18, k * 0.165, 0.23, 0.3, 0.05, 0.08, k % 2 ? T : H, Mat.Plain);
-    m.crown(s, 0, 1.5, -0.1, 0.42);
+    block(s, 0, 0, -0.1, 0.72, 2.1, 0.6, [N, Mat.Facade], 13);
+    for (let k = 1; k < 13; k++) s.box(-0.18, k * 0.161, 0.23, 0.3, 0.05, 0.08, k % 2 ? T : H, Mat.Plain);
+    m.crown(s, 0, 2.1, -0.1, 0.42);
     s.box(0.2, 0, 0.22, 0.16, 0.16, 0.06, X, Mat.Curtain);
     return car(tree(tree(s, -0.5, 0.4, 0.8), 0.52, 0.3, 0.8), 0.15, 0.46, F, true);
   },
