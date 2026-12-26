@@ -27,6 +27,8 @@ import { HAUL_REASONS, hasTimber, hauls, shortest } from '../society/materials';
 import { isVillage } from '../society/cohesion';
 import { nearestStone } from './tools';
 import { STORE_PER_PERSON, storePerPerson } from './store';
+import type { TechId } from '../modern/ids';
+import { bygone, useOf } from '../modern/state';
 import type { Rng } from '../core/rng';
 import { tileIndex, type World } from '../world/world';
 
@@ -440,7 +442,10 @@ export function decide(i: number, ctx: DecideContext): Choice {
   // --- Exploration (jamais la nuit ; les enfants restent près du camp) ---
   if (!night && !child && !isCaptive(p, i)) {
     const urge = p.boredom[i] * (0.2 + cu * 1.1) * (1 - 0.5 * ca) - hungry * 0.3 - thirsty * 0.5;
-    if (current === Action.Explore && !arrived) add(urge + 0.3, Action.Explore, exploreReason(cu, e), null);
+    if (bygone(tribe)) {
+      // Toute la planète est sur les cartes : pour se changer les idées, on sort en ville.
+      if (urge > 0.15) add(urge, Action.Wander, outing(tribe, rng), () => jitter(rng, homeX, homeY, 0.3));
+    } else if (current === Action.Explore && !arrived) add(urge + 0.3, Action.Explore, exploreReason(cu, e), null);
     else if (urge > 0.15) {
       // Les curieux vont plus loin.
       const range = 0.8 + 3 * cu * (1 - 0.5 * ca);
@@ -456,6 +461,13 @@ export function decide(i: number, ctx: DecideContext): Choice {
   if (!night && atCamp) add(0.1 + 0.1 * cu, Action.Wander, '', () => jitter(rng, homeX, homeY, away ? 0.2 : 0.3));
 
   return pick(options, rng, current, arrived);
+}
+
+/** Où l'on va quand on s'ennuie en ville, d'après ce que la ville a. */
+const OUTINGS: [TechId | '', string][] = [['', 'flâne en ville'], ['', 'regarde les gens passer sur un banc'], ['gazette', 'lit la gazette au café'], ['charpentes', 'regarde les vitrines'], ['cinema', 'va au cinéma'], ['photographie', 'se fait tirer le portrait'], ['automobile', 'est de sortie, pour rien, pour la route'], ['ecologie', 'marche en forêt'], ['mobile', 'marche en regardant son téléphone']];
+function outing(t: Tribe, rng: Rng): string {
+  const open = OUTINGS.filter(([id]) => !id || useOf(t, id) > 0.3);
+  return open[rng.int(open.length)][1];
 }
 
 function pick(options: Option[], rng: Rng, current: Action, arrived: boolean): Choice {

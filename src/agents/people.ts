@@ -6,7 +6,7 @@ import { benchOf, craftWords, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
 import type { Virus } from '../modern/today';
 import type { Line } from '../modern/lines';
-import { freshModern, type ModernState } from '../modern/state';
+import { bygone, freshModern, type ModernState } from '../modern/state';
 import { NO_MODERN, modernView, type ModernView } from '../modern/view';
 import { TRIBE_COLORS } from '../society/colors';
 import { cohesion, isVillage } from '../society/cohesion';
@@ -1244,7 +1244,7 @@ export function updatePeople(
     if (company === 0) people.loneliness[i] = Math.min(1, people.loneliness[i] + (0.01 + 0.04 * people.sociability[i]) * hours);
     else people.loneliness[i] = Math.max(0, people.loneliness[i] - 0.08 * hours * company * (tribeHas(tribe, 'music') ? 1.5 : 1)); // les chants rapprochent
     // Envie de nouveauté : monte avec la curiosité, retombe en explorant.
-    if (act === Action.Explore) people.boredom[i] = Math.max(0, people.boredom[i] - 0.05 * hours);
+    if (act === Action.Explore || (act === Action.Wander && bygone(tribe))) people.boredom[i] = Math.max(0, people.boredom[i] - 0.05 * hours);
     else if (!night) people.boredom[i] = Math.min(1, people.boredom[i] + (0.004 + 0.02 * people.curiosity[i]) * worked);
 
     // Température ressentie : la forêt protège du vent, dormir serrés au camp réchauffe.
