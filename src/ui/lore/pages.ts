@@ -157,9 +157,10 @@ const COLUMNS: { id: Column; label: string; of: (l: Lore, t: TribeView) => numbe
   { id: 'premieres', label: 'Premières', of: (l, t) => l.v.ledger.filter((f) => f.tribe === t.id).length },
   { id: 'terres', label: 'Terres', of: (_, t) => t.land },
   { id: 'argent', label: 'Argent', of: (_, t) => t.money.silver },
-  { id: 'places', label: 'Ouvriers', of: (_, t) => t.modern.staff },
+  { id: 'places', label: 'Employés', of: (_, t) => t.modern.staff },
   { id: 'confort', label: 'Confort', of: (_, t) => (t.modern.open ? t.modern.level : t.goods.comfort * 0.3), show: (_l, _t, n) => percent(n / 1.5) },
-  { id: 'armes', label: 'Armes', of: (_, t) => t.arms },
+  // Une foule de lances ne vaut pas dix fusils : on compare ce que pèserait la ville entière.
+  { id: 'armes', label: 'Armée', of: (_, t) => (t.modern.uniform ? 0.25 * t.population * t.modern.fire : Math.min(t.arms, 0.25 * t.population)), show: (_l, t) => (t.modern.uniform ? `feu ×${t.modern.fire.toFixed(1).replace('.', ',')}` : t.arms >= 1 ? `${Math.round(t.arms)} arme${t.arms >= 1.5 ? 's' : ''}` : 'des outils') },
 ];
 const RULES: Record<string, string> = { chef: 'un chef', conseil: 'un conseil', citoyens: 'une assemblée de citoyens' };
 

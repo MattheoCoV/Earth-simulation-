@@ -9,7 +9,7 @@ import type { Virus } from '../modern/today';
 import type { Line } from '../modern/lines';
 import { jobNames } from '../modern/oldjobs';
 import { bygone, freshModern, useOf, type ModernState } from '../modern/state';
-import { modernReason } from '../modern/words';
+import { modernReason, modernSkills } from '../modern/words';
 import { NO_MODERN, modernView, type ModernView } from '../modern/view';
 import { TRIBE_COLORS } from '../society/colors';
 import { cohesion, isVillage } from '../society/cohesion';
@@ -1590,6 +1590,7 @@ function reach(p: People, i: number, x: number, y: number, wholeDay: boolean, ho
   return true;
 }
 
+const AT_SCHOOL = 'est à l’école';
 /** De six à quatorze ans, cinq jours sur sept : là où il y a assez de bancs, un enfant passe sa journée à l'école, et non plus aux champs. */
 function toSchool(p: People, i: number, t: Tribe, wholeDay: boolean, day: boolean, hours: number, W: number, H: number, tick: number): boolean {
   if (!day || t.besieged >= 0 || t.shut) return false;
@@ -1603,7 +1604,7 @@ function toSchool(p: People, i: number, t: Tribe, wholeDay: boolean, day: boolea
   if (!at) return false;
   // Dans la cour, devant la porte.
   const a = hash(i, 91) * Math.PI * 2, r = 0.03 + 0.07 * hash(i, 97);
-  p.reason[i] = reach(p, i, (at.x + Math.cos(a) * r + W) % W, Math.min(H - 0.01, Math.max(0, at.y + 0.09 + Math.sin(a) * r * 0.5)), wholeDay, hours, W) ? ((p.action[i] = Action.Idle), 'est à l’école') : 'part à l’école, le cartable au dos';
+  p.reason[i] = reach(p, i, (at.x + Math.cos(a) * r + W) % W, Math.min(H - 0.01, Math.max(0, at.y + 0.09 + Math.sin(a) * r * 0.5)), wholeDay, hours, W) ? ((p.action[i] = Action.Idle), AT_SCHOOL) : 'part à l’école, le cartable au dos';
   return true;
 }
 
@@ -2704,7 +2705,9 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.traits.push(full ? describeTraits(p.traitsOf(i), p.sex[i] === 1) : NO_TRAITS);
     v.generation[k] = p.generation[i];
     v.family.push(full ? familyLine(p, i, children) : '');
-    v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
+    const home = p.tribes[p.tribe[i]], late = bygone(home);
+    if (p.reason[i] === AT_SCHOOL) v.tribes[home.id].modern.classes++;
+    v.knows.push(!full ? '' : late ? modernSkills(p.age[i], p.know.writing[i] >= KNOWS, p.kSow[i] >= KNOWS && hash(i, 311) < 0.4, (id) => useOf(home, id), (k) => hash(i, 313 + k)) : knowledgeLine(p, i, inventionVerbs(p, i)));
     v.fame.push(full ? p.fame[i] ?? '' : '');
     v.byname.push(full ? p.byname[i] ?? '' : '');
     v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || craftWords(p, i) || (jobNames(p.job[i], p.tribes[p.tribe[i]].modern.open ? p.tribes[p.tribe[i]].age : 0) ?? JOB_NAMES[p.job[i] as Job])[p.sex[i] ? 0 : 1]);

@@ -1,5 +1,7 @@
 import { WORLD_WIDTH } from '../world/world';
 import { said } from '../modern/words';
+import type { TechId } from '../modern/ids';
+import { TECHS } from '../modern/techs';
 import { rungOf } from '../society/stature';
 import { farmHomes, roofless } from '../society/homes';
 import type { FireView } from '../climate/fire';
@@ -107,6 +109,7 @@ function snowLabel(v: number): string {
   return 'très épaisse';
 }
 
+const CLASS = -1;
 /** Ce qu'il fait, avec les mots de son époque. */
 const labelOf = (a: Action, late: boolean) => said(ACTION_LABELS[a], late);
 /** Là, la raison dit déjà tout : « va au cinéma », et non « se promène (va au cinéma) ». */
@@ -135,7 +138,7 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
     <button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>
     <button class="follow kin-btn" data-house="${v.id[k]}" aria-pressed="${kin}">${icon('heart', 16)}${kin ? 'Voir sa famille' : 'Suivre sa famille'}</button>
     <p class="doing">${male ? 'Il' : 'Elle'} ${does}.</p>
-    ${facts(v.knows[k], t.words, t.beliefs)}
+    ${facts(v.knows[k], t.words, t.beliefs, modern(t))}
     <ul class="res">
       ${bar('Faim', v.hunger[k])}
       ${bar('Soif', v.thirst[k])}
@@ -158,10 +161,10 @@ function meter(v: number, tone = ''): string {
 }
 
 /** Ce qu'il sait, les mots de sa tribu, ses croyances : en lignes étiquetées. */
-function facts(knows: string, words: Record<string, string>, beliefs: { kind: string; name: string }[]): string {
+function facts(knows: string, words: Record<string, string>, beliefs: { kind: string; name: string }[], late: boolean): string {
   const rows: [string, string][] = [];
   if (knows) rows.push(['Savoirs', cap(knows)]);
-  const w = wordsLine(words);
+  const w = wordsLine(words, late);
   if (w) rows.push(['Sa langue', w]);
   const b = beliefsLine(beliefs);
   if (b) rows.push(['Croyances', b]);
@@ -169,8 +172,8 @@ function facts(knows: string, words: Record<string, string>, beliefs: { kind: st
 }
 
 /** Quelques mots de la langue de la tribu, en commençant par ceux des découvertes. */
-function wordsLine(words: Record<string, string>): string {
-  const order = ['feu', 'pierre taillée', 'graine', 'troupeau', 'hutte', 'vêtement', 'eau', 'viande', 'soleil', 'enfant'];
+function wordsLine(words: Record<string, string>, late: boolean): string {
+  const order = late ? ['eau', 'soleil', 'enfant', 'feu', 'viande', 'graine'] : ['feu', 'pierre taillée', 'graine', 'troupeau', 'hutte', 'vêtement', 'eau', 'viande', 'soleil', 'enfant'];
   const shown = order.filter((c) => words[c]).slice(0, 4).map((c) => `<span class="nw">${c}\u00a0«\u00a0<i>${words[c]}</i>\u00a0»</span>`);
   return shown.join(', ');
 }
@@ -213,13 +216,15 @@ const gauge = (label: string, value: number, tone: '' | 'bad' | 'good', title: s
   `<li title="${title}"><span>${label}</span><span class="val">${pct(value)}</span><span class="bar ${tone}"><i style="width:${Math.round(Math.max(0, Math.min(1, value)) * 100)}%"></i></span></li>`;
 
 /** Ce que font ses gens en ce moment, regroupé (« chasse 4 · dort 9 »). */
-function doingNow(v: PeopleView, members: number[], late: boolean): string {
+function doingNow(v: PeopleView, members: number[], late: boolean, classes: number): string {
   const counts = new Map<number, number>();
   for (const k of members) counts.set(v.action[k], (counts.get(v.action[k]) ?? 0) + 1);
+  // Un enfant assis en classe n'est pas « chez lui ».
+  if (classes) counts.set(Action.Idle, Math.max(0, (counts.get(Action.Idle) ?? 0) - classes)), counts.set(CLASS, classes);
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6)
-    .map(([a, n]) => `<li><span>${cap(labelOf(a as Action, late))}</span><b>${n}</b></li>`)
+    .map(([a, n]) => `<li><span>${a === CLASS ? 'Est à l’école' : cap(labelOf(a as Action, late))}</span><b>${n}</b></li>`)
     .join('');
 }
 
@@ -564,10 +569,10 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
       </div>`
     : '';
 
-  const skills = t.skills
-    .slice()
-    .sort((a, b2) => b2.share - a.share)
-    .map((s) => `<li title="${pct(s.share)} de ses gens savent le faire"><span>${cap(s.thing)}</span><span class="bar ${s.share < 0.15 ? 'bad' : ''}"><i style="width:${Math.max(4, Math.round(s.share * 100))}%"></i></span><span class="val">${pct(s.share)}</span></li>`)
+  // Dans une ville moderne, on lit ce qui entre dans la vie, du plus neuf au plus ancien ; les aiguilles en os, elles, sont au musée.
+  const lore = modern(t) ? (Object.entries(t.modern.known) as [TechId, number][]).sort((a, b2) => TECHS[b2[0]].era - TECHS[a[0]].era || a[1] - b2[1]).slice(0, 14).map(([id, use]) => ({ thing: TECHS[id].name, share: use })) : t.skills.slice().sort((a, b2) => b2.share - a.share);
+  const skills = lore
+    .map((s) => `<li title="${modern(t) ? `Entré dans la vie de ${pct(s.share)} de ses gens` : `${pct(s.share)} de ses gens savent le faire`}"><span>${cap(s.thing)}</span><span class="bar ${s.share < 0.15 ? 'bad' : ''}"><i style="width:${Math.max(4, Math.round(s.share * 100))}%"></i></span><span class="val">${pct(s.share)}</span></li>`)
     .join('');
 
   // Chaque ligne va dans son onglet : on ne lit que ce qu'on est venu chercher.
@@ -594,7 +599,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
       ${chief >= 0 ? `<div class="chief"><button class="person-link face-btn" data-person="${v.leaders[id]}" aria-label="La fiche de ${v.names[chief]}">${portrait({ id: v.id[chief], tribe: id, color: t.color, male: v.sex[chief] === 1, age: v.age[chief], leader: true, era: eraOf(t) }, 52)}</button><p><button class="person-link" data-person="${v.leaders[id]}"><b>${v.names[chief]}</b></button><span>${cap(titleOf(t, v.sex[chief] === 1))}, ${Math.floor(v.age[chief])} ans</span></p></div>` : ''}
       ${ageBlock}
       ${list('apercu')}
-      ${members.length ? `<h3>En ce moment</h3><ul class="doing-now">${doingNow(v, members, modern(t))}</ul>` : ''}`,
+      ${members.length ? `<h3>En ce moment</h3><ul class="doing-now">${doingNow(v, members, modern(t), t.modern.classes)}</ul>` : ''}`,
     village: `${t.modern.open ? `<button class="link-btn" data-lore="economie">${icon('factory', 15)}Toute son économie, ses ateliers, ses métiers</button>` : ''}${stockBlock(t, world)}${list('village') ? '<h3>Sa terre et ses murs</h3>' : ''}${list('village')}`,
     gens: `${
       members.length
@@ -606,7 +611,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
         ${cold > 0.1 ? gauge('Froid', cold, cold > 0.5 ? 'bad' : '', 'Froid moyen') : ''}
       </ul>`
         : ''
-    }${list('gens')}${skills ? `<h3>Ce qu'elle sait faire</h3><ul class="skills">${skills}</ul>` : ''}`,
+    }${list('gens')}${skills ? `<h3>${modern(t) ? 'Ce qui entre dans la vie' : 'Ce qu’elle sait faire'}</h3><ul class="skills">${skills}</ul>` : ''}`,
     monde: `<h3>Ses voisines</h3>
     ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}${list('monde')}`,
     histoire: `${

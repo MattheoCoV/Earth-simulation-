@@ -85,6 +85,31 @@ export function modernReason(reason: string, uses: (id: TechId) => number): stri
 }
 export const SAID = SAYS;
 
+/** Ce que l'on sait faire quand plus personne ne taille de pierres : à partir de quel âge, et combien de gens sur cent, une fois la chose entrée dans la vie. */
+const KNOWHOW: readonly (readonly [tech: TechId | '', age: number, share: number, text: string])[] = [
+  ['', 8, 0.5, 'nager'],
+  ['machinesoutils', 7, 0.75, 'faire de la bicyclette'],
+  ['automobile', 18, 0.8, 'conduire'],
+  ['television', 9, 0.4, 'réparer l’antenne en tapant dessus'],
+  ['ordinateur', 14, 0.18, 'écrire un programme'],
+  ['internet', 8, 0.85, 'chercher n’importe quoi en ligne'],
+  ['mobile', 6, 0.95, 'taper un message sans regarder ses doigts'],
+  ['photographie', 16, 0.15, 'développer des photos'],
+  ['locomotive', 12, 0.3, 'dire bonjour et merci dans une autre langue'],
+  ['', 16, 0.45, 'cuisiner sans recette'],
+  ['', 12, 0.5, 'recoudre un bouton'],
+  ['', 9, 0.25, 'jouer d’un instrument'],
+  ['tracteur', 16, 0.12, 'mener un tracteur'],
+  ['avion', 21, 0.03, 'piloter un avion'],
+];
+/** `draw(k)` : toujours le même nombre (0..1) pour cette personne et cette ligne. */
+export function modernSkills(age: number, reads: boolean, grows: boolean, uses: (id: TechId) => number, draw: (k: number) => number): string {
+  const can = KNOWHOW.filter(([id, from, share], k) => age >= from && draw(k) < share * (id ? uses(id) : 1)).map((s) => s[3]);
+  if (grows && age >= 12) can.push('tenir un potager');
+  const all = [...(reads ? ['lire et écrire'] : []), ...can];
+  return `${all.length ? `sait ${all.join(', ')}` : ''}${!reads && age >= 10 ? `${all.length ? ' · ' : ''}ne sait pas lire, et le cache` : ''}`;
+}
+
 /** Les gestes eux-mêmes, quand il n'y a plus ni camp, ni feu, ni peaux (voir ACTION_LABELS, dans agents/people.ts). */
 const MODERN_LABELS: Record<string, string> = {
   'se repose': 'est chez soi',

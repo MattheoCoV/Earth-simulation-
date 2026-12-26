@@ -1,6 +1,6 @@
 import type { People, Tribe } from '../agents/people';
 import { Job } from '../society/trades';
-import { armed, NO_PARK, parkOf, supply, uniformOf, type Park, type Uniform } from './army';
+import { armed, firepower, NO_PARK, parkOf, supply, uniformOf, type Park, type Uniform } from './army';
 import { ERAS, FIRST_ERA } from './eras';
 import { CRAFT_IDS, STUFF_IDS, type Craft, type EdificeId, type Stuff, type TechId } from './ids';
 import type { Program } from './programs';
@@ -33,6 +33,8 @@ export interface ModernView {
   load: number;
   /** Bras, places, embauchés, et combien dans chaque métier. */
   hands: number;
+  /** Enfants à l'école en ce moment. */
+  classes: number;
   /** Part des enfants qui travaillent (voir rights.ts). */
   minors: number;
   places: number;
@@ -53,6 +55,8 @@ export interface ModernView {
   uniform: Uniform;
   /** Canons, chars, avions et drones que l'armée peut sortir, et si les obus et le carburant suivent. */
   park: Park;
+  /** Ce que vaut son feu, par rapport à l'arme à la main (voir army.ts). */
+  fire: number;
   short: boolean;
   /** Ses étudiants partis au loin (combien, chez qui), ce qu'ils ont rapporté, et à qui un traité l'oblige (-1 : personne). */
   away: number;
@@ -77,8 +81,8 @@ export interface ModernView {
 }
 
 export const NO_MODERN: ModernView = {
-  open: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, minors: 0, places: 0, staff: 0, trades: [],
-  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, calling: '', renown: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
+  open: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, classes: 0, minors: 0, places: 0, staff: 0, trades: [],
+  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, fire: 1, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, calling: '', renown: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -118,6 +122,7 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     power: Math.round(m.power),
     load: Math.round(m.load),
     hands: m.hands,
+    classes: 0,
     minors: round(m.minors),
     places: m.places,
     staff: m.staff,
@@ -132,6 +137,7 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     electric: dynamo > gas,
     regime: regimeOf(p, t),
     uniform: uniformOf(t),
+    fire: round(firepower(t)),
     park: uniformOf(t) ? parkOf(t, armed(t)) : NO_PARK,
     short: !!uniformOf(t) && supply(t) < 0.4,
     away: m.mission?.who.length ?? 0,

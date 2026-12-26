@@ -41,7 +41,7 @@ const OLD: Record<Invention, [age: number, field: Field]> = {
 
 /** « la machine à vapeur » → « Machine à vapeur ». */
 export function bare(name: string): string {
-  const w = name.replace(/^(l’|l'|la |les |le |des |du |de la |de l’|de l'|une |un )/, '').replace(/ et (le|la|les) /, ' et ');
+  const w = name.replace(/^(l’|l'|la |les |le |des |du |de la |de l’|de l'|une |un )/, '').replace(/ et (le|la|les|des|du|de la) /, ' et ');
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
 export const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
