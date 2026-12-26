@@ -30,7 +30,7 @@ export const OLD_JOBS: Record<number, OldJob> = {
     since: [[11, ['serrurier', 'serrurière', 'serruriers'], 'ajuste, soude et répare'], [14, ['réparateur', 'réparatrice', 'réparateurs'], 'répare ce que l’on n’a pas encore jeté']],
     last: (who, il, c) => `Un marteau d’usine coûte moins cher que le fer dont ${who} faisait les siens. À ${c}, ${il} forge encore une grille, pour le plaisir, puis range l’enclume dans la cour, où les enfants montent dessus.`,
   },
-  [PRIEST]: { less: { encyclopedie: 0.2, evolution: 0.15, television: 0.3 }, since: [] },
+  [PRIEST]: { less: { encyclopedie: 0.2, evolution: 0.15, television: 0.3 }, since: [[11, ['prêtre', 'prêtresse', 'prêtres'], 'marie, enterre et console'], [14, ['prêtre', 'prêtresse', 'prêtres'], 'parle devant des bancs à moitié vides']] },
   [GUARD]: { less: {}, since: [[11, ['gendarme', 'gendarme', 'gendarmes'], 'fait sa ronde en uniforme'], [13, ['policier', 'policière', 'policiers'], 'patrouille, un sifflet dans la poche'], [15, ['policier', 'policière', 'policiers'], 'patrouille, l’oreille collée à sa radio']] },
   [SCRIBE]: { less: { ordinateur: 0.35, internet: 0.2 }, since: [[11, ['greffier', 'greffière', 'greffiers'], 'recopie des actes en trois exemplaires'], [13, ['employé de mairie', 'employée de mairie', 'employés de mairie'], 'tamponne des formulaires derrière un guichet'], [15, ['agent public', 'agente publique', 'agents publics'], 'répond à des messages au nom de la ville']] },
   [SAILOR]: { less: { bateauvapeur: 0.25, conteneurs: 0.45 }, since: [[12, ['matelot', 'matelot', 'matelots'], 'graisse les machines et surveille la jauge']] },

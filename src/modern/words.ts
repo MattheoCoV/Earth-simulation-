@@ -108,6 +108,7 @@ const MODERN_LABELS: Record<string, string> = {
   'travaille loin du village': 'travaille à la campagne',
   'rapporte des matériaux au camp': 'livre des matériaux',
   'assiège un village': 'encercle une ville',
+  'rapporte le feu au camp': 'rapporte des braises pour le poêle',
 };
 /** Le nom d'un geste, avec les mots de son époque. */
 export const said = (label: string, late: boolean): string => (late ? MODERN_LABELS[label] ?? label : label);

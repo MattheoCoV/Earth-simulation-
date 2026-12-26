@@ -61,12 +61,16 @@ export function dropSeeds(tribe: Tribe, world: World, campTile: number): void {
 
 /** Semer au camp (on garde un peu de ses provisions pour les mettre en terre). */
 export function performSow(p: People, i: number, tribe: Tribe, rng: Rng): void {
-  if (p.provisions[i] < 0.05 || !rng.chance(0.5)) return;
+  // Un semoir, puis un tracteur : la graine vient des greniers, et la même personne en sème bien plus.
+  const wide = 1 + 4 * tribe.modern.fx.bras, stored = wide > 1.2 && tribe.grain > 20;
+  if ((!stored && p.provisions[i] < 0.05) || !rng.chance(0.5)) return;
   const k = p.kSow[i];
   const max = fieldMax(tribe);
-  const put = Math.min(0.03 + 0.03 * k, max - tribe.field, p.provisions[i]);
+  const put = Math.min((0.03 + 0.03 * k) * wide, max - tribe.field, stored ? 1 : p.provisions[i]);
   if (put <= 0) return;
-  p.provisions[i] -= put * 0.5; // une graine, c'est un peu de nourriture qu'on ne mange pas
+  // Une graine, c'est un peu de nourriture qu'on ne mange pas.
+  if (stored) tribe.grain -= put * 0.5;
+  else p.provisions[i] -= put * 0.5;
   tribe.field += put;
   learn(p, i, 'sow', 0.01);
   // Un semis sur quatre, quatre leçons d'un coup : on apprend aussi vite, pour bien moins de calcul.

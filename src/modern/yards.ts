@@ -90,6 +90,9 @@ export function room(t: Tribe, id: EdificeId): number {
   return t.population < e.from ? 0 : Math.min(e.most ?? 9, Math.max(1, Math.round(t.population / e.per))) + (PRODUCTS[id].length && drawn(t, id) > 0.5 ? 1 : 0);
 }
 
+/** Un bâtiment grandit avec sa ville : passé un certain nombre, on n'en ouvre pas un de plus, on agrandit (jusqu'à trois fois). */
+export const wideOf = (t: Tribe, id: EdificeId): number => Math.max(1, Math.min(3, t.population / (EDIFICES[id].per * (EDIFICES[id].most ?? 9))));
+
 /** Sait-elle le bâtir, et le pays s'y prête-t-il ? */
 export function possible(world: World, t: Tribe, id: EdificeId): boolean {
   const e = EDIFICES[id];
@@ -229,7 +232,7 @@ export function begin(p: People, world: World, t: Tribe, id: EdificeId, old: Bui
 }
 
 /** Combien de bâtisseurs elle peut mettre sur un chantier. */
-export const crewOf = (t: Tribe) => Math.max(4, Math.min(16, Math.round(t.population * 0.02)));
+export const crewOf = (t: Tribe) => Math.max(4, Math.min(30, Math.round(t.population * 0.02)));
 
 /** Le mois écoulé sur un chantier : des heures, et ce qu'il a fallu poser. */
 export function raise(p: People, t: Tribe, b: Building, chronicle: Chronicle, tick: number): void {

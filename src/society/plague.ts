@@ -7,6 +7,7 @@ import { witness } from './beliefs';
 import { castleOf, sackCastle } from './castles';
 import { cloisterOf, feudal } from './cloister';
 import { hasWork } from './works';
+import { useOf } from '../modern/state';
 import { isVillage } from './cohesion';
 import { avgHunger, remember } from './diplomacy';
 import { freeSerfs, manor } from './estates';
@@ -70,6 +71,12 @@ export function freshPlague() {
   };
 }
 
+/** Des égouts, un microscope, puis un comprimé : ce qu'il reste de la peste (1 : tout, 0 : une page de manuel). */
+const spreads = (t: Tribe) => (1 - 0.35 * useOf(t, 'egouts')) * (1 - 0.6 * useOf(t, 'microbes')) * (1 - 0.95 * useOf(t, 'antibiotiques'));
+const kills = (t: Tribe) => (1 - 0.35 * useOf(t, 'microbes')) * (1 - 0.92 * useOf(t, 'antibiotiques'));
+/** On sait d'où elle vient : plus de processions, plus d'air mauvais. */
+const known = (t: Tribe) => useOf(t, 'microbes') > 0.4;
+
 const nameOf = (t: Tribe) => t.city || `la tribu ${t.name}`;
 const low = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -91,6 +98,11 @@ function strike(p: People, t: Tribe, from: Tribe | null, how: string, rng: Rng, 
   t.pests++;
   for (let k = 0; k < 3; k++) p.pest[folk[rng.int(folk.length)]] = 1;
   const first = !p.tribes.some((o) => o !== t && o.pests) && t.pests === 1;
+  if (known(t)) {
+    // Dans le sang d'un docker, puis dans les puces : cette fois, on a un coupable.
+    chronicle.add(tick, `Un docker tombe ${t.city ? `à ${t.city}` : `chez la tribu ${t.name}`}, le cou gonflé. Au laboratoire, on trouve la peste dans une goutte de son sang, puis dans les puces des rats du port. On ferme trois rues, on brûle des paillasses, et l’on paie les rats à la pièce.`, t.id);
+    return;
+  }
   if (first) chronicle.add(tick, `On trouve des rats morts dans les greniers de ${nameOf(t)}. Trois jours plus tard, des gens tombent, le cou gonflé et la peau tachée de noir. Personne n’a jamais vu cette maladie : c’est la peste.`, t.id);
   else if (from) {
     chronicle.add(tick, `La peste entre ${t.city ? `à ${t.city}` : `dans la tribu ${t.name}`}${how || `, venue de chez la tribu ${from.name} avec les sacs des marchands`}.`, t.id);
@@ -126,7 +138,7 @@ function born(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number)
   if (near.length < 3) return;
   const web = new Set(near.flatMap(([o]) => [o.id, ...markets(p, o).map(([q]) => q.id)]));
   if (web.size < LINKED) return;
-  const odds = (Math.min(2, t.population / 160) * (0.5 + t.mice + 0.5 * t.filth) * (t.fair ? 2 : 1)) / EVERY / 12;
+  const odds = (Math.min(2, t.population / 160) * (0.5 + t.mice + 0.5 * t.filth) * (t.fair ? 2 : 1) * spreads(t)) / EVERY / 12;
   if (rng.chance(odds)) strike(p, t, null, '', rng, chronicle, tick);
 }
 
@@ -137,14 +149,14 @@ function rage(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle,
   for (const i of folk) if (p.pest[i] > 0) ill++;
   t.pest++;
   const rats = Math.max(0, 1 - t.pest / 70), care = (cloisterOf(p, t) ? 0.92 : 1) * (hasWork(p, t, 'hospice') ? 0.93 : 1), art = knowsArt(t, 'corps', 3) ? 0.9 : 1;
-  const catching = 0.005 * rats + 0.34 * (0.75 + 0.35 * t.mice + 0.25 * t.filth) * (ill / Math.max(1, folk.length));
+  const catching = (0.005 * rats + 0.34 * (0.75 + 0.35 * t.mice + 0.25 * t.filth) * (ill / Math.max(1, folk.length))) * spreads(t);
   let still = 0;
   for (const i of folk) {
     if (p.pest[i] > 0) {
       p.pest[i]++;
       if (p.pest[i] > 3 && rng.chance(0.4)) {
         // Un sur deux, à peu près. La faim n'aide pas, et l'âge non plus.
-        if (rng.chance(Math.min(0.85, (0.46 + 0.25 * p.hunger[i] + (p.age[i] > 50 || p.age[i] < 5 ? 0.12 : 0)) * care * art))) {
+        if (rng.chance(Math.min(0.85, (0.46 + 0.25 * p.hunger[i] + (p.age[i] > 50 || p.age[i] < 5 ? 0.12 : 0)) * care * art * kills(t)))) {
           p.health[i] = 0;
           t.pestDead++;
         } else p.pest[i] = -1;
@@ -152,7 +164,7 @@ function rage(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle,
       // Ceux qui soignent en meurent plus que les autres.
     } else if (p.pest[i] === 0 && p.army[i] < 0 && rng.chance(catching * (p.job[i] === Job.Monk || p.job[i] === Job.Priest ? 1.7 : 1))) (p.pest[i] = 1), still++;
   }
-  if (t.pest === 14 && t.pestDead >= 4) dread(p, t, rng, chronicle, tick);
+  if (t.pest === 14 && t.pestDead >= 4 && !known(t)) dread(p, t, rng, chronicle, tick);
   if (t.pest === 30 && t.pestDead >= 10) bury(p, t, world, chronicle, tick);
   if (still || t.pest < 12) return;
   // C'est fini.

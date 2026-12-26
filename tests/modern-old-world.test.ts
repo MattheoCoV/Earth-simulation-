@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { FireFirst, packPeople, type Tribe } from '../src/agents/people';
+import { ACTION_LABELS, Action, FireFirst, packPeople, type Tribe } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
 import { EDIFICES } from '../src/modern/edifices';
 import { ENDS, farewell } from '../src/modern/farewell';
 import { CRAFT_IDS, EDIFICE_IDS, type EdificeId, type TechId } from '../src/modern/ids';
-import { produce } from '../src/modern/industry';
+import { employ, produce } from '../src/modern/industry';
 import { OLD_JOBS, jobNames, keeps } from '../src/modern/oldjobs';
 import { CALLINGS, callingOf, edge, sayCalling } from '../src/modern/renown';
 import { buildingsOf, flatRooms, freshModern, over } from '../src/modern/state';
+import { SAID, modernReason, said } from '../src/modern/words';
 import { quartersOf, sideOf } from '../src/render/quarters';
 import type { Monument } from '../src/society/monuments';
 import { head } from '../src/society/polity';
@@ -222,5 +223,62 @@ describe('les quartiers', () => {
     know(a, 'ciment', 'beton');
     expect(flatRooms(a)).toBeGreaterThan(1.5 * rows);
     expect(EDIFICE_IDS.length + CRAFT_IDS.length).toBeGreaterThan(70);
+  });
+
+  it('les gestes se disent avec les mots de l’époque, et un geste inconnu ne change pas', () => {
+    const none = () => 0, all = () => 1;
+    for (const key of Object.keys(SAID)) {
+      expect(modernReason(key, none), key).toBeTruthy();
+      expect(modernReason(key, all), key).not.toMatch(/camp\b|feu du|peau|silex/);
+      // La dernière façon de le dire convient toujours, même sans rien savoir.
+      expect(SAID[key].at(-1)![0], key).toBe('');
+    }
+    expect(modernReason('apprend le violon', all)).toBe('apprend le violon');
+    expect(modernReason('nourrit le feu pour ne pas fâcher Oumak', none)).toBe('allume une bougie pour Oumak');
+    for (const a of Object.values(ACTION_LABELS)) expect(said(a, true)).not.toMatch(/\bcamp\b/);
+    expect(said(ACTION_LABELS[Action.GoCamp], false)).toMatch(/camp/);
+  });
+
+  it('les enfants vont à l’école en semaine, et pas le dimanche', () => {
+    const { sim, p, a, know, build } = world(200);
+    know(a, 'droits', 'ecole', 'usine');
+    build(a, 'ecole', 0.3, 0.2);
+    build(a, 'ecole', -0.3, 0.2);
+    a.modern.desks = 1;
+    // Assez de réserves : la ville vit ses journées d'un trait.
+    const kids = p.members[a.id].filter((i) => p.age[i] >= 7 && p.age[i] < 13);
+    expect(kids.length).toBeGreaterThan(5);
+    const seen = new Set<number>();
+    for (let d = 0; d < 7; d++) {
+      let at = 0;
+      for (let h = 0; h < 24; h++) {
+        sim.step();
+        a.modern.desks = 1;
+        at = Math.max(at, kids.filter((i) => p.alive[i] && /école/.test(p.reason[i])).length);
+      }
+      seen.add(at > kids.length / 2 ? 1 : 0);
+    }
+    expect([...seen].sort()).toEqual([0, 1]);
+  });
+
+  it('une grande ville agrandit ses services quand les usines n’ont plus besoin de bras', () => {
+    const { p, a, know, build } = world(700);
+    know(a, 'usine', 'charpentes', 'gratteciel', 'tracteur');
+    build(a, 'bureaux', 0.3, 0.2);
+    build(a, 'supermarche', -0.3, 0.2);
+    a.modern.fx.bras = 0.6;
+    for (const i of p.members[a.id]) p.know.writing[i] = 0.8;
+    a.modern.level = 0;
+    employ(p, a, 0);
+    const poor = a.modern.staff;
+    a.modern.level = 1.5;
+    employ(p, a, 0);
+    const rich = a.modern.staff;
+    expect(rich).toBeGreaterThan(poor * 1.8);
+    // La bourse tombe : les services renvoient leur monde les premiers.
+    a.modern.slump = 0;
+    employ(p, a, MONTH);
+    expect(a.modern.staff).toBeLessThan(rich);
+    for (const b of buildingsOf(p, a)) expect(b.works.men.reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(b.works.full);
   });
 });

@@ -59,7 +59,7 @@ function build({ p, world, t }: Town, id: EdificeId): Building {
 /** Un mois de travail : on embauche, on vient tous les jours, on compte à la fin. */
 function month(s: Town, k = 1) {
   const { p, t, world, sim } = s;
-  employ(p, t);
+  employ(p, t, 0);
   for (const i of p.members[t.id]) if (p.job[i] === Job.Worker) workShift(p, i, 11 * 30);
   produce(p, world, t, sim.chronicle, k * MONTH);
   consume(t);
@@ -275,7 +275,7 @@ describe('fabriquer', () => {
     expect(b.built).toBeLessThan(0.5);
     expect(sim.chronicle.events.at(-1)!.text).toContain('carcasse');
     // Ceux qui restent relèvent les murs.
-    employ(p, t);
+    employ(p, t, 0);
     for (const i of p.members[t.id]) if (p.job[i] === Job.Worker) expect(craftOf(p.craft[i])).toBe('batisseur');
   });
 });

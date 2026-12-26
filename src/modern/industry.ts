@@ -18,7 +18,7 @@ import { buildingsOf, craftCode, craftOf, useOf, type Building } from './state';
 import { edge } from './renown';
 import { STUFF } from './stuff';
 import { RUNS } from './techs';
-import { crewOf, have, put, raise, seamsHere, take } from './yards';
+import { crewOf, have, put, raise, seamsHere, take, wideOf } from './yards';
 
 /**
  * L'économie des temps modernes : des places, des gens, des matières, des marchés.
@@ -34,7 +34,8 @@ const MONTH_HOURS = 11 * 30;
 /** Part des adultes que les champs peuvent laisser partir. */
 export const spareHands = (t: Tribe) => Math.min(0.72, 0.07 + t.modern.fx.bras);
 
-const canWork = (p: People, t: Tribe, i: number) => p.alive[i] === 1 && p.age[i] >= 15 && p.age[i] <= 64 && p.army[i] < 0 && isFree(p, i) && !isHired(p, i) && !isOutlaw(t, i) && !isApart(t, i) && i !== t.chief && p.health[i] > 0.35;
+/** (Ceux qui vivent dans une ferme ou un hameau ont déjà de quoi faire.) */
+const canWork = (p: People, t: Tribe, i: number) => p.alive[i] === 1 && p.age[i] >= 15 && p.age[i] <= 64 && p.army[i] < 0 && isFree(p, i) && !isHired(p, i) && !isOutlaw(t, i) && !isApart(t, i) && i !== t.chief && p.health[i] > 0.35 && p.post[i] < 0;
 
 /** À quel point cette personne convient pour cette place (-1 : elle n'a pas l'instruction qu'il faut). */
 function suits(p: People, i: number, c: Craft): number {
@@ -45,20 +46,23 @@ function suits(p: People, i: number, c: Craft): number {
 }
 
 /** Une fois par mois : ouvrir les places, garder ceux qui y sont, embaucher parmi ceux qui n'ont pas de métier. */
-export function employ(p: People, t: Tribe): void {
+export function employ(p: People, t: Tribe, tick: number): void {
   const m = t.modern, list = buildingsOf(p, t), members = p.members[t.id] ?? [];
-  let adults = 0;
-  for (const i of members) if (p.alive[i] && p.age[i] >= 15 && p.age[i] <= 64) adults++;
-  m.hands = Math.floor(adults * spareHands(t));
+  let adults = 0, busy = 0;
+  for (const i of members) if (p.alive[i] && p.age[i] >= 15 && p.age[i] <= 64) (adults++, ((p.job[i] !== Job.None && p.job[i] !== Job.Worker) || p.post[i] >= 0) && busy++);
+  // Il en faut toujours quelques-uns aux champs, même avec un tracteur, et les vieux métiers gardent les leurs.
+  m.hands = Math.max(0, Math.floor(Math.min(adults * spareHands(t), 0.94 * adults - busy)));
 
   // Ce qui passe d'abord : les chantiers en route, puis ce dont les stocks sont les plus bas.
   const order = list.map((b) => ({ b, rank: b.built < 1 ? 1.4 : rankOf(t, b) })).sort((x, y) => y.rank - x.rank);
   let left = m.hands;
   const seats = new Map<Building, [Craft, number][]>();
   m.places = 0;
+  const more = 1 + hiring(t, list, tick);
   for (const { b, rank } of order) {
-    const plan: [Craft, number][] = b.built < 1 ? [['batisseur', crewOf(t)]] : (Object.entries(EDIFICES[b.works.id].staff) as [Craft, number][]);
+    const plan: [Craft, number][] = b.built < 1 ? [['batisseur', crewOf(t)]] : (Object.entries(EDIFICES[b.works.id].staff) as [Craft, number][]).map(([c, n]) => [c, Math.round(n * wideOf(t, b.works.id) * (isService(b) ? more : 1))]);
     const full = plan.reduce((s, [, n]) => s + n, 0);
+    if (b.built >= 1) b.works.full = full;
     m.places += full;
     // À court de bras, chacun en a un peu ; un entrepôt plein renvoie du monde.
     const open = Math.max(1, Math.ceil(full * Math.min(1, 0.15 + 1.3 * rank))), give = Math.min(left, open);
@@ -113,6 +117,24 @@ export function employ(p: People, t: Tribe): void {
     for (const [, i] of best) (free.delete(i), settle(i, at, code));
     if (best.length < n && CRAFTS[c].school >= 0.3 && free.size > n) (p.monuments[at] as Building).works.stop = 'savoir';
   }
+}
+
+/** Un service ne fabrique rien : on y vend, on y soigne, on y écrit, on y répond au téléphone. */
+export const isService = (b: Building) => b.built >= 1 && !OF[b.works.id];
+/**
+ * Quand les machines font le reste, ce sont les services qui embauchent : de quoi doubler ou tripler leurs équipes,
+ * si les gens ont de quoi se les offrir. Une crise les vide en premier, et l'on attend devant les grilles.
+ */
+function hiring(t: Tribe, list: Building[], tick: number): number {
+  const m = t.modern, ease = Math.min(1, m.level / 1.2) * useOf(t, 'charpentes') * (m.slump >= 0 && tick - m.slump < 3 * 360 * 24 ? 0.4 : 1);
+  if (ease < 0.05) return 0;
+  let desks = 0, others = 0;
+  for (const b of list) {
+    const n = b.built < 1 ? crewOf(t) : Object.values(EDIFICES[b.works.id].staff).reduce((s, k) => s + k, 0) * wideOf(t, b.works.id);
+    if (isService(b)) desks += n;
+    else others += n * Math.min(1, 0.15 + 1.3 * (b.built < 1 ? 1 : rankOf(t, b)));
+  }
+  return desks ? Math.max(0, Math.min(4, (m.hands - others - desks) / desks)) * (0.15 + 0.8 * ease) : 0;
 }
 
 /** Ce bâtiment est-il utile ce mois-ci ? (0 : ses réserves débordent, 1 : on l'attend) */
@@ -300,7 +322,7 @@ function wants(t: Tribe, list: Building[]): void {
     }
     const crafts = Object.entries(e.staff) as [Craft, number][], recipes = recipesAt(b.works.id).filter((r) => !r.needs || useOf(t, r.needs) >= 0.15);
     for (const r of recipes) {
-      const hands = (crafts.find(([c]) => c === r.craft)?.[1] ?? 0) / Math.max(1, recipes.filter((o) => o.craft === r.craft).length);
+      const hands = ((crafts.find(([c]) => c === r.craft)?.[1] ?? 0) * wideOf(t, b.works.id)) / Math.max(1, recipes.filter((o) => o.craft === r.craft).length);
       for (const [s, q] of Object.entries(r.takes) as [Load, number][]) if (s in m.want) m.want[s as Stuff] += 1.5 * q * r.pace * hands;
       // Qui sait faire en garde un peu d'avance pour vendre.
       for (const s of Object.keys(r.gives) as Load[]) if (s in m.want) m.want[s as Stuff] = Math.max(m.want[s as Stuff], r.keep * n * 0.6) + 0.15 * r.keep * n;

@@ -14,7 +14,7 @@ import { FIRST_ERA } from './eras';
 import { farewell } from './farewell';
 import { dareFeats } from './feats';
 import { FX_IDS, TECH_IDS, type Fx } from './ids';
-import { SCHOOL_AGE, consume, dealings, employ, produce, workRisk } from './industry';
+import { SCHOOL_AGE, consume, dealings, employ, produce, workRisk, isService } from './industry';
 import { layLines, linesOf, rustLines } from './lines';
 import { pullsOf } from './needs';
 import { applyProgram, govern } from './programs';
@@ -26,7 +26,7 @@ import { RUNS, TECHS } from './techs';
 import { flu, monthlyCity, monthlyWorld } from './today';
 import { fallout } from './warfare';
 import { widen } from './worldwide';
-import { startYards } from './yards';
+import { startYards, wideOf } from './yards';
 
 /**
  * Le mois d'une ville des temps modernes, et ce que tout cela change pour les gens :
@@ -76,7 +76,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     if (!m.open) continue;
     govern(p, t, pulls, regimeOf(p, t), heat, rng, chronicle, tick);
     startYards(p, world, t, pulls, rng, tick);
-    employ(p, t);
+    employ(p, t, tick);
     callingOf(p, t, buildingsOf(p, t), chronicle, tick);
     sayCalling(p, t, chronicle, tick);
     layLines(p, world, t, rng, chronicle, tick);
@@ -115,9 +115,14 @@ export function effects(p: People, t: Tribe, tick: number): void {
   for (const b of buildingsOf(p, t)) {
     const e = EDIFICES[b.works.id];
     if (b.built < 1 || !e.gives) continue;
-    const reach = Math.min(1, e.per / n) * Math.min(1, b.works.run * 1.15) * edge(t, b.works.id);
+    const reach = Math.min(1, (e.per * wideOf(t, b.works.id)) / n) * Math.min(1, b.works.run * 1.15) * edge(t, b.works.id);
     for (const k in e.gives) fx[k as Fx] += e.gives[k as Fx]! * reach;
   }
+  // Tout ce monde derrière des guichets, des comptoirs et des écrans : la ville en vit mieux, et les caisses aussi.
+  let desks = 0;
+  for (const b of buildingsOf(p, t)) if (isService(b)) desks += b.works.men.reduce((a, c) => a + c, 0);
+  fx.confort += 0.3 * (desks / n);
+  fx.tresor += 0.5 * (desks / n);
   const wired = linesOf(p, t).filter((l) => l.built >= 1 && !l.cut);
   fx.transport += 0.08 * Math.min(4, wired.filter((l) => l.kind === 'rail' || l.kind === 'route').length);
   fx.nouvelles += 0.1 * Math.min(5, wired.filter((l) => l.kind === 'fil' || l.kind === 'fibre').length);

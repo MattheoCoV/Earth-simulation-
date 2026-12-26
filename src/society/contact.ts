@@ -141,7 +141,9 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   const r = relation(A, B) ?? (A.language === B.language ? 0.1 + 0.3 * u : 0);
   remember(p, i, j, tick);
   remember(p, j, i, tick);
-  if (first) {
+  // Deux villages cousins qui se croisent : la chronique le dit les deux premières fois, ensuite cela va de soi.
+  const met = (t: Tribe) => Object.keys(t.relations).length;
+  if (first && (A.language !== B.language || u <= 0.3 || Math.min(met(A), met(B)) < 2)) {
     chronicle.add(
       tick,
       A.language === B.language

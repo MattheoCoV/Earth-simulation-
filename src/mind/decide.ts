@@ -387,7 +387,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
     // Sans bois, qui sait cuire l'argile bâtit en terre, et qui coud les peaux dresse une tente.
     const canBuild = world.wood[tile] > 30 || tribe.found.includes('pottery') || (tribe.fireFirsts & FireFirst.Clothes) !== 0;
     // Une fois les huttes debout, le grenier, puis le temple ou la grande maison.
-    if (tribe.site && !away && tribe.shelter >= 0.5 && p.kBuild[i] >= KNOWS && canBuild)
+    // Dans une ville moderne, bâtir est un métier : celui de ceux qui n'ont pas de place ailleurs.
+    const mason = !bygone(tribe) || (p.job[i] === Job.None && i % 5 < 2);
+    if (tribe.site && mason && !away && tribe.shelter >= 0.5 && p.kBuild[i] >= KNOWS && canBuild)
       add(0.22 + 0.3 * dr - hungry * 0.5 + 0.5 * toil, Action.Build, SITE_TEXT[tribe.site][0]);
     if (p.kBuild[i] >= KNOWS && tribe.homes < homesNeeded(tribe) && canBuild)
       add((1 - tribe.shelter) * (0.4 + 0.5 * dr) * (coldSeason ? 1.3 : 0.7) + 0.06 - hungry * 0.3, Action.Build, !hasTimber(tribe) ? 'rapporte de quoi bâtir une maison' : roofless(tribe) >= 5 ? 'bâtit une maison pour ceux qui n’ont pas de toit' : 'répare une maison');
