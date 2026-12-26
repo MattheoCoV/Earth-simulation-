@@ -28,6 +28,7 @@ import { isVillage } from '../society/cohesion';
 import { nearestStone } from './tools';
 import { STORE_PER_PERSON, storePerPerson } from './store';
 import type { TechId } from '../modern/ids';
+import { jobReason } from '../modern/oldjobs';
 import { bygone, useOf } from '../modern/state';
 import type { Rng } from '../core/rng';
 import { tileIndex, type World } from '../world/world';
@@ -260,8 +261,9 @@ export function decide(i: number, ctx: DecideContext): Choice {
       );
     }
   }
-  // Le feu du camp, c'est celui du village : il a ses gardiens sur place.
-  if (atCamp && !away && p.age[i] >= 8 && tribe.campFire > 0 && tribe.campFire < 0.75) {
+  // Le feu du camp, c'est celui du village : il a ses gardiens sur place. (Dans une ville à cheminées, chacun a le sien.)
+  const hearth = !bygone(tribe);
+  if (hearth && atCamp && !away && p.age[i] >= 8 && tribe.campFire > 0 && tribe.campFire < 0.75) {
     // Plus le feu est près de mourir, plus c'est pressant (au point de se relever la nuit).
     const urgency = tribe.campFire < 0.3 ? (0.3 - tribe.campFire) * 2.5 * (0.5 + value) : 0;
     const s = knowsFeed ? (0.75 - tribe.campFire) * (0.6 + 0.5 * dr + 0.5 * value) + 0.15 + urgency : cu * (0.3 + 0.3 * (1 - ca)) * (1 - tribe.campFire);
@@ -269,7 +271,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
     const devout = knowsFeed && believes(tribe, 'feu');
     add(s + (devout ? 0.2 : 0), Action.FeedFire, devout ? `nourrit le feu pour ne pas fâcher ${tribe.beliefs.find((b) => b.kind === 'feu')!.name}` : knowsFeed ? 'le feu faiblit, lui donne du bois' : `curieu${male ? 'x' : 'se'}, jette une branche dans le feu`);
   }
-  if (atCamp && !away && knowsFeed && tribe.campFire > 0 && p.age[i] >= 12) {
+  if (hearth && atCamp && !away && knowsFeed && tribe.campFire > 0 && p.age[i] >= 12) {
     // Quelqu'un reste veiller sur le feu : plutôt les prudents et ceux qui y tiennent, surtout s'il n'y a personne d'autre.
     add((0.2 + 0.4 * value + 0.2 * ca) * (ctx.company < 2 ? 1 : 0.45), Action.Idle, 'veille sur le feu du camp');
   }
@@ -362,7 +364,7 @@ export function decide(i: number, ctx: DecideContext): Choice {
 
   // --- Métier ---
   if (!night && job) {
-    if (atCamp || (job === Job.Knight && homeD < tribe.reach + 0.3) || (job === Job.Monk && homeD < tribe.reach + 1.6)) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, job === Job.Knight && !mounted(tribe) ? 's’exerce à l’épée, en armure, contre un compagnon' : idleWords(tribe, job) || JOB_REASONS[job]);
+    if (atCamp || (job === Job.Knight && homeD < tribe.reach + 0.3) || (job === Job.Monk && homeD < tribe.reach + 1.6)) add(0.5 + 0.3 * dr - hungry * 0.4 - thirsty * 0.4, Action.Work, job === Job.Knight && !mounted(tribe) ? 's’exerce à l’épée, en armure, contre un compagnon' : jobReason(job, tribe.modern.open ? tribe.age : 0) || idleWords(tribe, job) || JOB_REASONS[job]);
     else add(0.4 + 0.2 * dr - hungry * 0.3 - thirsty * 0.4, Action.GoCamp, 'rentre travailler au village', () => jitter(rng, tribe.campX, tribe.campY, 0.15));
   }
 

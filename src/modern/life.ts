@@ -11,15 +11,17 @@ import type { World } from '../world/world';
 import { abroad } from './abroad';
 import { EDIFICES } from './edifices';
 import { FIRST_ERA } from './eras';
+import { farewell } from './farewell';
 import { dareFeats } from './feats';
 import { FX_IDS, TECH_IDS, type Fx } from './ids';
-import { consume, dealings, employ, produce, workRisk } from './industry';
+import { SCHOOL_AGE, consume, dealings, employ, produce, workRisk } from './industry';
 import { layLines, linesOf, rustLines } from './lines';
 import { pullsOf } from './needs';
 import { applyProgram, govern } from './programs';
 import { politics, regimeOf } from './regimes';
+import { callingOf, edge, sayCalling } from './renown';
 import { forget, research, teachersOf } from './research';
-import { buildingsOf, openTown, useOf } from './state';
+import { buildingsOf, bygone, openTown, useOf } from './state';
 import { RUNS, TECHS } from './techs';
 import { flu, monthlyCity, monthlyWorld } from './today';
 import { fallout } from './warfare';
@@ -75,6 +77,8 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     govern(p, t, pulls, regimeOf(p, t), heat, rng, chronicle, tick);
     startYards(p, world, t, pulls, rng, tick);
     employ(p, t);
+    callingOf(p, t, buildingsOf(p, t), chronicle, tick);
+    sayCalling(p, t, chronicle, tick);
     layLines(p, world, t, rng, chronicle, tick);
     widen(p, t, rng, chronicle, tick);
     dayToDay(p, t, rng);
@@ -82,6 +86,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     pullDownWalls(p, t, chronicle, tick);
     trouble(p, t, rng, chronicle, tick);
     politics(p, t, rng, chronicle, tick);
+    farewell(p, t, rng, chronicle, tick);
     dareFeats(p, t, rng, chronicle, tick);
   }
   // La fumée de toutes les villes finit dans le même ciel (voir climate/iceage.ts, qui fait le contraire).
@@ -110,7 +115,7 @@ export function effects(p: People, t: Tribe, tick: number): void {
   for (const b of buildingsOf(p, t)) {
     const e = EDIFICES[b.works.id];
     if (b.built < 1 || !e.gives) continue;
-    const reach = Math.min(1, e.per / n) * Math.min(1, b.works.run * 1.15);
+    const reach = Math.min(1, e.per / n) * Math.min(1, b.works.run * 1.15) * edge(t, b.works.id);
     for (const k in e.gives) fx[k as Fx] += e.gives[k as Fx]! * reach;
   }
   const wired = linesOf(p, t).filter((l) => l.built >= 1 && !l.cut);
@@ -135,10 +140,14 @@ function dayToDay(p: People, t: Tribe, rng: Rng): void {
   t.grudge = Math.max(0, Math.min(1, t.grudge + 0.05 * Math.max(0, m.usual - m.level) + 0.012 * idle + 0.004 * m.smog - 0.03 * Math.min(0.8, m.fx.ordre)));
   // Les égouts et l'eau courante.
   if (m.fx.hygiene > 0) t.filth *= 1 - 0.12 * Math.min(1, m.fx.hygiene);
+  if (useOf(t, 'egouts') > 0.3) t.drains = Math.min(1, t.drains + 0.05 * useOf(t, 'egouts'));
   // L'école : on y apprend à lire en deux ans, tous ensemble.
   let seats = 0;
   for (const b of buildingsOf(p, t)) if (b.built >= 1 && b.works.id === 'ecole') seats += 70 * b.works.run;
   const read = p.know.writing;
+  let kids = 0;
+  for (const i of members) if (p.alive[i] && p.age[i] >= SCHOOL_AGE[0] && p.age[i] < SCHOOL_AGE[1]) kids++;
+  m.desks = seats > 0 && bygone(t) ? Math.min(1, seats / Math.max(1, kids)) : 0;
   if (seats > 0) for (const i of members) if (seats > 0 && p.alive[i] && p.age[i] >= 7 && p.age[i] < 16) (seats--, (read[i] = Math.min(0.85, read[i] + 0.022 * (0.7 + 0.6 * p.curiosity[i]))));
   // Dans une ville qui lit des gazettes, quelques adultes s'y mettent aussi.
   if (m.fx.nouvelles > 0.2) for (const i of members) if (p.alive[i] && p.age[i] >= 16 && read[i] < KNOWS && rng.chance(0.01 * m.fx.nouvelles * p.curiosity[i])) read[i] = KNOWS + 0.05;

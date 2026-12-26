@@ -11,6 +11,7 @@ import { EDIFICES, YARD, yardOf, type District, type Edifice } from './edifices'
 import { EDIFICE_IDS, type Craft, type EdificeId, type Pull, type Stuff } from './ids';
 import { pullOf } from './needs';
 import { RECIPES, type Load } from './recipes';
+import { drawn } from './renown';
 import { later } from './research';
 import { seamsNear } from './seams';
 import { buildingsOf, useOf, type Building } from './state';
@@ -86,7 +87,7 @@ const DAY_HOURS = 11;
 /** Combien elle en veut en ce moment, selon sa taille. */
 export function room(t: Tribe, id: EdificeId): number {
   const e = EDIFICES[id];
-  return t.population < e.from ? 0 : Math.min(e.most ?? 9, Math.max(1, Math.round(t.population / e.per)));
+  return t.population < e.from ? 0 : Math.min(e.most ?? 9, Math.max(1, Math.round(t.population / e.per))) + (PRODUCTS[id].length && drawn(t, id) > 0.5 ? 1 : 0);
 }
 
 /** Sait-elle le bâtir, et le pays s'y prête-t-il ? */
@@ -120,6 +121,7 @@ function wish(world: World, t: Tribe, id: EdificeId, mine: Building[], pulls: Re
   }
   if (POWER.has(id)) score *= m.load > 0 ? 0.3 + 2 * Math.max(0, 1 - m.power / m.load) : useOf(t, 'dynamo') > 0.2 ? 1.5 : 0;
   if (old) score *= 1.3;
+  score *= 1 + 0.6 * drawn(t, id);
   // Le premier d'une sorte compte plus que le troisième, et l'on ne bâtit pas pour des gens que l'on n'a pas.
   return { score: (score / (1 + same.length)) * (m.places > m.hands * 1.25 ? 0.25 : 1), old };
 }

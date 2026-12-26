@@ -14,7 +14,7 @@ import { honor } from './prestige';
 import { roadBetween, vassalsOf } from './realm';
 import { Job, countJob } from './trades';
 import { beginWork, hasWork, worksOf } from './works';
-import { bygone } from '../modern/state';
+import { bygone, over } from '../modern/state';
 
 /**
  * La foi au Moyen Âge : monastères, grands sanctuaires, reliques, paix de Dieu, exclusion, universités.
@@ -56,7 +56,7 @@ export function freshCloister() {
 /** Un pays de serments, de seigneurs et de chartes. */
 export const feudal = (p: People, t: Tribe) => t.rank !== '' || t.chartered || (t.overlord >= 0 && p.tribes[t.overlord].rank !== '');
 export const cloisterOf = (p: People, t: Tribe): Monument | undefined => p.monuments.find((m) => m.tribe === t.id && m.kind === 'monastere' && m.built >= 1 && !m.ruin);
-export const monkPlaces = (p: People, t: Tribe) => (hasWork(p, t, 'monastere') ? Math.max(3, Math.min(12, Math.floor(t.population / MONKS))) : 0);
+export const monkPlaces = (p: People, t: Tribe) => (hasWork(p, t, 'monastere') && !over(t, 'moines') ? Math.max(3, Math.min(12, Math.floor(t.population / MONKS))) : 0);
 
 const nameOf = (t: Tribe) => t.city || `la tribu ${t.name}`;
 const at = (t: Tribe) => (t.city ? `à ${t.city}` : `dans la tribu ${t.name}`);

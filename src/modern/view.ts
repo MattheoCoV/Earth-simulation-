@@ -5,9 +5,10 @@ import { ERAS, FIRST_ERA } from './eras';
 import { CRAFT_IDS, STUFF_IDS, type Craft, type EdificeId, type Stuff, type TechId } from './ids';
 import type { Program } from './programs';
 import type { Load } from './recipes';
+import type { Calling } from './renown';
 import { regimeOf, type Regime } from './regimes';
 import { missingFor } from './research';
-import { buildingsOf, useOf } from './state';
+import { buildingsOf, flatsOf, useOf } from './state';
 import { TECHS } from './techs';
 
 /** Ce que l'affichage sait des temps modernes d'une tribu. */
@@ -61,6 +62,9 @@ export interface ModernView {
   elected: boolean;
   ill: boolean;
   guests: number;
+  /** Le métier pour lequel on la connaît, et à quel point (0..1). */
+  calling: Calling | '';
+  renown: number;
   /** De quoi dessiner ce qui roule : ce que l'on utilise vraiment. */
   cars: number;
   steam: number;
@@ -72,7 +76,7 @@ export interface ModernView {
 
 export const NO_MODERN: ModernView = {
   open: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, places: 0, staff: 0, trades: [],
-  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
+  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, calling: '', renown: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -94,8 +98,7 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     const d = TECHS[id as TechId];
     if (m.known[id as TechId] === undefined && d.era <= Math.max(FIRST_ERA, t.age + 1)) missing[id as TechId] = missingFor(t, id as TechId, mine);
   }
-  // Ce qui a remplacé les maisons d'autrefois : des rangées d'abord, puis des immeubles, puis des tours.
-  const all = Math.floor(m.flats), high = Math.floor(all * Math.min(0.4, 0.5 * useOf(t, 'beton'))), mid = Math.floor((all - high) * Math.min(0.75, Math.max(useOf(t, 'ciment'), useOf(t, 'charpentes'), useOf(t, 'gaz'))));
+  const flats = flatsOf(t);
   const juice = m.load > 0 ? Math.min(1, m.power / m.load) : 0, dynamo = useOf(t, 'dynamo') * juice, gas = 0.5 * useOf(t, 'gaz') * Math.min(1, m.stock.gaz / Math.max(1, 0.5 * m.want.gaz));
   return {
     open: true,
@@ -119,9 +122,9 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     level: round(m.level),
     smog: round(m.smog),
     slump: m.slump >= 0 && tick - m.slump < 3 * 360 * 24,
-    rows: all - high - mid,
-    flats: mid,
-    towers: high,
+    rows: flats.rows,
+    flats: flats.mid,
+    towers: flats.high,
     light: round(Math.max(dynamo, gas)),
     electric: dynamo > gas,
     regime: regimeOf(p, t),
@@ -136,6 +139,8 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     elected: m.elected,
     ill: m.ill >= 0,
     guests: Math.round(m.guests),
+    calling: m.calling,
+    renown: round(m.renown),
     cars: round(useOf(t, 'automobile') * Math.min(1, 0.25 + m.stock.automobiles / Math.max(1, m.want.automobiles))),
     steam: useOf(t, 'moteur') > 0.6 ? 0 : 1,
     fast: useOf(t, 'tgv') > 0.3,

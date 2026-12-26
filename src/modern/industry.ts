@@ -15,6 +15,7 @@ import { STUFF_IDS, type Craft, type Stuff } from './ids';
 import { linkedBy } from './lines';
 import { RECIPES, RECIPE_IDS, type Load, type Recipe } from './recipes';
 import { buildingsOf, craftCode, craftOf, useOf, type Building } from './state';
+import { edge } from './renown';
 import { STUFF } from './stuff';
 import { RUNS } from './techs';
 import { crewOf, have, put, raise, seamsHere, take } from './yards';
@@ -148,6 +149,16 @@ export function shiftWords(p: People, i: number): string {
   return c && b?.works ? `${c === 'batisseur' ? 'bâtit' : CRAFTS[c].does}${c === 'batisseur' ? ` ${EDIFICES[b.works.id].names[0]}` : ''}` : 'travaille';
 }
 
+/** L'âge où l'on va à l'école, quand il y en a une. */
+export const SCHOOL_AGE = [6, 14] as const;
+/** Son école, toujours la même : un enfant sur tant dans chacune. (On ne cherche les écoles qu'une fois par heure et par ville.) */
+const schools = new WeakMap<Tribe, { tick: number; list: Building[] }>();
+export function schoolFor(p: People, t: Tribe, i: number, tick: number): Building | undefined {
+  let s = schools.get(t);
+  if (s?.tick !== tick) schools.set(t, (s = { tick, list: buildingsOf(p, t).filter((b) => b.works.id === 'ecole' && b.built >= 1) }));
+  return s.list[i % Math.max(1, s.list.length)];
+}
+
 /** « mécanicienne à l'usine », ou '' s'il n'a pas de métier moderne. */
 export function craftWords(p: People, i: number): string {
   const c = p.job[i] === Job.Worker ? craftOf(p.craft[i]) : null, b = c && benchOf(p, i);
@@ -190,7 +201,7 @@ export function produce(p: People, world: World, t: Tribe, chronicle: Chronicle,
       const k = crafts.indexOf(r.craft), hands = (w.men[k] ?? 0) * there * fit;
       if (!hands || (r.needs && useOf(t, r.needs) < 0.15) || (r.seam && !under.includes(r.seam))) continue;
       const share = shareOf(t, w.id, r, under);
-      let n = hands * r.pace * share * (1 + m.fx.industrie * (r.seam || r.current ? 0.3 : 1)) * (r.seam ? 1 + m.fx.mines : 1) * (r.power ? juice : 1);
+      let n = hands * r.pace * share * edge(t, w.id) * (1 + m.fx.industrie * (r.seam || r.current ? 0.3 : 1)) * (r.seam ? 1 + m.fx.mines : 1) * (r.power ? juice : 1);
       const could = n;
       tried += could;
       if (r.current) n = Math.min(n, Math.max(0, (m.load * 1.15 - power) / r.current));

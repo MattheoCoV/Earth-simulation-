@@ -1,4 +1,5 @@
-import { openTown } from '../modern/state';
+import { OLD_JOBS, jobNames, keeps } from '../modern/oldjobs';
+import { bygone, openTown } from '../modern/state';
 import type { World } from '../world/world';
 import { performHaul, potterCost, siteCost, smithCost, supply } from './materials';
 import type { People, Tribe } from '../agents/people';
@@ -376,7 +377,7 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
 /** De quoi le village a-t-il le plus besoin ? (0 = inutile) */
 function need(p: People, t: Tribe, job: Job, tick: number): number {
   const have = countJob(p, t, job);
-  const share = (each: number) => Math.max(0, 1 - have / Math.max(1, t.population / each));
+  const kept = keeps(t, job), share = (each: number) => Math.max(0, 1 - have / Math.max(1, (kept * t.population) / each));
   const faith = t.beliefs.reduce((m, b) => Math.max(m, b.strength), 0);
   if (guildFull(p, t, job)) return 0;
   switch (job) {
@@ -520,6 +521,11 @@ function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, 
   // (Les soldats payés vivent de leur solde, pas du grenier : ils ne prennent la place de personne. Les ouvriers des temps modernes non plus : voir modern/industry.ts.)
   const workers = members.filter((i) => p.alive[i] && p.job[i] && p.job[i] !== Job.Worker && !isHired(p, i));
   const slots = jobSlots(t);
+  // Les usines font la même chose, et l'on ferme boutique : un artisan de trop à la fois, le plus jeune, qui peut encore apprendre autre chose.
+  if (bygone(t) && Math.floor(tick / 240) % 2 === 0) {
+    const extra = OLD_CRAFTS.filter((j) => countJob(p, t, j) > 1.15 * keeps(t, j) * (t.population / (j === Job.Weaver ? 35 : j === Job.Priest ? 50 : j === Job.Scribe ? 40 : 30)) + 1);
+    if (extra.length) return closeShop(p, t, extra[Math.floor(tick / 480) % extra.length], members, chronicle, tick);
+  }
   // Le grain manque : le métier le moins utile retourne aux champs (un à la fois, avec un peu de marge).
   if (workers.length > slots + 1) {
     const least = workers.reduce((a, b) => (usefulness(t, p.job[b]) < usefulness(t, p.job[a]) ? b : a));
@@ -544,6 +550,18 @@ function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, 
     }
     return;
   }
+}
+
+const OLD_CRAFTS = [Job.Potter, Job.Smith, Job.Weaver, Job.Scribe, Job.Priest];
+function closeShop(p: People, t: Tribe, job: Job, members: number[], chronicle: Chronicle, tick: number): void {
+  const who = members.filter((i) => p.alive[i] && p.job[i] === job).reduce((a, b) => (a < 0 || p.age[b] < p.age[a] ? b : a), -1);
+  if (who < 0) return;
+  p.job[who] = Job.None;
+  t.grudge = Math.min(1, t.grudge + 0.15 / Math.max(60, t.population));
+  const told = `boutique-${job}`, last = OLD_JOBS[job]?.last;
+  if (!last || !t.city || p.tribes.some((o) => o.modern.told.includes(told))) return;
+  t.modern.told.push(told);
+  chronicle.add(tick, last(p.names[who], p.sex[who] ? 'il' : 'elle', t.city), t.id);
 }
 
 /** Dans la disette, on garde en dernier le gardien du grain, puis les gardes si l'on est en guerre. */
@@ -632,7 +650,7 @@ export function jobsLine(p: People, t: Tribe): string {
   return JOBS.map((job) => {
     const who = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.job[i] === job);
     if (!who.length) return '';
-    const [m, f, many] = JOB_NAMES[job];
+    const [m, f, many] = jobNames(job, t.age) ?? JOB_NAMES[job];
     return `${who.length} ${who.length > 1 ? many : p.sex[who[0]] ? m : f}`;
   })
     .filter(Boolean)

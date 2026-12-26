@@ -2,7 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
-import { openTown } from '../modern/state';
+import { flatRooms, openTown } from '../modern/state';
 import { isVillage } from './cohesion';
 import { countRoofs, farmHomes } from './homes';
 import type { Cost } from './materials';
@@ -39,8 +39,6 @@ const SOLID = 5000, STOREY = 20000, MANSION = 60000;
 const HOURS: Record<Exclude<Better, '' | 'maisons'>, number> = { muraille: 700000, pavage: 200000, grange: 60000, logis: 250000, marteaux: 30000 };
 /** Combien de gens de plus loge une maison à étages, et un hôtel (avec ses apprentis et ses servantes). */
 const MORE_STOREY = 2, MORE_MANSION = 4;
-/** Un immeuble des temps modernes, à la place d'une maison (voir modern/life.ts). */
-const MORE_FLAT = 3;
 
 const TOLD = { solid: 1, storey: 2, tall: 4, mansion: 8, muraille: 16, pavage: 32, grange: 64, logis: 128, marteaux: 256 };
 
@@ -152,7 +150,7 @@ function rebuildHome(p: People, t: Tribe, chronicle: Chronicle, tick: number): v
 }
 
 function lodge(t: Tribe): void {
-  t.rooms = MORE_STOREY * Math.floor(t.storeys + 1e-9) + (MORE_MANSION - MORE_STOREY) * Math.floor(t.mansions + 1e-9) + MORE_FLAT * Math.floor(t.modern.flats + 1e-9);
+  t.rooms = MORE_STOREY * Math.floor(t.storeys + 1e-9) + (MORE_MANSION - MORE_STOREY) * Math.floor(t.mansions + 1e-9) + flatRooms(t);
   countRoofs(t);
 }
 
@@ -183,6 +181,8 @@ export function dailyUpgrades(p: People, rng: Rng, tick: number, day: number): v
     t.manor = t.hallKind === 'palais' ? Math.min(t.manor, t.hall + 0.35) : 0;
     if (t.mill <= 0) t.hammers = 0;
     t.paved = Math.max(0, t.paved - 0.00004);
+    // Le rempart que l'on refaisait n'arrête plus personne : on abandonne le chantier.
+    if (openTown(t) && (t.better === 'muraille' || t.better === 'marteaux' || t.better === 'grange')) (t.better = ''), t.site === 'mieux' && (t.site = '');
     if ((day + t.id * 23) % 30 || t.better) continue;
     t.better = choose(p, t, rng, tick);
   }
@@ -200,7 +200,7 @@ function choose(p: People, t: Tribe, rng: Rng, tick: number): Better {
     if (t.city && t.population >= 150 && t.paved < 0.7 && (t.chartered || t.kingdom || t.market > 0.45)) wishes.push(['pavage', 0.42]);
     if (t.hallKind === 'palais' && t.hall >= 0.7 && t.manor < 0.7 && (t.rank !== '' || t.kingdom)) wishes.push(['logis', 0.5]);
   }
-  if (t.barn < 0.7 && t.granary >= 0.7 && t.population >= 90 && (t.found.includes('rotation') || t.found.includes('plough'))) wishes.push(['grange', 0.55]);
+  if (!openTown(t) && t.barn < 0.7 && t.granary >= 0.7 && t.population >= 90 && (t.found.includes('rotation') || t.found.includes('plough'))) wishes.push(['grange', 0.55]);
   if (far && !openTown(t) && t.mill >= 0.7 && t.hammers < 0.7 && countJob(p, t, Job.Smith) + countJob(p, t, Job.Weaver) >= 2) wishes.push(['marteaux', 0.45]);
   if (!wishes.length) return '';
   let best: Better = '', top = 0;

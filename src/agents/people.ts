@@ -2,11 +2,14 @@ import { NO_BLOCKS, type Block } from '../modern/blocks';
 import type { FeatDone } from '../modern/feats';
 import type { First } from '../events/ledger';
 import { dailyWarfare, type Blast, type Raid } from '../modern/warfare';
-import { benchOf, craftWords, shiftWords, workShift } from '../modern/industry';
+import { SCHOOL_AGE, benchOf, craftWords, schoolFor, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
+import { dailyStature, freshStature, statureOf, type StatureState } from '../society/stature';
 import type { Virus } from '../modern/today';
 import type { Line } from '../modern/lines';
-import { bygone, freshModern, type ModernState } from '../modern/state';
+import { jobNames } from '../modern/oldjobs';
+import { bygone, freshModern, useOf, type ModernState } from '../modern/state';
+import { modernReason } from '../modern/words';
 import { NO_MODERN, modernView, type ModernView } from '../modern/view';
 import { TRIBE_COLORS } from '../society/colors';
 import { cohesion, isVillage } from '../society/cohesion';
@@ -234,7 +237,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Heat]: 'de chaleur',
 };
 
-export interface Tribe extends ModernState, VoyageState, ExchangeState, FirearmState, PatronState, ReformState, WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
+export interface Tribe extends ModernState, StatureState, VoyageState, ExchangeState, FirearmState, PatronState, ReformState, WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
   id: number;
   name: string;
   color: [number, number, number];
@@ -1195,7 +1198,9 @@ export function updatePeople(
   // Le jour et la nuit dépendent de l'endroit : heure solaire locale (longitude), durée du jour (latitude, saison).
   const sun = sunFor(W, H).at(tick);
   people.refreshMembers();
-  for (const t of people.tribes) if (t.campFire > 0) updateCampFire(t, climate, tileAt(world, t.campX, t.campY));
+  // Un foyer dans chaque maison, une cheminée au-dessus : le feu commun n'a plus besoin de gardien.
+  for (const t of people.tribes) if (bygone(t)) t.campFire = 1;
+  else if (t.campFire > 0) updateCampFire(t, climate, tileAt(world, t.campX, t.campY));
 
   updateArmies(people, world, climate, rng, chronicle, tick);
 
@@ -1392,6 +1397,7 @@ export function updatePeople(
 
     if (wholeDay) dailyRound(people, i, tribe, world, climate, fire, rng, W, H, heat > 0.2 && wildHeat < heat, chronicle, tick);
     // Au temps des usines, on sait le matin ce que l'on fera de sa journée : inutile d'y réfléchir (voir modern/industry.ts).
+    if (tribe.modern.desks > 0 && people.age[i] >= SCHOOL_AGE[0] && people.age[i] < SCHOOL_AGE[1] && people.hunger[i] < 0.75 && people.thirst[i] < 0.75 && !(wildHeat > 0) && toSchool(people, i, tribe, wholeDay, wholeDay || !night, worked, W, H, tick)) continue;
     if (people.job[i] === Job.Worker && people.hunger[i] < 0.75 && people.thirst[i] < 0.75 && !(wildHeat > 0) && toWork(people, i, tribe, wholeDay, wholeDay || !night, worked, W, H)) continue;
 
     // --- Perception et mémoire ---
@@ -1545,6 +1551,7 @@ export function updatePeople(
     dailyCompanions(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyMonuments(people, world, rng, chronicle, tick, Math.floor(day));
     dailyModern(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyStature(people, chronicle, tick, Math.floor(day));
     dailyWarfare(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
@@ -1559,6 +1566,41 @@ export function updatePeople(
   }
 }
 
+/** On y va. Faux tant que l'on est en chemin. */
+function reach(p: People, i: number, x: number, y: number, wholeDay: boolean, hours: number, W: number): boolean {
+  p.targetX[i] = x;
+  p.targetY[i] = y;
+  const far = dist(p.x[i], p.y[i], x, y, W);
+  // Heure par heure, on fait le chemin ; il est court en ville, et une charrette ou un train mène plus loin.
+  const step = Math.max(0.12, far * 0.5) * hours;
+  if (!wholeDay && far > 0.02 && far > step) {
+    let dx = x - p.x[i];
+    dx -= Math.round(dx / W) * W;
+    p.x[i] = (p.x[i] + (dx * step) / far + W) % W;
+    p.y[i] += ((y - p.y[i]) * step) / far;
+    p.action[i] = Action.Wander;
+    return false;
+  }
+  p.x[i] = x;
+  p.y[i] = y;
+  return true;
+}
+
+/** De six à quatorze ans, cinq jours sur sept : là où il y a assez de bancs, un enfant passe sa journée à l'école, et non plus aux champs. */
+function toSchool(p: People, i: number, t: Tribe, wholeDay: boolean, day: boolean, hours: number, W: number, H: number, tick: number): boolean {
+  if (!day || t.besieged >= 0 || t.shut || Math.floor(tick / TICKS_PER_DAY) % 7 > 4 || hash(i, 89) >= t.modern.desks) return false;
+  if (!wholeDay) {
+    const hour = localHour(tick, t.campX, W);
+    if (hour < 8 || hour >= 16) return false;
+  }
+  const at = schoolFor(p, t, i, tick);
+  if (!at) return false;
+  // Dans la cour, devant la porte.
+  const a = hash(i, 91) * Math.PI * 2, r = 0.03 + 0.07 * hash(i, 97);
+  p.reason[i] = reach(p, i, (at.x + Math.cos(a) * r + W) % W, Math.min(H - 0.01, Math.max(0, at.y + 0.09 + Math.sin(a) * r * 0.5)), wholeDay, hours, W) ? ((p.action[i] = Action.Idle), 'est à l’école') : 'part à l’école, le cartable au dos';
+  return true;
+}
+
 /** Il va à son travail, et il y travaille. Faux quand ce n'est pas l'heure, ou qu'il n'y a plus de travail. */
 function toWork(p: People, i: number, t: Tribe, wholeDay: boolean, day: boolean, hours: number, W: number, H: number): boolean {
   const b = benchOf(p, i);
@@ -1567,24 +1609,10 @@ function toWork(p: People, i: number, t: Tribe, wholeDay: boolean, day: boolean,
   // Un puits au bout du désert : on y part pour la saison, et l'on ne compte pas ses pas (le train ou le navire s'en charge).
   const away = dist(b.x, b.y, t.campX, t.campY, W) > 5.5, bx = away ? t.campX : b.x, by = away ? t.campY + 0.1 : b.y;
   const x = (bx + Math.cos(a) * r + W) % W, y = Math.min(H - 0.01, Math.max(0, by + 0.05 + Math.sin(a) * r * 0.6));
-  p.targetX[i] = x;
-  p.targetY[i] = y;
-  const far = dist(p.x[i], p.y[i], x, y, W);
-  // Heure par heure, on fait le chemin ; il est court en ville, et une charrette ou un train mène plus loin.
-  if (!wholeDay && far > 0.02) {
-    const step = Math.max(0.12, far * 0.5) * hours;
-    if (far > step) {
-      let dx = x - p.x[i];
-      dx -= Math.round(dx / W) * W;
-      p.x[i] = (p.x[i] + (dx * step) / far + W) % W;
-      p.y[i] += ((y - p.y[i]) * step) / far;
-      p.action[i] = Action.Wander;
-      p.reason[i] = 'part au travail';
-      return true;
-    }
+  if (!reach(p, i, x, y, wholeDay, hours, W)) {
+    p.reason[i] = 'part au travail';
+    return true;
   }
-  p.x[i] = x;
-  p.y[i] = y;
   p.action[i] = Action.Work;
   p.reason[i] = shiftWords(p, i);
   return workShift(p, i, hours);
@@ -1977,6 +2005,7 @@ export function freshTribeState() {
     askedAt: -1e9,
     heldBack: {},
     ...freshModern(),
+    ...freshStature(),
     ...freshTrades(),
     ...freshRealm(),
     ...freshLords(),
@@ -2333,6 +2362,9 @@ export interface TribeView {
   mill: MillView;
   /** Tout ce qui vient après la Renaissance (voir modern/), et les bâtiments que ses maisons contournent. */
   modern: ModernView;
+  /** Rang du lieu (voir society/stature.ts), et depuis quand. */
+  stature: number;
+  statureAt: number;
   blocks: Block[];
   /** Sa charte, ses guildes, ses foires. */
   town: TownView;
@@ -2518,6 +2550,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       farms: [],
       mill: NO_MILL,
       modern: NO_MODERN,
+      stature: 0,
+      statureAt: 0,
       blocks: NO_BLOCKS,
       town: NO_TOWN,
       better: NO_BETTER,
@@ -2586,6 +2620,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.mill = millView(t);
     v2.town = townView(p, t);
     v2.modern = modernView(p, t, tick);
+    v2.stature = t.stature < 0 ? statureOf(p, t) : t.stature;
+    v2.statureAt = t.statureAt;
     v2.blocks = t.modern.blocks;
     v2.cloister = cloisterView(p, t);
     v2.estates = estatesView(p, t);
@@ -2642,14 +2678,14 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.names.push(p.names[i]);
     // Ces textes sont longs à écrire et à envoyer : seule la fiche ouverte en a besoin.
     const full = detail === undefined || detail === i;
-    v.reasons.push(!full ? '' : p.army[i] >= 0 ? soldierReason(p, i, tick) : p.reason[i]);
+    v.reasons.push(!full ? '' : p.army[i] >= 0 ? soldierReason(p, i, tick) : bygone(p.tribes[p.tribe[i]]) ? modernReason(p.reason[i], (id) => useOf(p.tribes[p.tribe[i]], id)) : p.reason[i]);
     v.traits.push(full ? describeTraits(p.traitsOf(i), p.sex[i] === 1) : NO_TRAITS);
     v.generation[k] = p.generation[i];
     v.family.push(full ? familyLine(p, i, children) : '');
     v.knows.push(full ? knowledgeLine(p, i, inventionVerbs(p, i)) : '');
     v.fame.push(full ? p.fame[i] ?? '' : '');
     v.byname.push(full ? p.byname[i] ?? '' : '');
-    v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || craftWords(p, i) || JOB_NAMES[p.job[i] as Job][p.sex[i] ? 0 : 1]);
+    v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || craftWords(p, i) || (jobNames(p.job[i], p.tribes[p.tribe[i]].modern.open ? p.tribes[p.tribe[i]].age : 0) ?? JOB_NAMES[p.job[i] as Job])[p.sex[i] ? 0 : 1]);
     v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
     v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : !p.status[i] && (isPenitent(p, p.tribes[p.tribe[i]], i) || isLeper(p.tribes[p.tribe[i]], i)) ? PENITENT_LOOK : p.status[i];
     v.torch[k] = p.torch[i] > 0 || (p.action[i] === Action.Assemble && p.reason[i] === WATCHING) ? 1 : 0;

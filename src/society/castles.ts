@@ -13,7 +13,7 @@ import { metalOf } from './ores';
 import { honor } from './prestige';
 import { vassalsOf } from './realm';
 import { Job, countJob } from './trades';
-import { bygone } from '../modern/state';
+import { bygone, over } from '../modern/state';
 
 /**
  * Châteaux et chevaliers.
@@ -107,7 +107,7 @@ function fear(p: People, t: Tribe, W: number, tick: number): number {
 export const mounted = (t: Tribe) => t.found.includes('horse') && t.horses >= 3;
 /** Combien de chevaliers cette terre peut-elle nourrir et armer ? Un cheval mange autant qu'une famille, mais il fait la guerre à moitié. */
 export function knightPlaces(t: Tribe): number {
-  if (!lordly(t) || !t.found.includes('iron')) return 0;
+  if (!lordly(t) || !t.found.includes('iron') || over(t, 'chevaliers')) return 0;
   // Un tisserand avec un mousquet vaut un chevalier : la terre n'en nourrit plus que pour la parade et le commandement.
   const shine = t.found.includes('matchlock') ? 0.35 : 1;
   return Math.floor(shine * (mounted(t) ? Math.max(Math.min(t.horses / 1.5, t.population / (t.keep ? 14 : 24)), t.population / 60) : t.population / (t.keep ? 22 : 40)));

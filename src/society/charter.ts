@@ -1,3 +1,4 @@
+import { over } from '../modern/state';
 import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -174,6 +175,7 @@ function torn(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number)
 }
 
 function guilds(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
+  if (over(t, 'guildes')) return;
   t.guilds = t.guilds.filter((j) => countJob(p, t, j) > 0);
   for (const j of crafts()) {
     if (hasGuild(t, j) || countJob(p, t, j) < 3 || !rng.chance(0.06)) continue;

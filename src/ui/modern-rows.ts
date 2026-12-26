@@ -5,13 +5,15 @@ import type { EdificeId } from '../modern/ids';
 import { LINES } from '../modern/lines';
 import { PROGRAMS } from '../modern/programs';
 import { REGIMES } from '../modern/regimes';
+import { CALLINGS } from '../modern/renown';
 import { TECHS } from '../modern/techs';
+import { quartersOf, sideOf } from '../render/quarters';
 import { stopWords } from './lore/sheets';
 import { escapeHtml } from './chronicle';
 import { listFr } from '../core/french';
 
 /** Ce que la fiche d'une tribu dit des temps modernes : l'essentiel, le reste est dans le panneau « Savoirs ». */
-export function modernRows(t: TribeView, v: PeopleView): [string, string][] {
+export function modernRows(t: TribeView, v: PeopleView, worldW: number): [string, string][] {
   const m = t.modern, rows: [string, string][] = [];
   if (!m.open) return rows;
   const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1), name = (k: number) => escapeHtml(v.tribes[k]?.city || v.tribes[k]?.name || '');
@@ -26,8 +28,12 @@ export function modernRows(t: TribeView, v: PeopleView): [string, string][] {
   if (under.length) rows.push(['Ses concessions', `Elle tient les douanes de ${listFr(under.map((o) => name(o.id)))}`]);
   if (m.lack.length) rows.push(['Ses ateliers attendent', cap(listFr(m.lack.map((s) => stopWords(s).replace('manque ', '')))) + ', et l’on arrête des machines']);
   if (m.slump) rows.push(['La crise', 'Les commandes s’arrêtent, et les ateliers renvoient leur monde']);
+  if (m.calling && m.renown >= 0.25) rows.push(['On la connaît pour', `${cap(CALLINGS[m.calling].city)}${m.renown < 0.5 ? ', disent déjà quelques marchands' : ''}. ${CALLINGS[m.calling].what}`]);
   const count = (Object.entries(m.has) as [EdificeId, number][]).sort((a, b) => b[1] - a[1] || EDIFICES[b[0]].era - EDIFICES[a[0]].era);
   if (count.length) rows.push(['Ses grands bâtiments', cap(listFr([...count.slice(0, 7).map(([id, n]) => (n > 1 ? `${n} ${EDIFICES[id].names[2]}` : EDIFICES[id].names[1])), ...(count.length > 7 ? [`${count.length - 7} autres sortes`] : [])]))]);
+  const quarters = quartersOf(t, v.monuments, worldW);
+  if (quarters.length)
+    rows.push(['Ses quartiers', `<ul class="laws">${quarters.slice(0, 6).map((q) => `<li>${escapeHtml(q.name)}, ${sideOf(q, t, worldW)} <span class="sub">(${q.empty ? 'il n’y reste que des murs' : `${listFr(q.has.slice(0, 3).map(([id, n]) => (n > 1 ? `${n} ${EDIFICES[id].names[2]}` : EDIFICES[id].names[1])))}${q.men ? `, ${q.men} ouvriers` : ''}`})</span></li>`).join('')}</ul>`]);
   if (m.staff) rows.push(['Ses ouvriers', `${m.staff} personnes ont une place${m.trades.length ? ` : ${listFr(m.trades.slice(0, 5).map(([c, n]) => `${n} ${n > 1 ? CRAFTS[c].names[2] : CRAFTS[c].names[0]}`))}${m.trades.length > 5 ? '…' : ''}` : ''}`]);
   if (m.load > 1 || m.power > 1) rows.push(['Son courant', m.power >= m.load * 0.98 ? 'Il y en a pour tout le monde' : m.power < m.load * 0.4 ? 'Des coupures tous les soirs : on ressort les bougies' : 'Il en manque un peu, aux heures où tout le monde rentre']);
   if (m.smog > 0.12) rows.push(['Son air', m.smog > 0.55 ? 'Jaune, épais, et il fait tousser les enfants' : m.smog > 0.3 ? 'On ne voit plus les étoiles, et le linge sèche gris' : 'Il sent un peu le charbon']);

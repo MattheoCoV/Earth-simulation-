@@ -3,6 +3,7 @@ import type { Grip, Mission } from './abroad';
 import type { Block } from './blocks';
 import type { Program } from './programs';
 import type { Load } from './recipes';
+import type { Calling } from './renown';
 import type { Monument } from '../society/monuments';
 import type { People, Tribe } from '../agents/people';
 
@@ -61,6 +62,11 @@ export interface Modern {
   /** Depuis quand le virus est ici (-1 : il n'y est pas), et combien de visiteurs ce mois-ci (voir today.ts). */
   ill: number;
   guests: number;
+  /** Le métier pour lequel on la connaît, et depuis combien de temps il la tient (0..1, voir renown.ts). */
+  calling: Calling | '';
+  renown: number;
+  /** Part des enfants qui ont un banc à l'école (0..1). */
+  desks: number;
   /** Les bâtiments que ses maisons contournent (voir blocks.ts). */
   blocks: Block[];
 }
@@ -70,7 +76,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, blocks: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, blocks: [],
   } as Modern,
 });
 
@@ -105,6 +111,20 @@ export const useOf = (t: Tribe, id: TechId) => t.modern.known[id] ?? 0;
 export const techCount = (t: Tribe) => Object.keys(t.modern.known).length;
 /** Les temps ont changé : plus de tournois, de fer rouge, de châteaux ni d'alchimistes (depuis les Lumières). */
 export const bygone = (t: Tribe) => t.modern.open && t.age >= 11;
+/** Ce qui a remplacé les maisons d'autrefois : des rangées d'abord, puis des immeubles, puis des tours. */
+export function flatsOf(t: Tribe): { rows: number; mid: number; high: number } {
+  const all = Math.floor(t.modern.flats + 1e-9), high = Math.floor(all * Math.min(0.4, 0.5 * useOf(t, 'beton')));
+  const mid = Math.floor((all - high) * Math.min(0.75, Math.max(useOf(t, 'ciment'), useOf(t, 'charpentes'), useOf(t, 'gaz'))));
+  return { rows: all - high - mid, mid, high };
+}
+/** Combien de personnes de plus y logent, par rapport à une simple maison. */
+export function flatRooms(t: Tribe): number {
+  if (!t.modern.flats) return 0;
+  const { rows, mid, high } = flatsOf(t);
+  return 3 * rows + 5 * mid + 12 * high;
+}
+/** Ce qui a fini ici pour de bon (voir farewell.ts) : le servage, les guildes, le fer rouge… */
+export const over = (t: Tribe, what: string) => t.modern.open && t.modern.told.includes(`fin-${what}`);
 /** Depuis la révolution industrielle, un mur n'arrête plus rien, sauf la ville elle-même : on l'abat, on n'en bâtit plus. */
 export const openTown = (t: Tribe) => t.modern.open && t.age >= 12;
 /** Le rang d'un métier dans la colonne `craft` des habitants (0 : aucun). */

@@ -26,6 +26,7 @@ import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
 import { drawOres, seamsAsked } from './render/ores';
+import { drawQuarters } from './render/quarters';
 import { drawTrade } from './render/trade';
 import { drawCaravans } from './render/market';
 import { MAP_MODES, faithZones, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
@@ -1750,6 +1751,10 @@ function drawPlanet(now: number) {
       drawVoyages(ctx, (x, y) => v3.screenOf(x, y), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
     }
     view3d.drawLabels(ctx, f, tag, mark, themed);
+    if (!themed && latest && world) {
+      const v3 = view3d;
+      drawQuarters(ctx, (x, y) => v3.screenOf(x, y), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight]);
+    }
     if (world && (!themed || mapMode === 'diplomatie')) {
       const v3 = view3d;
       drawArmies(ctx, (x, y) => v3.screenOf(x, y), camera, war, tribes, world.width, visualTime);
@@ -1823,6 +1828,7 @@ function drawPlanet(now: number) {
   if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world, seamsAsked(tribes));
   if (world && latest && !themed) drawVoyages(ctx, flat(camera), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
+  if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], true);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
 }
 

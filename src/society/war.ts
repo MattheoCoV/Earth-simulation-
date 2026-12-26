@@ -1,5 +1,5 @@
 import { firepower, haste, parkOf, spendShells, steamed, uniformOf, winters, NO_PARK, type Park, type Uniform } from '../modern/army';
-import { bygone, openTown } from '../modern/state';
+import { bygone, openTown, over } from '../modern/state';
 import { bombard, digs } from '../modern/warfare';
 import { wreck } from '../modern/yards';
 import { Action, dist, leaderOf, tileAt, type People, type Tribe } from '../agents/people';
@@ -1186,7 +1186,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   if (!held && conquers(p, A, B, sa, sb, rng)) {
     // Qui a résisté paie aussi de sa personne ; ceux qui se sont soumis sans combattre n'ont pas connu cela.
     // (Une cité qui en fait des alliés les laisse libres.)
-    const captives = A.rule !== 'chef' || bygone(A) ? [] : takeCaptives(p, A, B, a.men.length / 2, a.id, rng, tick);
+    const captives = A.rule !== 'chef' || bygone(A) || over(A, 'captifs') ? [] : takeCaptives(p, A, B, a.men.length / 2, a.id, rng, tick);
     a.captives.push(...captives);
     submit(p, B, A, 'conquête', tick);
     burnBooks(B, A, 0.15);
@@ -1231,7 +1231,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
     o.loot = { ...o.loot, grain: o.loot.grain + taken * share, herd: o.loot.herd + herd * share, horses: o.loot.horses + horses * share };
   }
   // Et des gens, pour qui a de quoi les nourrir et les garder.
-  const captives = bygone(A) ? [] : takeCaptives(p, A, B, a.men.length, a.id, rng, tick);
+  const captives = bygone(A) || over(A, 'captifs') ? [] : takeCaptives(p, A, B, a.men.length, a.id, rng, tick);
   a.captives.push(...captives);
   shake(B, 0.5);
   remember(B, A, 'pille', -0.8, 'ils ont pillé notre village', tick, 2);

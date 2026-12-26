@@ -1,6 +1,9 @@
+import { WORLD_WIDTH } from '../world/world';
+import { said } from '../modern/words';
+import { rungOf } from '../society/stature';
 import { farmHomes, roofless } from '../society/homes';
 import type { FireView } from '../climate/fire';
-import { ACTION_LABELS, type Action, type PeopleView } from '../agents/people';
+import { ACTION_LABELS, Action, type PeopleView, type TribeView } from '../agents/people';
 import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
@@ -29,7 +32,7 @@ import { type Need, PRESSING } from '../society/needs';
 import { ARTS } from '../society/scholars';
 import { LAWS, type LawKind } from '../society/laws';
 import { rankTitle } from '../society/crown';
-import { leaderTitle } from '../society/polity';
+import { leaderTitle, modernTitle } from '../society/polity';
 import { modernRows } from './modern-rows';
 import { elide, listFr } from '../core/french';
 import { tickToDate } from '../core/time';
@@ -104,6 +107,11 @@ function snowLabel(v: number): string {
   return 'très épaisse';
 }
 
+/** Ce qu'il fait, avec les mots de son époque. */
+const labelOf = (a: Action, late: boolean) => said(ACTION_LABELS[a], late);
+/** Là, la raison dit déjà tout : « va au cinéma », et non « se promène (va au cinéma) ». */
+const PLAIN: ReadonlySet<number> = new Set([Action.Idle, Action.Wander, Action.Work, Action.Toil, Action.Build, Action.Assemble, Action.Tend, Action.Sow, Action.Harvest, Action.GoCamp, Action.Drink, Action.TakeStore, Action.EatProvisions, Action.Explore, Action.Gather, Action.Hunt, Action.Knap, Action.MakeClothes, Action.Haul, Action.Sleep, Action.FeedFire, Action.Store]);
+
 /** Panneau d'un habitant : qui il est, son caractère, ce qu'il fait et pourquoi, comment il va. */
 export function renderPerson(el: HTMLElement, v: PeopleView, k: number, following = -1, kin = false): void {
   const t = v.tribes[v.tribe[k]];
@@ -112,19 +120,21 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
   // Un besoin pressant (faim, soif…) vire au rouge ; une réserve qui s'épuise aussi.
   const bar = (label: string, value: number, bad = true) =>
     `<li><span>${label}</span>${meter(value, bad ? (value > 0.7 ? 'bad' : '') : value < 0.3 ? 'bad' : 'good')}</li>`;
-  const reason = v.reasons[k] ? ` <span class="why">(${v.reasons[k]})</span>` : '';
+  const late = modern(t), doing = labelOf(v.action[k] as Action, late), why = v.reasons[k];
+  const reason = why ? ` <span class="why">(${why})</span>` : '';
+  const does = late && why && PLAIN.has(v.action[k]) && !/^(a |est épuisé|la nuit|le grain|sociable|se sent|veut |s’ennuie|curieu|très curieu|prudent|le feu)/.test(why) ? why : `${doing}${reason}`;
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
-    <div class="id">${portrait({ id: v.id[k], tribe: t.id, color: t.color, male, age: v.age[k], leader }, 64)}<div>
+    <div class="id">${portrait({ id: v.id[k], tribe: t.id, color: t.color, male, age: v.age[k], leader, era: eraOf(t) }, 64)}<div>
     <h2>${v.names[k]}</h2>
-    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu <button class="person-link" data-goto="${t.id}">${t.name}</button>${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${leaderTitle(t.polity.rule, male)}` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
+    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu <button class="person-link" data-goto="${t.id}">${t.name}</button>${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${titleOf(t, male)}` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
     </div></div>
     ${v.status[k] ? `<p class="sub">${cap(v.status[k])}.</p>` : ''}
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
     <p class="traits">${v.traits[k].length ? `${cap(v.traits[k].join(', '))}.` : ''}${v.fame[k] ? ` <span class="fame">${/^(a|protège) /.test(v.fame[k]) ? `C’est ${male ? 'lui' : 'elle'} qui ${v.fame[k]}` : `Connu${male ? '' : 'e'} : ${v.fame[k]}`}.</span>` : ''}${v.byname[k] ? ` <span class="fame">Surnommé${male ? '' : 'e'} « ${v.names[k].slice(v.names[k].indexOf(' ') + 1)} » : ${v.byname[k]}.</span>` : ''}</p>
     <button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>
     <button class="follow kin-btn" data-house="${v.id[k]}" aria-pressed="${kin}">${icon('heart', 16)}${kin ? 'Voir sa famille' : 'Suivre sa famille'}</button>
-    <p class="doing">${male ? 'Il' : 'Elle'} ${ACTION_LABELS[v.action[k] as Action]}${reason}.</p>
+    <p class="doing">${male ? 'Il' : 'Elle'} ${does}.</p>
     ${facts(v.knows[k], t.words, t.beliefs)}
     <ul class="res">
       ${bar('Faim', v.hunger[k])}
@@ -203,13 +213,13 @@ const gauge = (label: string, value: number, tone: '' | 'bad' | 'good', title: s
   `<li title="${title}"><span>${label}</span><span class="val">${pct(value)}</span><span class="bar ${tone}"><i style="width:${Math.round(Math.max(0, Math.min(1, value)) * 100)}%"></i></span></li>`;
 
 /** Ce que font ses gens en ce moment, regroupé (« chasse 4 · dort 9 »). */
-function doingNow(v: PeopleView, members: number[]): string {
+function doingNow(v: PeopleView, members: number[], late: boolean): string {
   const counts = new Map<number, number>();
   for (const k of members) counts.set(v.action[k], (counts.get(v.action[k]) ?? 0) + 1);
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6)
-    .map(([a, n]) => `<li><span>${cap(ACTION_LABELS[a as Action])}</span><b>${n}</b></li>`)
+    .map(([a, n]) => `<li><span>${cap(labelOf(a as Action, late))}</span><b>${n}</b></li>`)
     .join('');
 }
 
@@ -225,8 +235,8 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
   apercu: /^(Son régime|Ses savants cherchent|Ses ateliers attendent|La crise|Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(Ses grands bâtiments|Ses ouvriers|Son courant|Son air|Ses immeubles|Ses lignes|Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses vignes|Son poisson gardé|Le grand compte|Secrets rapportés|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
-  gens: /^(Guidée par|Son troubadour|Son ambassade|Son espion|On complote|Goûte avant|Sur les routes|Son livre de voyage|Son alchimiste|L’enfant roi|Comment on juge|Son bouffon|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
+  village: /^(On la connaît pour|Ses quartiers|Ses grands bâtiments|Ses ouvriers|Son courant|Son air|Ses immeubles|Ses lignes|Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses vignes|Son poisson gardé|Le grand compte|Secrets rapportés|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  gens: /^(À sa tête|Guidée par|Son troubadour|Son ambassade|Son espion|On complote|Goûte avant|Sur les routes|Son livre de voyage|Son alchimiste|L’enfant roi|Comment on juge|Son bouffon|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
   motte: 'une butte, une palissade et une tour de bois',
@@ -246,6 +256,16 @@ function castleWords(m: PeopleView['monuments'][number]): string {
   return m.built >= 1 ? `${what} (an ${tickToDate(m.done).year})` : `${what}. En chantier, à ${pct(m.built)}`;
 }
 const tabOf = (label: string): Tab => (Object.entries(LINES) as [Tab, RegExp][]).find(([, re]) => re.test(label))?.[0] ?? 'monde';
+
+/** Ce que l'on porte ici (voir portrait.ts). */
+const eraOf = (t: TribeView) => (t.modern.open ? t.ageRank : 0);
+/** Ville d'après la révolution industrielle : on n'y parle plus de seigneurs, de moulins ni de toits de paille. */
+const modern = (t: TribeView) => t.modern.open && t.ageRank >= 11;
+const titleOf = (t: TribeView, male: boolean) => (modern(t) ? modernTitle(t.polity.rule, male, t.modern.regime, t.realm.rank) : leaderTitle(t.polity.rule, male, t.realm.rank));
+const BYGONE = /^(Ses toits|Pour moudre|Pour porter|Ses ateliers|Pour produire, il lui faut|Elle s’embellit|Les trois ordres|La forêt du seigneur|Son poisson gardé|Le grand compte|Les bras manquent|Son livre de voyage|Ses bêtes de compagnie|Goûte avant|Ses frères mendiants|La paix jurée|Exclue)$/;
+/** Les derniers bâtis d'abord ; une vieille ville en a trop pour tous les nommer. */
+const MANY = 7;
+const newest = <M extends { done: number; built: number }>(list: M[]): M[] => [...list].sort((a, b) => (b.built < 1 ? 1e12 : b.done) - (a.built < 1 ? 1e12 : a.done)).slice(0, MANY);
 
 export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: TribeExtras = {}): void {
   const { history = [], saga = { ai: false }, trend = null, followingChief = false, world = null, tab = 'apercu' } = extras;
@@ -306,7 +326,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const rows: [string, string][] = [];
   const g = t.polity;
   const she = v.sex[v.id.indexOf(v.leaders[id])] === 0;
-  if (t.chief) rows.push([g.rule === 'chef' && !t.realm.rank ? 'Guidée par' : cap(leaderTitle(g.rule, !she, t.realm.rank)), v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
+  if (t.chief) rows.push([modern(t) ? 'À sa tête' : g.rule === 'chef' && !t.realm.rank ? 'Guidée par' : cap(leaderTitle(g.rule, !she, t.realm.rank)), v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
   if (g.rule === 'conseil') rows.push(['Qui décide', `Un conseil de ${g.seats} personnes, les plus écoutées de la cité`]);
   if (g.rule === 'citoyens') rows.push(['Qui décide', `Ses ${g.citizens} citoyens, qui se réunissent tous les neuf jours et élisent un magistrat pour un an${g.captives ? '. Les captifs n’ont pas de voix' : ''}`]);
   if (g.laws.length) rows.push([g.laws.length > 1 ? 'Ses lois' : 'Sa loi', `<ul class="laws">${g.laws.map((l) => `<li>${cap(LAWS[l.kind as LawKind].short)} <span class="sub">(an ${tickToDate(l.tick).year}, ${escapeHtml(l.by)})</span></li>`).join('')}</ul>`]);
@@ -341,7 +361,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (stand.length) rows.push([stand.length > 1 ? 'Ses monuments' : stand[0].wonder ? 'Sa merveille' : 'Son monument', cap(listFr(stand.map((k) => `${escapeHtml(k.name)} (an ${tickToDate(k.done).year}${k.wonder && stand.length > 1 ? ', une merveille' : ''})`)))]);
   if (site) rows.push(['Monument', `${cap(escapeHtml(site.name))}, bâti à ${pct(site.built)}`]);
   const works = v.monuments.filter((k) => k.tribe === id && !k.ruin && k.kind !== 'chateau' && !k.works && !isGrand(k));
-  if (works.length) rows.push([works.length > 1 ? 'Ses ouvrages' : 'Son ouvrage', cap(listFr(works.map((k) => `${escapeHtml(k.name)}${k.built >= 1 ? ` (an ${tickToDate(k.done).year})` : `, en chantier à ${pct(k.built)}`}`)))]);
+  if (works.length) rows.push([works.length > 1 ? 'Ses ouvrages' : 'Son ouvrage', cap(listFr([...newest(works).map((k) => `${escapeHtml(k.name)}${k.built >= 1 ? ` (an ${tickToDate(k.done).year})` : `, en chantier à ${pct(k.built)}`}`), ...(works.length > MANY ? [`${works.length - MANY} plus ancien${works.length - MANY > 1 ? 's' : ''}`] : [])]))]);
   const tw = t.town;
   if (tw.chartered) rows.push(['Sa charte', `La ville se gouverne elle-même et paie moins à son seigneur${tw.refuge ? `. ${tw.refuge} ${tw.refuge > 1 ? 'personnes y ont' : 'personne y a'} trouvé la liberté` : ''}`]);
   if (tw.guilds.length) rows.push([tw.guilds.length > 1 ? 'Ses guildes' : 'Sa guilde', `Celle${tw.guilds.length > 1 ? 's' : ''} des ${listFr(tw.guilds)}${tw.apprentices ? `, avec ${tw.apprentices} apprenti${tw.apprentices > 1 ? 's' : ''}` : ''}`]);
@@ -417,7 +437,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     rows.push(['Sa monnaie', `${cap(MARKS[m.mark].name)}${own ? ', frappée ici' : `, de ${escapeHtml(maker.city || maker.name)}`}. Elle circule dans ${m.users} village${m.users > 1 ? 's' : ''}${worth}`]);
   } else if (m.weighed) rows.push(['Pour payer', 'De l’argent, pesé à chaque fois sur une balance']);
   if (m.market >= 0.08) rows.push(['Son marché', `${m.market > 0.6 ? 'On vient de loin y acheter et y vendre' : m.market > 0.3 ? 'Animé' : 'Quelques étals devant la porte'}`]);
-  rows.push(...modernRows(t, v), ...wareRows(t, v));
+  rows.push(...wareRows(t, v));
   if (m.hired) rows.push(['Soldats payés', `${m.hired} étranger${m.hired > 1 ? 's' : ''}, ${m.coin >= 0 ? 'payés en pièces' : 'payés en argent'}`]);
   const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
   if (r.bond === 'fief') {
@@ -551,8 +571,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     .join('');
 
   // Chaque ligne va dans son onglet : on ne lit que ce qu'on est venu chercher.
+  const late = modernRows(t, v, world?.width ?? WORLD_WIDTH), shownRows = modern(t) ? [...late, ...rows.filter(([k]) => !BYGONE.test(k))] : [...rows, ...late];
   const list = (tab: Tab) => {
-    const own = rows.filter(([k]) => tabOf(k) === tab);
+    const own = shownRows.filter(([k]) => tabOf(k) === tab);
     return own.length ? `<dl class="facts">${own.map(([k, val]) => `<dt>${elide(k)}</dt><dd>${elide(val)}</dd>`).join('')}</dl>` : '';
   };
   const chief = v.id.indexOf(v.leaders[id]);
@@ -570,10 +591,10 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     apercu: `
       ${trials.length ? `<ul class="trials">${trials.join('')}</ul>` : ''}
       ${vitals}
-      ${chief >= 0 ? `<div class="chief"><button class="person-link face-btn" data-person="${v.leaders[id]}" aria-label="La fiche de ${v.names[chief]}">${portrait({ id: v.id[chief], tribe: id, color: t.color, male: v.sex[chief] === 1, age: v.age[chief], leader: true }, 52)}</button><p><button class="person-link" data-person="${v.leaders[id]}"><b>${v.names[chief]}</b></button><span>${cap(leaderTitle(g.rule, v.sex[chief] === 1))}, ${Math.floor(v.age[chief])} ans</span></p></div>` : ''}
+      ${chief >= 0 ? `<div class="chief"><button class="person-link face-btn" data-person="${v.leaders[id]}" aria-label="La fiche de ${v.names[chief]}">${portrait({ id: v.id[chief], tribe: id, color: t.color, male: v.sex[chief] === 1, age: v.age[chief], leader: true, era: eraOf(t) }, 52)}</button><p><button class="person-link" data-person="${v.leaders[id]}"><b>${v.names[chief]}</b></button><span>${cap(titleOf(t, v.sex[chief] === 1))}, ${Math.floor(v.age[chief])} ans</span></p></div>` : ''}
       ${ageBlock}
       ${list('apercu')}
-      ${members.length ? `<h3>En ce moment</h3><ul class="doing-now">${doingNow(v, members)}</ul>` : ''}`,
+      ${members.length ? `<h3>En ce moment</h3><ul class="doing-now">${doingNow(v, members, modern(t))}</ul>` : ''}`,
     village: `${t.modern.open ? `<button class="link-btn" data-lore="economie">${icon('factory', 15)}Toute son économie, ses ateliers, ses métiers</button>` : ''}${stockBlock(t, world)}${list('village') ? '<h3>Sa terre et ses murs</h3>' : ''}${list('village')}`,
     gens: `${
       members.length
@@ -604,11 +625,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>${elide(t.city || `Tribu ${t.name}`)}</h2>
-    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.realm.empire ? ' · un empire' : t.realm.kingdom ? (r.rank === 'royaume' ? ' · un royaume de seigneurs' : g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : r.rank && r.rank !== 'royaume' ? ` · ${r.rank === 'seigneurie' ? 'une' : 'un'} ${r.rank}` : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · cité de la tribu ${t.name}`) : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
+    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${modern(t) ? (t.realm.empire ? ' · un empire' : '') : t.realm.empire ? ' · un empire' : t.realm.kingdom ? (r.rank === 'royaume' ? ' · un royaume de seigneurs' : g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : r.rank && r.rank !== 'royaume' ? ` · ${r.rank === 'seigneurie' ? 'une' : 'un'} ${r.rank}` : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · ${rungOf(t.stature).name.replace(/^une? /, '')} de la tribu ${t.name}`) : t.village ? ` · ${rungOf(Math.max(1, t.stature)).name}` : ''}` : 'Disparue'}</p>
     ${
       t.population
         ? `<div class="acts">
-        <button class="act" data-act="camp" title="Centrer la carte sur son camp">${icon('locate', 16)}Le camp</button>
+        <button class="act" data-act="camp" title="Centrer la carte sur ${t.city ? 'la ville' : 'son camp'}">${icon('locate', 16)}${t.city ? 'La ville' : t.village ? 'Le village' : 'Le camp'}</button>
         <button class="act" data-act="land" title="Voir toutes ses terres">${icon('scan', 16)}Ses terres</button>
         ${v.leaders[id] >= 0 ? `<button class="act" data-act="chief" aria-pressed="${followingChief}" title="La caméra suit la personne qui la mène">${icon('eye', 16)}${followingChief ? 'Suivi' : 'Suivre'}</button>` : ''}
       </div>
