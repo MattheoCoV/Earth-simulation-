@@ -19,6 +19,8 @@ import type { World } from '../world/world';
 import { isVillage } from './cohesion';
 import { allied, atWar, avgHunger, balance, covet, remember } from './diplomacy';
 import { stirring } from './epics';
+import { forgeHeat, loaded, powder, steel } from '../veins/effects';
+import { tellOnce } from '../veins/state';
 import { addKit, boltShare, dropKit, guardOf, kitPower, kitWords, noKit, takeKit, TEAM, shooters, volley, type Kit } from './arms';
 import { metalOf, smelt } from './ores';
 import { adopt, gain } from './pacts';
@@ -223,7 +225,7 @@ const FORGED = 0.012;
 
 /** Une heure de forge : des armes, si l'on a le métal ; sinon l'heure passe à en chercher. Sans étain, un artisan du bronze ne coule presque rien. */
 export function forgeArms(t: Tribe): void {
-  if (needsArms(t) && smelt(t, FORGED)) t.arms += FORGED;
+  if (needsArms(t) && smelt(t, FORGED)) t.arms += FORGED * forgeHeat(t);
 }
 
 /** Part de prairie autour du camp (0..1) : là où vivent les chevaux sauvages, et de quoi nourrir les siens. */
@@ -402,7 +404,7 @@ const ableMen = (p: People, t: Tribe, W: number) => {
 /** Ce que vaudrait l'armée qu'une tribu peut envoyer. */
 function sortie(p: People, t: Tribe, share: number, W: number): number {
   const men = ableMen(p, t, W);
-  return share * men.reduce((s, i) => s + fighter(p, i), 0) * equipment(t, men.length * share) * kitPower(t.kit, men.length * share) * firepower(t);
+  return share * men.reduce((s, i) => s + fighter(p, i), 0) * equipment(t, men.length * share) * kitPower(loaded(t, t.kit), men.length * share) * firepower(t) * steel(t);
 }
 
 /** Ceux qui défendraient le village. En plaine, les hommes sortent ; d'un rempart, tout le monde jette des pierres. */
@@ -417,7 +419,7 @@ const defenders = (p: People, B: Tribe, W: number) =>
 /** Ce qu'un guetteur compte de forces en face, vassaux et mercenaires présents compris. */
 function holding(p: People, B: Tribe, W: number): number {
   const men = defenders(p, B, W);
-  return men.reduce((s, i) => s + fighter(p, i), 0) * equipment(B, men.length) * kitPower(B.kit, men.length) * firepower(B);
+  return men.reduce((s, i) => s + fighter(p, i), 0) * equipment(B, men.length) * kitPower(loaded(B, B.kit), men.length) * firepower(B) * steel(B);
 }
 
 /** Peut-elle mettre assez de monde en route pour une campagne ? Sinon, elle envoie une petite troupe piller. */
@@ -744,7 +746,7 @@ function might(p: People, armies: Army[], foes?: Army[]): number {
     // Un chevalier arrêté devant les piques n'est plus qu'un homme à pied, lourd et bien armé.
     for (const i of a.men) if (fit(p, i)) (own += fighter(p, i) * (pikes > 1 && p.job[i] === Job.Knight ? 0.6 : 1) * (1 - 0.4 * p.hunger[i])), n++;
     const lead = p.alive[a.captain] ? 1 + 0.05 * Math.min(3, p.prestige[a.captain]) : 1;
-    s += own * equipment(p.tribes[a.tribe], n, a.armed, a.mounted * (1 - 0.5 * pikes)) * kitPower(a.kit, n, pikes) * firepower(p.tribes[a.tribe]) * lead;
+    s += own * equipment(p.tribes[a.tribe], n, a.armed, a.mounted * (1 - 0.5 * pikes)) * kitPower(loaded(p.tribes[a.tribe], a.kit), n, pikes) * firepower(p.tribes[a.tribe]) * steel(p.tribes[a.tribe]) * lead;
   }
   return s;
 }
@@ -830,7 +832,9 @@ function siegeDay(p: People, a: Army, B: Tribe, world: World, climate: Climate, 
   for (const o of host) o.food += ((forage + larders) * o.men.length) / Math.max(1, men);
   // Béliers et échelles : le rempart s'use.
   const ram = host.some((o) => p.tribes[o.tribe].found.includes('ram'));
-  const park = parkOf(A, men), cannons = Math.max(park.guns, Math.floor(host.reduce((s, o) => s + (o.kit.cannons ?? 0), 0))), dugIn = digs(B, A);
+  const park = parkOf(A, men), cannons = Math.max(park.guns, Math.floor(host.reduce((s, o) => s + (loaded(A, o.kit).cannons ?? 0), 0))), dugIn = digs(B, A);
+  if (!cannons && days >= 1 && powder(A) < 0.7 && host.some((o) => o.kit.cannons >= 1) && tellOnce(A, 'muets', tick, 20))
+    chronicle.add(tick, `Devant ${homeOf(B)}, les canons de la tribu ${A.name} sont alignés, propres, et muets : plus de salpêtre, donc plus de poudre. Du haut du mur, les assiégés applaudissent.`, A.id);
   if (park.guns) bombard(p, A, B, park.guns, rng, chronicle, tick);
   if (cannons && !a.guns && days >= 1 && Math.max(B.wall, keepWorth(B), dugIn) >= 0.2) {
     a.guns = cannons;
@@ -976,8 +980,8 @@ function fight(p: People, b: Battle, world: World, rng: Rng, chronicle: Chronicl
     const kitA = kitOf(sideA), kitB = kitOf(sideB), nA = muster(p, sideA), nB = muster(p, sideB);
     const ride = (side: Army[], n: number) => 1 - 0.4 * Math.min(1, side.reduce((s, o) => s + o.mounted, 0) / Math.max(1, n));
     const long = b.kind === 'assaut' ? 0.35 : 1;
-    b.deadB += strike(p, sideB, A, (long * volley(kitA, kitB, nB, drilled(p, sideA)) * (drilled(p, sideA) ? 1 : ride(sideB, nB))) / cover, rng, tick, boltShare(kitA));
-    b.deadA += strike(p, sideA, B, long * volley(kitB, kitA, nA, drilled(p, sideB)) * (drilled(p, sideB) ? 1 : ride(sideA, nA)) * Math.sqrt(cover), rng, tick, boltShare(kitB));
+    b.deadB += strike(p, sideB, A, (long * volley(loaded(A, kitA), kitB, nB, drilled(p, sideA)) * (drilled(p, sideA) ? 1 : ride(sideB, nB))) / cover, rng, tick, boltShare(kitA));
+    b.deadA += strike(p, sideA, B, long * volley(loaded(B, kitB), kitA, nA, drilled(p, sideB)) * (drilled(p, sideB) ? 1 : ride(sideA, nA)) * Math.sqrt(cover), rng, tick, boltShare(kitB));
     tellBolts(p, sideB, A, chronicle, tick);
     tellBolts(p, sideA, B, chronicle, tick);
     tellShot(p, kitA, A, sideB, chronicle, tick);

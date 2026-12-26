@@ -17,6 +17,7 @@ import { RECIPES, RECIPE_IDS, type Load, type Recipe } from './recipes';
 import { buildingsOf, craftCode, craftOf, useOf, type Building } from './state';
 import { edge } from './renown';
 import { STUFF } from './stuff';
+import { lineSpeed } from '../veins/effects';
 import { RUNS } from './techs';
 import { crewOf, have, put, raise, seamsHere, take, wideOf } from './yards';
 
@@ -237,7 +238,7 @@ export function produce(p: People, world: World, t: Tribe, chronicle: Chronicle,
       const k = crafts.indexOf(r.craft), hands = (w.men[k] ?? 0) * there * fit;
       if (!hands || (r.needs && useOf(t, r.needs) < 0.15) || (r.seam && !under.includes(r.seam))) continue;
       const share = shareOf(t, w.id, r, under);
-      let n = hands * r.pace * share * edge(t, w.id) * (1 + m.fx.industrie * (r.seam || r.current ? 0.3 : 1)) * (r.seam ? 1 + m.fx.mines : 1) * (r.power ? juice : 1);
+      let n = hands * r.pace * share * edge(t, w.id) * (1 + m.fx.industrie * (r.seam || r.current ? 0.3 : 1)) * (r.seam ? 1 + m.fx.mines : 1) * (r.power ? juice : 1) * lineSpeed(t, r.vein);
       const could = n;
       tried += could;
       if (r.current) n = Math.min(n, Math.max(0, (m.load * 1.15 - power) / r.current));

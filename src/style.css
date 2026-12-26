@@ -681,6 +681,30 @@ body:has(#history:not([hidden]), #lore:not([hidden]), #chronicle:not([hidden]), 
 #inspector .stock b { font-weight: 600; font-variant-numeric: tabular-nums; }
 #inspector .stock .note { grid-column: 2 / -1; color: var(--muted); font-size: 13px; }
 #inspector .stock .bar { grid-column: 2 / -1; margin-top: 3px; }
+/* Les grands gisements : la ligne des ressources, la fiche d'une mine. */
+.vein-sign { flex: none; vertical-align: middle; }
+#inspector .vein-strip { list-style: none; margin: 8px 0 0; padding: 7px 8px; display: flex; flex-wrap: wrap; gap: 6px 10px; border-radius: 8px; background: var(--panel-2); }
+#inspector .vein-strip li { display: flex; align-items: center; gap: 4px; font-size: 14px; }
+#inspector .vein-strip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+#inspector .vein-strip b i { font-style: normal; font-size: 11px; color: var(--muted); }
+#inspector .vein-strip .bad b, #inspector .vein-strip .bad b i, #inspector .veins .bad b { color: #ec8468; }
+#inspector .vein-strip .good b { color: #b6d592; }
+#inspector .vein-strip .ic { color: var(--accent); }
+#inspector .stock.veins li { grid-template-columns: 20px 1fr auto; }
+#inspector .stock.veins .good .bar i { background: #8fb36a; }
+#inspector .quest { display: flex; gap: 8px; margin: 0 0 10px; font-size: 14px; }
+#inspector .quest .ic { flex: none; margin-top: 1px; color: var(--accent); }
+#inspector .vein-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+#inspector .vein-link { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 5px 9px; border: 0; border-radius: 7px; background: var(--panel-2); color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+#inspector .vein-link i { margin-left: auto; font-style: normal; font-size: 13px; color: var(--muted); }
+#inspector .vein-link:hover span { color: var(--accent); }
+#inspector .vein-title { display: flex; align-items: center; gap: 11px; padding-right: 34px; }
+#inspector .vein-title i { display: block; font-style: normal; font-size: 14px; font-weight: 400; color: var(--muted); }
+#inspector .vein-left { display: grid; gap: 5px; margin: 10px 0 12px; }
+#inspector .vein-past { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 14px; }
+#inspector .vein-past i { display: block; font-style: normal; font-size: 12.5px; color: var(--muted); }
+#map-key .veins li b i { margin-left: 7px; font-style: normal; font-weight: 400; color: var(--accent); }
+#map-key .veins .lack b { color: #ec8468; }
 #inspector .doing-now { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: 13.5px; }
 #inspector .doing-now li { display: inline-flex; gap: 6px; padding: 4px 9px; border-radius: 6px; background: var(--panel-2); }
 #inspector .doing-now b { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }

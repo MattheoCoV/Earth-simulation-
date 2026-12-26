@@ -527,6 +527,18 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
 111. **On s'habille comme son époque** (`render/wear.ts`) : lin, laine teinte, bas blancs, noir du charbon et casquettes, puis robes, jeans et bras nus. On grisonne plus tard quand on vit plus vieux. Au centre des villes, un hôtel de ville et des silos à la place du palais et des greniers de paille ; personne ne marche plus dans la fontaine.
 112. **Un sixième départ tout prêt**, « Le monde moderne » (an 287, 8 500 habitants) : quatre villes ont des fusées, huit tribus chassent encore.
 
+### La ruée vers les ressources (demande de Mat du 26/12)
+
+Plus d'esprit « jeu de stratégie », quitte à oublier un peu la simulation. Tout est dans `src/veins/` ; les étapes 113 et suivantes de l'autre chantier (PR 39) ne sont pas touchées, celles-ci portent donc des lettres.
+
+- **A. Rien dans l'eau** (`world/waterways.ts`, `afloat`) : maisons, remparts, étals, fermes, monuments et mines restent au sec. Seuls les quais, ponts, moulins à eau et ports y ont droit. Un bâtiment d'une vieille sauvegarde posé dans la mer revient à terre.
+- **B. Treize ressources, un tableau** (`kinds.ts`) : obsidienne, sel, cuivre, étain, or, fer, pierres précieuses, salpêtre, charbon, pétrole, bauxite, uranium, terres rares. Qui s'en sert, combien, où elle dort, ce qu'elle vaut, ce qui arrive sans elle. En ajouter une : une ligne, neuf noms de lieux, et l'effet là où il sert.
+- **C. De grands gisements nommés** (`land.ts`, `monthly.ts`) : peu nombreux, inégalement partagés, avec une réserve qui baisse. Personne ne les voit avant de savoir s'en servir. Des prospecteurs cherchent de plus en plus loin ; la nouvelle voyage par les marchands, les alliés, les espions. Une montagne d'or se sait tout de suite : c'est la ruée.
+- **D. Ce que l'on fait quand on en manque** (`claims.ts`) : y aller le premier, acheter (plus cher quand c'est rare), demander à creuser chez l'autre contre une part, menacer, se battre pour ce gisement-là. Le caractère du chef, la force et les liens décident. Un poste se prend sans raser la ville ; la paix le cède ou impose un tribut en minerai. Embargo, et clients qui s'entendent contre celui qui tient tout.
+- **E. De vrais effets** (`effects.ts`) : meilleures lames, forges plus ou moins vives, canons muets sans salpêtre, chars et avions au garage sans pétrole, chaînes d'usine à l'arrêt. « Juste de quoi vivre » ne change rien à avant.
+- **F. À l'écran** (`render/veins.ts`, `ui/veins.ts`) : poste de mine à plat et en relief, chariots sur la route, signe avec un anneau (à qui, et combien il reste), carte « Ressources », fiche d'un gisement avec son histoire, ligne des ressources dans la fiche d'une tribu, quatre pages de carnet.
+- Une planète déjà commencée reçoit ses gisements le premier jour. Un pays habité plus tard reçoit les siens quand on s'y installe.
+
 ### L'aspect : 32 ou 64 bits, et une architecture par culture (Mat, 22/12)
 
 - **Quatre styles** en vue en relief, au choix dans un menu : 16 bits (l'ancien), **32 bits** (par défaut : pixels plus fins, 32 768 couleurs, contours teintés, arêtes éclairées), 64 bits (image nette, textures fines) et réaliste. Adresse : `?style=16|32|64|reel`.

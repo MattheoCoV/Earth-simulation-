@@ -1,3 +1,4 @@
+import { VEINS } from '../veins/kinds';
 import { shortName } from '../events/nations';
 import { SEAMS, STUFF } from '../modern/stuff';
 import type { TribeView } from '../agents/people';
@@ -176,6 +177,10 @@ export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t:
     };
   if (mode === 'ressources')
     return (t) => {
+      const rich = tribes.length && t.veins.rows.filter((r) => r.dug > 0).map((r) => VEINS[r.kind].name);
+      if (rich && rich.length) return `${shortName(t)} · ${rich.join(', ')}`;
+      const short = t.veins.rows.filter((r) => r.supply < 0.4).map((r) => VEINS[r.kind].name);
+      if (short.length) return `${shortName(t)} · sans ${short.slice(0, 2).join(' ni ')}`;
       const has = [...t.stock.lodes.map((o) => ORE_NAMES[o]), ...SEAMS.filter((s) => (t.modern.made[s] ?? 0) > 0).map((s) => STUFF[s].the.replace(/^(le |la |l’)/, ''))];
       return has.length ? `${shortName(t)} · ${has.join(', ')}` : shortName(t);
     };

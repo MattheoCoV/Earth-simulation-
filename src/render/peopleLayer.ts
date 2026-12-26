@@ -1,4 +1,5 @@
 import { raising } from '../society/homes';
+import { drawFlag, drawPit, postParts } from './veins';
 import { HAMLET_RADIUS, farmHouses, hamletHomes } from './hamlets';
 import { Action, type PeopleView, type TribeView } from '../agents/people';
 import type { Biome } from '../world/biomes';
@@ -306,6 +307,18 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
           ctx.filter = 'none';
         },
       });
+    }
+
+  // Les grands gisements et leurs postes.
+  if (z >= CAMP_ZOOM)
+    for (const o of v.lodes.veins) {
+      const x = screenX(cam, o.x, worldW), y = screenY(cam, o.y);
+      if (offscreen(cam, x, y, 0.45 * z)) continue;
+      drawPit(ctx, o, x, y, z);
+      if (o.owner < 0) continue;
+      const t = v.tribes[o.owner], colors = tribePalette(t, s.biomeAt(o.x, o.y), t.modern.known.manufacture !== undefined);
+      for (const b of postParts(o, t, s.waters)) items.push({ y: y + b.y * z, draw: () => drawBuilding(ctx, t.culture, b.kind, colors, x + b.x * z, y + b.y * z, b.size * z, b.rot) });
+      items.push({ y: y + 0.06 * z, draw: () => drawFlag(ctx, x + 0.07 * z, y + 0.06 * z, 0.13 * z, t.color, s.time) });
     }
 
   // Les hameaux, loin de leur village.

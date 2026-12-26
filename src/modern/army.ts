@@ -1,6 +1,7 @@
 import type { Tribe } from '../agents/people';
 import type { Kit } from '../society/arms';
 import { PIECES } from '../society/arms';
+import { fuelled, powder, wired } from '../veins/effects';
 import { useOf } from './state';
 
 /**
@@ -19,7 +20,7 @@ const fueled = (t: Tribe) => t.modern.stock.carburant >= 2;
 export function firepower(t: Tribe): number {
   const m = t.modern;
   if (!m.open || m.fx.armes <= 0) return 1;
-  return 1 + 2.4 * m.fx.armes * (0.35 + 0.65 * supply(t));
+  return 1 + 2.4 * m.fx.armes * (0.35 + 0.65 * supply(t)) * (0.4 + 0.6 * powder(t));
 }
 /** Une heure de bataille mange des munitions, une heure de chars mange de l'essence. */
 export function spendShells(t: Tribe, men: number): void {
@@ -49,9 +50,9 @@ export function parkOf(t: Tribe, men: number): Park {
   const some = (use: number, per: number, most: number) => (use > 0.25 && s.armes >= 0.5 ? Math.min(most, Math.ceil((men / per) * use * shells)) : 0);
   return {
     guns: some(useOf(t, 'artillerie'), 11, 7),
-    tanks: gas ? some(useOf(t, 'char'), 12, 6) : 0,
-    planes: gas ? Math.min(some(useOf(t, 'avion'), 12, 5), Math.floor(s.avions)) : 0,
-    drones: some(useOf(t, 'drones'), 9, 6),
+    tanks: gas ? Math.round(some(useOf(t, 'char'), 12, 6) * fuelled(t)) : 0,
+    planes: gas ? Math.round(Math.min(some(useOf(t, 'avion'), 12, 5), Math.floor(s.avions)) * fuelled(t)) : 0,
+    drones: Math.round(some(useOf(t, 'drones'), 9, 6) * wired(t)),
   };
 }
 
@@ -65,7 +66,7 @@ export const armed = (t: Tribe): number => Math.floor(t.kit.muskets);
 export function entrenched(D: Tribe, A: Tribe): number {
   if (!D.modern.open) return 0;
   const hold = Math.max(0.45 * useOf(D, 'fusilraye'), useOf(D, 'mitrailleuse')) * (0.4 + 0.6 * supply(D));
-  const pass = A.modern.open ? (fueled(A) ? 0.8 * useOf(A, 'char') + 0.4 * useOf(A, 'reaction') : 0) + 0.4 * useOf(A, 'drones') : 0;
+  const pass = A.modern.open ? (fueled(A) ? 0.8 * fuelled(A) * useOf(A, 'char') + 0.4 * useOf(A, 'reaction') : 0) + 0.4 * useOf(A, 'drones') : 0;
   return clamp(hold * (1 - pass));
 }
 

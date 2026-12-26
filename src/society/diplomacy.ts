@@ -10,6 +10,7 @@ import type { Chronicle } from '../events/chronicle';
 import { isVillage } from './cohesion';
 import { banish, holyFear } from './cloister';
 import { pack } from './companions';
+import { loaded, steel } from '../veins/effects';
 import { kitPower } from './arms';
 import { type Aim, adopt, aimOf, breakWord, dailyPacts, distrust, gain, giants, holdsHostage, sendHelp, sharedGiant, terms } from './pacts';
 import { warOfNeed } from './needs';
@@ -132,12 +133,12 @@ export function barter(p: People, i: number, j: number): string | null {
 }
 
 /** Un troc qui vient d'avoir lieu : chacun s'en souvient, la chronique raconte le premier. */
-export function traded(A: Tribe, B: Tribe, what: string, chronicle: Chronicle, tick: number, names: [string, string]): void {
+export function traded(A: Tribe, B: Tribe, what: string, chronicle: Chronicle, tick: number, names: [string, string], quiet = false): void {
   A.trades[B.id] = (A.trades[B.id] ?? 0) + 1;
   B.trades[A.id] = (B.trades[A.id] ?? 0) + 1;
   remember(A, B, 'troc', 0.08, 'nous faisons du troc', tick, 0.8);
   remember(B, A, 'troc', 0.08, 'nous faisons du troc', tick, 0.8);
-  if (A.trades[B.id] !== 1 || (bygone(A) && bygone(B))) return;
+  if (quiet || A.trades[B.id] !== 1 || (bygone(A) && bygone(B))) return;
   chronicle.add(tick, bygone(A) || bygone(B)
     ? `Premier échange entre la tribu ${A.name} et la tribu ${B.name} : ${names[0]} et ${names[1]} troquent des allumettes et un miroir contre trois peaux. Chacun est sûr d’avoir roulé l’autre.`
     : `Premier troc entre les tribus ${A.name} et ${B.name} : ${names[0]} et ${names[1]} échangent ${what}.`, A.id);
@@ -151,7 +152,7 @@ export function strength(p: People, t: Tribe): number {
     s += fighter(p, i);
     n++;
   }
-  return s * equipment(t, n) * kitPower(t.kit, n) * firepower(t);
+  return s * equipment(t, n) * kitPower(loaded(t, t.kit), n) * firepower(t) * steel(t);
 }
 
 /** Force avec les alliés (qui viendraient en partie aider). */

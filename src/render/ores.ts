@@ -41,13 +41,15 @@ const ASKED: Record<Seam, (t: TribeView) => boolean> = {
 };
 export const seamsAsked = (tribes: TribeView[]): Seam[] => SEAMS.filter((s) => tribes.some((t) => t.population > 0 && ASKED[s](t)));
 
-export function drawOres(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, world: World, asked: Seam[] = []): void {
+export function drawOres(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, world: World, asked: Seam[] = [], faint = false): void {
   const { width: W, height: H } = world, z = cam.zoom;
-  const r = Math.max(2, Math.min(7, 0.8 + z * 0.24));
+  // Les petites mines s'effacent devant les grands gisements (voir veins.ts).
+  const r = Math.max(2, Math.min(7, 0.8 + z * 0.24)) * (faint ? 0.62 : 1);
   // En relief, on voit plus loin que ce que le zoom laisse croire : un peu de marge.
   const rx = Math.min(W / 2, cam.viewW / z), ry = cam.viewH / z;
   const x0 = Math.floor(cam.cx - rx), x1 = Math.ceil(cam.cx + rx), y0 = Math.max(0, Math.floor(cam.cy - ry)), y1 = Math.min(H - 1, Math.ceil(cam.cy + ry));
   ctx.save();
+  if (faint) ctx.globalAlpha = 0.55;
   ctx.lineJoin = 'round';
   ctx.lineWidth = r > 3 ? 1.5 : 0.8;
   ctx.strokeStyle = 'rgba(20,17,13,0.75)';

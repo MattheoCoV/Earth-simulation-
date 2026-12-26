@@ -17,6 +17,9 @@ import { tribePalette } from '../render/materials';
 import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
+import { heap, postParts } from '../render/veins';
+import { VEINS } from '../veins/kinds';
+import type { VeinView } from '../veins/view';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
@@ -87,6 +90,10 @@ function beastShape(grazing: boolean): THREE.BufferGeometry {
  */
 export class Camp3D {
   readonly group = new THREE.Group();
+  private readonly mouth: Batch;
+  private readonly rock: Batch;
+  private readonly flag: Batch;
+  private readonly mast: Batch;
   private readonly pit: Batch;
   private readonly rack: Batch;
   private readonly pile: Batch;
@@ -161,7 +168,12 @@ export class Camp3D {
     this.flame = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0), tongueMat, 3000);
     fireMat.dispose();
     this.smoke = new Batch(new THREE.PlaneGeometry(1, 1), smokeMat, 800);
-    this.batches = [this.pit, this.rack, this.pile, this.basket, this.well, this.stele, this.frameWork, this.sprout, this.beastUp, this.beastDown, ...this.pets, this.flame, this.smoke];
+    // Un grand gisement : la bouche de la mine sous son cadre de bois, et les cailloux que l'on a remontés.
+    this.mouth = new Batch(merge([tint(new THREE.CylinderGeometry(0.62, 0.8, 0.16, 9).translate(0, 0.05, 0), 112, 94, 72), tint(new THREE.CircleGeometry(0.46, 9).rotateX(-Math.PI / 2).translate(0, 0.14, 0), 24, 20, 17), box(0.08, 1, 0.08, -0.44, 0, 0, 104, 76, 46), box(0.08, 1, 0.08, 0.44, 0, 0, 104, 76, 46), box(1.1, 0.09, 0.09, 0, 1, 0, 104, 76, 46), box(0.03, 0.7, 0.03, 0, 0.3, 0, 60, 48, 36)]), solid, 64, shadows);
+    this.rock = new Batch(tint(new THREE.IcosahedronGeometry(1, 0), 255, 255, 255), solid, 700, shadows);
+    this.flag = new Batch(tint(new THREE.BoxGeometry(0.6, 0.38, 0.03).translate(0.33, 0.8, 0), 255, 255, 255), solid, 64, shadows);
+    this.mast = new Batch(box(0.05, 1, 0.05, 0, 0, 0, 86, 62, 40), solid, 64, shadows);
+    this.batches = [this.mouth, this.rock, this.flag, this.mast, this.pit, this.rack, this.pile, this.basket, this.well, this.stele, this.frameWork, this.sprout, this.beastUp, this.beastDown, ...this.pets, this.flame, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
     this.buildings = new Buildings3D(shadows);
     this.group.add(this.buildings.group);
@@ -229,6 +241,7 @@ export class Camp3D {
   update(o: {
     tribes: TribeView[];
     monuments: Monument[];
+    veins: VeinView[];
     climate: ClimateView | null;
     fire: FireView | null;
     cx: number;
@@ -345,6 +358,17 @@ export class Camp3D {
         }
       }
     };
+    for (const v of o.veins) {
+      if (!seen(v)) continue;
+      const x = wrap(v.x), [r, g, b] = VEINS[v.kind].color.map((c, n) => 0.6 * c + 0.4 * [120, 110, 98][n]);
+      place(this.mouth, x, v.y, 0.05, 0.05, 0.05, hash(v.id, 3) * 3);
+      if (v.left > 0) heap(v).forEach(([dx, dy, s], k) => { const c = 0.75 + 0.35 * hash(v.id, 400 + k); place(this.rock, x + dx * 1.35, v.y + dy * 1.35, s, s * 0.85, s, k, r * c, g * c, b * c, s * 0.3); });
+      const t = o.tribes[v.owner];
+      if (!t) continue;
+      cluster(t, v, postParts(v, t, waters));
+      place(this.mast, x + 0.085, v.y + 0.05, 0.11, 0.11, 0.11, 0);
+      place(this.flag, x + 0.085, v.y + 0.05, 0.11, 0.11, 0.11, 0.25 * Math.sin(time / 700 + v.id), ...t.color);
+    }
     for (const t of o.tribes) {
       for (const h of t.hamlets) if (seen(h)) cluster(t, h, hamletHomes(t, h, waters));
       t.farms.forEach((f, k) => {

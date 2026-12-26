@@ -17,6 +17,7 @@ import { honor } from './prestige';
 import { canRule, moveHome, sameRealm, submit, vassalsOf } from './realm';
 import { wayTo } from './seafaring';
 import { understanding } from './speech';
+import { settleVeins } from '../veins/claims';
 import { needsArms } from './war';
 
 /**
@@ -147,11 +148,14 @@ function giveHostage(p: People, W: Tribe, L: Tribe, tick: number): string {
 export function terms(p: People, W: Tribe, L: Tribe, aim: Aim, s: number, width: number, tick: number): string {
   if (s < 0.75) return '';
   const part = Math.min(1, s / 3), out: string[] = [];
+  // La mine que l'on se disputait change de main, ou paie (voir veins/claims.ts).
+  const vein = settleVeins(p, W, L, s, tick);
+  if (vein) out.push(vein);
   const ruled = (aim === 'tribut' || aim === 'serment') && s >= 1.5 && canRule(W) && isVillage(L) && L.overlord < 0 && !sameRealm(p, W, L);
   if (ruled) {
     submit(p, L, W, 'conquête', tick);
     out.push(L.bond === 'alliance' ? 'enverra désormais des soldats au vainqueur' : `versera désormais ${Math.round(L.tribute * 100)} % de ses récoltes`);
-  } else if (aim === 'terres' || aim === 'gisement') {
+  } else if (aim === 'terres' || (aim === 'gisement' && !vein)) {
     const n = cedeLand(p, W, L, 0.3 * part, width);
     // Le hameau s'installera sur la terre qui portait ce qui manquait (voir spoils dans needs.ts).
     W.wonOver = L.id;
@@ -361,7 +365,7 @@ export const NO_PACT: PactView = { wars: [], held: [], given: [], broken: 0, ble
 
 export function pactView(p: People, t: Tribe): PactView {
   return {
-    wars: t.atWar.filter((id) => p.tribes[id].population > 0).map((id) => ({ id, aim: AIM_TEXT[t.aims[id] ?? 'défense'], score: t.tally[id] ?? 0 })),
+    wars: t.atWar.filter((id) => p.tribes[id].population > 0).map((id) => ({ id, aim: p.lodes.list[t.veins.aim[id]] ? `pour ${p.lodes.list[t.veins.aim[id]].name}` : AIM_TEXT[t.aims[id] ?? 'défense'], score: t.tally[id] ?? 0 })),
     held: t.hostages.map((h) => ({ name: p.names[h.who], who: h.who, from: h.from })),
     given: p.tribes.flatMap((o) => o.hostages.filter((h) => h.from === t.id).map((h) => ({ name: p.names[h.who], who: h.who, at: o.id }))),
     broken: t.broken,
