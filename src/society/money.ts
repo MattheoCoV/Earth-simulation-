@@ -173,7 +173,7 @@ function buyGrain(p: People, t: Tribe, links: [Tribe, number][], chronicle: Chro
   const sources = t.credit ? new Set(links.flatMap(([o]) => [o, ...markets(p, o).map(([q]) => q)]).filter((o) => o !== t && !atWar(t, o))) : links.map(([o]) => o);
   for (const o of sources) if (o.grain > 12 * o.population && (!seller || o.grain > seller.grain)) seller = o;
   if (!seller) return;
-  const price = 1 + hunger;
+  const price = (1 + hunger) * (1 + t.dear);
   // À dos d'âne, un long voyage mange une partie du grain ; une charrette en porte bien plus d'un coup.
   const carts = haul(seller);
   const lot = Math.min(0.2 * seller.grain, (6 + 3 * carts) * t.population, t.silver / price);

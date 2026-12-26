@@ -283,12 +283,21 @@ export class Soundscape {
       f.connect(to);
       for (const low of [root - 7, root]) this.tone('sawtooth', midi(low), at, all * beat, peak * 0.4, 0.6, f);
     }
+    if (style === 'luth') {
+      // La basse, pincée tous les deux temps : la fondamentale, puis la quinte.
+      const all = notes[notes.length - 1].at + 2;
+      for (let b = 0; b < all; b += 2) for (const [k, low] of [root - 12, root - 5, root].entries()) if (k === (b / 2) % 2 || k === 2) this.tone('triangle', midi(low), at + (b + k * 0.06) * beat, 1.1, peak * 0.45, 0.005, to);
+    }
     for (const n of notes) {
       // Un musicien n'est pas une horloge.
       const t = at + n.at * beat + Math.random() * 0.025, hz = midi(root + up + n.pitch), long = n.long * beat;
       if (style === 'lyre') {
         this.tone('triangle', hz, t, 0.5 + long, peak, 0.006, to);
         this.tone('sine', hz * 2, t, 0.35, peak * 0.3, 0.004, to);
+      } else if (style === 'luth') {
+        // Deux cordes par note, jamais tout à fait d'accord.
+        for (const off of [0.9985, 1.0015]) this.tone('triangle', hz * off, t, 0.35 + long * 0.8, peak * 0.62, 0.004, to);
+        this.click(t, peak * 0.12, hz * 3, 0.03, to);
       } else if (style === 'flûte') {
         const osc = this.tone('sine', hz, t, long * 1.15, peak * 0.8, 0.07, to);
         this.tone('sine', hz * 2.003, t, long, peak * 0.12, 0.09, to);

@@ -1,6 +1,6 @@
 /**
  * Fabrique les planètes toutes prêtes du site (public/planetes) : de vraies parties, vécues sans y toucher,
- * et photographiées tous les dix ans avec leur chronique et leurs courbes.
+ * et photographiées tous les dix ans, et à la fin, avec leur chronique et leurs courbes.
  *
  *   npm run planetes -- <graine> <années> <dossier>
  *   npm run planetes -- <fichier.planete> <années de plus> <dossier>
@@ -31,7 +31,8 @@ const samples = past.samples, marks: Mark[] = past.marks.map((m) => ({ ...m, kin
 let told = old?.page.told ?? -1;
 const started = performance.now();
 const born = sim.tick / TICKS_PER_DAY;
-for (let day = born + 1; day <= born + years * (TICKS_PER_YEAR / TICKS_PER_DAY); day++) {
+const end = born + Math.round(years * (TICKS_PER_YEAR / TICKS_PER_DAY));
+for (let day = born + 1; day <= end; day++) {
   for (let k = 0; k < TICKS_PER_DAY; k++) sim.step();
   const events = sim.chronicle.since(told);
   if (events.length) told = events[events.length - 1].id;
@@ -41,8 +42,8 @@ for (let day = born + 1; day <= born + years * (TICKS_PER_YEAR / TICKS_PER_DAY);
   major.splice(0, major.length - 1500);
   marks.push(...marksOf(events));
   if (day % SAMPLE_DAYS === 1) samples.push(sampleOf(sim.tick, packPeople(sim.people, -1, sim.tick).tribes));
-  if (day % (10 * (TICKS_PER_YEAR / TICKS_PER_DAY)) !== 0) continue;
-  const year = sim.tick / TICKS_PER_YEAR + 1;
+  if (day % (10 * (TICKS_PER_YEAR / TICKS_PER_DAY)) !== 0 && day !== end) continue;
+  const year = Math.floor(sim.tick / TICKS_PER_YEAR) + 1;
   const page: Page = { chronicle: [all, major], history: packPast(samples, marks), camera: null, told, speed: DEFAULT_TPS, paused: false, since: sim.tick };
   const bytes = gzipSync(saveSim(sim, page), { level: 9 });
   writeFileSync(`${out}/${seed}-an-${year}.planete`, bytes);

@@ -27,7 +27,7 @@ export interface Heard {
   /** L'air que joue ce peuple, s'il connaît la musique. */
   tune: { tribe: number; style: Style; level: number } | null;
 }
-export type Style = 'flûte' | 'lyre' | 'vielle';
+export type Style = 'flûte' | 'lyre' | 'vielle' | 'luth';
 
 export interface Ear {
   world: World;
@@ -47,9 +47,9 @@ export interface Ear {
 }
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const STYLES: [RegExp, Style][] = [[/Moyen Âge/, 'vielle'], [/bronze|Antiquité/, 'lyre']];
+const STYLES: [RegExp, Style][] = [[/Renaissance/, 'luth'], [/Moyen Âge/, 'vielle'], [/bronze|Antiquité/, 'lyre']];
 
-/** L'instrument d'un peuple, selon son époque : flûte en os, puis lyre, puis vielle et son bourdon. */
+/** L'instrument d'un peuple, selon son époque : flûte en os, puis lyre, puis vielle et son bourdon, puis luth à deux voix. */
 export const styleOf = (age: string): Style => STYLES.find(([re]) => re.test(age))?.[1] ?? 'flûte';
 
 const plays = (t: TribeView) => t.songs.length > 0 || t.skills.some((s) => s.thing.includes('flûtes'));

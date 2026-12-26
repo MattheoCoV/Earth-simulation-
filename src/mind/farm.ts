@@ -1,3 +1,4 @@
+import { cropBoon } from '../society/exchange';
 import { boonDay } from '../society/estates';
 import { CAMP_RADIUS, FireFirst, dist, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
@@ -77,7 +78,7 @@ export function performHarvest(p: People, i: number, tribe: Tribe, day = 0): voi
   const take = Math.min(0.08, tribe.field);
   tribe.field -= take;
   // Ce qu'on sait du champ (choisir les bonnes graines, désherber) multiplie la récolte.
-  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill)) * saltLoss(tribe) * soilLoss(tribe) * (tribe.flowing ? 1 + 0.3 * tribe.canal : 1) * calendar(tribe);
+  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill)) * saltLoss(tribe) * soilLoss(tribe) * (tribe.flowing ? 1 + 0.3 * tribe.canal : 1) * calendar(tribe) * cropBoon(tribe);
   // Moudre le grain le rend plus nourrissant ; compter les lunes aide à semer au bon moment.
   if (p.know.grind[i] >= KNOWS) food *= 1.3;
   if (tribe.found.includes('count')) food *= 1.15;

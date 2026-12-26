@@ -42,6 +42,8 @@ export interface Faith {
   wide: boolean;
   /** Depuis quand on ne se bat plus toute l'année entre gens de cette foi (voir cloister.ts). */
   peace?: number;
+  /** La foi dont celle-ci est l'autre moitié (voir reform.ts). */
+  branch?: number;
 }
 
 const YEAR = 360 * TICKS_PER_DAY;
@@ -136,7 +138,7 @@ function cityGod(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: numb
 
 /** Quelqu'un que l'on écoute cherche comment il faut vivre. */
 function sage(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
-  if (!t.found.includes('writing') || t.population < 80 || p.faiths.some((f) => f.form === 'parole' && (tick - f.born < SILENCE || (t.flock[f.id] ?? 0) > 0.1))) return;
+  if (!t.found.includes('writing') || t.population < 80 || p.faiths.some((f) => f.form === 'parole' && f.branch === undefined && (tick - f.born < SILENCE || (t.flock[f.id] ?? 0) > 0.1))) return;
   const pain = trouble(p, t);
   if (pain < 0.15 || !rng.chance(0.05 * pain)) return;
   let who = -1, best = 1.9;
@@ -208,7 +210,8 @@ function rulers(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: numbe
       for (const i of freed) release(p, i);
       t.captives = 0;
       t.grudge *= 0.6;
-      chronicle.add(tick, `${title(p, t)} fait sienne la parole de ${f.name}${t.empire ? ", et la fait graver aux frontières de l'empire" : ''}. On jugera avec mesure${freed.length > 1 ? `, et ${freed.length} captifs sont libres` : ''}.`, t.id);
+      // (L'autre moitié d'une foi gagne village après village : on ne raconte que les premiers.)
+      if (f.branch === undefined || wide < 3 || t.empire) chronicle.add(tick, `${title(p, t)} fait sienne la parole de ${f.name}${t.empire ? ", et la fait graver aux frontières de l'empire" : ''}. On jugera avec mesure${freed.length > 1 ? `, et ${freed.length} captifs sont libres` : ''}.`, t.id);
     } else if (soul.generosity < 0.5 && share < 0.55) {
       const lost = 0.55 * share;
       t.flock[f.id] = share - lost;
@@ -217,7 +220,7 @@ function rulers(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: numbe
       // Ceux qui s'enfuient emportent la parole avec eux.
       const near = markets(p, t).map(([o]) => o);
       for (const o of near) convert(o, f.id, (0.4 * lost * t.population) / Math.max(o.population, 20) / near.length);
-      chronicle.add(tick, `${title(p, t)} interdit que l'on répète la parole de ${f.name} : ${t.creed >= 0 && p.faiths[t.creed].form === 'dieu' ? `elle offense ${p.faiths[t.creed].name}` : 'elle apprend à désobéir'}.${near.length ? ` Ceux qui la suivent s'enfuient, et la racontent chez les voisins.` : ' On ne la dit plus que la nuit, à voix basse.'}`, t.id);
+      if (f.branch === undefined || t.population >= 120) chronicle.add(tick, `${title(p, t)} interdit que l'on répète la parole de ${f.name} : ${t.creed >= 0 && p.faiths[t.creed].form === 'dieu' ? `elle offense ${p.faiths[t.creed].name}` : 'elle apprend à désobéir'}.${near.length ? ` Ceux qui la suivent s'enfuient, et la racontent chez les voisins.` : ' On ne la dit plus que la nuit, à voix basse.'}`, t.id);
     }
   }
 }

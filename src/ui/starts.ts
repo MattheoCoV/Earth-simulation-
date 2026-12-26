@@ -36,6 +36,11 @@ export const STARTS: readonly Start[] = [
     about: 'Près de 3 000 habitants, une ville libre qui se gouverne seule, des comtes dans leurs châteaux. La plus peuplée : elle demande un bon téléphone.',
     arrival: 'Chiate est gouvernée par ses citoyens. Deux comtes, dans leurs châteaux, lui doivent fidélité.',
   },
+  {
+    id: 'caravelles', file: 'temps-des-caravelles.planete', sign: 'compass', title: 'Le temps des caravelles', year: 236, size: 5.3,
+    about: 'La même planète, quinze ans plus tard. Chiate a ses canons, ses arquebuses et sa compagnie, et l’on a déjà nommé deux terres nouvelles. 4 500 habitants : pour un très bon téléphone ou un ordinateur.',
+    arrival: 'Des navires de Chiate sont revenus d’une côte que personne n’avait dessinée. Vetchat, elle, s’est entourée d’un fort en étoile. La carte « Monde connu » montre ce qu’il reste à trouver.',
+  },
 ];
 
 const row = (key: string, sign: string, title: string, year: number, about: string) =>

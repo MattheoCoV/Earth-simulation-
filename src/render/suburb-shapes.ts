@@ -1,7 +1,7 @@
 import type { SUBURB_FORMS } from '../society/monuments';
 import { Mat, type Tint } from './materials';
 import { battlements, column, ring, stairs, tower, wall } from './monument-shapes';
-import { B, C, D, G, O, P, R, S, T, W, type Shape } from './shape';
+import { B, C, D, E, G, O, P, R, S, T, W, type Shape } from './shape';
 
 /** Les bâtiments des faubourgs (voir society/suburb.ts), une forme par façon de faire. Mêmes règles que les monuments. */
 export type SuburbForm = (typeof SUBURB_FORMS)[number];
@@ -522,5 +522,152 @@ export const SUBURB: Record<string, () => Shape> = {
     for (const e of [-1, 1]) s.add(S().gable(0, 0.58, 0, 0.36, 0.38, 0.17, R, Mat.Leaf, { lift: 0.1, flare: 0.06, end: null }).turn().move(e * 0.38, 0, 0.44)).dome(e * 0.34, 0.36, 0.5, 0.05, 0.08, 7, C, Mat.Plain, 3);
     s.box(0, 0.12, 0.1, 0.16, 0.14, 0.16, T, Mat.Plain);
     return s.box(0, 0, 0.72, 0.44, 0.07, 0.16, P, Mat.Stone);
+  },
+  // --- Payer un plafond (voir society/patrons.ts) ---
+  palazzo: () => {
+    // Trois étages de plus en plus fins, une corniche, une loggia à colonnes, un fronton et un escalier double.
+    const s = S().box(0, 0, 0, 1.7, 0.3, 0.86, P, Mat.Stone).box(0, 0.3, 0, 1.64, 0.32, 0.8, W, Mat.Daub).box(0, 0.62, 0, 1.6, 0.24, 0.76, W, Mat.Daub);
+    for (const [y, w, d] of [[0.29, 1.76, 0.92], [0.61, 1.7, 0.86], [0.85, 1.78, 0.94]]) s.box(0, y, 0, w, 0.035, d, O, Mat.Stone);
+    s.add(S().gable(0, 0.88, 0, 0.92, 1.7, 0.24, R, Mat.Planks, { end: [W, Mat.Daub] }).turn());
+    for (const z of [0.44, -0.44]) for (let k = 0; k < 7; k++) {
+      const x = -0.69 + k * 0.23;
+      if (z > 0 && Math.abs(x) < 0.3) continue;
+      s.box(x, 0.36, z * 0.93, 0.1, 0.17, 0.02, D, Mat.Plain).box(x, 0.54, z * 0.95, 0.13, 0.02, 0.03, O, Mat.Stone).box(x, 0.67, z * 0.88, 0.08, 0.11, 0.02, D, Mat.Plain).box(x, 0.08, z * 0.99, 0.07, 0.11, 0.02, D, Mat.Plain);
+    }
+    s.box(0, 0.3, 0.42, 0.7, 0.5, 0.14, W, Mat.Daub).box(0, 0.32, 0.492, 0.5, 0.42, 0.01, D, Mat.Plain);
+    for (const x of [-0.3, -0.1, 0.1, 0.3]) s.drum(x, 0.3, 0.54, 0.028, 0.46, 8, O, Mat.Stone).box(x, 0.75, 0.54, 0.09, 0.03, 0.09, O, Mat.Stone);
+    s.box(0, 0.78, 0.5, 0.78, 0.05, 0.2, O, Mat.Stone).gable(0, 0.83, 0.48, 0.8, 0.24, 0.2, O, Mat.Stone, { end: [T, Mat.Motif0] });
+    for (const e of [-1, 1]) for (let k = 0; k < 6; k++) s.box(e * (0.12 + k * 0.07), 0, 0.64, 0.07, 0.3 - k * 0.05, 0.16, P, Mat.Stone);
+    s.box(0, 0, 0.6, 0.18, 0.3, 0.24, P, Mat.Stone);
+    for (const x of [-0.8, -0.4, 0.4, 0.8]) s.drum(x, 0.88, 0.42, 0.02, 0.06, 6, O, Mat.Stone).dome(x, 0.94, 0.42, 0.035, 0.05, 6, O, Mat.Plain, 2);
+    // Le jardin dessiné à la règle, et sa fontaine.
+    for (const e of [-1, 1]) for (const f of [0, 1]) s.box(e * (0.52 + f * 0.26), 0, 0.82, 0.18, 0.06, 0.3, G, Mat.Turf);
+    return s.drum(0, 0, 0.92, 0.13, 0.05, 12, P, Mat.Stone).lathe(0, 0.052, 0.92, [[0.1, 0], [0, 0.002]], 12, E, Mat.Plain).pole([0, 0.05, 0.92], [0, 0.17, 0.92], 0.018, O).drum(0, 0.16, 0.92, 0.05, 0.015, 8, O, Mat.Stone);
+  },
+  riad: () => {
+    const s = S();
+    for (const e of [-1, 1]) s.box(e * 0.72, 0, 0, 0.3, 0.42, 1.3, W, Mat.Adobe), battlements(s, e * 0.72, 0.42, 0, 0.3, 1.3, W, Mat.Daub);
+    s.box(0, 0, -0.52, 1.16, 0.42, 0.28, W, Mat.Adobe).box(0, 0, 0.56, 1.16, 0.34, 0.18, W, Mat.Adobe);
+    battlements(s, 0, 0.42, -0.52, 1.16, 0.28, W, Mat.Daub);
+    // La salle des ambassadeurs : une tour carrée, une bande de carreaux, un toit vert.
+    s.box(0, 0.3, -0.56, 0.54, 0.62, 0.42, W, Mat.Adobe).band([-0.27, 0.76, -0.349], [0.27, 0.76, -0.349], 0.12, [0, 0, -1]).frustum(0, 0.92, -0.56, 0.64, 0.24, 0.52, 0.02, 0.02, T, Mat.Planks);
+    iwan(s, 0, 0.6, 0.42, 0.62);
+    // Les galeries, le long bassin, les orangers.
+    for (const e of [-1, 1]) for (let k = 0; k < 6; k++) s.pole([e * 0.48, 0, -0.32 + k * 0.15], [e * 0.48, 0.3, -0.32 + k * 0.15], 0.016, O);
+    for (const e of [-1, 1]) s.box(e * 0.5, 0.3, 0.06, 0.14, 0.05, 0.86, O, Mat.Daub);
+    for (let k = 0; k < 5; k++) s.pole([-0.32 + k * 0.16, 0, -0.33], [-0.32 + k * 0.16, 0.3, -0.33], 0.016, O);
+    s.box(0, 0.3, -0.34, 0.86, 0.05, 0.12, O, Mat.Daub).box(0, 0, 0.06, 0.28, 0.03, 0.66, O, Mat.Stone).box(0, 0.03, 0.06, 0.21, 0.004, 0.58, E, Mat.Plain);
+    for (const e of [-1, 1]) for (const z of [-0.14, 0.1, 0.34]) s.pole([e * 0.28, 0, z], [e * 0.28, 0.1, z], 0.012).dome(e * 0.28, 0.08, z, 0.065, 0.1, 7, G, Mat.Turf, 2);
+    return s;
+  },
+  kiosques: () => {
+    // Un étang, un pont en dos d'âne, un grand pavillon et trois petits.
+    const s = S().lathe(0.1, 0, 0.18, [[0.74, 0], [0.7, 0.04], [0.64, 0.04]], 18, P, Mat.Stone).lathe(0.1, 0.02, 0.18, [[0.65, 0], [0, 0.003]], 18, E, Mat.Plain);
+    s.box(0, 0, -0.52, 1.2, 0.12, 0.6, P, Mat.Stone);
+    pavilion(s, 0, -0.52, 0.86, 0.46, 0.4, 0.5, 0.12);
+    s.box(0, 0.12, -0.6, 0.6, 0.36, 0.24, T, Mat.Planks);
+    for (const [x, z, r] of [[-0.72, 0.1, 0.17], [0.8, -0.08, 0.17], [0.22, 0.3, 0.15]]) {
+      s.drum(x, 0, z, r, 0.08, 8, P, Mat.Stone);
+      ring(6, r * 0.8, (a, b) => s.pole([x + a, 0.08, z + b], [x + a, 0.34, z + b], 0.014, T));
+      s.lathe(x, 0.33, z, [[r * 1.5, 0], [r * 0.8, 0.1], [r * 0.3, 0.2], [0.012, 0.28]], 8, R, Mat.Leaf).drum(x, 0.59, z, 0.02, 0.05, 6, O, Mat.Plain);
+    }
+    for (let k = 0; k < 7; k++) s.box(-0.42 + k * 0.085, 0.04 + 0.1 * Math.sin((k / 6) * 3.14), 0.3, 0.09, 0.03, 0.13, T, Mat.Planks);
+    // Des nénuphars, et un arbre penché.
+    for (const [x, z] of [[-0.18, 0.56], [0.42, 0.62], [0.5, 0.14], [-0.1, 0.02]]) s.drum(x, 0.024, z, 0.045, 0.006, 7, G, Mat.Turf).box(x, 0.03, z, 0.02, 0.02, 0.02, C, Mat.Plain);
+    return s.pole([-0.62, 0, 0.6], [-0.46, 0.34, 0.5], 0.022).dome(-0.42, 0.3, 0.48, 0.17, 0.16, 8, G, Mat.Turf, 3);
+  },
+  // --- Jouer ---
+  theatrebois: () => {
+    // L'anneau de bois : trois galeries, un toit de chaume en couronne, la scène couverte et son drapeau les jours de jeu.
+    const s = S(), n = 12, R1 = 0.66, R0 = 0.42;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 6.2832, b = ((k + 1) / n) * 6.2832, m = (a + b) / 2, at = (r: number, q: number, y: number): [number, number, number] => [Math.sin(q) * r, y, Math.cos(q) * r], mid = at((R0 + R1) / 2, m, 0.3);
+      s.poly([at(R1, a, 0), at(R1, b, 0), at(R1, b, 0.66), at(R1, a, 0.66)], mid, W, Mat.Daub);
+      s.poly([at(R0, a, 0.02), at(R0, b, 0.02), at(R0, b, 0.12), at(R0, a, 0.12)], mid, B, Mat.Planks);
+      for (const y of [0.3, 0.5]) s.poly([at(R0, a, y), at(R0, b, y), at(R0, b, y + 0.05), at(R0, a, y + 0.05)], mid, B, Mat.Planks);
+      s.poly([at(R1 + 0.05, a, 0.62), at(R1 + 0.05, b, 0.62), at((R0 + R1) / 2, b, 0.86), at((R0 + R1) / 2, a, 0.86)], [0, 0, 0], R, Mat.Thatch).poly([at(R0 - 0.04, a, 0.64), at(R0 - 0.04, b, 0.64), at((R0 + R1) / 2, b, 0.86), at((R0 + R1) / 2, a, 0.86)], at(1.4, m, 0), R, Mat.Thatch);
+      s.pole(at(R1 + 0.005, a, 0), at(R1 + 0.005, a, 0.66), 0.024, B).pole(at(R1 + 0.005, a, 0.34), at(R1 + 0.005, b, 0.34), 0.018, B).pole(at(R1 + 0.005, a, 0), at(R1 + 0.005, b, 0.34), 0.012, B).pole(at(R0, a, 0), at(R0, a, 0.66), 0.018, B);
+      if (k !== 6) pane(s, Math.sin(m) * (R1 + 0.0), 0.44, Math.cos(m) * (R1 + 0.0), 0.05, 0.07);
+    }
+    s.box(0, 0, -0.18, 0.46, 0.1, 0.4, B, Mat.Planks).box(0, 0.1, -0.37, 0.5, 0.5, 0.05, T, Mat.Motif0);
+    for (const x of [-0.17, 0.17]) s.pole([x, 0.1, -0.04], [x, 0.52, -0.04], 0.024, C);
+    s.add(S().gable(0, 0.52, 0, 0.46, 0.44, 0.2, R, Mat.Thatch, { end: [T, Mat.Motif0] }).move(0, 0, -0.2)).box(0, 0.7, -0.36, 0.2, 0.2, 0.16, W, Mat.Daub).gable(0, 0.9, -0.36, 0.26, 0.24, 0.12, R, Mat.Thatch, { end: [W, Mat.Daub] });
+    return s.banner(0, 1.0, -0.36, 0.34, 0.16, 0.14).door(0, 0, R1 - 0.01, 0.16, 0.26, B);
+  },
+  theatrecour: () => {
+    const s = S().box(0, 0, -0.52, 1.4, 0.62, 0.32, W, Mat.Adobe);
+    for (const e of [-1, 1]) {
+      s.box(e * 0.62, 0, 0.1, 0.22, 0.56, 1.0, W, Mat.Adobe);
+      // Les balcons d'où regardent les voisins.
+      s.box(e * 0.47, 0.32, 0.1, 0.1, 0.03, 0.9, B, Mat.Planks);
+      for (let k = 0; k < 7; k++) s.pole([e * 0.43, 0.34, -0.32 + k * 0.14], [e * 0.43, 0.44, -0.32 + k * 0.14], 0.01, B);
+      s.pole([e * 0.43, 0.44, -0.34], [e * 0.43, 0.44, 0.54], 0.013, B);
+      for (const z of [-0.2, 0.1, 0.4]) s.box(e * 0.505, 0.35, z, 0.02, 0.17, 0.1, D, Mat.Plain), s.pole([e * 0.45, 0, z], [e * 0.45, 0.32, z], 0.016, B);
+    }
+    // L'estrade, ses rideaux, une toile tendue contre le soleil.
+    s.box(0, 0, -0.2, 0.86, 0.13, 0.36, B, Mat.Planks).box(0, 0.13, -0.35, 0.8, 0.36, 0.02, C, Mat.Felt).box(0, 0.49, -0.34, 0.92, 0.05, 0.05, T, Mat.Plain);
+    s.poly([[-0.52, 0.6, -0.34], [0.52, 0.6, -0.34], [0.52, 0.54, 0.16], [-0.52, 0.54, 0.16]], [0, 0, 0], O, Mat.Felt);
+    for (let k = 0; k < 3; k++) s.box(0, 0, 0.12 + k * 0.15, 0.62, 0.06, 0.05, B, Mat.Planks);
+    battlements(s, 0, 0.62, -0.52, 1.4, 0.32, W, Mat.Daub);
+    wall(s, [-0.62, 0.62], [0.62, 0.62], 0.3, 0.34);
+    return s.banner(0.62, 0.56, 0.5, 0.4, 0.14, 0.2);
+  },
+  scenetoit: () => {
+    const s = S().box(-0.14, 0, -0.1, 1.0, 0.16, 0.86, P, Mat.Stone).box(-0.14, 0.16, -0.1, 0.96, 0.03, 0.82, B, Mat.Planks);
+    for (const x of [-0.54, 0.26]) for (const z of [-0.44, 0.24]) s.pole([x, 0.16, z], [x, 0.64, z], 0.034, T);
+    // Le pin peint, au fond.
+    s.box(-0.14, 0.19, -0.46, 0.8, 0.42, 0.03, O, Mat.Planks).pole([-0.2, 0.2, -0.44], [-0.1, 0.42, -0.44], 0.02, B);
+    for (const [x, y, r] of [[-0.26, 0.42, 0.09], [0.0, 0.46, 0.1], [-0.12, 0.52, 0.08]]) s.box(x, y, -0.44, r * 2, r * 0.8, 0.012, G, Mat.Turf);
+    s.add(S().gable(0, 0.62, 0, 1.04, 1.3, 0.46, R, Mat.Leaf, { lift: 0.12, flare: 0.14, end: [O, Mat.Motif0] }).move(-0.14, 0, -0.1));
+    // La passerelle par où entrent les fantômes, et les nattes du public.
+    s.box(0.64, 0.13, -0.32, 0.66, 0.05, 0.2, B, Mat.Planks);
+    for (const x of [0.44, 0.66, 0.88]) s.pole([x, 0, -0.24], [x, 0.4, -0.24], 0.016, T);
+    s.add(S().gable(0, 0.4, 0, 0.34, 0.72, 0.14, R, Mat.Leaf, { lift: 0.04, flare: 0.05, end: null }).turn().move(0.66, 0, -0.32));
+    for (let k = 0; k < 8; k++) s.box(-0.46 + (k % 4) * 0.22, 0, 0.5 + Math.floor(k / 4) * 0.18, 0.18, 0.015, 0.13, k % 3 ? O : C, Mat.Felt);
+    for (const x of [-0.7, 0.46]) s.pole([x, 0, 0.4], [x, 0.34, 0.4], 0.014).dome(x, 0.3, 0.4, 0.05, 0.09, 7, C, Mat.Plain, 3);
+    return s;
+  },
+  // --- Regarder la nuit (voir society/reform.ts) ---
+  observatoire: () => {
+    // Une tour ronde sur une maison à terrasse, un dôme fendu, le long tube de cuivre qui en sort.
+    const s = S().box(0, 0, 0, 1.3, 0.34, 0.84, P, Mat.Stone).box(0, 0.34, 0, 1.38, 0.05, 0.92, O, Mat.Stone);
+    for (const e of [-1, 1]) for (let k = 0; k < 7; k++) s.drum(e * 0.66, 0.39, -0.42 + k * 0.14, 0.016, 0.09, 6, O, Mat.Stone);
+    for (let k = 0; k < 10; k++) s.drum(-0.63 + k * 0.14, 0.39, 0.43, 0.016, 0.09, 6, O, Mat.Stone);
+    s.box(0, 0.48, 0.43, 1.34, 0.025, 0.05, O, Mat.Stone);
+    for (const x of [-0.48, -0.24, 0.24, 0.48]) pane(s, x, 0.1, 0.425, 0.1, 0.16);
+    s.door(0, 0, 0.425, 0.16, 0.25, T).drum(0, 0.39, -0.04, 0.33, 0.52, 14, W, Mat.Daub).ringBand(0, 0.76, -0.04, 0.336, 0.09, 14).drum(0, 0.91, -0.04, 0.37, 0.04, 14, O, Mat.Stone);
+    for (const a of [-0.9, 0, 0.9, 2.2, 4]) s.box(Math.sin(a) * 0.33, 0.52, -0.04 + Math.cos(a) * 0.33, 0.07, 0.17, 0.07, D, Mat.Plain);
+    s.dome(0, 0.95, -0.04, 0.33, 0.3, 14, T, Mat.Plain, 5).poly([[0.1, 1.24, 0.03], [0.1, 1.24, -0.11], [0.35, 0.96, -0.12], [0.35, 0.96, 0.04]], [0, 0.9, -0.04], D, Mat.Plain);
+    s.pole([0.12, 1.08, -0.04], [0.66, 1.52, 0.02], 0.045, B).pole([0.6, 1.47, 0.013], [0.72, 1.57, 0.027], 0.058, O).pole([0.36, 1.276, -0.013], [0.4, 1.308, -0.009], 0.052, O);
+    // Dehors, une sphère de cercles et un cadran.
+    ring(12, 0.11, (x, z) => s.box(-0.46 + x, 0.62 + z, 0.1, 0.03, 0.03, 0.02, O, Mat.Plain));
+    ring(12, 0.11, (x, z) => s.box(-0.46, 0.62 + z, 0.1 + x, 0.02, 0.03, 0.03, O, Mat.Plain));
+    return s.pole([-0.46, 0.39, 0.1], [-0.46, 0.52, 0.1], 0.02, O).drum(0.48, 0.39, 0.1, 0.09, 0.08, 10, P, Mat.Stone).poly([[0.42, 0.47, 0.1], [0.54, 0.47, 0.1], [0.54, 0.58, 0.1]], [0, 0.4, 1], O, Mat.Plain);
+  },
+  grandarc: () => {
+    // L'escalier vers rien, entre deux quarts de cercle gradués, et deux cuvettes tournées vers le ciel.
+    const s = S().box(0, 0, 0, 1.7, 0.05, 1.3, P, Mat.Stone);
+    for (const e of [-1, 1]) s.poly([[e * 0.1, 0.05, 0.56], [e * 0.1, 0.05, -0.5], [e * 0.1, 1.0, -0.5]], [0, 0.3, -0.2], C, Mat.Adobe).pole([e * 0.1, 0.06, 0.56], [e * 0.1, 1.04, -0.5], 0.03, O);
+    for (let k = 0; k < 14; k++) s.box(0, 0.05, 0.5 - k * 0.075, 0.18, 0.05 + k * 0.067, 0.075, C, Mat.Adobe);
+    s.box(0, 0.05, -0.54, 0.2, 0.97, 0.08, C, Mat.Adobe).pole([0, 1.0, -0.52], [0, 1.16, -0.52], 0.02, O).cone(0, 1.14, -0.52, 0.13, 0.12, 8, O, Mat.Stone, 0.02);
+    for (const e of [-1, 1]) for (let k = 0; k < 8; k++) {
+      const a = (k / 7) * 1.45, b = ((k + 1) / 7) * 1.45, r = 0.6;
+      if (k === 7) break;
+      s.pole([e * (0.12 + Math.sin(a) * r), 0.68 - Math.cos(a) * r + 0.02, -0.06], [e * (0.12 + Math.sin(b) * r), 0.68 - Math.cos(b) * r + 0.02, -0.06], 0.055, k % 2 ? O : C);
+      if (k > 3) s.box(e * (0.12 + Math.sin(a) * r), 0.05, -0.06, 0.08, 0.56 - Math.cos(a) * r, 0.1, C, Mat.Adobe);
+    }
+    for (const x of [-0.56, 0.56]) s.lathe(x, 0.05, 0.44, [[0.19, 0], [0.19, 0.1], [0.16, 0.1], [0.1, 0.04], [0, 0.03]], 14, O, Mat.Stone);
+    return s;
+  },
+  terrasseciel: () => {
+    const s = S().frustum(0, 0, 0, 1.4, 0.44, 1.2, 1.2, 1.0, P, Mat.Stone);
+    battlements(s, 0, 0.44, 0, 1.2, 1.0, P, Mat.Stone);
+    stairs(s, 0.22, 0.44, 0.92, 0.5);
+    pavilion(s, -0.3, -0.24, 0.44, 0.38, 0.28, 0.3, 0.44);
+    // La sphère de bronze, ses dragons, et un globe étoilé.
+    for (const t of [0, 1.05, 2.1]) ring(14, 0.2, (x, z) => s.box(0.24 + x * Math.cos(t), 0.76 + z, 0.06 + x * Math.sin(t), 0.035, 0.035, 0.035, O, Mat.Plain));
+    ring(14, 0.24, (x, z) => s.box(0.24 + x, 0.76 + x * 0.42, 0.06 + z, 0.035, 0.03, 0.035, T, Mat.Plain));
+    ring(4, 0.18, (x, z) => s.pole([0.24 + x, 0.44, 0.06 + z], [0.24 + x * 0.6, 0.62, 0.06 + z * 0.6], 0.018, O));
+    return s.drum(-0.3, 0.44, 0.3, 0.05, 0.1, 8, O, Mat.Stone).dome(-0.3, 0.6, 0.3, 0.1, 0.1, 10, T, Mat.Plain, 4).lathe(-0.3, 0.5, 0.3, [[0.02, 0], [0.1, 0.1]], 10, T, Mat.Plain);
   },
 };

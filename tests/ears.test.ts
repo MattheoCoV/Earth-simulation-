@@ -31,6 +31,7 @@ describe('ce que l’on entend', () => {
     const player = { ...t, age: 'Antiquité', skills: [{ thing: 'des chants et des flûtes en os', share: 1 }] };
     expect(listen(ear({ tribes: [player] })).tune).toMatchObject({ tribe: t.id, style: 'lyre' });
     expect(styleOf('Moyen Âge')).toBe('vielle');
+    expect(styleOf('Renaissance')).toBe('luth');
     expect(styleOf('Néolithique')).toBe('flûte');
   });
 

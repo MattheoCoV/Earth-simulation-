@@ -69,7 +69,8 @@ describe('les bâtiments', () => {
         expect(homeWords(tradition, kind)).toBeTruthy();
       }
       // Contre les canons, les murs bas en étoile ont eu le même tracé partout ; seule la matière change.
-      if (kind !== 'glacis' && kind !== 'bastion') expect(seen.size).toBe(TRADITIONS.length);
+      // (Un fossé plein d'eau, un ouvrage avancé et une statue sur son socle, de même.)
+      if (!['glacis', 'bastion', 'ravelin', 'douve', 'statue'].includes(kind)) expect(seen.size).toBe(TRADITIONS.length);
     }
   });
 

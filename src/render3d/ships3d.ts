@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
-import { CANOE, QUAY, SHIP, quays, ships, type Ship } from '../render/ships';
+import { QUAY, lengthOf, quays, ships, type Rig, type Ship } from '../render/ships';
 import type { World } from '../world/world';
 import { Batch, merge, tint } from './batch';
 
@@ -16,6 +16,7 @@ export class Ships3D {
   private readonly shields: Batch;
   private readonly foam: Batch;
   private readonly crew: Batch;
+  private readonly tall: Record<Rig, { hull: Batch; cloth: Batch; colors: Batch; furled: Batch }>;
   private readonly plank: Batch;
   private readonly batches: Batch[];
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -43,7 +44,8 @@ export class Ships3D {
     const plank = [box(1, 0.16, 1, 0, 0.42, 0, [146, 112, 72])];
     for (const x of [-0.3, 0.3]) for (const z of [-0.5, 0.5]) plank.push(box(0.12, 1.1, 0.12, x, 0.2, z, [88, 62, 38]));
     this.plank = new Batch(merge(plank), this.mat, 1024, shadows);
-    this.batches = [this.hull, this.sail, this.band, this.furled, this.canoe, this.galley, this.shields, this.foam, this.crew, this.plank];
+    this.tall = { caravelle: this.rigged(false, shadows), galion: this.rigged(true, shadows) };
+    this.batches = [...Object.values(this.tall).flatMap((t) => Object.values(t)), this.hull, this.sail, this.band, this.furled, this.canoe, this.galley, this.shields, this.foam, this.crew, this.plank];
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
@@ -67,11 +69,18 @@ export class Ships3D {
       for (const s of [...ships(world, tribes, time), ...fleet]) {
         if (!seen(s.x, s.y)) continue;
         const yaw = Math.atan2(-s.dy, s.dx);
-        const L = (s.sail ? SHIP : CANOE) * grow;
+        const L = lengthOf(s) * grow;
         const down = s.down ?? 0;
         if (down > 0) this.foam.add(this.at(near(s.x), 0.004, s.y, yaw, 0, L * (1 + down), 1, L * (0.6 + down)));
         // Un navire qui coule se couche sur le flanc, l'avant sous l'eau.
         this.at(near(s.x), 0.002 - 0.55 * L * down, s.y, yaw, s.roll * 0.06 + 1.1 * down, L, L, L, -0.5 * down);
+        if (s.rig) {
+          const t = this.tall[s.rig];
+          t.hull.add(this.m);
+          if (s.sail === 'hissée') t.cloth.add(this.m, 238, 228, 204), t.colors.add(this.m, ...s.color);
+          else t.furled.add(this.m, ...s.color);
+          continue;
+        }
         if (s.war) {
           this.galley.add(this.m);
           this.shields.add(this.m, ...s.color);
@@ -92,6 +101,36 @@ export class Ships3D {
       }
     }
     for (const b of this.batches) b.end();
+  }
+
+  /** Un navire de haute mer : la caravelle (deux mâts, voiles en triangle) ou le galion (trois mâts, deux étages de voiles, des sabords). */
+  private rigged(big: boolean, shadows: boolean) {
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: [number, number, number]) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), ...c);
+    const wood: [number, number, number] = big ? [112, 70, 38] : [122, 82, 46], pole: [number, number, number] = [88, 62, 38], deck: [number, number, number] = [172, 134, 86];
+    const masts: [number, number][] = big ? [[-0.28, 0.62], [0, 0.9], [0.28, 0.74]] : [[-0.2, 0.62], [0.1, 0.8]];
+    const hull = [hullShape(0.3, 0.26, ...wood), box(0.6, 0.02, 0.24, 0, 0.13, 0, deck), box(0.24, big ? 0.2 : 0.13, 0.22, -0.36, big ? 0.24 : 0.2, 0, wood), box(0.26, 0.015, 0.24, -0.36, big ? 0.345 : 0.27, 0, deck), box(0.14, 0.08, 0.16, 0.34, 0.2, 0, wood)];
+    for (const [x, h] of masts) hull.push(box(0.028, h, 0.028, x, h / 2 + 0.05, 0, pole));
+    hull.push(tint(new THREE.BoxGeometry(0.3, 0.02, 0.02).rotateZ(0.45).translate(0.56, 0.26, 0), ...pole));
+    if (big) {
+      for (const side of [-1, 1]) for (let k = 0; k < 6; k++) hull.push(box(0.035, 0.035, 0.02, -0.3 + k * 0.11, 0.075, side * (0.148 - 0.012 * Math.abs(k - 2.5)), [26, 18, 12]));
+      // Les fenêtres dorées du château arrière.
+      for (const z of [-0.07, 0, 0.07]) hull.push(box(0.01, 0.05, 0.04, -0.483, 0.27, z, [246, 208, 122]));
+      hull.push(box(0.25, 0.014, 0.23, -0.36, 0.2, 0, [214, 170, 84]));
+    }
+    const cloth: THREE.BufferGeometry[] = [], colors: THREE.BufferGeometry[] = [], furled: THREE.BufferGeometry[] = [];
+    masts.forEach(([x, h], k) => {
+      furled.push(tint(new THREE.CylinderGeometry(0.02, 0.02, 0.36, 5).rotateX(Math.PI / 2).translate(x, h - 0.04, 0), 255, 255, 255));
+      if (!big || k === 0) {
+        const s = lateen(x, h);
+        (k % 2 ? colors : cloth).push(s);
+      } else {
+        (k === 1 ? colors : cloth).push(square(x, 0.22, h * 0.6, 0.42));
+        cloth.push(square(x, h * 0.64, h, 0.32));
+      }
+      // La flamme, en haut du mât.
+      if (k === 1) colors.push(tint(new THREE.BoxGeometry(0.16, 0.035, 0.006).translate(x - 0.08, h + 0.05, 0), 255, 255, 255));
+    });
+    return { hull: new Batch(merge(hull), this.mat, 256, shadows), cloth: new Batch(merge(cloth), this.mat, 256, shadows), colors: new Batch(merge(colors), this.mat, 256, shadows), furled: new Batch(merge(furled), this.mat, 256) };
   }
 
   private at(x: number, y: number, z: number, yaw: number, roll: number, sx: number, sy: number, sz: number, pitch = 0): THREE.Matrix4 {
@@ -123,6 +162,26 @@ function hullShape(beam: number, depth: number, r: number, g: number, b: number)
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   const out = tint(geo, r, g, b);
+  out.computeVertexNormals();
+  return out;
+}
+
+/** Une voile en triangle, tendue le long du navire sur sa longue vergue. */
+function lateen(x: number, h: number): THREE.BufferGeometry {
+  const pos = [x + 0.24, 0.2, 0.02, x - 0.14, h + 0.06, 0.02, x - 0.2, 0.2, 0.02, x - 0.02, 0.36, 0.09], geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex([0, 1, 3, 1, 2, 3, 2, 0, 3]);
+  const out = tint(geo, 255, 255, 255);
+  out.computeVertexNormals();
+  return out;
+}
+function square(x: number, y0: number, y1: number, wide: number): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(wide, y1 - y0, 4, 3).rotateY(Math.PI / 2).translate(x, (y0 + y1) / 2, 0), p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let k = 0; k < p.count; k++) {
+    const u = p.getZ(k) / (wide / 2), v = (2 * p.getY(k) - y0 - y1) / (y1 - y0);
+    p.setX(k, x + 0.02 + 0.09 * (1 - u * u) * (1 - v * v));
+  }
+  const out = tint(g, 255, 255, 255);
   out.computeVertexNormals();
   return out;
 }

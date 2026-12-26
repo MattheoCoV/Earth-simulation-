@@ -34,6 +34,12 @@ export class Armies3D {
   private readonly cannon: Batch;
   private readonly gabion: Batch;
   private readonly gun: Batch;
+  private readonly musket: Batch;
+  private readonly rest: Batch;
+  private readonly pistol: Batch;
+  private readonly morion: Batch;
+  private readonly plume: Batch;
+  private readonly trench: Batch;
   private readonly smoke: Batch;
   private readonly block: Batch;
   private readonly hearth: Batch;
@@ -106,10 +112,18 @@ export class Armies3D {
     this.cannon = part(merge(cannon), 40);
     this.gabion = part(merge([tint(new THREE.CylinderGeometry(0.2, 0.18, 0.5, 9).translate(0, 0.25, 0), 158, 122, 76), tint(new THREE.CylinderGeometry(0.205, 0.205, 0.04, 9).translate(0, 0.16, 0), 112, 82, 48), tint(new THREE.CylinderGeometry(0.21, 0.21, 0.04, 9).translate(0, 0.36, 0), 112, 82, 48), tint(new THREE.SphereGeometry(0.17, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.5, 1).translate(0, 0.49, 0), 98, 74, 50)]), 80);
     this.gun = part(merge([box(0.05, 0.05, 0.9, 0, 0, -0.05, [118, 84, 50]), tint(new THREE.CylinderGeometry(0.05, 0.045, 0.42, 7).rotateX(Math.PI / 2).translate(0, 0.02, 0.5), 74, 72, 74)]), 800);
+    // L'arquebuse et le mousquet (le même, plus long, sur sa fourche), le pistolet, le morion et sa plume.
+    this.musket = part(merge([tint(new THREE.BoxGeometry(0.06, 0.12, 0.3).rotateX(0.35).translate(0, -0.05, -0.32), 104, 66, 38), box(0.05, 0.055, 0.62, 0, -0.015, 0.05, [118, 78, 44]), tint(new THREE.CylinderGeometry(0.026, 0.032, 0.95, 7).rotateX(Math.PI / 2).translate(0, 0.03, 0.27), 78, 76, 80), box(0.03, 0.07, 0.05, 0.035, 0.03, -0.12, [150, 130, 84])]), 1200);
+    this.rest = part(merge([tint(new THREE.CylinderGeometry(0.014, 0.02, 0.8, 5).translate(0, -0.42, 0), 96, 72, 46), box(0.12, 0.02, 0.02, 0, -0.02, 0, [150, 130, 84])]), 800);
+    this.pistol = part(merge([tint(new THREE.BoxGeometry(0.045, 0.15, 0.06).rotateX(0.5).translate(0, -0.06, -0.06), 104, 66, 38), tint(new THREE.CylinderGeometry(0.02, 0.024, 0.32, 6).rotateX(Math.PI / 2).translate(0, 0.02, 0.12), 84, 82, 86)]), 300);
+    this.morion = part(merge([tint(new THREE.SphereGeometry(0.128, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(0, 0.52, 0), 164, 166, 172), tint(new THREE.CylinderGeometry(0.2, 0.15, 0.035, 10).scale(0.8, 1, 1.2).translate(0, 0.52, 0), 148, 150, 156), box(0.02, 0.09, 0.2, 0, 0.67, 0, [176, 178, 184])]), 1500);
+    this.plume = part(tint(new THREE.ConeGeometry(0.045, 0.3, 5).rotateX(-1.9).translate(0, 0.68, -0.16), 255, 255, 255), 1500);
+    // Une tranchée : un trou sombre entre deux bourrelets de terre, longue de 1.
+    this.trench = part(merge([box(1, 0.05, 0.3, 0, 0, 0, [58, 42, 30]), tint(new THREE.CylinderGeometry(0.16, 0.16, 1, 6).rotateZ(Math.PI / 2).scale(1, 0.9, 1).translate(0, 0.02, 0.26), 142, 112, 74), tint(new THREE.CylinderGeometry(0.1, 0.1, 1, 6).rotateZ(Math.PI / 2).translate(0, 0, -0.22), 126, 98, 64)]), 300);
     this.smoke = new Batch(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), 400);
     this.hearth = part(merge([0, 1, 2, 3, 4, 5].map((k) => tint(new THREE.IcosahedronGeometry(0.05, 0).translate(Math.cos(k * 1.05) * 0.16, 0.02, Math.sin(k * 1.05) * 0.16), 128, 122, 114))), 100);
     this.flame = new Batch(new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 200);
-    this.batches = [this.spear, this.shield, this.helmet, this.heaume, this.ecu, this.housse, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.frame, this.beam, this.crate, this.stone, this.crossbow, this.pike, this.block, this.hearth, this.flame, this.cannon, this.gabion, this.gun, this.smoke];
+    this.batches = [this.spear, this.shield, this.helmet, this.heaume, this.ecu, this.housse, this.bow, this.car, this.pole, this.flag, this.horseBody, this.horseLeg, this.tent, this.ram, this.frame, this.beam, this.crate, this.stone, this.crossbow, this.pike, this.block, this.hearth, this.flame, this.cannon, this.gabion, this.gun, this.musket, this.rest, this.pistol, this.morion, this.plume, this.trench, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
@@ -131,11 +145,20 @@ export class Armies3D {
     else m.copy(torso).multiply(t.makeTranslation(0.2, 0.26, 0.15 + work * 0.14)).multiply(r.makeRotationX(1.3));
     if (gear & Gear.Gun) {
       const u = work === null ? 0.5 : (time / 5200 + hash(id, 17)) % 1, kick = u < 0.03 ? 0.06 : 0;
-      this.gun.add(m.copy(torso).multiply(t.makeTranslation(0.12, 0.26, 0.24 - kick)).multiply(r.makeRotationX(work === null ? -0.6 : -0.08)));
+      const stocked = gear & (Gear.Musket | Gear.Morion);
+      if (gear & Gear.Musket && work !== null) this.rest.add(m.copy(torso).multiply(t.makeTranslation(0.12, 0.25, 0.75)));
+      (stocked ? this.musket : this.gun).add(m.copy(torso).multiply(t.makeTranslation(0.12, 0.26, 0.24 - kick)).multiply(r.makeRotationX(work === null ? -0.6 : -0.08)));
       if (work !== null && u < 0.3) {
         const s = u / 0.3;
         for (let k = 0; k < 3; k++) this.smoke.add(m.copy(torso).multiply(t.makeTranslation(0.12 + 0.1 * (k - 1) * s, 0.34 + 0.35 * s, 1.05 + 0.4 * s + 0.18 * k)).multiply(r.makeScale(0.16 + 0.4 * s * (1 - s * 0.6), 0.16 + 0.4 * s * (1 - s * 0.6), 0.16 + 0.4 * s * (1 - s * 0.6))), 226, 222, 214);
         if (s < 0.12) this.flame.add(m.copy(torso).multiply(t.makeTranslation(0.12, 0.3, 0.76)).multiply(r.makeRotationX(Math.PI / 2)).multiply(new THREE.Matrix4().makeScale(0.2, 0.5, 0.2)), 255, 190, 90);
+      }
+    } else if (gear & Gear.Pistol) {
+      const u = work === null ? 0.5 : (time / 4200 + hash(id, 18)) % 1;
+      this.pistol.add(m.copy(torso).multiply(t.makeTranslation(0.18, work === null ? 0.08 : 0.32, 0.36)).multiply(r.makeRotationX(work === null ? 0.7 : -0.05)));
+      if (work !== null && u < 0.24) {
+        const s = u / 0.24, k = 0.12 + 0.3 * s * (1 - s * 0.6);
+        this.smoke.add(m.copy(torso).multiply(t.makeTranslation(0.18, 0.36 + 0.3 * s, 0.8 + 0.3 * s)).multiply(r.makeScale(k, k, k)), 226, 222, 214);
       }
     } else if (gear & Gear.Crossbow) {
       const load = work !== null && Math.sin(time * 0.0042 + id) < 0;
@@ -150,7 +173,8 @@ export class Armies3D {
       m.copy(torso).multiply(t.makeTranslation(-0.13, 0.16, 0.21));
       (gear & Gear.Knight ? this.ecu : this.shield).add(m, ...color);
     }
-    if (gear & Gear.Knight) this.heaume.add(torso);
+    if (gear & Gear.Morion) this.morion.add(torso), this.plume.add(torso, ...color);
+    else if (gear & Gear.Knight) this.heaume.add(torso);
     else if (gear & Gear.Helmet) this.helmet.add(torso);
     if (gear & Gear.Captain) {
       m.copy(torso).multiply(t.makeTranslation(0.05, 0, -0.17));
@@ -218,6 +242,9 @@ export class Armies3D {
             this.smoke.add(m.copy(base).multiply(t.makeTranslation((hash(o.seed + k, 2) - 0.5) * 1.6 * smoke, 0.65 + smoke * (0.8 + 0.5 * hash(o.seed + k, 4)), 1.1 + 0.35 * k + Math.sqrt(smoke) * 1.1)).multiply(r.makeScale(puff, puff * 0.85, puff)), 228, 224, 216);
           }
         if (ball >= 0) this.stone.add(m.copy(base).multiply(t.makeTranslation(0, 0.62, 1 + (ball * 0.22) / S)), 70, 68, 70);
+      } else if (o.kind === 'tranchée') {
+        q.setFromAxisAngle(up, -o.angle);
+        this.trench.add(this.m.compose(p, q, s.set(0.078, 0.05, 0.05)));
       } else if (o.kind === 'barricade') this.block.add(this.m.compose(p, q, s.setScalar(0.07)));
       else {
         this.hearth.add(this.m.compose(p, q, s.setScalar(0.07)));

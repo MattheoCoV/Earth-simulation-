@@ -17,7 +17,7 @@ import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
-import { GRANARY, HALL, WELL, streetColor, villagePlan, wallParts } from '../render/village';
+import { GRANARY, STATUES, HALL, WELL, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
 import { MONUMENT_SIZE, STELE, STELE_HEIGHT } from '../render/civic';
 import { Buildings3D } from './buildings3d';
@@ -371,9 +371,9 @@ export class Camp3D {
       const { tradition, motif } = t.culture;
       const land = world.biome[tileIndex(world, t.campX, t.campY)] as Biome, colors = tribePalette(t, land), tiles = t.tiles > 0 ? tribePalette(t, land, true) : colors;
       const build = (kind: Kind, bx: number, by: number, size: number, rot: number, tall = 1, light = 1, look = colors) => {
-        // Une maison posée sur une pente s'enfonce un peu, pour qu'aucun coin ne flotte.
+        // Une maison posée sur une pente s'enfonce un peu, pour qu'aucun coin ne flotte. L'eau d'un fossé, elle, doit rester au-dessus de l'herbe.
         const half = size * 0.4;
-        const low = Math.min(heights.at(bx, by), heights.at(bx - half, by - half), heights.at(bx + half, by - half), heights.at(bx - half, by + half), heights.at(bx + half, by + half));
+        const low = (kind === 'douve' ? Math.max : Math.min)(heights.at(bx, by), heights.at(bx - half, by - half), heights.at(bx + half, by - half), heights.at(bx - half, by + half), heights.at(bx + half, by + half));
         p.set(bx, Math.max(0.003, low), by);
         q.setFromAxisAngle(up, rot);
         s.set(size, size * tall, size);
@@ -431,6 +431,7 @@ export class Camp3D {
         const [px, py] = stageOf(t);
         build('mysteres', x + px, y + py, size * 1.5, 0);
       }
+      for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) build('statue', x + bx, y + by, 0.045, -0.3);
       for (const w of wallParts(t, plan)) build(w.kind, x + w.x, y + w.y, w.size, w.rot);
       if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
       if (t.granary >= 0.7) build(t.better.barn ? 'grange' : 'grenier', x + GRANARY[0], y + GRANARY[1], t.better.barn ? 0.125 : 0.1, -0.5);

@@ -265,7 +265,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.better.hammers) has.push('des marteaux au moulin');
   if (t.better.paved >= 0.7) has.push('des rues pavées');
   if (t.sea.port >= 0.7) has.push('un port');
-  if (t.sea.ships) has.push(`${t.sea.ships} ${t.sea.sail ? `navire${t.sea.ships > 1 ? 's' : ''} à voile` : `grande${t.sea.ships > 1 ? 's' : ''} pirogue${t.sea.ships > 1 ? 's' : ''}`}`);
+  if (t.sea.ships) has.push(`${t.sea.ships} ${t.sea.sail ? (t.sea.galleon || t.sea.caravel ? `navire${t.sea.ships > 1 ? 's' : ''} de haute mer` : `navire${t.sea.ships > 1 ? 's' : ''} à voile`) : `grande${t.sea.ships > 1 ? 's' : ''} pirogue${t.sea.ships > 1 ? 's' : ''}`}`);
   if (t.piracy.galleys) has.push(`${t.piracy.galleys} navire${t.piracy.galleys > 1 ? 's' : ''} de guerre`);
   const trials: string[] = [];
   if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
@@ -488,6 +488,23 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   }
   if (t.sea.mother >= 0) rows.push(['Sa cité mère', `${nameOf(t.sea.mother)}, d’où ses fondateurs ont apporté le feu`]);
   if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses colonies' : 'Sa colonie', listFr(t.sea.colonies.map(nameOf))]);
+  // La haute mer (voir society/voyages.ts et exchange.ts).
+  const vy = t.voyages, ex = t.exchange, pa = t.patrons, rf = t.reform;
+  for (const e of v.voyages.filter((o) => o.tribe === id)) {
+    const why = { large: 'Partie voir ce qu’il y a après la dernière île', tour: 'Partie pour rentrer par l’autre côté', commerce: 'Le navire de la compagnie', colonie: 'Des familles qui vont s’installer' }[e.goal];
+    const where = e.state === 'escale' ? 'à terre' : e.back ? 'sur le chemin du retour' : 'en mer';
+    rows.push(['Son expédition', `${why}. ${escapeHtml(e.name)} la mène, ${e.ships} navire${e.ships > 1 ? 's' : ''}, ${e.crew} ${e.goal === 'colonie' ? 'personnes' : 'marins'} sur ${e.size}, ${where} depuis ${e.days} jours. Il reste ${e.food} jours de vivres`]);
+  }
+  if (vy.done + vy.lost) rows.push(['Ses découvertes', `${vy.done} expédition${vy.done > 1 ? 's' : ''} rentrée${vy.done > 1 ? 's' : ''}${vy.lost ? `, ${vy.lost} perdue${vy.lost > 1 ? 's' : ''}` : ''}. ${pct(vy.known)} de la planète sont sur sa carte${vy.girdler ? `. ${escapeHtml(vy.girdler)} en a fait le tour` : ''}${vy.lemons ? '. Ses navires embarquent des citrons' : ''}`]);
+  if (ex.company) rows.push(['Sa compagnie', `${ex.company.holders} personnes y ont mis leur argent. Une part vaut ${ex.company.share.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} fois son premier prix, après ${ex.company.trips} voyage${ex.company.trips > 1 ? 's' : ''}${ex.company.lost ? ` et ${ex.company.lost} naufrage${ex.company.lost > 1 ? 's' : ''}` : ''}${ex.company.posts.length ? `. Comptoir${ex.company.posts.length > 1 ? 's' : ''} sur ${listFr(ex.company.posts.map((q) => escapeHtml(q.land)))}` : ''}`]);
+  if (ex.crops.length) rows.push(['Venus d’un autre monde', cap(listFr(ex.crops))]);
+  if (ex.dear > 0.12) rows.push(['Tout est cher', `Trop d’argent, pas plus de pain : les prix ont monté de ${pct(ex.dear)}`]);
+  if (ex.dead) rows.push(['Le mal venu de la mer', `${ex.dead} mort${ex.dead > 1 ? 's' : ''}${ex.scourge ? ', et cela continue' : ''}. Personne ici n’avait jamais eu cette maladie`]);
+  if (pa.patron) rows.push(['Son mécène', `${escapeHtml(pa.patron)}, de la maison ${escapeHtml(pa.house)}${pa.artists.length ? `, qui paie ${listFr(pa.artists.map((a) => `${escapeHtml(a.name)}${a.master ? '' : ' (apprenti)'}`))}` : ''}`]);
+  if (pa.works.length) rows.push([pa.works.length > 1 ? 'Ses œuvres' : 'Son œuvre', `${listFr(pa.works.slice(0, 4).map((o) => `« ${escapeHtml(o.title)} », par ${escapeHtml(o.by)}${o.from !== id ? ` (prise à la tribu ${escapeHtml(v.tribes[o.from].name)})` : ''}`))}${pa.works.length > 4 ? `, et ${pa.works.length - 4} autres` : ''}`]);
+  if (pa.play) rows.push(['Au théâtre', `« ${escapeHtml(pa.play)} »`]);
+  if (rf.sun) rows.push(['Sa place dans le ciel', rf.sun === 1 ? `Ici, on dit avec ${escapeHtml(rf.sunBy)} que la Terre tourne autour du Soleil` : `Il est interdit de lire ${escapeHtml(rf.sunBy)}, qui dit que la Terre tourne`]);
+  if (rf.halves) rows.push(['Une foi coupée en deux', `${escapeHtml(rf.halves[0])}, et ${escapeHtml(rf.halves[1].replace(/^La /, 'la ').replace(/^Le /, 'le '))}${rf.strife ? '. On se bat dans les rues' : rf.edict ? '. Un édit laisse chacun prier comme il veut' : '. On se regarde de travers'}`]);
   const w = wordsLine(t.words);
   if (w) rows.push(['Sa langue', w]);
   for (const [k, f] of t.faiths.entries()) {

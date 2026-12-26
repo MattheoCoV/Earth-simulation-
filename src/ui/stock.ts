@@ -40,8 +40,8 @@ function reserves(t: TribeView): string[] {
 }
 
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
-const PIECE_ICON: Record<Piece, string> = { spears: 'swords', bows: 'swords', slings: 'swords', shields: 'shield', armour: 'shield', chariots: 'paw-print', crossbows: 'target', mail: 'shield', guns: 'flame', cannons: 'flame' };
-const PIECE_NOTE: Partial<Record<Piece, string>> = { chariots: `Deux chevaux et ${CREW} personnes par char`, shields: 'De bois et de cuir : ils arrêtent les flèches', armour: 'De cuir épais', crossbows: 'Lentes à tendre, mais elles percent une cotte', mail: 'Un hiver de forge chacune', guns: 'Du bruit, de la fumée, et rien ne les arrête', cannons: 'Aucun rempart ne leur tient tête longtemps' };
+const PIECE_ICON: Record<Piece, string> = { spears: 'swords', bows: 'swords', slings: 'swords', shields: 'shield', armour: 'shield', chariots: 'paw-print', crossbows: 'target', mail: 'shield', guns: 'flame', cannons: 'flame', arquebuses: 'target', muskets: 'target', pistols: 'flame' };
+const PIECE_NOTE: Partial<Record<Piece, string>> = { chariots: `Deux chevaux et ${CREW} personnes par char`, shields: 'De bois et de cuir : ils arrêtent les flèches', armour: 'De cuir épais', crossbows: 'Lentes à tendre, mais elles percent une cotte', mail: 'Un hiver de forge chacune', guns: 'Du bruit, de la fumée, et rien ne les arrête', cannons: 'Aucun rempart ne leur tient tête longtemps', arquebuses: 'Une crosse, une mèche, et quelques semaines pour apprendre', muskets: 'Lourds, sur leur fourche : aucune armure ne les arrête', pistols: 'Un seul coup, d’une main, à cheval' };
 
 /** Le métal et le sel : ce qu'elle garde, et s'il y a une mine à portée. */
 function ores(t: TribeView): string[] {

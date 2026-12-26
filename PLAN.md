@@ -489,6 +489,22 @@ Recherches et plan complet, étapes 66 à 74 : [Moyen Âge : recherches et plan]
 
 Étape 14 (simuler les foules en groupe) : faite en partie par les tours plus longs de l'étape 35. Le reste attendra des cités bien plus grandes.
 
+### La Renaissance et les grandes découvertes (demande de Mat du 25/12)
+
+Un dixième âge. Recherches et notes : [Renaissance et grandes découvertes](https://claude.ai/artifact/MQu3e2Gu8TFfNzSZAeuMk1). Rien n'a de date ni de pays : tout dépend de ce que les gens savent, possèdent et veulent. Les durées et les chances sont des choix du jeu.
+
+90. **L'âge et ses savoirs** (`mind/inventions.ts`) : arquebuse, feu roulant, platine à rouet, mousquet, caravelle, sabords, perspective, longue-vue. On y entre avec des arquebuses ou des caravelles, l'imprimerie, et deux savoirs parmi les lunettes, l'horloge, la boussole et la perspective.
+91. **Les armes à feu** (`society/arms.ts`, `society/firearms.ts`). [L'arquebuse](https://en.wikipedia.org/wiki/Arquebus) s'apprend en quelques semaines : elle remplace l'arbalète, le mousquet perce tout, le pistolet va aux cavaliers. Les chevaliers rangent leur armure, un roi qui a des canons est mieux obéi. Canons et bâtons à feu peuvent se couler en bronze quand le fer manque.
+92. **Les forts en étoile** (`society/castles.ts`, `render/village.ts`). Contre les canons, [des murs bas, épais, en pointes](https://acoup.blog/2021/12/17/collections-fortification-part-iv-french-guns-and-italian-lines/), avec fossé et ouvrages avancés. On ne les prend qu'avec des mois de tranchées.
+93. **Les expéditions** (`society/voyages.ts`). De vrais habitants embarquent, avec leurs vivres. Tempête, [scorbut](https://www.usni.org/magazines/naval-history/2021/february/finding-cure-scurvy) après 45 jours sans rien de frais, mutinerie, terres à nommer, peuples à rencontrer, tour du monde, ou aucun retour.
+    - **Monde connu** (`render/chart.ts`) : une carte de parchemin où n'est dessiné que ce que quelqu'un a vu. Les cartes se copient, se vendent et s'impriment.
+    - Caravelles et [galions](https://www.worldhistory.org/Galleon/) dessinés en 2D et en relief.
+94. **L'échange entre les mondes** (`society/exchange.ts`). [Plantes nouvelles](https://www.kellogg.northwestern.edu/faculty/qian/resources/NunnQianJEP.pdf) qui nourrissent plus de monde, écorce contre la fièvre, [prix qui montent](https://en.wikipedia.org/wiki/Price_revolution) avec l'argent lointain, [compagnies](https://www.worldhistory.org/Dutch_East_India_Company), comptoirs, colonies. Le métal qui manque aux forges peut venir de l'autre rive. Un peuple resté à part perd une grande partie des siens, de maladies qu'il n'avait jamais rencontrées : la chronique le dit comme un malheur.
+95. **Mécènes et artistes** (`society/patrons.ts`) : maîtres, élèves, œuvres signées qui ont chacune leur sujet, statues dans la ville, théâtre. Palais, scène et observatoire ont trois formes selon le pays.
+96. **Les idées** (`society/reform.ts`) : la longue-vue, la Terre qui tourne, le procès ; puis [la page imprimée](https://www.worldhistory.org/article/1632/the-printing-revolution-in-renaissance-europe/) qui coupe une foi en deux, les nuits d'émeute, l'exil ou l'édit de tolérance. Fois inventées, aucune religion réelle.
+97. **Autour** : fiche de tribu, seize pages de carnet, luth, et un quatrième départ tout prêt, « Le temps des caravelles » (an 236).
+    - Défauts corrigés en regardant : dans une ville du bord de mer, des bâtiments se posaient au milieu de l'eau (ils reviennent au sec tout seuls sur les planètes déjà commencées), et les navires s'amarraient dans les rues quand la ville avait grandi.
+
 ### L'aspect : 32 ou 64 bits, et une architecture par culture (Mat, 22/12)
 
 - **Quatre styles** en vue en relief, au choix dans un menu : 16 bits (l'ancien), **32 bits** (par défaut : pixels plus fins, 32 768 couleurs, contours teintés, arêtes éclairées), 64 bits (image nette, textures fines) et réaliste. Adresse : `?style=16|32|64|reel`.

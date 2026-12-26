@@ -18,6 +18,7 @@ import { renderInspector, renderLegend, renderPerson, renderTribe, type Tab } fr
 import { drawBridges } from './render/bridges';
 import { drawGroves } from './render/groves';
 import { fleets } from './render/seafight';
+import { Chart, drawVoyages, knownFrame, voyageShips, type Atlas } from './render/chart';
 import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
@@ -116,6 +117,9 @@ let selectedTribe = -1;
 let tribeTab: Tab = 'apercu';
 /** Carte à thème affichée, et la tribu mise en avant dessus (ou -1). */
 let mapMode: MapMode = 'normal';
+/** Le parchemin des marins, et ce qu'ils y ont dessiné (voir render/chart.ts). */
+const chart = new Chart();
+let atlases: Atlas[] = [];
 let mapTribe = -1;
 /** Couleurs données aux territoires la dernière fois (pour ne les renvoyer à la 3D que si elles changent). */
 let landColorKey = '';
@@ -383,6 +387,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     currentSeed = msg.seed;
     sound.setSeed(currentSeed);
     climate = null;
+    atlases = [];
     burnt = undefined;
     forgetBlazes();
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
@@ -429,6 +434,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     land = msg.land;
     range = msg.range;
     anomalies = msg.anomalies;
+    atlases = msg.atlases;
     // Le bois encore debout ; la forêt d'avant les haches est gardée pour dessiner les souches.
     if (!world.forest && msg.wood.some((w, i) => w < world!.wood[i])) world.forest = world.wood.slice();
     world.wood.set(msg.wood);
@@ -702,7 +708,7 @@ function onTap(sx: number, sy: number) {
     for (const t of latest.people.tribes) {
       if (!t.population) continue;
       const x = t.campX - Math.round((t.campX - camera.cx) / W) * W;
-      const at = mode3d && view3d ? view3d.screenOf(x, t.campY) : flat(camera)(x, t.campY);
+      const at = mode3d && view3d && mapMode !== 'connu' ? view3d.screenOf(x, t.campY) : flat(camera)(x, t.campY);
       const d = at ? Math.hypot(at[0] - sx, at[1] - sy) : Infinity;
       if (d < bestD) (bestD = d), (best = t.id);
     }
@@ -711,6 +717,7 @@ function onTap(sx: number, sy: number) {
       return;
     }
   }
+  if (mapMode === 'connu') return setMapTribe(-1);
   if (mode3d && view3d) {
     const hit = view3d.pick(sx, sy, { cam: camera, people: latest?.people ?? null, x: motion.x, y: motion.y });
     if (hit?.kind === 'tile') {
@@ -935,6 +942,7 @@ function updateMapModes() {
     religions: faithZones(latest.people.tribes).length > 0,
     royaumes: tribes.some((t) => t.realm.vassals.length > 0),
     produits: tribes.some((t) => t.goods.made.length > 0),
+    connu: atlases.length > 0,
   };
   const key = JSON.stringify(useful) + mapMode;
   if (key === mapModesKey) return;
@@ -956,7 +964,7 @@ let mapKeyHtml = '';
 let regionsOpen = !window.matchMedia('(max-width: 720px)').matches;
 function updateMapKey(force = false) {
   if (pressing && !force) return;
-  const html = latest ? renderMapKey(mapMode, latest.people.tribes, mapTribe, AGES, world?.width ?? 1) : '';
+  const html = latest ? renderMapKey(mapMode, latest.people.tribes, mapTribe, AGES, world?.width ?? 1, latest.people, atlases) : '';
   mapKeyEl.hidden = !html;
   if (html === mapKeyHtml) return;
   mapKeyHtml = html;
@@ -971,6 +979,8 @@ mapModesEl.addEventListener('click', (e) => {
   openMapModes(false);
   setMapMode(b.dataset.map as MapMode);
   // De trop loin (ou de trop près), une carte à thème ne dit rien : on cadre la région la plus proche.
+  const all = mapMode === 'connu' && camera && world ? knownFrame(atlases, mapTribe, world.width) : null;
+  if (all && camera) return fly(all.x, all.y, Math.max(camera.minZoom, Math.min(14, camera.viewW / (all.w + 16), camera.viewH / (all.h + 24))));
   if (before !== 'normal' || mapMode === 'normal' || !camera || !latest || !world || (camera.zoom > 14 && camera.zoom < 60)) return;
   follow(-1);
   const W = world.width;
@@ -1673,6 +1683,8 @@ function drawPlanet(now: number) {
   const colors = landColors(mapMode, tribes, mapTribe, AGES);
   const tag = tribeTag(mapMode, tribes, mapTribe);
   const mark = themed ? mapTribe : -1;
+  if (mapMode === 'connu' && world && latest) return chart.draw(ctx, camera, world, atlases, mapTribe, tribes, latest.people.lands, latest.people.voyages, visualTime);
+  const lag = latest ? motion.tick - latest.tick : 0;
   if (mode3d && view3d && seed3d === currentSeed) {
     const key = [...colors].join('|');
     if (key !== landColorKey) land ??= lastLand;
@@ -1694,6 +1706,7 @@ function drawPlanet(now: number) {
       daylight: daylightNow,
       time: visualTime,
       herdTime,
+      lag,
       now,
       dt: frameDt,
       selected,
@@ -1715,6 +1728,10 @@ function drawPlanet(now: number) {
     if (mapMode === 'ressources' && world) {
       const v3 = view3d;
       drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world);
+    }
+    if (!themed && latest && world) {
+      const v3 = view3d;
+      drawVoyages(ctx, (x, y) => v3.screenOf(x, y), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
     }
     view3d.drawLabels(ctx, f, tag, mark, themed);
     if (world && (!themed || mapMode === 'diplomatie')) {
@@ -1749,7 +1766,7 @@ function drawPlanet(now: number) {
   if (latest && !themed && world) drawGroves(ctx, camera, latest.people.tribes, world.width);
   if (latest && world && !themed) drawBridges(ctx, camera, latest.people.bridges, world.width);
   if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime, waterways(world));
-  if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : [...war.ships(tribes, herdTime), ...fleets(latest.people.seaFights, tribes, motion.tick, herdTime)]);
+  if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : [...voyageShips(latest.people.voyages, tribes, herdTime, lag), ...war.ships(tribes, herdTime), ...fleets(latest.people.seaFights, tribes, motion.tick, herdTime)]);
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
   const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
@@ -1781,6 +1798,7 @@ function drawPlanet(now: number) {
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);
   if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world);
+  if (world && latest && !themed) drawVoyages(ctx, flat(camera), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
 }
