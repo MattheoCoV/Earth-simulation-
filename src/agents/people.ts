@@ -2210,6 +2210,10 @@ export interface PeopleView {
   raids: Raid[];
   blasts: Blast[];
   warmth: number;
+  /** Le virus en cours et ses morts, et depuis quand l'on s'est promis de moins salir le ciel, et de se parler (-1 : pas encore). */
+  virus: { name: string; dead: number; cure: boolean } | null;
+  accord: number;
+  nations: number;
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
   clothes: Uint8Array;
@@ -2421,6 +2425,9 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     raids: p.raids,
     blasts: p.blasts,
     warmth: warmth(p),
+    virus: p.virus && { name: p.virus.name, dead: p.virus.dead, cure: p.virus.cure >= 0 },
+    accord: p.accord,
+    nations: p.nations,
     family: [],
     knows: [],
     fame: [],

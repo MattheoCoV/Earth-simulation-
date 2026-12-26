@@ -38,7 +38,7 @@ const MORE: [RegExp, MomentKind][] = [
   [/Le vaccin marche/, { icon: 'heart-pulse', tone: 'doux', weight: 9 }],
   [/sans un souffle à|Encore un été trop chaud|la mer n’attend pas à la porte/, { icon: 'thermometer-sun', tone: 'rude', weight: 8 }],
   [/remplace « devra » par|ferme la dernière porte de sa digue/, { icon: 'globe', tone: 'doux', weight: 8 }],
-  [/Un rideau, un papier plié|vote, et change d’avis|nouveau plan est affiché/, { icon: 'scale', tone: '', weight: 7 }],
+  [/Un rideau, un papier plié|vote, et change d’avis|vote à son tour, et|nouveau plan est affiché/, { icon: 'scale', tone: '', weight: 7 }],
   [/navires noirs, sans voiles|ses douanes ne lui appartiennent plus/, { icon: 'swords', tone: 'rude', weight: 9 }],
   [/déchire le traité que/, { icon: 'flag', tone: 'doux', weight: 9 }],
   [/abat (ses|à son tour ses) remparts/, { icon: 'house', tone: 'doux', weight: 6 }],

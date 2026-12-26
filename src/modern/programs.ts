@@ -101,6 +101,6 @@ export function govern(p: People, t: Tribe, pulls: Record<Pull, number>, regime:
   }
   if (best === was || t.population < 250) return;
   chronicle.add(tick, ballot
-    ? `${Place} vote, et change d’avis : on veut maintenant ${f.told}.`
+    ? was ? `${Place} vote, et change d’avis : on veut maintenant ${f.told}.` : `${Place} vote à son tour, et l’on veut ${f.told}.`
     : `Un nouveau plan est affiché sur tous les murs de ${place} : ${f.name}. Personne n’a été consulté, mais tout le monde est prié d’être content.`, t.id);
 }

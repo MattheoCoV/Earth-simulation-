@@ -6,12 +6,13 @@ import { ERAS } from '../../modern/eras';
 import { CRAFT_IDS, EDIFICE_IDS, STUFF_IDS, type Craft, type EdificeId, type Stuff } from '../../modern/ids';
 import { FEATS } from '../../modern/feats';
 import { LINES } from '../../modern/lines';
+import { PROGRAM_IDS, PROGRAMS } from '../../modern/programs';
 import { REGIMES } from '../../modern/regimes';
 import { STUFF } from '../../modern/stuff';
 import { escapeHtml } from '../chronicle';
 import { icon } from '../icons';
 import { manner, TRAITS, traitsOf } from './identity';
-import { FIELDS, FIRST_ERA, RANKS, bare, cap, knowing, laneOf, nodeOf, standing, treeOf, type TreeNode } from './model';
+import { FIELDS, FIRST_ERA, RANKS, bare, cap, effectsOf, knowing, laneOf, nodeOf, standing, treeOf, type TreeNode } from './model';
 import { block, link, loadName, loadRef, num, origin, placeName, stopWords, year, type Lore } from './sheets';
 
 // --- L'arbre ---
@@ -56,8 +57,8 @@ export const legend = `<p class="key"><span class="su">connu</span><span class="
 
 // --- L'encyclopédie ---
 
-export type Shelf = 'batiments' | 'metiers' | 'matieres';
-export const SHELVES: [Shelf, string][] = [['batiments', 'Bâtiments'], ['metiers', 'Métiers'], ['matieres', 'Matières']];
+export type Shelf = 'batiments' | 'metiers' | 'matieres' | 'pouvoir';
+export const SHELVES: [Shelf, string][] = [['batiments', 'Bâtiments'], ['metiers', 'Métiers'], ['matieres', 'Matières'], ['pouvoir', 'Pouvoir']];
 
 export function shelfPage(l: Lore, shelf: Shelf, open: string): string {
   const on = (key: string) => (key === open ? ' aria-current="true"' : '');
@@ -79,6 +80,15 @@ export function shelfPage(l: Lore, shelf: Shelf, open: string): string {
       .sort((a, b) => b.all - a.all)
       .map(({ c, here, all }) => `<li><button data-open="m:${c}"${on(`m:${c}`)} class="${all ? '' : 'none'}"><b>${cap(CRAFTS[c].names[2])}</b><span>${cap(CRAFTS[c].does)}</span><em>${all ? `${here} ici, ${all} en tout` : 'personne'}</em></button></li>`)
       .join('')}</ul>`;
+  }
+  if (shelf === 'pouvoir') {
+    // Qui commande, et pour quoi faire : chaque ligne mène à une ville qui vit ainsi.
+    const row = (name: string, what: string, under: TribeView[]) => `<li><button${under.length ? ` data-tribe="${under[0].id}"` : ''} class="${under.length ? '' : 'none'}"><b>${cap(name)}</b><span>${what}</span><em>${under.length ? under.slice(0, 3).map(placeName).join(', ') + (under.length > 3 ? ` et ${under.length - 3} autres` : '') : 'personne'}</em></button></li>`;
+    const living = l.v.tribes.filter((t) => t.population > 0 && t.modern.open);
+    return `<h4>Les régimes <small>on ne les choisit pas dans une liste : ils viennent de qui décide, et de ce que les gens ont lu</small></h4>
+      <ul class="rows">${(Object.keys(REGIMES) as (keyof typeof REGIMES)[]).map((r) => row(REGIMES[r][0], REGIMES[r][1], living.filter((t) => t.modern.regime === r))).join('')}</ul>
+      <h4>Les programmes <small>ce que l’on fait de l’argent de tous, pour cinq ans là où l’on vote</small></h4>
+      <ul class="rows">${PROGRAM_IDS.map((k) => row(PROGRAMS[k].name, `${PROGRAMS[k].what} ${effectsOf(PROGRAMS[k].gives).join(', ')}.`, living.filter((t) => t.modern.program === k))).join('')}</ul>`;
   }
   return `<ul class="rows">${STUFF_IDS.map((s) => {
     const all = l.v.tribes.reduce((n, t) => n + (t.population > 0 ? (t.modern.stock[s] ?? 0) : 0), 0);
@@ -115,6 +125,7 @@ export function economyPage(l: Lore): string {
       ${tile(num(t.money.silver), 'd’argent en caisse', m.slump ? 'en pleine crise' : '')}
       ${tile(percent(m.level / 1.5), 'de confort', m.level > 1 ? 'on vit bien' : m.level > 0.4 ? 'on vit mieux qu’avant' : 'on vit de peu')}
       ${m.load > 0 || m.power > 0 ? tile(percent(m.load ? m.power / m.load : 1), 'du courant voulu', `${num(m.power)} fait, ${num(m.load)} demandé`) : ''}
+      ${m.guests >= 5 ? tile(m.guests.toLocaleString('fr-FR'), 'visiteurs par mois', 'ils viennent pour les vieilles pierres') : ''}
       ${tile(percent(m.smog), 'de fumée dans l’air', m.smog > 0.5 ? 'on tousse' : m.smog > 0.2 ? 'cela pique les yeux' : 'on respire')}
     </ul>
     ${why.length ? `<h4>Ce qui bloque en ce moment</h4><ul class="alerts">${why.join('')}</ul>` : '<p class="ok">Aucun atelier n’attend rien.</p>'}
@@ -149,11 +160,21 @@ const COLUMNS: { id: Column; label: string; of: (l: Lore, t: TribeView) => numbe
 ];
 const RULES: Record<string, string> = { chef: 'un chef', conseil: 'un conseil', citoyens: 'une assemblée de citoyens' };
 
+/** Ce qui arrive à tout le monde en même temps, depuis que la planète est une seule histoire. */
+function planet({ v }: Lore): string {
+  const out: string[] = [], deg = (n: number) => `+${n.toFixed(1).replace('.', ',')}\u00a0°C`;
+  if (v.warmth >= 0.1) out.push(tile(deg(v.warmth), 'depuis les premières cheminées', v.warmth > 1.5 ? 'les étés tuent, la mer monte' : v.warmth > 0.8 ? 'plus un hiver comme avant' : 'personne ne le remarque encore'));
+  if (v.virus) out.push(tile(v.virus.dead.toLocaleString('fr-FR'), `morts de ${escapeHtml(v.virus.name)}`, v.virus.cure ? 'on a un vaccin' : 'on cherche un vaccin'));
+  if (v.nations >= 0) out.push(tile(`An ${year(v.nations)}`, 'Conseil des nations', 'on se parle avant de se battre'));
+  if (v.accord >= 0) out.push(tile(`An ${year(v.accord)}`, 'promesse pour le ciel', 'des filtres et des arbres'));
+  return out.length ? `<ul class="tiles">${out.join('')}</ul>` : '';
+}
+
 export function peoplesPage(l: Lore, sort: Column): string {
   const by = COLUMNS.find((c) => c.id === sort)!, list = l.v.tribes.filter((t) => t.population > 0).sort((a, b) => by.of(l, b) - by.of(l, a));
   const best = new Map(COLUMNS.map((c) => [c.id, Math.max(1e-6, ...list.map((t) => c.of(l, t)))]));
   const gone = l.v.tribes.length - list.length;
-  return `<div class="wide-table" data-keep="table"><table><thead><tr><th>Peuple</th>${COLUMNS.map((c) => `<th aria-sort="${c.id === sort ? 'descending' : 'none'}"><button data-sort="${c.id}">${c.label}</button></th>`).join('')}</tr></thead><tbody>${list
+  return `${planet(l)}<div class="wide-table" data-keep="table"><table><thead><tr><th>Peuple</th>${COLUMNS.map((c) => `<th aria-sort="${c.id === sort ? 'descending' : 'none'}"><button data-sort="${c.id}">${c.label}</button></th>`).join('')}</tr></thead><tbody>${list
     .map((t) => {
       const traits = traitsOf(l.v, t), regime = t.modern.regime ? REGIMES[t.modern.regime][0] : RULES[t.polity.rule] ?? '', ways = manner(l.v, t);
       return `<tr class="${t.id === l.t.id ? 'me' : ''}"><th><button data-tribe="${t.id}"><span class="sw" style="--c:rgb(${t.color.join(',')})"></span>${placeName(t)}</button><small>${[traits.map(([k], i) => (i ? TRAITS[k][0].replace('Peuple', 'peuple') : TRAITS[k][0])).join(', '), regime ? cap(regime) : '', ways].filter(Boolean).join('. ')}</small></th>${COLUMNS.map((c) => {
