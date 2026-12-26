@@ -333,7 +333,8 @@ export class Modern3D {
       if (t.population <= 0 || !g.open || !near(t.campX, t.campY, t.reach)) continue;
       const x = wrap(t.campX), y = t.campY;
       if (g.light > 0.04 && night > 0.05) {
-        this.cityGlow(t, x, night * Math.min(1, g.light), g.electric);
+        // De loin, une ville est une tache de lumière ; dans la rue, ce sont les réverbères qui éclairent, et l'on revoit la nuit entre eux.
+        this.cityGlow(t, x, night * Math.min(1, g.light) * Math.min(1, 0.3 + o.dist / 14), g.electric);
         if (o.dist < 9) this.lamps(t, x, o.waters, night * Math.min(1, 0.3 + g.light), halo);
       }
       // La brume brune des villes à charbon.

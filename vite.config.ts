@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -37,4 +38,6 @@ export default defineConfig({
   plugins: [offline()],
   // La vue 3D (Three.js) est un fichier à part, chargé seulement quand on l'ouvre : sa taille est attendue.
   build: { target: 'es2022', chunkSizeWarningLimit: 800 },
+  // Beaucoup d'essais font vivre une planète entière pendant un an : 3 s ici, plus de 5 s sur la machine de GitHub quand elle est chargée.
+  test: { testTimeout: 20_000 },
 });

@@ -18,11 +18,15 @@ const HAIR: [number, number, number][] = [[36, 28, 22], [58, 40, 26], [24, 20, 1
 
 /** Au-delà de ce déplacement (cases entre deux états), un combattant charge, et un soldat regarde où il marche. */
 const CHARGE = 0.012;
+/** Un dormeur qui se déplace plus vite que cela rentre encore chez lui. */
+const HOMEWARD = 0.008;
 
 type Pose = 'stand' | 'walk' | 'run' | 'sit' | 'bend' | 'kneel' | 'lie';
 
 function poseOf(action: Action, speed: number): Pose {
-  if (action === Action.Sleep || action === Action.Fallen) return 'lie';
+  if (action === Action.Fallen) return 'lie';
+  // En ville, la journée est finie avant d'être rentré (voir streets.ts) : on marche jusqu'à son lit, on n'y glisse pas couché.
+  if (action === Action.Sleep) return speed > HOMEWARD ? 'walk' : 'lie';
   if (action === Action.Flee) return 'run';
   // On charge en courant ; dans la mêlée, on se bat sur place.
   if (action === Action.Fight) return speed > CHARGE ? 'run' : 'stand';

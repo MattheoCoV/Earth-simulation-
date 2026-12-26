@@ -28,13 +28,13 @@ import { TECHS } from './techs';
  * - copier va bien plus vite que trouver. Une idée passe par les marchands, les gazettes, les dépêches, les vassaux et les prisonniers ;
  * - savoir n'est pas se servir. Une nouveauté met des années à entrer dans les ateliers, bien plus là où l'on s'en méfie.
  */
-/** Réglé en laissant vivre des planètes : une quinzaine d'années par âge pour la ville de tête (voir PLAN.md, étape 98). */
+/** Réglé en laissant vivre des planètes : une dizaine d'années par âge pour la ville de tête, le temps que chaque nouveauté entre dans la vie. */
 export const TEMPO = { pace: 0.42 };
 /**
  * Chaque découverte demande plus de monde que la précédente : un curé trouve seul une loi de la nature, un réacteur occupe une ville.
- * Sans cela, des villes toujours plus savantes traversaient tout le XXe siècle en six ans, sans que personne ait le temps de le voir.
+ * Sans cela, des villes toujours plus savantes traversaient tout le XXe siècle en douze ans, sans que personne ait le temps de le voir.
  */
-const HARDER = [1, 1, 1.3, 2.2, 3.3, 3.8, 3.8];
+const HARDER = [1.5, 1.8, 2.6, 7, 9, 10.5, 10.5];
 
 /** Ce que vaut un mois de recherche, selon le métier. */
 const WIT: Partial<Record<Craft, number>> = { academicien: 1.3, physicien: 1.7, ingenieur: 1.1, chimiste: 0.35, medecin: 0.3, informaticien: 1.1, agronome: 0.7, astronaute: 0.5, instituteur: 0.15, technicien: 0.1, mecanicien: 0.12, journaliste: 0.1 };
