@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { building, type Kind } from '../render/buildings';
-import { BAYS, FIXED, FLOORS, Mat, MAT_COUNT, TEX, TEX_ONE, TINT_COUNT, textures, type Palette, Tint } from '../render/materials';
+import { BAYS, FIXED, FLOORS, Mat, MAT_COUNT, TEX, TEX_ONE, TINT_COUNT, isTiled, textures, type Palette, Tint } from '../render/materials';
 import type { Tradition } from '../society/culture';
 
 /** Teintes qui changent d'une tribu à l'autre (les autres, ouvertures et os, sont les mêmes partout). */
@@ -17,8 +17,8 @@ class Buildings {
   private n = 0;
   private readonly colors: THREE.InstancedBufferAttribute[];
 
-  constructor(tradition: Tradition, kind: Kind, mat: THREE.Material, private readonly capacity: number, shadows: boolean) {
-    const geo = geometry(tradition, kind);
+  constructor(tradition: Tradition, kind: Kind, tiled: boolean, mat: THREE.Material, private readonly capacity: number, shadows: boolean, before?: Buildings) {
+    const geo = geometry(tradition, kind, tiled);
     this.colors = TINTS.map((t) => {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute(`iTint${t}`, a);
@@ -29,12 +29,23 @@ class Buildings {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = shadows;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (!before) return;
+    // On reprend ceux qui sont déjà posés, dans une forme où il y a plus de place.
+    (this.mesh.instanceMatrix.array as Float32Array).set(before.mesh.instanceMatrix.array as Float32Array);
+    this.colors.forEach((a, k) => (a.array as Float32Array).set(before.colors[k].array as Float32Array));
+    this.n = before.n;
+  }
+  get full(): boolean {
+    return this.n >= this.capacity;
+  }
+  /** La même forme, avec trois fois plus de place. */
+  larger(tradition: Tradition, kind: Kind, tiled: boolean, mat: THREE.Material, shadows: boolean): Buildings {
+    return new Buildings(tradition, kind, tiled, mat, this.capacity * 3, shadows, this);
   }
   begin(): void {
     this.n = 0;
   }
   add(m: THREE.Matrix4, colors: Float32Array, light: number, lit: number): void {
-    if (this.n >= this.capacity) return;
     this.mesh.setMatrixAt(this.n, m);
     this.colors.forEach((a, k) => a.setXYZW(this.n, colors[k * 4] * light, colors[k * 4 + 1] * light, colors[k * 4 + 2] * light, colors[k * 4 + 3]));
     // Avec la couleur des tissus voyage la lumière aux fenêtres (0 : pas l'électricité).
@@ -55,9 +66,9 @@ class Buildings {
 }
 
 /** Les facettes du bâtiment, en triangles. */
-function geometry(tradition: Tradition, kind: Kind): THREE.BufferGeometry {
+function geometry(tradition: Tradition, kind: Kind, tiled: boolean): THREE.BufferGeometry {
   const pos: number[] = [], nrm: number[] = [], info: number[] = [];
-  for (const f of building(tradition, kind))
+  for (const f of building(tradition, kind, tiled))
     for (const tri of f.v.length === 4 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]])
       for (const k of tri) {
         pos.push(...f.v[k]);
@@ -161,12 +172,12 @@ export class Buildings3D {
     for (const b of this.sets.values()) b.begin();
   }
   add(tradition: Tradition, kind: Kind, m: THREE.Matrix4, palette: Palette, motif: number, light = 1, lit = 0): void {
-    const key = `${tradition}/${kind}`;
+    const tiled = isTiled(palette), key = `${tradition}/${kind}${tiled ? '/tuiles' : ''}`;
     let b = this.sets.get(key);
-    if (!b) {
-      const many = kind === 'camp' || kind === 'village' || kind === 'cite' || kind === 'rempart' || kind === 'etage' || kind === 'muraille' || kind === 'glacis' || kind === 'douve' || kind === 'ferme' || kind === 'chasse' || kind === 'rangee' || kind === 'immeuble' || kind === 'residence';
-      b = new Buildings(tradition, kind, this.mat, many ? 600 : kind === 'hotel' || kind === 'tour' || kind === 'bastion' || kind === 'ravelin' ? 160 : 32, this.shadows);
-      this.sets.set(key, b);
+    if (!b || b.full) {
+      const next = b ? b.larger(tradition, kind, tiled, this.mat, this.shadows) : new Buildings(tradition, kind, tiled, this.mat, 48, this.shadows);
+      if (b) this.group.remove(b.mesh), b.dispose();
+      this.sets.set(key, (b = next));
       this.group.add(b.mesh);
     }
     b.add(m, this.pack(palette, motif), light, lit);

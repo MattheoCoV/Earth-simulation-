@@ -1,6 +1,6 @@
 import { building, type Kind } from './buildings';
 import type { V3 } from './shape';
-import { Mat, TEX, TEX_ONE, Tint, textures, type Palette } from './materials';
+import { Mat, TEX, TEX_ONE, Tint, isTiled, textures, type Palette } from './materials';
 import type { Culture } from '../society/culture';
 
 /**
@@ -47,7 +47,7 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTML
   const px = image.data, depth = new Float32Array(SIZE * SIZE).fill(-1e9), tex = textures();
   const cos = Math.cos(yaw), sin = Math.sin(yaw), up = Math.cos(PITCH), over = Math.sin(PITCH);
   const spin = (p: V3): V3 => [p[0] * cos + p[2] * sin, p[1], -p[0] * sin + p[2] * cos];
-  for (const f of building(culture.tradition, kind)) {
+  for (const f of building(culture.tradition, kind, isTiled(palette))) {
     const w = f.v.map(spin);
     // À l'écran : x, y vers le bas, puis la proximité.
     const s = w.map((p) => [FOOT_X + p[0] * UNIT, FOOT_Y - (p[1] * up - p[2] * over) * UNIT, p[2] * up + p[1] * over]);

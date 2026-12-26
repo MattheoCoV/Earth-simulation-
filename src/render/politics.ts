@@ -1,4 +1,5 @@
 import type { TribeView } from '../agents/people';
+import { ROAD_COLORS, roadLook } from './ages';
 import { roadPath } from '../world/roads';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
@@ -122,7 +123,8 @@ export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: Tr
       const ox = screenX(cam, A.campX, W) - A.campX * z, oy = cam.viewH / 2 - cam.cy * z;
       const wide = roadWidths(A, B, state, path.length);
       // Un ruban, dont la largeur change en route.
-      ctx.fillStyle = `rgba(176,146,106,${0.25 + 0.6 * state})`;
+      const look = roadLook(A, B);
+      ctx.fillStyle = `rgba(${ROAD_COLORS[look].join()},${look === 'goudron' ? 0.92 : 0.25 + 0.6 * state})`;
       ctx.beginPath();
       const sides = path.map(([x, y], k) => {
         const [ax, ay] = path[Math.max(0, k - 1)], [bx, by] = path[Math.min(path.length - 1, k + 1)];

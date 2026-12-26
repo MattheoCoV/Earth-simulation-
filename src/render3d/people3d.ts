@@ -177,7 +177,7 @@ export class People3D {
       if (Math.abs(dx) > range || Math.abs(y - f.cy) > range) continue;
       const id = v.id[k];
       const ground = Math.max(0.004, this.heights.at(x, y));
-      const tribe = v.tribes[v.tribe[k]], rank = tribe.ageRank;
+      const tribe = v.tribes[v.tribe[k]], rank = Math.max(tribe.ageRank, tribe.modern.era);
       const age = v.age[k];
       const size = PERSON_HEIGHT * (age < 16 ? 0.45 + 0.55 * (age / 16) : 1) * (v.sex[k] ? 1 : 0.95);
       if (dotAlpha > 0 && dots < this.capacity) {

@@ -9,8 +9,9 @@ import { A, B, C, D, F, G, H, K, L, M, N, O, P, S, T, W, X, Y, E, type Shape } f
  * Mêmes règles que les monuments : x vers la droite, y vers le haut, la façade vers +z ; au plus 2,2 de large et 2 de haut.
  * Les murs, les toits, les portes et les cheminées viennent du pays (voir MANNERS) ; les machines sont les mêmes partout.
  */
-export type ModernHome = 'rangee' | 'immeuble' | 'residence';
-export const MODERN_HOMES: ModernHome[] = ['rangee', 'immeuble', 'residence'];
+export type ModernHome = 'facade' | 'rangee' | 'immeuble' | 'residence' | 'verre' | 'jardin';
+/** Une par âge, des Lumières aux étoiles. */
+export const MODERN_HOMES: ModernHome[] = ['facade', 'rangee', 'immeuble', 'residence', 'verre', 'jardin'];
 /** Au cœur de la ville : là où l'on commande, et là où l'on garde le grain (voir hallKind et granaryKind dans village.ts). */
 export type ModernHeart = 'mairie' | 'cooperative';
 export const MODERN_HEARTS: ModernHeart[] = ['mairie', 'cooperative'];
@@ -706,6 +707,18 @@ export const EDIFICE_SHAPES: Record<EdificeId, (m: Manner) => Shape> = {
 export const TURBINES: [number, number, number][] = [[-0.55, 1.225, -0.35], [0.1, 1.225, -0.05], [0.65, 1.225, -0.45]];
 
 export const HOME_SHAPES: Record<ModernHome, (m: Manner) => Shape> = {
+  // Le siècle des Lumières : trois étages de hautes fenêtres, une porte cochère, un lanternon à l'huile.
+  facade: (m) => {
+    const s = S();
+    s.box(0, 0, 0, 1.0, 0.24, 0.84, m.base[0], m.base[1]);
+    block(s, 0, 0.24, 0, 0.98, 0.5, 0.82, m.wall, 2, m.base);
+    m.roof(s, 0, 0.74, 0, 0.98, 0.82);
+    m.gate(s, 0, 0.42, 0.15, 0.2);
+    for (const x of [-0.32, 0.32]) s.box(x, 0.05, 0.425, 0.12, 0.14, 0.012, D, Mat.Plain).box(x, 0.2, 0.43, 0.17, 0.02, 0.03, O, Mat.Plain);
+    s.box(0, 0.23, 0.425, 1.02, 0.025, 0.04, O, Mat.Plain).box(0, 0.48, 0.42, 1.0, 0.018, 0.03, O, Mat.Plain).box(0, 0.72, 0.425, 1.02, 0.03, 0.05, O, Mat.Plain);
+    for (const x of [-0.49, 0.49]) s.box(x, 0.24, 0.415, 0.05, 0.5, 0.03, O, Mat.Plain);
+    return s;
+  },
   // Quatre maisons identiques, collées, une cheminée chacune : on y vit à dix, et l'usine est au bout de la rue.
   rangee: (m) => {
     const s = S();
@@ -734,6 +747,29 @@ export const HOME_SHAPES: Record<ModernHome, (m: Manner) => Shape> = {
     m.crown(s, 0, 2.1, -0.1, 0.42);
     s.box(0.2, 0, 0.22, 0.16, 0.16, 0.06, X, Mat.Curtain);
     return car(tree(tree(s, -0.5, 0.4, 0.8), 0.52, 0.3, 0.8), 0.15, 0.46, F, true);
+  },
+  // L'âge numérique : du verre du sol au ciel, un hall éclairé jour et nuit, deux vélos devant.
+  verre: (m) => {
+    const s = floor(S(), 0, 0, 1.2, 1.1, P, Mat.Slab, 0.02);
+    s.box(0, 0, 0, 0.84, 0.16, 0.74, X, Mat.Curtain).box(0, 0.16, 0, 0.9, 0.025, 0.8, H, Mat.Slab);
+    block(s, -0.08, 0.18, 0, 0.56, 1.75, 0.58, [N, Mat.Curtain], 12);
+    block(s, 0.28, 0.18, -0.06, 0.22, 1.35, 0.44, [H, Mat.Facade], 9);
+    m.crown(s, -0.08, 1.93, 0, 0.34);
+    for (const x of [-0.42, -0.34]) for (const e of [-0.03, 0.03]) rod(s, [x + e, 0.045, 0.46], [x + e, 0.045, 0.47], 0.025, D, Mat.Plain, 7);
+    return tree(tree(s, 0.44, 0.42, 0.75), -0.5, -0.36, 0.7);
+  },
+  // L'âge des étoiles : du bois, des terrasses en escalier, des arbres à chaque étage, et le toit fait le courant.
+  jardin: (m) => {
+    const s = floor(S(), 0, 0, 1.25, 1.15, G, Mat.Turf, 0.02);
+    for (let k = 0; k < 5; k++) {
+      const w = 1.0 - k * 0.13, d = 0.86 - k * 0.09, y = k * 0.3, x = (k % 2 ? 1 : -1) * 0.03 * k;
+      block(s, x, y, -0.04, w - 0.08, 0.27, d - 0.1, [B, Mat.Facade], 2, [G, Mat.Turf]);
+      s.box(x, y + 0.27, -0.04, w, 0.03, d, O, Mat.Planks).box(x, y + 0.3, -0.04 + d / 2 - 0.035, w - 0.02, 0.03, 0.06, G, Mat.Turf);
+      if (k < 4) for (const e of [-1, 1]) s.add(tree(S(), 0, 0, 0.5).move(x + e * (w / 2 - 0.06), y + 0.3, -0.04 + d / 2 - 0.07));
+    }
+    s.poly([[-0.16, 1.52, 0.14], [0.3, 1.52, 0.14], [0.3, 1.7, -0.26], [-0.16, 1.7, -0.26]], [0, 0, 0], X, Mat.Cells);
+    m.gate(s, 0, 0.35, 0.17, 0.2);
+    return tree(tree(s, -0.52, 0.46, 0.9), 0.54, 0.44, 0.7);
   },
 };
 
@@ -773,7 +809,7 @@ export const HEART_SHAPES: Record<ModernHeart, (m: Manner) => Shape> = {
 
 const known = new Map<string, Vent[]>();
 /** Une maison moderne prend la place d'une ancienne (voir FOOTPRINT dans village.ts) : on garde sa hauteur, on resserre sa façade. */
-const TIGHT: Record<ModernHome, number> = { rangee: 0.76, immeuble: 0.98, residence: 0.88 };
+const TIGHT: Record<ModernHome, number> = { facade: 0.98, rangee: 0.76, immeuble: 0.98, residence: 0.88, verre: 0.92, jardin: 0.92 };
 function squeeze(s: Shape, kind: ModernHome): Shape {
   const k = TIGHT[kind];
   for (const f of s.faces) f.v = f.v.map(([x, y, z]) => [x * k, y, z * k]);

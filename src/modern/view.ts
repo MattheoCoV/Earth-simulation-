@@ -8,12 +8,15 @@ import type { Load } from './recipes';
 import type { Calling } from './renown';
 import { regimeOf, type Regime } from './regimes';
 import { missingFor } from './research';
-import { buildingsOf, flatsOf, useOf } from './state';
+import { buildingsOf, eraSeen, flatsOf, useOf } from './state';
 import { TECHS } from './techs';
 
 /** Ce que l'affichage sait des temps modernes d'une tribu. */
 export interface ModernView {
   open: boolean;
+  /** L'âge que l'on voit à ses maisons, à ses champs et à ses habits : le sien, ou celui qu'une ville lui a apporté (0 : rien de moderne). */
+  era: number;
+  lent: number;
   /** Chaque technologie connue et à quel point elle est entrée dans la vie (0..1), et le jour où on l'a apprise. */
   known: Partial<Record<TechId, number>>;
   at: Partial<Record<TechId, number>>;
@@ -44,10 +47,13 @@ export interface ModernView {
   level: number;
   smog: number;
   slump: boolean;
-  /** Maisons refaites en rangées, en immeubles, en tours. */
+  /** Maisons refaites : en façades, en rangées, en immeubles, en tours, en tours de verre, en maisons-jardins. */
+  fronts: number;
   rows: number;
   flats: number;
   towers: number;
+  glass: number;
+  gardens: number;
   /** Part des fenêtres et des rues éclairées la nuit : au gaz, puis à l'électricité. */
   light: number;
   electric: boolean;
@@ -81,8 +87,8 @@ export interface ModernView {
 }
 
 export const NO_MODERN: ModernView = {
-  open: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, classes: 0, minors: 0, places: 0, staff: 0, trades: [],
-  level: 0, smog: 0, slump: false, rows: 0, flats: 0, towers: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, fire: 1, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, calling: '', renown: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
+  open: false, era: 0, lent: 0, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, classes: 0, minors: 0, places: 0, staff: 0, trades: [],
+  level: 0, smog: 0, slump: false, fronts: 0, rows: 0, flats: 0, towers: 0, glass: 0, gardens: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, fire: 1, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, calling: '', renown: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -93,9 +99,13 @@ function brief<K extends string>(from: Partial<Record<K, number>>): Partial<Reco
   return out;
 }
 
+/** Un village qui n'a rien inventé, mais que la ville éclaire (voir countryside.ts). Le même pour tous ceux du même âge. */
+const LENT: Record<number, ModernView> = {};
+const lentView = (era: number): ModernView => ({ ...NO_MODERN, era, lent: era, light: [0, 0.12, 0.55, 0.7, 0.8, 0.85][era - 11] ?? 0, electric: era >= 13, cars: era >= 14 ? 0.11 : 0 });
+
 export function modernView(p: People, t: Tribe, tick: number): ModernView {
   const m = t.modern;
-  if (!m.open) return NO_MODERN;
+  if (!m.open) return m.lent ? (LENT[m.lent] ??= lentView(m.lent)) : NO_MODERN;
   const mine = buildingsOf(p, t), has: ModernView['has'] = {}, count = new Array<number>(CRAFT_IDS.length + 1).fill(0);
   for (const b of mine) if (b.built >= 1) has[b.works.id] = (has[b.works.id] ?? 0) + 1;
   for (const i of p.members[t.id] ?? []) if (p.alive[i] && p.job[i] === Job.Worker) count[p.craft[i]]++;
@@ -108,6 +118,8 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
   const juice = m.load > 0 ? Math.min(1, m.power / m.load) : 0, dynamo = useOf(t, 'dynamo') * juice, gas = 0.5 * useOf(t, 'gaz') * Math.min(1, m.stock.gaz / Math.max(1, 0.5 * m.want.gaz));
   return {
     open: true,
+    era: eraSeen(t),
+    lent: m.lent,
     known: brief(m.known),
     at: { ...m.at },
     study: m.study,
@@ -130,9 +142,12 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     level: round(m.level),
     smog: round(m.smog),
     slump: m.slump >= 0 && tick - m.slump < 3 * 360 * 24,
+    fronts: flats.fronts,
     rows: flats.rows,
     flats: flats.mid,
     towers: flats.high,
+    glass: flats.glass,
+    gardens: flats.green,
     light: round(Math.max(dynamo, gas)),
     electric: dynamo > gas,
     regime: regimeOf(p, t),

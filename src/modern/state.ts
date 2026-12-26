@@ -44,6 +44,8 @@ export interface Modern {
   brake: number;
   /** Logis dans des immeubles, en personnes. */
   flats: number;
+  /** L'âge que la ville voisine a apporté à ses maisons et à ses champs (0 : rien, voir countryside.ts). */
+  lent: number;
   /** Ce que la chronique a déjà raconté ici, et quand une crise a commencé (-1 : aucune). */
   told: string[];
   slump: number;
@@ -78,7 +80,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, blocks: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, lent: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, blocks: [],
   } as Modern,
 });
 
@@ -112,18 +114,28 @@ export const knows = (t: Tribe, id: TechId) => t.modern.known[id] !== undefined;
 export const useOf = (t: Tribe, id: TechId) => t.modern.known[id] ?? 0;
 export const techCount = (t: Tribe) => Object.keys(t.modern.known).length;
 /** Les temps ont changé : plus de tournois, de fer rouge, de châteaux ni d'alchimistes (depuis les Lumières). */
+/** L'âge que l'on voit à ses maisons, à ses ponts et à ses champs : le sien, ou celui que la ville lui a apporté (0 : rien de moderne). */
+export const eraSeen = (t: Tribe) => Math.max(t.modern.open && t.age >= 11 ? t.age : 0, t.modern.lent);
 export const bygone = (t: Tribe) => t.modern.open && t.age >= 11;
-/** Ce qui a remplacé les maisons d'autrefois : des rangées d'abord, puis des immeubles, puis des tours. */
-export function flatsOf(t: Tribe): { rows: number; mid: number; high: number } {
-  const all = Math.floor(t.modern.flats + 1e-9), high = Math.floor(all * Math.min(0.4, 0.5 * useOf(t, 'beton')));
-  const mid = Math.floor((all - high) * Math.min(0.75, Math.max(useOf(t, 'ciment'), useOf(t, 'charpentes'), useOf(t, 'gaz'))));
-  return { rows: all - high - mid, mid, high };
+/**
+ * Ce qui a remplacé les maisons d'autrefois. Chaque âge a sa façon de loger les gens : les façades des Lumières, les rangées de l'usine,
+ * les immeubles du moteur, les barres de l'atome, les tours de verre, puis les maisons-jardins. La ville garde un peu de chacune.
+ */
+export function flatsOf(t: Tribe): { fronts: number; rows: number; mid: number; high: number; glass: number; green: number } {
+  const all = Math.floor(t.modern.flats + 1e-9);
+  const green = t.age < 16 ? 0 : Math.floor(all * Math.min(0.24, 0.35 * Math.max(useOf(t, 'renaturation'), useOf(t, 'etages'), 0.3)));
+  const glass = t.age < 15 ? 0 : Math.floor(all * Math.min(0.22, 0.32 * useOf(t, 'gratteciel')));
+  const high = t.age < 14 ? 0 : Math.floor((all - green - glass) * Math.min(0.4, 0.5 * useOf(t, 'beton')));
+  const left = all - green - glass - high;
+  const mid = Math.floor(left * Math.min(t.age < 13 ? 0.25 : 0.7, Math.max(useOf(t, 'ciment'), useOf(t, 'charpentes'), useOf(t, 'gaz'))));
+  const fronts = t.age < 12 ? left - mid : Math.floor((left - mid) * 0.35);
+  return { fronts, rows: left - mid - fronts, mid, high, glass, green };
 }
 /** Combien de personnes de plus y logent, par rapport à une simple maison. */
 export function flatRooms(t: Tribe): number {
   if (!t.modern.flats) return 0;
-  const { rows, mid, high } = flatsOf(t);
-  return 3 * rows + 5 * mid + 12 * high;
+  const { fronts, rows, mid, high, glass, green } = flatsOf(t);
+  return 2 * fronts + 3 * rows + 5 * mid + 12 * high + 14 * glass + 10 * green;
 }
 /** Ce qui a fini ici pour de bon (voir farewell.ts) : le servage, les guildes, le fer rouge… */
 export const over = (t: Tribe, what: string) => t.modern.open && t.modern.told.includes(`fin-${what}`);

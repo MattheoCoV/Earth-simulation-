@@ -380,19 +380,26 @@ export const TOWN: Record<TownKind, (t: Tradition) => Shape> = { etage: (t) => E
 /** Une tour de temps en temps le long du mur (`k` : rang du pan, de la porte vers le fond, deux par deux). */
 export const isTower = (k: number) => k % 12 === 4 || k % 12 === 5;
 
+/** Les logements refaits depuis les Lumières (voir flatsOf dans modern/state.ts). */
+type Stock = Record<'fronts' | 'rows' | 'flats' | 'towers' | 'glass' | 'gardens', number>;
+/** La part des maisons d'un village refaites à l'âge de sa ville. */
+const RURAL = [0.2, 0.45, 0.62, 0.76, 0.84, 0.88];
 /** Quelle maison est-ce ? On refait d'abord celles du centre, et jamais une maison ne redevient ce qu'elle était. */
-export function homeKind(t: { id: number; village: boolean; better: { solid: number; storeys: number; mansions: number }; modern?: { rows: number; flats: number; towers: number } }, n: number): 'village' | 'cite' | 'etage' | 'hotel' | 'camp' | ModernHome {
+export function homeKind(t: { id: number; village: boolean; better: { solid: number; storeys: number; mansions: number }; modern?: Stock & { lent: number } }, n: number): 'village' | 'cite' | 'etage' | 'hotel' | 'camp' | 'cottage' | 'pavillon' | ModernHome {
   if (!t.village) return 'camp';
   const b = t.better, m = t.modern, key = n - Math.floor(hash(t.id * 17 + n, 71) * Math.min(n, 9));
-  const all = m ? m.rows + m.flats + m.towers : 0;
+  const all = m ? m.fronts + m.rows + m.flats + m.towers + m.glass + m.gardens : 0;
   if (m && all) {
     // La vieille ville reste au milieu : on refait autour. Une rangée devient un immeuble, un immeuble devient une tour, et jamais l'inverse.
     const old = 9 + (t.id % 5), k = key - old;
     if (k >= 0 && k < all) {
-      const r = hash(t.id * 31 + n, 97) * all;
-      return r < m.towers ? 'residence' : r < m.towers + m.flats ? 'immeuble' : 'rangee';
+      let r = hash(t.id * 31 + n, 97) * all;
+      for (const [kind, many] of [['jardin', m.gardens], ['verre', m.glass], ['residence', m.towers], ['immeuble', m.flats], ['rangee', m.rows]] as const) if ((r -= many) < 0) return kind;
+      return 'facade';
     }
   }
+  // Au village, pas d'immeubles : des maisons basses avec un potager, puis des pavillons et leur allée.
+  if (m && m.lent >= 11 && hash(t.id * 31 + n, 99) < RURAL[Math.min(m.lent, 16) - 11]) return hash(t.id * 13 + n, 98) < 0.3 * (m.lent - 13) ? 'pavillon' : 'cottage';
   if (n % 5 === t.id % 5 && Math.floor(n / 5) < b.mansions) return 'hotel';
   return key < b.storeys ? 'etage' : key < b.solid ? 'cite' : 'village';
 }

@@ -27,6 +27,8 @@ import { flu, monthlyCity, monthlyWorld } from './today';
 import { fallout } from './warfare';
 import { wrong } from '../society/laws';
 import { applyRights, hiresMinors, roadToll } from './rights';
+import { borrowed, reach } from './countryside';
+import { renew } from './renewal';
 import { widen } from './worldwide';
 import { startYards, wideOf } from './yards';
 
@@ -59,7 +61,9 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     }
     if (m.open) (smoke += m.smog * t.population), (taken += m.fx.puits);
     if (m.ill >= 0 && (day + t.id * 7) % 30 === 0) flu(p, t, rng, chronicle, tick);
-    if ((day + t.id * 7) % 30 || (!m.open && t.age < FIRST_ERA - 1)) continue;
+    if ((day + t.id * 7) % 30) continue;
+    reach(p, t, world.width, rng, chronicle, tick);
+    if (!m.open && t.age < FIRST_ERA - 1) continue;
     if (!isVillage(t) || t.population < 45) {
       if (m.open) wane(p, t);
       continue;
@@ -78,6 +82,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     if (!m.open) continue;
     govern(p, t, pulls, regimeOf(p, t), heat, rng, chronicle, tick);
     startYards(p, world, t, pulls, rng, tick);
+    renew(p, t, rng, chronicle, tick);
     employ(p, t, tick);
     callingOf(p, t, buildingsOf(p, t), chronicle, tick);
     sayCalling(p, t, chronicle, tick);
@@ -103,6 +108,7 @@ export const warmth = (p: { carbon: number }) => 1.6 * Math.log2(1 + p.carbon);
 export function effects(p: People, t: Tribe, tick: number): void {
   const m = t.modern, fx = m.fx, n = Math.max(1, t.population);
   for (const k of FX_IDS) fx[k] = 0;
+  if (!bygone(t)) borrowed(t);
   if (!m.open) return;
   for (const id of TECH_IDS) {
     const u = m.known[id], g = TECHS[id].gives;
@@ -204,13 +210,16 @@ function pullDownWalls(p: People, t: Tribe, chronicle: Chronicle, tick: number):
   if (t.wall <= 0) t.bastions = false;
 }
 
+/** La part de la ville que chaque âge refait à son goût, au moins : des Lumières aux étoiles. Le reste est la vieille ville, et l'on y tient. */
+const REBUILT = [0.18, 0.36, 0.52, 0.66, 0.76, 0.84];
+
 /** Des immeubles à la place des maisons : la ville pousse en hauteur quand on sait faire et que l'on a de quoi. */
-function rehouse(t: Tribe): void {
+export function rehouse(t: Tribe): void {
   const m = t.modern, town = Math.max(0, Math.floor(t.homes));
-  const goal = town * Math.min(0.85, 0.9 * m.fx.logis + (useOf(t, 'manufacture') > 0.5 ? 0.12 : 0));
+  const goal = town * Math.max(REBUILT[Math.min(t.age, 16) - 11] ?? 0, Math.min(0.85, 0.9 * m.fx.logis + (useOf(t, 'manufacture') > 0.5 ? 0.12 : 0)));
   m.flats = Math.min(m.flats, town);
   if (m.flats >= goal || t.stone < 6) return;
-  const many = Math.min(goal - m.flats, 0.3 + 0.004 * town * (1 + m.fx.batir));
+  const many = Math.min(goal - m.flats, 0.4 + 0.006 * town * (1 + m.fx.batir));
   t.stone -= 3 * many;
   if (useOf(t, 'ciment') > 0.3) m.stock.ciment = Math.max(0, m.stock.ciment - 4 * many);
   m.flats += many;

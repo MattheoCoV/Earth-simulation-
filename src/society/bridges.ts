@@ -1,4 +1,5 @@
 import { type People, type Tribe, dist } from '../agents/people';
+import { eraSeen } from '../modern/state';
 import type { Rng } from '../core/rng';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
@@ -191,6 +192,8 @@ export interface BridgeView extends Crossing {
   stone: boolean;
   built: number;
   cut: boolean;
+  /** L'âge de la plus avancée des deux rives : du fer depuis l'usine, du béton depuis l'atome (0 : comme autrefois). */
+  era: number;
 }
 
-export const bridgeViews = (p: People): BridgeView[] => p.bridges.map((b) => ({ ...b, cut: b.cut >= 0 }));
+export const bridgeViews = (p: People): BridgeView[] => p.bridges.map((b) => ({ ...b, cut: b.cut >= 0, era: Math.max(eraSeen(p.tribes[b.a]), eraSeen(p.tribes[b.b])) }));

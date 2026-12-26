@@ -12,7 +12,9 @@ import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
 import { HEARTHS, type Kind } from '../render/buildings';
 import { isModern } from '../render/modern-shapes';
+import { FLUES, asphalt, groundOf, lookNow, millSeed, spotSeed, tiledLand } from '../render/ages';
 import { homeKind } from '../render/town-shapes';
+import { isLater } from '../modern/later';
 import { tribePalette } from '../render/materials';
 import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
@@ -309,20 +311,22 @@ export class Camp3D {
       // Un chantier monte peu à peu ; une ruine est plus basse et plus sombre.
       s.set(size, size * (m.ruin ? 0.8 : 1) * Math.max(0.05, m.built), size);
       M.compose(p, q, s);
-      this.buildings.add(m.culture.tradition, m.form, M, tribePalette({ culture: m.culture, color: o.tribes[m.tribe].color }, world.biome[tileIndex(world, m.x, m.y)] as Biome, !!m.works), m.culture.motif, m.ruin ? 0.72 : 1, m.works && m.works.run > 0.04 ? (o.tribes[m.tribe]?.modern.light ?? 0) : 0);
+      // Le courant arrive partout où l'on vit encore, jusque dans les vieilles pierres.
+      const own = o.tribes[m.tribe], lit = m.ruin || m.built < 1 || (m.works && m.works.run <= 0.04) ? 0 : own.modern.light;
+      this.buildings.add(m.culture.tradition, m.form, M, tribePalette({ culture: m.culture, color: own.color }, world.biome[tileIndex(world, m.x, m.y)] as Biome, !!m.works || (!m.ruin && tiledLand(own))), m.culture.motif, m.ruin ? 0.72 : 1, lit);
       if (m.kind === 'repaire' && !m.ruin && o.zoom >= 40) flameAt(x + (m.form === 'grotte' ? -0.3 * size : 0), y + (m.form === 'grotte' ? 0.52 * size : 0), 0.022, 700 + m.tribe, 0.05 * size, 3);
-      if (m.kind === 'phare' && m.built >= 1 && !m.ruin && o.zoom >= 40) flameAt(x, y, 0.03, 900 + m.tribe, 1.42 * size, 3);
+      if (m.kind === 'phare' && !isLater(m.form) && m.built >= 1 && !m.ruin && o.zoom >= 40) flameAt(x, y, 0.03, 900 + m.tribe, 1.42 * size, 3);
     }
     // Les hameaux et les fermes, loin de leur village.
     const cluster = (t: TribeView, h: { x: number; y: number }, houses: HamletHome[]) => {
-      const x = wrap(h.x), y = h.y, colors = tribePalette(t, world.biome[tileIndex(world, h.x, h.y)] as Biome);
+      const x = wrap(h.x), y = h.y, colors = tribePalette(t, world.biome[tileIndex(world, h.x, h.y)] as Biome, tiledLand(t));
       for (const b of houses) {
         const bx = x + b.x, by = y + b.y, half = b.size * 0.4;
         p.set(bx, Math.max(0.003, Math.min(heights.at(bx, by), heights.at(bx - half, by - half), heights.at(bx + half, by - half), heights.at(bx - half, by + half), heights.at(bx + half, by + half))), by);
         q.setFromAxisAngle(up, b.rot);
         s.set(b.size, b.size, b.size);
         M.compose(p, q, s);
-        this.buildings.add(t.culture.tradition, b.kind, M, colors, t.culture.motif, 1);
+        this.buildings.add(t.culture.tradition, lookNow(t, b.kind, spotSeed(h.x + b.x, h.y + b.y)), M, colors, t.culture.motif, 1, t.modern.light);
       }
     };
     const seen = (h: { x: number; y: number }) => near && Math.hypot(wrap(h.x) - cx, h.y - cy) <= Math.max(4, o.dist * 5);
@@ -360,8 +364,8 @@ export class Camp3D {
       if (!near || d > Math.max(4, o.dist * 5)) continue;
       const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
       const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
-      this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)}`, () => drape(heights, x, y, ground, ground, true, [124, 106, 76], true));
-      if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)},${t.modern.cars > 0.2 ? 'a' : Math.round(t.better.paved * 6)}`, () => drapeLanes(heights, x, y, plan.lanes, streetColor(STREET, t.modern.cars > 0.2 ? 2 : Math.round(t.better.paved * 6) / 6)));
+      this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)},${groundOf(t)[0]}`, () => drape(heights, x, y, ground, ground, true, groundOf(t), true));
+      if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)},${asphalt(t) ? 'a' : Math.round(t.better.paved * 6)}`, () => drapeLanes(heights, x, y, plan.lanes, streetColor(STREET, asphalt(t) ? 2 : Math.round(t.better.paved * 6) / 6)));
       farmland(t);
       // Plantes nées des graines jetées autour du camp.
       if (o.zoom >= 60 && t.volunteer > 0.03)
@@ -372,7 +376,7 @@ export class Camp3D {
       const R = 0.024;
       place(this.pit, x, y, R, R, R, t.id);
       const { tradition, motif } = t.culture;
-      const land = world.biome[tileIndex(world, t.campX, t.campY)] as Biome, colors = tribePalette(t, land), tiles = t.tiles > 0 ? tribePalette(t, land, true) : colors, tiled = t.tiles > 0 || t.modern.open ? tribePalette(t, land, true) : colors;
+      const land = world.biome[tileIndex(world, t.campX, t.campY)] as Biome, colors = tribePalette(t, land), tiles = t.tiles > 0 ? tribePalette(t, land, true) : colors, tiled = t.tiles > 0 || t.modern.open || tiledLand(t) ? tribePalette(t, land, true) : colors;
       const build = (kind: Kind, bx: number, by: number, size: number, rot: number, tall = 1, light = 1, look = colors, lit = 0) => {
         // Une maison posée sur une pente s'enfonce un peu, pour qu'aucun coin ne flotte. L'eau d'un fossé, elle, doit rester au-dessus de l'herbe.
         const half = size * 0.4;
@@ -390,7 +394,7 @@ export class Camp3D {
       plan.homes.forEach((h, n) => {
         // Pas deux maisons tout à fait pareilles : un peu plus haute ou plus claire.
         const v = hash(t.id * 13 + n, 1), v2 = hash(t.id * 13 + n, 2);
-        build(homeKind(t, n), x + h.x, y + h.y, size * h.size, h.rot, 0.94 + 0.16 * v2, (0.88 + 0.22 * v) * (alight.includes(h) ? 0.4 : 1), hasTiles(t, n) || isModern(homeKind(t, n)) ? tiled : colors, t.modern.light);
+        build(homeKind(t, n), x + h.x, y + h.y, size * h.size, h.rot, 0.94 + 0.16 * v2, (0.88 + 0.22 * v) * (alight.includes(h) ? 0.4 : 1), hasTiles(t, n) || tiledLand(t) || isModern(homeKind(t, n)) ? tiled : colors, t.modern.light);
       });
       // La ville brûle : des flammes sur les toits, un panache que le vent couche, le sol qui rougeoie.
       if (blaze > 0) {
@@ -408,16 +412,17 @@ export class Camp3D {
       }
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
       fieldPlan(t, o.tribes, waters, o.monuments).outskirts.forEach((h, n) => {
-        const v = hash(t.id * 13 + n, 4), big = (h.kind === 'moulin' ? MILL_SIZE : size) * h.size, fire = HEARTHS[h.kind];
-        build(h.kind === 'moulin' && t.better.hammers ? 'marteaux' : h.kind, x + h.x, y + h.y, big, h.rot, (h.kind === 'moulin' ? 1 : 0.96 + 0.1 * v) * (h.built ?? 1), 0.88 + 0.2 * v);
-        if (!fire || o.zoom < 30 || (h.built ?? 1) < 1) return;
+        const v = hash(t.id * 13 + n, 4), big = (h.kind === 'moulin' ? MILL_SIZE : size) * h.size, mill = h.kind === 'moulin';
+        const kind = lookNow(t, mill && t.better.hammers ? 'marteaux' : h.kind, mill ? millSeed(t) : spotSeed(h.x, h.y)), fire = HEARTHS[kind], flue = FLUES[kind];
+        build(kind, x + h.x, y + h.y, big, h.rot, (mill ? 1 : 0.96 + 0.1 * v) * (h.built ?? 1), 0.88 + 0.2 * v, tiledLand(t) ? tiled : colors, t.modern.light);
+        if (!(fire || flue) || o.zoom < 30 || (h.built ?? 1) < 1) return;
         // Le feu de l'atelier, et sa fumée : la raison pour laquelle il est à l'écart.
-        const [fx, fy, fz, fs] = fire, c = Math.cos(h.rot), sn = Math.sin(h.rot);
+        const [fx, fy, fz] = (fire ?? flue)!, c = Math.cos(h.rot), sn = Math.sin(h.rot);
         const hx = x + h.x + (fx * c + fz * sn) * big, hy = y + h.y + (fz * c - fx * sn) * big;
-        flameAt(hx, hy, fs * big, t.id * 5.3 + n, fy * big, 2);
+        if (fire) flameAt(hx, hy, fire[3] * big, t.id * 5.3 + n, fy * big, 2);
         for (let j = 0; j < 5; j++) {
           const age = (time / 5200 + j / 5 + v) % 1;
-          puff(hx + age * 0.05, heights.at(hx, hy) + big * (1 + age * 1.6), hy, 0.02 + 0.05 * age, 0.34 * (1 - age) * Math.min(1, age * 6), 0.75);
+          puff(hx + age * 0.05, heights.at(hx, hy) + big * ((flue ? fy : 1) + age * 1.6), hy, 0.02 + 0.05 * age, 0.34 * (1 - age) * Math.min(1, age * 6), 0.75);
         }
       });
       // (Une ville moderne ne laisse plus sa viande ni son grain dehors, à côté du feu.)
@@ -438,7 +443,7 @@ export class Camp3D {
       }
       for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) build('statue', x + bx, y + by, 0.045, -0.3);
       for (const w of wallParts(t, plan)) build(w.kind, x + w.x, y + w.y, w.size, w.rot);
-      if (t.well) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
+      if (t.well && outside) place(this.well, x + WELL[0], y + WELL[1], 0.034, 0.034, 0.034, 0.6);
       if (t.granary >= 0.7) build(granaryLook(t)[0], x + GRANARY[0], y + GRANARY[1], granaryLook(t)[2], -0.5, 1, 1, outside ? colors : tiles);
       else if (t.granary > 0.02) place(this.frameWork, x + GRANARY[0], y + GRANARY[1], 0.1, 0.1, 0.1, -0.5);
       if (t.polity.laws.length) place(this.stele, x + STELE[0], y + STELE[1], STELE_HEIGHT, STELE_HEIGHT, STELE_HEIGHT, -0.35);

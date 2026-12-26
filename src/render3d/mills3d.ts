@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { beastTurns, hasWheel } from '../render/ages';
 import type { PeopleView, TribeView } from '../agents/people';
 import { sizeOfMonument } from '../render/civic';
 import { BEAST_MILL, BEAST_RING, BEAST_SIZE, MILL_SIZE, SAILS, WHEEL, YARD_TURN, beastTurn, hasSails, sailTurn, wheelSpot, wheelTurn } from '../render/mills';
@@ -95,14 +96,14 @@ export class Mills3D {
         const x = t.campX - Math.round((t.campX - cx) / this.width) * this.width, y = t.campY, reach = Math.max(4, dist * 2.5);
         if (!t.population || Math.abs(x - cx) > reach || Math.abs(y - cy) > reach) continue;
         const { mill } = t;
-        if (mill.built >= 0.7) {
+        if (mill.built >= 0.7 && hasWheel(t)) {
           const [wx, wy] = wheelSpot(mill.rot, MILL_SIZE), hx = x + mill.x, hy = y + mill.y;
           this.q.setFromAxisAngle(this.up, mill.rot).multiply(this.spin.setFromAxisAngle(this.axle, wheelTurn(t, time)));
           // À la hauteur de la maison, pas du lit de la rivière.
           this.p.set(hx + wx, Math.max(0.003, this.heights.at(hx, hy)) + WHEEL.y * MILL_SIZE, hy + wy);
           this.wheel.add(this.m.compose(this.p, this.q, this.s.setScalar(MILL_SIZE)));
         }
-        if (mill.beast) {
+        if (beastTurns(t)) {
           const mx = x + BEAST_MILL[0], my = y + BEAST_MILL[1], a = beastTurn(t, time), h = this.heights.at(mx, my), L = BEAST_SIZE;
           this.stone.add(this.m.compose(this.p.set(mx, h, my), this.q.identity(), this.s.setScalar(L)));
           this.q.setFromAxisAngle(this.up, -a);

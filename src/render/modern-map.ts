@@ -318,6 +318,8 @@ export function drawPlane(ctx: CanvasRenderingContext2D, s: Map2D, f: Flight, hu
   body(x, y - up, hull, wings);
 }
 
+/** Combien de fenêtres on voit de loin, au plus. */
+const FLOORS_LIT: Partial<Record<string, number>> = { jardin: 5, verre: 8, residence: 6, immeuble: 5, facade: 3, rangee: 3 };
 /** La lumière que les villes modernes jettent dans la nuit. À dessiner après l'obscurité. */
 export function drawCityLights(ctx: CanvasRenderingContext2D, s: Map2D, dark: (x: number, y: number) => number): void {
   const { cam, v, worldW: W } = s, z = cam.zoom;
@@ -341,7 +343,7 @@ export function drawCityLights(ctx: CanvasRenderingContext2D, s: Map2D, dark: (x
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     };
     plan.homes.forEach((h, n) => {
-      const kind = homeKind(t, n), tall = kind === 'residence' ? 6 : kind === 'immeuble' ? 5 : kind === 'rangee' ? 3 : 1;
+      const kind = homeKind(t, n), tall = FLOORS_LIT[kind] ?? 1;
       for (let k = 0; k < tall; k++) {
         if (hash(t.id * 977 + n * 11 + k, 61) > light * 0.72) continue;
         const wide = kind === 'rangee' ? 0.034 : 0.022;

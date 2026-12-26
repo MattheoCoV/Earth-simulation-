@@ -1,5 +1,6 @@
 import { EDIFICES } from '../modern/edifices';
 import type { EdificeId } from '../modern/ids';
+import { LATER, isLater, type LaterForm } from '../modern/later';
 import type { Works } from '../modern/state';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
@@ -186,9 +187,9 @@ const FORMS = {
   cendres: ['le bûcher des morts', 'Le vent a mis des années à emporter la cendre.', 'terrasse'],
   arene: ['le cercle de lutte', 'On s’assoit tout autour, sur la terre levée, et personne n’est mal placé.', 'ronde'],
 } satisfies Record<string, Look>;
-/** (Les bâtiments d'après la Renaissance ont leur propre tableau : voir modern/edifices.ts.) */
+/** (Les bâtiments d'après la Renaissance ont leur propre tableau, modern/edifices.ts ; et ce que deviennent ceux-ci, le leur : modern/later.ts.) */
 export type OldForm = keyof typeof FORMS;
-export type MonumentForm = OldForm | EdificeId;
+export type MonumentForm = OldForm | LaterForm | EdificeId;
 /** Les formes de château (voir castles.ts) et celles des autres monuments. */
 export const CASTLE_FORMS: MonumentForm[] = ['motte', 'ribat', 'tourguet', 'donjon', 'briques', 'courtines', 'kochk', 'tenshu', 'casbah', 'coupoles', 'nidaigle'];
 export const SUBURB_FORMS: MonumentForm[] = ['halle', 'souk', 'bazar', 'marchetoit', 'hoteldieu', 'bimaristan', 'maisonsoins', 'caseplantes', 'etuves', 'hammam', 'sauna', 'bassins', 'collegecour', 'madrasa', 'sankore', 'grandesalle', 'auberge', 'caravanserail', 'reposoir', 'colombier', 'tourpigeons', 'voliere', 'maisonguilde', 'loggia', 'confrerie', 'assemblee', 'horloge', 'horlogeeau', 'tourciel', 'imprimerie', 'planches', 'maladrerie', 'enclos', 'banque', 'comptoir', 'touralchimie', 'fourneaux', 'taverne', 'paillote', 'saurisserie', 'claies', 'palazzo', 'riad', 'kiosques', 'theatrebois', 'theatrecour', 'scenetoit', 'observatoire', 'grandarc', 'terrasseciel'];
@@ -229,7 +230,7 @@ export function formFor(kind: Grand, country: Country, culture: Culture, id: num
   const ways = BUILDS[kind][country];
   return ways[Math.floor(hash((culture.from >= 0 ? culture.from : id) * 23 + 11, kind.length) * ways.length)];
 }
-export const lookOf = (f: MonumentForm): Look => (FORMS[f as OldForm] as Look | undefined) ?? [EDIFICES[f as EdificeId].names[0], ''];
+export const lookOf = (f: MonumentForm): Look => (FORMS[f as OldForm] as Look | undefined) ?? (isLater(f) ? [LATER[f].name, LATER[f].said] : undefined) ?? [EDIFICES[f as EdificeId].names[0], ''];
 /** Les couleurs et les matériaux que prend cette forme. */
 export const dressOf = (f: MonumentForm, c: Culture): Culture => ({ ...c, tradition: lookOf(f)[2] ?? c.tradition, pigment: PAINT[f] ?? c.pigment });
 /** Une brique est rouge partout, des tuiles vernies sont bleues ou noires : ici, la couleur vient de la matière. */

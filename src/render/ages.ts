@@ -1,0 +1,77 @@
+import type { TribeView } from '../agents/people';
+import { hash } from '../core/hash';
+import type { TechId } from '../modern/ids';
+import type { Kind } from './buildings';
+import type { LaterTrade } from './later-shapes';
+
+/**
+ * Les fermes, les ateliers et les maisons isolées suivent leur âge.
+ *
+ * Personne ne les compte ni ne les commande : chacun refait sa maison quand le voisin a refait la sienne. Ici, on choisit seulement l'allure
+ * d'un bâtiment que d'autres règles ont placé (voir fields.ts et hamlets.ts). Une fois changé, il ne redevient jamais ce qu'il était.
+ */
+type Step = [era: number, tech: TechId, look: LaterTrade];
+const TODAY: Partial<Record<Kind, Step[]>> = {
+  ferme: [[12, 'moissonneuse', 'fermebrique'], [13, 'tracteur', 'fermetole']],
+  chasse: [[11, 'manufacture', 'cottage'], [14, 'automobile', 'pavillon']],
+  forge: [[12, 'machinesoutils', 'mecanique'], [13, 'automobile', 'garage']],
+  armurerie: [[12, 'acier', 'mecanique'], [14, 'beton', 'ateliertole']],
+  potier: [[11, 'coke', 'faiencerie'], [14, 'plastique', 'ateliertole']],
+  tannerie: [[12, 'chimie', 'megisserie'], [14, 'beton', 'ateliertole']],
+  tissage: [[12, 'filature', 'confection'], [14, 'conteneurs', 'ateliertole']],
+  brasserie: [[12, 'vapeur', 'brasseriecuivre']],
+  fonderie: [[11, 'coke', 'fonderiebrique'], [14, 'beton', 'ateliertole']],
+  moulin: [[12, 'usine', 'turbine']],
+  marteaux: [[12, 'usine', 'turbine']],
+};
+
+/** Combien ont déjà changé (0..1) : quelques-uns dès que l'on sait faire, presque tous une génération plus tard. */
+const moved = (t: TribeView, era: number, tech: TechId) => {
+  // Un village à qui l'on a tout apporté n'a pas appris la technique : il a acheté la machine.
+  const { era: now } = t.modern, use = t.modern.known[tech] ?? (t.modern.open && t.ageRank >= now ? undefined : 0.5);
+  return use === undefined || now < era ? 0 : 0.15 + 0.85 * use + 0.35 * (now - era);
+};
+
+/** Quelle allure a ce bâtiment aujourd'hui ? `seed` : toujours le même pour le même bâtiment. */
+export function lookNow(t: TribeView, kind: Kind, seed: number): Kind {
+  const steps = t.modern.era ? TODAY[kind] : undefined;
+  if (!steps) return kind;
+  const turn = hash(seed, 71);
+  for (let k = steps.length - 1; k >= 0; k--) if (turn < moved(t, steps[k][0], steps[k][1])) return steps[k][2];
+  return kind;
+}
+
+/** Le moulin a-t-il encore sa roue ? Depuis la turbine, l'eau passe par-dessous. */
+export const hasWheel = (t: TribeView) => lookNow(t, 'moulin', millSeed(t)) === 'moulin';
+export const millSeed = (t: { id: number }) => t.id * 131 + 7;
+
+/** Où sort la fumée des ateliers refaits : [x, hauteur, z]. */
+export const FLUES: Partial<Record<Kind, [number, number, number]>> = { mecanique: [0.5, 0.97, -0.34], megisserie: [0.48, 0.87, -0.36], brasseriecuivre: [-0.58, 0.97, -0.44], fonderiebrique: [-0.58, 1.07, -0.4], faiencerie: [0.26, 0.96, -0.2] };
+
+/** La terre battue du bourg, qui se couvre de pavés, puis d'enrobé et de pelouses. */
+export const groundOf = (t: TribeView): [number, number, number] => {
+  if (t.modern.era < 11) return [124, 106, 76];
+  const at = t.modern.open ? GROUNDS[Math.min(GROUNDS.length - 1, t.modern.era - 11)] : GREEN;
+  return [at[0], at[1], at[2]];
+};
+const GROUNDS = [[126, 114, 88], [122, 114, 98], [118, 115, 102], [112, 116, 94], [100, 118, 84], [90, 120, 74]];
+/** Au village, on a gardé de l'herbe entre les maisons. */
+const GREEN = [112, 118, 72];
+
+/** La couleur d'une route entre deux villes : de la terre, du gravier, puis du goudron quand on y roule en voiture. */
+export function roadLook(a: TribeView, b: TribeView): 'terre' | 'gravier' | 'goudron' {
+  // Une grande ville fait la route jusque chez son petit voisin, mais elle commence par là où quelqu'un l'attend en voiture.
+  const both = (f: (t: TribeView) => number) => (f(a) + f(b)) / 2;
+  if (both((t) => t.modern.cars) > 0.3) return 'goudron';
+  return both((t) => t.modern.known.diligences ?? (t.modern.era >= 12 ? 0.6 : 0)) > 0.3 ? 'gravier' : 'terre';
+}
+export const ROAD_COLORS = { terre: [176, 146, 106], gravier: [158, 149, 130], goudron: [84, 84, 88] } as const;
+
+/** Toujours le même tirage pour le même endroit. */
+export const spotSeed = (x: number, y: number) => Math.round(x * 1000) * 31 + Math.round(y * 1000);
+/** Les tuiles et l'ardoise ont gagné la campagne : plus de chaume depuis les Lumières. */
+export const tiledLand = (t: TribeView) => t.modern.era >= 11;
+/** L'âne qui tournait autour de sa meule est au pré depuis que l'on a des machines. */
+export const beastTurns = (t: TribeView) => t.mill.beast && t.modern.era < 12;
+/** Du goudron dans les rues. */
+export const asphalt = (t: TribeView) => t.modern.cars > 0.2 || t.modern.era >= 14;

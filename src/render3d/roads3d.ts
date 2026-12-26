@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
+import { roadLook } from '../render/ages';
 import { roadWidths } from '../render/politics';
 import { roadPath } from '../world/roads';
 import type { Waterways } from '../world/waterways';
 import type { Heights } from './heights';
 
+const ground = (color: number) => new THREE.MeshLambertMaterial({ color, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+
 /** Les chemins entre villages, posés sur le relief. Une forme n'est refaite que si le chemin change nettement. */
 export class Roads3D {
   readonly group = new THREE.Group();
-  private readonly mat = new THREE.MeshLambertMaterial({ color: 0xa8875c, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  /** De la terre, du gravier, du goudron (voir roadLook). */
+  private readonly mats = { terre: ground(0xa8875c), gravier: ground(0x8c8470), goudron: ground(0x55565b) };
   private key = '';
 
   constructor(
@@ -23,7 +27,7 @@ export class Roads3D {
     let key = '';
     // La route change quand le village grandit nettement.
     const size = (t: TribeView) => `${t.reach.toFixed(2)}/${Math.round(Math.sqrt(t.population) / 2)}`;
-    for (const t of tribes) if (t.population) for (const [id, s] of t.realm.roads) if (tribes[id]?.population) key += `${t.id}-${id}-${Math.round(s * 12)}-${t.campX}-${t.campY}-${tribes[id].campX}-${tribes[id].campY}-${size(t)}-${size(tribes[id])};`;
+    for (const t of tribes) if (t.population) for (const [id, s] of t.realm.roads) if (tribes[id]?.population) key += `${t.id}-${id}-${Math.round(s * 12)}-${t.campX}-${t.campY}-${tribes[id].campX}-${tribes[id].campY}-${size(t)}-${size(tribes[id])}-${roadLook(t, tribes[id])};`;
     if (key !== this.key) {
       this.key = key;
       this.clear();
@@ -33,7 +37,7 @@ export class Roads3D {
         for (const [id, s] of t.realm.roads) {
           if (!tribes[id]?.population) continue;
           const path = roadPath(t, tribes[id], W, this.water);
-          this.group.add(new THREE.Mesh(this.ribbon(path, roadWidths(t, tribes[id], s, path.length)), this.mat));
+          this.group.add(new THREE.Mesh(this.ribbon(path, roadWidths(t, tribes[id], s, path.length)), this.mats[roadLook(t, tribes[id])]));
           if (s > 0.3) changed.push(...path);
         }
       }
@@ -72,6 +76,6 @@ export class Roads3D {
 
   dispose(): void {
     this.clear();
-    this.mat.dispose();
+    for (const m of Object.values(this.mats)) m.dispose();
   }
 }

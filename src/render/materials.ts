@@ -27,13 +27,15 @@ export enum Mat {
   Facade,
   Curtain,
   Cells,
+  /** Des tuiles ou des ardoises, rang sur rang : ce que devient le chaume dès qu'une ville en a les moyens. */
+  Tiles,
   /** Motifs peints : le canal alpha dit où va le pigment. */
   Motif0,
   Motif1,
   Motif2,
   Motif3,
 }
-export const MAT_COUNT = 22;
+export const MAT_COUNT = 23;
 /** Les fenêtres d'une façade, pour un carreau de texture : travées et étages. */
 export const BAYS = 4, FLOORS = 3;
 /** Côté d'une texture, en pixels ; elles se répètent sans raccord visible. */
@@ -111,8 +113,8 @@ function palette(culture: Culture, color: RGB, biome: Biome, tiled: boolean): Pa
   if (far < 110) trim = mix(trim, [40, 30, 26], 0.5);
   const out: Palette = [];
   out[Tint.Wall] = wall;
-  // La terre cuite garde la couleur du pays : rouge, plus ou moins brune.
-  out[Tint.Roof] = tiled ? mix([184, 84, 52], land.wall, 0.16) : roof;
+  // La terre cuite garde la couleur du pays : rouge, plus ou moins brune. Au pays des tertres, on fend de l'ardoise.
+  out[Tint.Roof] = !tiled ? roof : culture.tradition === 'tertre' ? mix([98, 104, 110], land.stone, 0.3) : mix([166, 82, 56], land.wall, 0.16);
   out[Tint.Wood] = land.wood;
   out[Tint.Stone] = land.stone;
   out[Tint.Trim] = trim;
@@ -128,12 +130,19 @@ export const FIXED: [Tint, RGB][] = [
   [Tint.White, [236, 234, 226]], [Tint.Red, [184, 58, 44]], [Tint.Yellow, [226, 176, 62]], [Tint.Asphalt, [74, 72, 72]],
 ];
 
+/** Les palettes des toits de tuiles : avec elles, la paille d'une forme devient de la tuile (voir building dans buildings.ts). */
+const TILED = new WeakSet<Palette>();
+export const isTiled = (p: Palette) => TILED.has(p);
+
 const palettes = new Map<string, Palette>();
 /** Les couleurs des bâtiments d'une tribu, gardées d'une image à l'autre ; `tiled` : ceux qui ont un toit de tuiles. */
 export function tribePalette(t: { culture: Culture; color: RGB }, biome: Biome, tiled = false): Palette {
   const key = `${tiled ? 'tuiles/' : ''}${t.color.join()}/${t.culture.tradition}/${t.culture.pigment}/${biome}`;
   let c = palettes.get(key);
-  if (!c) palettes.set(key, (c = palette(t.culture, t.color, biome, tiled)));
+  if (!c) {
+    palettes.set(key, (c = palette(t.culture, t.color, biome, tiled)));
+    if (tiled) TILED.add(c);
+  }
   return c;
 }
 
@@ -265,6 +274,12 @@ function texel(m: Mat, u: number, v: number): [number, number, number, number] {
       const x = fract(u * 6), y = fract(v * 4);
       l = 0.86 + 0.24 * fract(u + v);
       if (Math.min(x, y) < 0.09) l = 1.7;
+      break;
+    }
+    case Mat.Tiles: {
+      // Des rangs qui se chevauchent : chaque tuile est bombée, claire en haut, dans l'ombre de celle d'au-dessus.
+      const rows = 9, y = v * rows, row = Math.floor(y), x = u * 12 + (row % 2) * 0.5, f = fract(y), g = fract(x);
+      l = 1.04 + (hash((Math.floor(x) % 12) + row * 17, 181) - 0.5) * 0.24 + (cloud(u, v, 182) - 0.5) * 0.12 + 0.1 * Math.sin(g * Math.PI) - 0.34 * smooth(0.78, 1, f) - 0.18 * smooth(0.14, 0, Math.min(g, 1 - g));
       break;
     }
     case Mat.Turf: {
