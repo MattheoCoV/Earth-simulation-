@@ -10,7 +10,7 @@ import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { honor } from '../society/prestige';
 import { GUILD, INVENTION_IDS, type Invention } from './invention-ids';
-import { chain } from '../events/news';
+import { chain, worthTelling } from '../events/news';
 import { trafficOf } from '../society/seafaring';
 import { meadow } from '../society/war';
 import { dryness } from '../society/water';
@@ -1047,8 +1047,8 @@ export function dailyInventions(p: People, chronicle: Chronicle, tick: number): 
     }
     // Quand meurt le dernier qui savait presque tout, on le dit une fois.
     const said = lost.map((id) => BY_ID.get(id)!.lost);
-    if (said.length === 1) chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${said[0]} : ce savoir est perdu.`, t.id);
-    else if (said.length) chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${chain(said.slice(0, 4), 'ni')}${said.length > 4 ? `, et ${said.length > 5 ? `${said.length - 4} autres savoirs sont partis` : 'un autre savoir est parti'} avec` : ' : ces savoirs sont perdus'}.`, t.id);
+    if (said.length === 1 && worthTelling(p, t)) chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${said[0]} : ce savoir est perdu.`, t.id);
+    else if (said.length > 1) chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${chain(said.slice(0, 4), 'ni')}${said.length > 4 ? `, et ${said.length > 5 ? `${said.length - 4} autres savoirs sont partis` : 'un autre savoir est parti'} avec` : ' : ces savoirs sont perdus'}.`, t.id);
     // Un savoir appris d'une autre tribu compte aussi.
     for (const d of INVENTIONS) {
       if (t.found.includes(d.id)) continue;

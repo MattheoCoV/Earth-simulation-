@@ -690,7 +690,7 @@ function roads(p: People, alive: Tribe[], world: World, chronicle: Chronicle, ti
       const next = now + (Math.max(0, use) - now) * 0.012;
       if (next < 0.02 && use <= 0) delete A.roads[B.id];
       else A.roads[B.id] = next;
-      if (now < ROAD && next >= ROAD) chronicle.add(tick, `À force d'allées et venues, une vraie route relie les villages des tribus ${A.name} et ${B.name}.`, A.id);
+      if (now < ROAD && next >= ROAD && worthTelling(p, A, B)) chronicle.add(tick, `À force d'allées et venues, une vraie route relie les villages des tribus ${A.name} et ${B.name}.`, A.id);
     }
 }
 

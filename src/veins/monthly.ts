@@ -11,6 +11,7 @@ import { wayTo } from '../society/seafaring';
 import { holdLand } from '../society/territory';
 import type { World } from '../world/world';
 import { advanceTreks, claims } from './claims';
+import { worthTelling } from '../events/news';
 import { atPlace, capital, many, ofPlace, PACE, SIZE_WORDS, VEINS, VEIN_KINDS, wordsAt, type VeinKind } from './kinds';
 import { knowWorld, reachOf, settleCountries, sow, wayToVein } from './land';
 import { crowned, holdings, PLAIN, record, supplyOf, tellOnce, wantOf, type Vein } from './state';
@@ -293,11 +294,31 @@ function buy(p: People, world: World, t: Tribe, alive: Tribe[], rng: Rng, chroni
     life.from[kind] = best.id;
     life.paid[kind] = price;
     if (tellOnce(t, `achat-${kind}-${best.id}`, tick, 40)) {
-      traded(t, best, `${VEINS[kind].some} contre ${cost <= 0 ? 'des peaux' : silver > sacks ? 'de l’argent' : 'du grain'}`, chronicle, tick, ['un marchand', 'un mineur'], !tellOnce(best, 'troc', tick, 12));
-      if (holdings(p, best).some((v) => v.kind === kind) && tellOnce(best, price > 2 * VEINS[kind].price ? `cher-${kind}` : 'vend', tick, 25))
-        chronicle.add(tick, `Des chariots ${bygone(t) ? 'et des wagons ' : ''}quittent ${best.city || `la tribu ${best.name}`} chargés ${VEINS[kind].of}. ${t.city || `La tribu ${t.name}`} paie ${price > 2 * VEINS[kind].price ? 'très cher, et fait semblant de trouver cela normal' : 'sans trop discuter'}.`, best.id);
+      const first = !best.trades[t.id] && worthTelling(p, t, best) && tellOnce(best, 'troc', tick, 12), dear = price > 2 * VEINS[kind].price;
+      traded(t, best, `${VEINS[kind].some} contre ${cost <= 0 ? 'des peaux' : silver > sacks ? 'de l’argent' : 'du grain'}`, chronicle, tick, ['un marchand', 'un mineur'], !first);
+      // (Un premier troc raconte déjà le convoi.)
+      if (!first && holdings(p, best).some((v) => v.kind === kind) && tellOnce(best, dear ? `cher-${kind}` : 'vend', tick, 25))
+        chronicle.add(tick, convoy(kind, best.city || `la tribu ${best.name}`, t.city || `la tribu ${t.name}`, dear, bygone(t), best.id + 3 * t.id), best.id);
     }
   }
+}
+
+/** Un premier convoi, raconté de plusieurs façons : sur une planète peuplée, il en part un presque chaque mois. */
+function convoy(kind: VeinKind, from: string, to: string, dear: boolean, late: boolean, pick: number): string {
+  const { some, of, the } = VEINS[kind], what = late ? 'Des chariots et des wagons' : 'Des chariots';
+  const ways = dear
+    ? [
+        `${what} quittent ${from} chargés ${of}. ${capital(to)} paie très cher, et fait semblant de trouver cela normal.`,
+        `${capital(the)} ${many(the) ? 'ont' : 'a'} doublé de prix, et ${from} n’y est pour rien : c’est du moins ce que l’on y raconte. ${capital(to)} compte ses pièces deux fois, et paie.`,
+        `Pour avoir ${some}, ${to} vide un coffre devant les marchands de ${from}. Au retour, on pèse chaque sac, et l’on ne trouve rien à redire. C’est presque pire.`,
+      ]
+    : [
+        `${what} quittent ${from} chargés ${of}. ${capital(to)} paie sans trop discuter.`,
+        `${capital(to)} achète maintenant ${some} à ${from}. Le chemin est long, le marchand bavard, et tout le monde y gagne.`,
+        `Une poignée de main, une date, un nombre de sacs : ${from} vend désormais ${the} de ses mines, et ${to} en prend une bonne part.`,
+        `On entend grincer les essieux avant de les voir. Voilà ${the} de ${from}, et du côté de ${to}, quelqu’un court prévenir les autres.`,
+      ];
+  return ways[pick % ways.length];
 }
 
 // --- Le maître du marché ---

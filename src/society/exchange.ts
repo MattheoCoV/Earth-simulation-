@@ -195,7 +195,7 @@ function sicken(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: numbe
   }
   if (--t.scourge > 0) return;
   // Le premier peuple touché a droit à toute l'histoire. Ensuite, on compte ; et l'on ne compte plus les hameaux.
-  const known = p.tribes.some((o) => o !== t && o.scourgeAt > 0 && o.scourgeAt < t.scourgeAt), grave = !known || t.scourgeDead > 9;
+  const known = p.tribes.some((o) => o !== t && o.scourgeAt > 0 && (o.scourgeAt < t.scourgeAt || (o.scourgeAt === t.scourgeAt && o.id < t.id))), grave = !known || t.scourgeDead > 9;
   if (!grave) return;
   if (t.scourgeWaves === 2 && known) chronicle.add(tick, `Les taches sur la peau, chez la tribu ${t.name} aussi : ${t.scourgeDead} morts en deux mois. Le mal marche tout seul, d’un village à l’autre, et plus vite que les nouvelles.`, t.id);
   else if (t.scourgeWaves === 2 && t.scourgeDead) chronicle.add(tick, `Personne n’avait jamais vu ces taches sur la peau. ${upper(nameOf(t))} a perdu ${t.scourgeDead} des siens en deux mois, les anciens et les enfants d’abord, et avec eux des chansons que plus personne ne sait. Ceux qui étaient venus de la mer, eux, n’avaient qu’un peu toussé.`, t.id);

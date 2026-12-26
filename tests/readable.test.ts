@@ -5,7 +5,7 @@ import { nationWords } from '../src/events/nations';
 import { worthTelling } from '../src/events/news';
 import { KNOWS, SKILLS, dailyFire, skillTables } from '../src/mind/learning';
 import { dailyInventions } from '../src/mind/inventions';
-import { atWar, startWar } from '../src/society/diplomacy';
+import { atWar, bonds, remember, startWar } from '../src/society/diplomacy';
 import { callRealm, followersRest, submit } from '../src/society/realm';
 import { shareSkills } from '../src/society/contact';
 import { isMajor } from '../src/ui/chronicle';
@@ -95,6 +95,14 @@ describe('une chronique plus lisible', () => {
     expect(worthTelling(full.p, full.t[0], full.t[1])).toBe(false);
     full.t[1].city = 'Tartur';
     expect(worthTelling(full.p, full.t[0], full.t[1])).toBe(true);
+  });
+
+  it('raconte une alliance de l’extérieur, pas à la première personne', () => {
+    const { t: [A, B] } = lands(2);
+    remember(A, B, 'troc', 0.4, 'nous faisons du troc', 0);
+    remember(A, B, 'aide', 0.3, 'ils nous ont nourris pendant la famine', 0);
+    remember(A, B, 'tue', -0.9, 'ils ont tué Nou', 0);
+    expect(bonds(A, B)).toEqual(['elles font du troc', 'l’une a nourri l’autre pendant la famine']);
   });
 
   it('garde les bonnes icônes quand la ville remplace la tribu', () => {

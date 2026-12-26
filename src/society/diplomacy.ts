@@ -7,6 +7,7 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import { bygone } from '../modern/state';
 import type { Chronicle } from '../events/chronicle';
+import { worthTelling } from '../events/news';
 import { isVillage } from './cohesion';
 import { banish, holyFear } from './cloister';
 import { pack } from './companions';
@@ -93,6 +94,24 @@ export function reasons(A: Tribe, B: Tribe, sign: number, n = 2): string[] {
     .sort((a, b) => Math.abs(b.w) - Math.abs(a.w))
     .slice(0, n)
     .map((m) => m.why);
+}
+
+/** Les bons souvenirs communs, racontés par quelqu'un d'autre : « elles font du troc », et non « nous faisons du troc ». */
+const SHARED: Record<string, string> = {
+  troc: 'elles font du troc', chant: 'elles chantent les mêmes histoires', entente: 'elles s’entendent bien', paix: 'elles ont fait la paix', pont: 'un pont les relie', serment: 'elles se sont promis secours',
+  ligue: 'leurs villes ont juré ensemble', foi: 'elles prient de la même façon', fete: 'elles dansent aux mêmes fêtes', jeux: 'elles courent aux mêmes jeux', foire: 'elles se retrouvent à la foire', tournoi: 'elles joutent dans le même pré',
+  accord: 'elles ont promis la même chose pour le ciel', nations: 'elles siègent à la même table', traite: 'elles ont signé le même traité', mystères: 'elles pleurent aux mêmes spectacles', art: 'elles admirent les mêmes peintres',
+  chasse: 'elles chassent dans la même forêt', ambassade: 'leurs envoyés se sont bien reçus', mariage: 'un mariage a uni leurs familles', mere: 'l’une a fondé l’autre', concession: 'elles creusent la même montagne',
+};
+/** Les services rendus gardent leurs mots : on n'oublie pas une famine. */
+const HELPED: Record<string, string> = {
+  'ils nous ont nourris pendant la famine': 'l’une a nourri l’autre pendant la famine', 'ils nous ont nourris pendant nos malheurs': 'l’une a nourri l’autre pendant ses malheurs',
+  'ils nous ont aidés pendant la guerre': 'l’une a aidé l’autre pendant la guerre', 'ils ont pris les armes pour nous': 'l’une a pris les armes pour l’autre', 'ils sont venus nous défendre': 'l’une est venue défendre l’autre',
+  'ils nous ont appris à bâtir': 'l’une a appris à l’autre à bâtir', 'ils nous donnent ce qui nous manque': 'l’une donne à l’autre ce qui lui manque', 'nous les avons aidés': 'l’une a aidé l’autre quand il le fallait',
+};
+export function bonds(A: Tribe, B: Tribe, n = 2): string[] {
+  const good = (A.memory[B.id] ?? []).filter((m) => m.w > 0.08).sort((a, b) => b.w - a.w);
+  return [...new Set(good.map((m) => HELPED[m.why] ?? SHARED[m.key]).filter(Boolean))].slice(0, n);
 }
 
 /** Une personne est morte des coups d'une autre tribu : les siens ne l'oublient pas. */
@@ -411,7 +430,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       if (answer > 0.5) {
         A.allies.push(B.id);
         B.allies.push(A.id);
-        const why = reasons(A, B, 1);
+        const why = bonds(A, B);
         // Une parole donnée tient quelques années, même si l'on se voit peu.
         for (const [X, Y] of [[A, B], [B, A]]) remember(X, Y, 'serment', 0.35, 'nous nous sommes promis secours', tick, 0.5);
         if (common) {
@@ -419,7 +438,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
           why.unshift(`elles ont le même ennemi, la tribu ${C.name}`);
         }
         if (giant && !(common && atWar(A, giant) && atWar(B, giant))) why.unshift(`la tribu ${giant.name} devient trop forte pour chacune d'elles`);
-        chronicle.add(tick, `Les tribus ${A.name} et ${B.name} deviennent alliées : ${joinReasons(why.slice(0, 3))}.`, A.id);
+        if (worthTelling(p, A, B)) chronicle.add(tick, `Les tribus ${A.name} et ${B.name} deviennent alliées : ${joinReasons(why.slice(0, 3)) || 'chacune y trouve son compte'}.`, A.id);
       }
     }
 

@@ -586,7 +586,7 @@ function trade(p: People, A: Tribe, need: Need, a: Answer, world: World, climate
     if (ore && !B.lodes.includes(ore)) B.ores[ore] = Math.max(0, B.ores[ore] - share * (ore === 'salt' ? 0.12 * A.population : oreLoad(A, ore)));
     receive(p, A, need, tick, Math.max(0.5, share));
   }
-  if (tell(A, need, a, tick)) {
+  if (tell(A, need, a, tick) && worthTelling(p, A, B)) {
     const terms = paid ? `contre ${paid}` : sameRealm(p, A, B) ? 'au nom du lien qui les unit' : 'à crédit, parce qu’on se fait confiance';
     chronicle.add(tick, `Il manque ${what(A, need)} à la tribu ${A.name}. Plutôt que de se battre, elle s'entend avec la tribu ${B.name}, qui lui en donne ${terms}.`, A.id);
   }

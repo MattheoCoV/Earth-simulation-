@@ -134,7 +134,10 @@ function summer(p: People, world: World, t: Tribe, heat: number, rng: Rng, chron
   for (const i of p.members[t.id] ?? []) if (p.alive[i] && (p.age[i] > 66 || p.age[i] < 1) && rng.chance(k)) p.lostToHeat.add(i), dead++;
   t.grain *= 0.94;
   if (dead < 2) return;
-  chronicle.add(tick, once(p, t, 'canicule')
+  // (Quand chaque été est trop chaud, on finit par ne plus le dire tous les ans. C'est peut-être le pire.)
+  const first = once(p, t, 'canicule');
+  if (!first && dead < 6 && chronicle.events.some((e) => e.tribe === t.id && tick - e.tick < 5 * YEAR && /été trop chaud|sans un souffle/.test(e.text))) return;
+  chronicle.add(tick, first
     ? `Quinze nuits sans un souffle à ${placeOf(t)}. Les volets restent fermés, les fontaines sont pleines d’enfants, et au dernier étage des gens âgés n’ouvrent plus à personne. ${dead} ne rouvriront pas. En septembre, chacun demande à son voisin comment il s’appelle.`
     : `Encore un été trop chaud à ${placeOf(t)} : ${dead} personnes âgées n’en voient pas la fin, et le blé grille sur pied.`, t.id);
 }

@@ -1,4 +1,4 @@
-import { bygone } from '../modern/state';
+import { bygone, eraSeen } from '../modern/state';
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -258,9 +258,12 @@ export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tr
     }
   }
   // Une seule visite, une seule phrase. (En ville, personne ne raconte plus que quelqu'un a appris à tresser une corde.)
-  if (!learnt.length || bygone(To) || bygone(From)) return;
+  if (!learnt.length || bygone(To) || eraSeen(From)) return;
+  // Un hameau qui apprend un geste de plus, dans un monde plein, n'est une nouvelle que si c'est le feu.
+  if (learnt.length < 3 && !learnt.includes(VERB.make!) && !worthTelling(p, To)) return;
+  const rest = learnt.length - 4, said = rest > 0 ? `${learnt.slice(0, 4).join(', à ')}, et ${rest > 1 ? `${rest} autres choses encore` : 'une autre chose encore'}` : chain(learnt, 'et', 'à ');
   const word = !theirs ? '' : learnt.length > 1 ? ', avec les mots de là-bas' : ` (et l'appelle comme eux : « ${theirs} »)`;
-  chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${chain(learnt, 'et', 'à ')}${word}.`, To.id);
+  chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${said}${word}.`, To.id);
 }
 
 /** Pour déplacer un camp : se tenir loin des tribus hostiles. */
