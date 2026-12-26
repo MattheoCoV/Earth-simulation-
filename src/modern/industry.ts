@@ -283,7 +283,7 @@ function shut(p: People, t: Tribe, b: Building, chronicle: Chronicle, tick: numb
 
 /** Du puits à la boutique : dans quel ordre on fait tourner les ateliers. */
 /** (Le courant : d'abord ce qui ne brûle rien, le charbon en dernier.) */
-const STAGES: Record<string, number> = { mine: 0, derrick: 0, solaire: 1, eoliennes: 1, barrage: 1.1, reacteur: 1.2, nucleaire: 1.3, centrale: 1.4, hautfourneau: 2, acierie: 2, raffinerie: 2, cimenterie: 2, usinechimique: 3, fabpuces: 4, usine: 4 };
+const STAGES: Record<string, number> = { mine: 0, derrick: 0, tri: 1.9, solaire: 1, eoliennes: 1, barrage: 1.1, reacteur: 1.2, nucleaire: 1.3, centrale: 1.4, hautfourneau: 2, acierie: 2, raffinerie: 2, cimenterie: 2, usinechimique: 3, fabpuces: 4, usine: 4 };
 const STAGE = (b: Building) => (b.built < 1 ? 9 : (STAGES[b.works.id] ?? 6));
 
 /** Une même équipe se partage entre ce qui manque : plus un stock est bas, plus on s'y met. */

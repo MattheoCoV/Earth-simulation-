@@ -744,6 +744,62 @@ export const TECHS: Record<TechId, Tech> = {
     why: 'Le feu du soleil, avec de l’eau de mer. Pas de fumée, presque pas de déchets.',
     earth: 'Pas encore : premier gain net d’énergie en laboratoire en 2022',
   },
+  captage: {
+    name: 'le captage du carbone', era: 16, field: 'énergie', needs: ['ecologie', 'chimie', 'robots'], tries: { machines: 8 }, effort: 210, pull: { air: 2, curiosite: 0.4 },
+    gives: { propre: 0.08 },
+    tale: (w, c) => `« On a mis deux cents ans à le mettre là-haut. » ${w} aligne des ventilateurs dans une plaine près de ${c}, fait passer le vent dans un filtre, et rend le carbone à la pierre. La première année efface une semaine de fumée. On applaudit, puis on compte les semaines.`,
+    why: 'Un filtre garde le carbone de l’air, et on l’enferme dans la roche. Le ciel se répare, mais bien plus lentement qu’il ne s’est sali, et il y faut beaucoup de courant.',
+    earth: 'Orca (2021), puis Mammoth (2024), en Islande',
+  },
+  etages: {
+    name: 'les champs à étages', era: 16, field: 'champs', needs: ['robots', 'ecologie', 'gratteciel'], effort: 180, pull: { faim: 1.2, place: 1, air: 0.6, curiosite: 0.3 },
+    gives: { champs: 0.05, bras: 0.03 },
+    tale: (w, c) => `Il ne pleut jamais au quatorzième étage. ${w} fait pousser des salades sous une lumière violette, sans terre, sans saison et sans limaces. À ${c}, on cueille le matin ce que l’on mange à midi, trois rues plus loin. De vieux fermiers viennent voir, les mains dans les poches.`,
+    why: 'Des étages de plantes sous des lampes, au milieu de la ville. Presque pas d’eau, presque pas de place, mais du courant jour et nuit : s’il manque, tout fane.',
+    earth: 'Dickson Despommier et ses étudiants, à New York (1999)',
+  },
+  cuve: {
+    name: 'la viande sans bête', era: 16, field: 'champs', needs: ['genome', 'antibiotiques'], has: ['recherche'], effort: 200, pull: { faim: 1, air: 1.1, curiosite: 0.6 },
+    gives: { champs: 0.1, propre: 0.06, garde: 0.04 },
+    tale: (w, c) => `Une boulette, trois ans de travail, le prix d’une maison. ${w} la goûte devant tout ${c}, mâche longtemps, et rend son verdict : « Ça manque un peu de sel. » Aucune bête n’est morte. Quand elle coûtera moins cher qu’une vraie, les prés changeront de métier.`,
+    why: 'Quelques cellules, une cuve tiède, de quoi les nourrir. On garde des troupeaux pour le lait, la laine et le plaisir de les voir.',
+    earth: 'Mark Post, un steak haché goûté à Londres (2013) ; premières ventes à Singapour (2020)',
+  },
+  therapie: {
+    name: 'la médecine des gènes', era: 16, field: 'santé', needs: ['genome', 'ia'], has: ['hopital'], tries: { remedes: 20, ordinateurs: 5 }, effort: 240, pull: { maladie: 1.6, curiosite: 0.7 },
+    gives: { sante: 0.18, confort: 0.03 },
+    tale: (w, c) => `Une lettre fausse sur trois milliards, et chaque pas fait mal depuis l’enfance. ${w} va la corriger, une seule fois. À ${c}, une fille de douze ans monte un escalier en courant, s’arrête en haut, redescend, et recommence, pour être sûre.`,
+    why: 'On ne soigne plus seulement ce que fait la maladie : on corrige la phrase mal écrite d’où elle vient.',
+    earth: 'Emmanuelle Charpentier et Jennifer Doudna (2012) ; premier traitement autorisé (2023)',
+  },
+  quantique: {
+    name: 'l’ordinateur quantique', era: 16, field: 'sciences', needs: ['ia', 'atome'], has: ['recherche'], tries: { ordinateurs: 15, puces: 20 }, effort: 300, pull: { curiosite: 1.5, pouvoir: 0.6, guerre: 0.4 },
+    gives: { savoir: 0.25, industrie: 0.05 },
+    tale: (w, c) => `Une boîte dorée pend au plafond, plus froide que l’espace. Dedans, une réponse est oui et non à la fois, tant que personne ne regarde. ${w} pose une question qui aurait pris mille ans, sort déjeuner dans ${c}, et rate le résultat.`,
+    why: 'Il ne remplace pas les autres machines. Il répond à des questions qu’elles ne finiraient jamais : un remède, un métal, le secret d’un voisin.',
+    earth: 'Une idée de Richard Feynman (1981) ; premier calcul annoncé hors de portée des autres machines, et discuté (2019)',
+  },
+  recyclage: {
+    name: 'l’usine qui ne jette rien', era: 16, field: 'industrie', needs: ['robots', 'ecologie', 'plastique'], effort: 180, pull: { mines: 1.4, air: 1, commerce: 0.4 },
+    gives: { propre: 0.06 },
+    tale: (w, c) => `Au bord de ${c}, une montagne de vieux téléphones, de frigos et de poupées. ${w} n’y voit pas une décharge : « C’est notre meilleure mine. » Des bras trient, des fours séparent, et la casserole d’un grand-père finit dans le train de sa petite-fille.`,
+    why: 'Les filons s’épuisent, les poubelles non. On y reprend l’acier, le plastique et les puces sans que personne descende au fond.',
+    earth: 'Kalundborg, au Danemark, où chaque usine se nourrit des restes d’une autre (depuis 1972)',
+  },
+  quatrejours: {
+    name: 'la semaine de quatre jours', era: 16, field: 'société', needs: ['robots', 'ia', 'protection'], effort: 150, pull: { confort: 1.3, colere: 1.4, bras: 0.3 },
+    gives: { confort: 0.1, ordre: 0.1, sante: 0.03 },
+    tale: (w, c) => `Les machines font le travail du vendredi, alors pourquoi y aller ? ${w} pose la question à ${c}, et l’on essaie six mois, pour voir. On fabrique autant, on dort mieux, et le vendredi devient le jour où l’on répare les vélos, où l’on passe chez ses parents, et où l’on ne fait rien.`,
+    why: 'Quand les robots produisent, on partage le temps gagné, plutôt que de laisser les uns sans travail et les autres sans soirée.',
+    earth: 'Un essai dans soixante et une entreprises du Royaume-Uni (2022)',
+  },
+  baselune: {
+    name: 'la base sur la Lune', era: 16, field: 'sciences', needs: ['station', 'fusion'], has: ['basespatiale'], tries: { acier: 60, ordinateurs: 10, carburant: 40 }, effort: 320, pull: { curiosite: 1.7, pouvoir: 0.8, mines: 0.4 },
+    gives: { savoir: 0.2, nouvelles: 0.08, mines: 0.1 },
+    tale: (w, c) => `Cinq personnes sous trois mètres de poussière grise, des tomates sous une lampe, et des nuits de quatorze jours. Premier message de ${w} à ${c} : « Ici, la Terre ne se couche jamais. Elle reste au-dessus de la porte, et l’on se surprend à vérifier qu’elle va bien. »`,
+    why: 'On n’y passe plus, on y habite, chacun son tour. C’est là que l’on apprend à vivre ailleurs.',
+    earth: 'Pas encore : douze personnes y ont marché, de 1969 à 1972',
+  },
 };
 
 /** Ce que consomme une technologie quand tout le monde s'en sert : par habitant et par mois. Sans cela, elle ne rend plus que le tiers. */
@@ -760,4 +816,5 @@ export const RUNS: Partial<Record<TechId, [Stuff, number]>> = {
   reaction: ['carburant', 0.03],
   robots: ['puces', 0.01],
   drones: ['puces', 0.01],
+  therapie: ['remedes', 0.01],
 };

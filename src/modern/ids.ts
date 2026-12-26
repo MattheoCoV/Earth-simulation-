@@ -13,8 +13,10 @@ export const TECH_IDS = [
   'petrole', 'moteur', 'automobile', 'chaine', 'avion', 'radio', 'tracteur', 'azote', 'mitrailleuse', 'char', 'beton', 'gratteciel', 'cinema', 'plastique', 'menager', 'rayonsx', 'atome', 'protection',
   // Milieu du XXe siècle
   'antibiotiques', 'radar', 'reaction', 'ordinateur', 'fission', 'bombe', 'transistor', 'television', 'grainsnains', 'pilule', 'conteneurs', 'fusee', 'autoroutes', 'satellite', 'ecologie',
-  // Aujourd'hui, et un peu après
-  'puce', 'internet', 'robots', 'solaire', 'eolien', 'genome', 'mobile', 'ia', 'batteries', 'tgv', 'drones', 'station', 'renaturation', 'fusion',
+  // Aujourd'hui
+  'puce', 'internet', 'robots', 'solaire', 'eolien', 'genome', 'mobile', 'ia', 'batteries', 'tgv', 'drones', 'station', 'renaturation',
+  // Demain
+  'fusion', 'captage', 'etages', 'cuve', 'therapie', 'quantique', 'recyclage', 'quatrejours', 'baselune',
 ] as const;
 export type TechId = (typeof TECH_IDS)[number];
 
@@ -33,12 +35,12 @@ export const EDIFICE_IDS = [
   'usine', 'acierie', 'gare', 'gazometre', 'hopital', 'ecole', 'centrale', 'chantier', 'conserverie', 'grandmagasin', 'parlement', 'telegraphe', 'cimenterie',
   'derrick', 'raffinerie', 'usineauto', 'aerodrome', 'cinema', 'usinechimique', 'barrage', 'antenne', 'bureaux', 'electromenager',
   'recherche', 'nucleaire', 'aeroport', 'supermarche', 'terminal', 'silo', 'basespatiale',
-  'fabpuces', 'serveurs', 'solaire', 'eoliennes', 'usineauto2', 'reacteur',
+  'fabpuces', 'serveurs', 'solaire', 'eoliennes', 'usineauto2', 'reacteur', 'aspirateurs', 'serrehaute', 'tri',
 ] as const;
 export type EdificeId = (typeof EDIFICE_IDS)[number];
 
 /** Ce que les technologies et les bâtiments changent, additionné pour chaque tribu. */
-export const FX_IDS = ['champs', 'bras', 'garde', 'savoir', 'industrie', 'mines', 'transport', 'mer', 'nouvelles', 'armes', 'sante', 'hygiene', 'naissances', 'batir', 'tresor', 'ordre', 'confort', 'propre', 'logis'] as const;
+export const FX_IDS = ['champs', 'bras', 'garde', 'savoir', 'industrie', 'mines', 'transport', 'mer', 'nouvelles', 'armes', 'sante', 'hygiene', 'naissances', 'batir', 'tresor', 'ordre', 'confort', 'propre', 'logis', 'puits'] as const;
 export type Fx = (typeof FX_IDS)[number];
 export type Effects = Partial<Record<Fx, number>>;
 

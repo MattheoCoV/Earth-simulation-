@@ -55,7 +55,7 @@ export const FEATS: Feat[] = [
     tale: (w, c, il) => `Toute la planète est debout au milieu de la nuit, devant une image grise. ${w} descend une échelle, hésite, et pose le pied dans la poussière. ${il('Il', 'Elle')} lève la tête : là-haut, dans le noir, il y a tout le monde, ${c}, les guerres, les récoltes, et cela tient derrière un pouce.`,
   },
   {
-    id: 'mars', title: 'Un autre monde', needs: ['fusion', 'station', 'ia'], has: 'basespatiale', uses: { acier: 80, carburant: 60, ordinateurs: 20 }, by: ['astronaute'], odds: 0.05, fame: 'vit sur un autre monde',
+    id: 'mars', title: 'Un autre monde', needs: ['fusion', 'station', 'ia', 'baselune'], has: 'basespatiale', uses: { acier: 80, carburant: 60, ordinateurs: 20 }, by: ['astronaute'], odds: 0.05, fame: 'vit sur un autre monde',
     tale: (w, c) => `Sept mois de voyage dans une boîte, avec huit personnes que l’on finit par connaître par cœur. ${w} ouvre la porte sur un désert rouge et un petit soleil. Le message met onze minutes pour arriver à ${c} : « On a planté des pommes de terre. »`,
   },
 ];

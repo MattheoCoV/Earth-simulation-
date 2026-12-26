@@ -648,6 +648,59 @@ export const EDIFICE_SHAPES: Record<EdificeId, (m: Manner) => Shape> = {
     manor(s, m, -0.72, 0.68, 0.5, 0.26, 0.32, 1);
     return tree(tree(s, -0.1, 0.75), 0.25, 0.78);
   },
+  // Trois murs de ventilateurs face au vent, un dôme, et le tuyau qui descend dans la roche.
+  aspirateurs: (m) => {
+    const s = yard(S(), 2.1, 1.9, G, Mat.Turf);
+    for (let r = 0; r < 3; r++) {
+      const z = -0.68 + r * 0.48;
+      for (const x of [-0.66, 0, 0.66].slice(0, r === 2 ? 2 : 3)) {
+        for (const e of [-0.25, 0.25]) s.box(x + e, 0, z, 0.03, 0.12, 0.2, M, Mat.Plain);
+        s.box(x, 0.12, z, 0.6, 0.4, 0.2, H, Mat.Sheet).box(x, 0.52, z, 0.62, 0.03, 0.22, T, Mat.Plain);
+        for (let k = 0; k < 6; k++) {
+          const fx = x - 0.19 + (k % 3) * 0.19, fy = 0.225 + Math.floor(k / 3) * 0.19;
+          rod(s, [fx, fy, z + 0.09], [fx, fy, z + 0.112], 0.078, D, Mat.Plain, 10);
+          rod(s, [fx, fy, z + 0.112], [fx, fy, z + 0.12], 0.022, H, Mat.Plain, 6);
+        }
+        s.pole([x, 0.05, z - 0.14], [x, 0.05, z - 0.24], 0.02, M);
+      }
+    }
+    s.drum(0.68, 0, 0.36, 0.22, 0.12, 14, N, Mat.Slab).dome(0.68, 0.12, 0.36, 0.22, 0.16, 14, H, Mat.Plain);
+    for (const z of [0.36]) rod(s, [-0.9, 0.06, z], [0.48, 0.06, z], 0.028, Y, Mat.Plain, 7);
+    manor(s, m, -0.5, 0.72, 0.5, 0.24, 0.3, 1);
+    return tree(tree(s, 0.2, 0.78), 0.92, 0.78);
+  },
+  // Une tour de serres : du vert et une lumière violette à chaque étage.
+  serrehaute: (m) => {
+    const s = yard(S(), 1.7, 1.5);
+    s.box(0, 0, -0.1, 0.96, 0.1, 0.8, m.base[0], m.base[1]);
+    for (let k = 0; k < 7; k++) {
+      const y = 0.1 + k * 0.21, w = 0.86 - 0.05 * (k >> 1), d = 0.7 - 0.05 * (k >> 1);
+      s.box(0, y, -0.1, w - 0.06, 0.16, d - 0.06, X, Mat.Curtain).box(0, y + 0.16, -0.1, w, 0.05, d, H, Mat.Plain);
+      // Ce qui déborde des balcons.
+      for (let q = 0; q < 6; q++) s.box(-w / 2 + 0.07 + (q * (w - 0.14)) / 5, y + 0.01, -0.1 + d / 2, 0.1, 0.07 + 0.05 * (jitter(k * 6 + q, 91) + 0.5), 0.06, G, Mat.Leaf);
+      for (let q = 0; q < 4; q++) s.box(w / 2, y + 0.01, -0.36 + q * 0.17, 0.06, 0.07 + 0.05 * (jitter(k * 4 + q, 92) + 0.5), 0.11, G, Mat.Leaf);
+    }
+    m.crown(s, 0, 1.57, -0.1, 0.5);
+    m.gate(s, 0, 0.3, 0.18, 0.22);
+    for (const x of [-0.62, 0.62]) for (let k = 0; k < 3; k++) s.box(x, 0, -0.3 + k * 0.3, 0.24, 0.05, 0.18, B, Mat.Planks).box(x, 0.05, -0.3 + k * 0.3, 0.2, 0.045, 0.14, G, Mat.Leaf);
+    return tree(s, 0.62, 0.62);
+  },
+  // La halle, son tapis roulant, et trois tas de couleurs qui en sortent.
+  tri: (m) => {
+    const s = yard(S(), 2.1, 1.7, A);
+    barn(s, m, -0.45, -0.4, 1.0, 0.42, 0.7);
+    s.box(-0.45, 0.02, -0.04, 0.5, 0.26, 0.02, D, Mat.Plain);
+    s.poly([[0.0, 0.34, -0.36], [0.0, 0.34, -0.22], [0.62, 0.06, -0.22], [0.62, 0.06, -0.36]], [0.3, -1, -0.3], D, Mat.Plain).pole([0.0, 0.33, -0.21], [0.62, 0.05, -0.21], 0.014, Y).pole([0.0, 0.33, -0.37], [0.62, 0.05, -0.37], 0.014, Y);
+    for (const [k, c] of ([M, T, Y] as const).entries()) {
+      const x = -0.62 + k * 0.56;
+      s.box(x - 0.24, 0, 0.42, 0.03, 0.16, 0.44, N, Mat.Slab).box(x, 0, 0.2, 0.5, 0.16, 0.03, N, Mat.Slab);
+      heap(s, x, 0.4, 0.19, 0.2, c);
+      for (let q = 0; q < 7; q++) s.box(x + jitter(k * 7 + q, 93) * 0.3, 0.02 + 0.1 * (jitter(k * 7 + q, 94) + 0.5), 0.42 + jitter(k * 7 + q, 95) * 0.24, 0.05, 0.04, 0.05, [H, C, c][q % 3], Mat.Sheet);
+    }
+    heap(s, 0.76, -0.3, 0.26, 0.24, D);
+    s.drum(0.55, 0, 0.0, 0.05, 0.06, 9, D, Mat.Plain).pole([0.55, 0.06, 0.0], [0.62, 0.34, -0.06], 0.022, F).pole([0.62, 0.34, -0.06], [0.76, 0.26, -0.2], 0.016, F);
+    return m.pride(s, -0.45, 0.42, -0.02, 0.13), s;
+  },
 };
 /** Où se dressent les éoliennes : [x, hauteur de l'essieu, z]. */
 export const TURBINES: [number, number, number][] = [[-0.55, 1.225, -0.35], [0.1, 1.225, -0.05], [0.65, 1.225, -0.45]];

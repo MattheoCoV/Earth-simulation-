@@ -41,6 +41,10 @@ export function monthlyWorld(p: People, heat: number, rng: Rng, chronicle: Chron
   const wide = p.tribes.filter((t) => t.population > 0 && flies(t));
   if (p.virus) vaccine(p, rng, chronicle, tick);
   else if (wide.length >= 2 && tick - p.virusAt > 15 * YEAR && rng.chance(0.006)) outbreak(p, rng, chronicle, tick);
+  if (p.heatTold > 1 && heat < 0.5) {
+    const t = wide.find((o) => o.modern.fx.puits > 0.3);
+    if (t && once(p, t, 'ciel')) chronicle.add(tick, `Les hirondelles sont en retard, et les vieux de ${placeOf(t)} en pleurent de joie. La planète a rendu la moitié du degré qu’on lui avait pris. Au pied des ventilateurs, quelqu’un a peint : « Désolés. On range. »`, -1);
+  }
   if (p.accord < 0 && heat > 0.9) {
     const green = p.tribes.filter((t) => t.population > 80 && useOf(t, 'ecologie') > 0.25);
     if (green.length < 2 || !rng.chance(0.03 * heat)) return;

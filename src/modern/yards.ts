@@ -256,7 +256,7 @@ export function raise(p: People, t: Tribe, b: Building, chronicle: Chronicle, ti
   else if (TOLD.has(w.id) && !t.modern.told.includes(w.id)) chronicle.add(tick, `${place[0].toUpperCase()}${place.slice(1)} a maintenant ${e.names[1]}.`, t.id);
   if (!t.modern.told.includes(w.id)) t.modern.told.push(w.id);
 }
-const TOLD: ReadonlySet<EdificeId> = new Set(['gare', 'usine', 'centrale', 'parlement', 'hopital', 'nucleaire', 'aeroport', 'basespatiale', 'silo', 'reacteur']);
+const TOLD: ReadonlySet<EdificeId> = new Set(['gare', 'usine', 'centrale', 'parlement', 'hopital', 'nucleaire', 'aeroport', 'basespatiale', 'silo', 'reacteur', 'aspirateurs', 'serrehaute']);
 
 /** Une ville détruite, bombardée ou brûlée : chaque bâtiment a cette chance d'y passer. */
 export function wreck(p: People, t: Tribe, chance: number, rng: Rng, chronicle: Chronicle, tick: number, how: string): number {

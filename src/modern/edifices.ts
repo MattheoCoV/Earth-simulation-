@@ -353,5 +353,23 @@ export const EDIFICES: Record<EdificeId, Edifice> = {
     first: (c) => `Une étoile dans un anneau, tenue par des aimants. À ${c}, le compteur dit que tout le pays s’éclaire avec un seau d’eau de mer.`,
     does: 'Du courant presque sans fin.',
   },
+  aspirateurs: {
+    names: ['l’usine à nettoyer le ciel', 'une usine à nettoyer le ciel', 'usines à nettoyer le ciel'], era: 16, tech: 'captage', district: 'campagne', per: 2500, from: 200, most: 1,
+    cost: { acier: 70, ciment: 60, machines: 10, puces: 10 }, days: 2600, staff: { technicien: 4, chimiste: 2 }, power: 220, wear: 2, pull: { air: 2 }, gives: { puits: 1 }, wide: 0.32,
+    first: (c) => `Des murs de ventilateurs au milieu de rien, et un tuyau qui descend dans la roche. Près de ${c}, on rend à la terre ce que les cheminées des grands-parents lui avaient pris.`,
+    does: 'Reprend le carbone dans l’air et l’enferme dans la pierre. La planète se refroidit, un tout petit peu chaque année.',
+  },
+  serrehaute: {
+    names: ['la ferme à étages', 'une ferme à étages', 'fermes à étages'], era: 16, tech: 'etages', district: 'faubourg', per: 800, from: 180, most: 3,
+    cost: { acier: 40, ciment: 40, machines: 4, puces: 5 }, days: 1800, staff: { agronome: 4, technicien: 2 }, power: 90, wear: 0.8, pull: { faim: 1.3, place: 1, air: 0.6, confort: 0.3 }, gives: { champs: 0.15, bras: 0.06, confort: 0.05, sante: 0.04 }, wide: 0.2,
+    first: (c) => `Une tour verte dans un quartier gris. On y récolte des fraises en février, au neuvième. À ${c}, les enfants croient que les salades naissent dans les ascenseurs.`,
+    does: 'Des légumes frais toute l’année, à deux rues de chez soi, et des champs que l’on peut rendre à la forêt.',
+  },
+  tri: {
+    names: ['l’usine de tri', 'une usine de tri', 'usines de tri'], era: 16, tech: 'recyclage', district: 'industrie', per: 1500, from: 180, most: 1,
+    cost: { acier: 40, ciment: 40, machines: 8 }, days: 1900, staff: { technicien: 7 }, power: 60, wear: 1.5, pull: { mines: 1.5, air: 0.9 }, gives: { propre: 0.08 }, wide: 0.28,
+    first: (c) => `Un tapis roulant, des mains de métal qui ne se trompent presque jamais, et trois tas qui sortent de l’autre côté. À ${c}, on ne dit plus « jeter » : on dit « rendre ».`,
+    does: 'Reprend l’acier, le plastique et les puces dans ce que l’on a jeté. Les mines se reposent.',
+  },
 };
 

@@ -29,6 +29,8 @@ const NAMES: Partial<Record<EdificeId, readonly string[]>> = {
   electromenager: ['Les Montages', 'Les Ampoules'],
   fabpuces: ['La Salle Blanche', 'Le Silicium'],
   serveurs: ['Les Hangars', 'La Zone'],
+  serrehaute: ['Les Vergers', 'Les Étages', 'La Serre'],
+  tri: ['Les Trois Tas', 'Les Bennes'],
   arsenal: ['L’Arsenal', 'La Poudrière', 'Les Fonderies'],
   caserne: ['Les Casernes', 'Le Champ de manœuvre', 'La Guérite'],
   academie: ['L’Académie', 'Les Collèges', 'La Lunette'],

@@ -77,6 +77,10 @@ export const RECIPES: Record<string, Recipe> = {
   appareils: { at: 'electromenager', craft: 'monteur', takes: { acier: 0.2 }, gives: { appareils: 1 }, pace: 2.5, keep: 0.04, power: 3 },
   appareils2: { at: 'electromenager', craft: 'monteur', takes: { acier: 0.1, plastique: 0.3 }, gives: { appareils: 1 }, pace: 4, needs: 'plastique', keep: 0.05, power: 3 },
   puces: { at: 'fabpuces', craft: 'technicien', takes: { plastique: 0.05, machines: 0.01 }, gives: { puces: 1 }, pace: 14, keep: 0.12, power: 4 },
+  // Ce qui sort des poubelles : jamais autant qu'il en faudrait, mais sans charbon, sans pétrole et sans personne au fond.
+  ferraille: { at: 'tri', craft: 'technicien', takes: {}, gives: { acier: 1 }, pace: 14, keep: 0.4, power: 1.5 },
+  bouteilles: { at: 'tri', craft: 'technicien', takes: {}, gives: { plastique: 1 }, pace: 12, keep: 0.2, power: 1 },
+  vieuxtelephones: { at: 'tri', craft: 'technicien', takes: {}, gives: { puces: 1 }, pace: 5, keep: 0.1, power: 1 },
   ordinateurs: { at: 'electromenager', craft: 'technicien', takes: { puces: 2, plastique: 0.4 }, gives: { ordinateurs: 1 }, pace: 3, needs: 'puce', keep: 0.05, power: 2 },
 };
 export const RECIPE_IDS = Object.keys(RECIPES);

@@ -46,7 +46,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
   let folk = 0;
   for (const t of p.tribes) folk += Math.max(0, t.population);
   const brake = Math.max(0.12, Math.min(1, 1 - (folk - CROWDED) / (FULL - CROWDED)));
-  let smoke = 0;
+  let smoke = 0, taken = 0;
   if (p.lines.length) rustLines(p);
   const heat = warmth(p);
   if (day % 30 === 4) monthlyWorld(p, heat, rng, chronicle, tick);
@@ -57,7 +57,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
       if (m.open) abandon(p, t, chronicle, tick);
       continue;
     }
-    if (m.open) smoke += m.smog * t.population;
+    if (m.open) (smoke += m.smog * t.population), (taken += m.fx.puits);
     if (m.ill >= 0 && (day + t.id * 7) % 30 === 0) flu(p, t, rng, chronicle, tick);
     if ((day + t.id * 7) % 30 || (!m.open && t.age < FIRST_ERA - 1)) continue;
     if (!isVillage(t) || t.population < 45) {
@@ -92,8 +92,10 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     dareFeats(p, t, rng, chronicle, tick);
   }
   // La fumée de toutes les villes finit dans le même ciel (voir climate/iceage.ts, qui fait le contraire).
-  p.carbon = Math.max(0, p.carbon + (smoke / 1000) * 0.00007 - p.carbon * 0.00004);
+  p.carbon = Math.max(0, p.carbon + (smoke / 1000) * 0.00007 - p.carbon * 0.00004 - Math.min(p.carbon, taken * SINK));
 }
+/** Ce qu'une usine à nettoyer le ciel lui reprend par jour : cinq d'entre elles effacent un degré en dix ans environ. */
+const SINK = 0.00004;
 /** Les degrés que la planète a gagnés. */
 export const warmth = (p: { carbon: number }) => 1.6 * Math.log2(1 + p.carbon);
 

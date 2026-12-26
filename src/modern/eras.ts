@@ -59,7 +59,7 @@ export const ERAS: Era[] = [
   },
   {
     name: 'Âge des étoiles', century: 'demain',
-    keys: ['fusion', 'ia'], any: [2, ['station', 'renaturation', 'batteries', 'genome', 'robots']],
+    keys: ['fusion', 'ia'], any: [2, ['station', 'renaturation', 'batteries', 'genome', 'robots', 'captage', 'therapie', 'quantique', 'recyclage']],
     wants: ['la fusion et l’intelligence artificielle', 'deux nouveautés parmi la station spatiale, le retour des forêts, la lecture des gènes…'],
     text: (t) => `Une étoile dans un anneau, une machine qui pose des questions, des forêts qui reviennent : la tribu ${t} entre dans un âge que personne n’a encore raconté.`,
   },
