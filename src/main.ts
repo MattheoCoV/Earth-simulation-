@@ -11,6 +11,7 @@ import { drawScars, drawWarSky } from './render/modern-war';
 import { drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke } from './render/modern-map';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
+import { Sharpness } from './render/sharpness';
 import { Streets } from './render/streets';
 import { WeatherLayer, showerAt } from './render/weather';
 import { drawAnimals } from './render/animals';
@@ -238,7 +239,8 @@ async function setMode(want3d: boolean) {
     landColorKey = '';
   }
   updateViewButtons();
-  dirty = true;
+  // (Les deux vues n'ont pas la même finesse.)
+  resize();
 }
 
 const northBtn = document.querySelector<HTMLButtonElement>('#north-btn')!;
@@ -1662,8 +1664,10 @@ function updateControls() {
   infoEl.textContent = `${latest.people.id.length.toLocaleString('fr-FR')} habitants · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : latest.battle >= 0 ? 'le temps ralentit pour une bataille' : rate}${latest.chill > 1.5 ? ' · âge de glace' : ''}`;
 }
 
+const sharpness = new Sharpness();
+let drewLast = false;
 function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  dpr = Math.max(0.6, Math.min(window.devicePixelRatio || 1, 2) * (mode3d ? 1 : sharpness.scale));
   canvas.width = Math.round(canvas.clientWidth * dpr);
   canvas.height = Math.round(canvas.clientHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1854,7 +1858,7 @@ let inspected = -1;
 
 function frame(now: number) {
   if (selectedPerson !== inspected) send({ type: 'inspect', id: (inspected = selectedPerson) });
-  const dt = Math.min(100, now - lastFrame);
+  const realDt = now - lastFrame, dt = Math.min(100, realDt);
   frameDt = dt;
   lastFrame = now;
   const paused = !latest || latest.paused;
@@ -1898,7 +1902,10 @@ function frame(now: number) {
   if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
-  }
+    // (La vue en relief a sa propre qualité, dans les réglages.)
+    if (!mode3d && drewLast && sharpness.frame(realDt)) resize();
+    drewLast = true;
+  } else drewLast = false;
 }
 requestAnimationFrame(render);
 void setMode(mode3d);

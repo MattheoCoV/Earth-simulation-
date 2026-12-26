@@ -81,6 +81,12 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTML
     }
   }
   ctx.putImageData(image, 0, 0);
+  // Son ombre au sol, vers le sud-est, sur la même image : une ville a mille maisons, et une ombre à part coûte plus cher que la maison.
+  ctx.globalCompositeOperation = 'destination-over';
+  ctx.fillStyle = 'rgba(0,0,0,0.24)';
+  ctx.beginPath();
+  ctx.ellipse(FOOT_X + UNIT * 0.12, FOOT_Y + UNIT * 0.05, UNIT * 0.6, UNIT * 0.4, 0.25, 0, Math.PI * 2);
+  ctx.fill();
   return canvas;
 }
 
@@ -91,11 +97,6 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTML
 export function drawBuilding(ctx: CanvasRenderingContext2D, culture: Culture, kind: Kind, palette: Palette, x: number, y: number, size: number, rot: number, built = 1): void {
   const turn = ((Math.round((rot / (Math.PI * 2)) * TURNS) % TURNS) + TURNS) % TURNS;
   const k = size / UNIT;
-  // Ombre au sol, vers le sud-est.
-  ctx.fillStyle = 'rgba(0,0,0,0.24)';
-  ctx.beginPath();
-  ctx.ellipse(x + size * 0.12, y + size * 0.05, size * 0.6, size * 0.4, 0.25, 0, Math.PI * 2);
-  ctx.fill();
   const img = sprite(culture, kind, palette, turn);
   if (built >= 1) return void ctx.drawImage(img, x - FOOT_X * k, y - FOOT_Y * k, SIZE * k, SIZE * k);
   // En chantier : on ne voit que ce qui est déjà monté, du pied vers le haut.
