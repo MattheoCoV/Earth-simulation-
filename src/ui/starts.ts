@@ -46,6 +46,11 @@ export const STARTS: readonly Start[] = [
     about: 'Toujours la même planète. À Tartur, les cheminées poussent et les champs se vident. Les trains, eux, restent à inventer. 7 600 habitants : plutôt pour un ordinateur.',
     arrival: 'Un vapeur de Chiate vient de découvrir Tartur, 1 600 habitants, qui se croyait seule au monde et vit déjà au sifflet de ses usines. Le bouton Savoirs montre l’arbre des inventions, et ce qu’il manque pour la suite.',
   },
+  {
+    id: 'moderne', file: 'monde-moderne.planete', sign: 'rocket', title: 'Le monde moderne', year: 287, size: 8.5,
+    about: 'Toujours la même planète. Quatre villes ont des fusées, un réseau et des centrales, pendant que huit tribus vivent encore de la chasse et de la cueillette. 8 500 habitants : pour un bon ordinateur.',
+    arrival: 'Il y a cinq ans, quelqu’un de Tartur a marché sur la Lune. Vetchat a des robots dans ses usines, le ciel a pris presque un degré, et cinq villes gardent la bombe sans oser s’en servir. Touchez une ville pour voir de quoi elle vit.',
+  },
 ];
 
 const row = (key: string, sign: string, title: string, year: number, about: string) =>

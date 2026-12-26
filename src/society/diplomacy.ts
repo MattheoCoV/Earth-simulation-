@@ -5,6 +5,7 @@ import { exchangeCaptives, isCaptive } from './bondage';
 import { head, leaderWords, title, will } from './polity';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
+import { bygone } from '../modern/state';
 import type { Chronicle } from '../events/chronicle';
 import { isVillage } from './cohesion';
 import { banish, holyFear } from './cloister';
@@ -136,7 +137,10 @@ export function traded(A: Tribe, B: Tribe, what: string, chronicle: Chronicle, t
   B.trades[A.id] = (B.trades[A.id] ?? 0) + 1;
   remember(A, B, 'troc', 0.08, 'nous faisons du troc', tick, 0.8);
   remember(B, A, 'troc', 0.08, 'nous faisons du troc', tick, 0.8);
-  if (A.trades[B.id] === 1) chronicle.add(tick, `Premier troc entre les tribus ${A.name} et ${B.name} : ${names[0]} et ${names[1]} échangent ${what}.`, A.id);
+  if (A.trades[B.id] !== 1 || (bygone(A) && bygone(B))) return;
+  chronicle.add(tick, bygone(A) || bygone(B)
+    ? `Premier échange entre la tribu ${A.name} et la tribu ${B.name} : ${names[0]} et ${names[1]} troquent des allumettes et un miroir contre trois peaux. Chacun est sûr d’avoir roulé l’autre.`
+    : `Premier troc entre les tribus ${A.name} et ${B.name} : ${names[0]} et ${names[1]} échangent ${what}.`, A.id);
 }
 
 /** Force de combat : les adultes en bonne santé et présents, mieux armés, à cheval, plus hardis (voir war.ts). */

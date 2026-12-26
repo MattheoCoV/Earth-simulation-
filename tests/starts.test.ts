@@ -10,7 +10,7 @@ import type { Page } from '../src/worker/protocol';
 /** Les planètes toutes prêtes du site : chacune doit s'ouvrir, dire vrai, et continuer à vivre. */
 describe('les planètes déjà vécues', () => {
   /** Ceux dont parle le texte d'arrivée. */
-  const cast: Record<string, string[]> = { champs: ['Tridai'], cites: ['Eiei', 'Kreiol'], chateaux: ['Chiate'], caravelles: ['Chiate', 'Vetchat'], vapeur: ['Tartur', 'Chiate'] };
+  const cast: Record<string, string[]> = { champs: ['Tridai'], cites: ['Eiei', 'Kreiol'], chateaux: ['Chiate'], caravelles: ['Chiate', 'Vetchat'], vapeur: ['Tartur', 'Chiate'], moderne: ['Tartur', 'Vetchat'] };
   for (const s of STARTS)
     it(s.title, () => {
       const file = `public/planetes/${s.file}`;

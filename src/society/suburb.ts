@@ -83,7 +83,7 @@ function wishes(p: People, world: World, t: Tribe): Wish[] {
   // Une ville d'usines ne bâtit plus de colombier ni de relais : elle a la poste et la gare.
   return openTown(t) ? out.filter((w) => STILL.has(w.kind)) : out;
 }
-const STILL: ReadonlySet<string> = new Set(['halle', 'bains', 'college', 'horloge', 'imprimerie', 'banque', 'taverne', 'scene', 'observatoire']);
+const STILL: ReadonlySet<string> = new Set(['halle', 'bains', 'college', 'imprimerie', 'banque', 'taverne', 'scene', 'observatoire']);
 
 /** Une fois par mois : ce que les faubourgs rendent, et ce que l'on y bâtit. */
 export function dailySuburb(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {

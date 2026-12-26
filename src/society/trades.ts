@@ -511,7 +511,10 @@ function dailyCity(p: People, t: Tribe, members: number[], rng: Rng, chronicle: 
   }
   if (t.population < CITY_SIZE || t.hall < 0.7 || t.granary < 0.5) return;
   if (members.filter((i) => p.job[i]).length < 8) return;
-  t.city = t.language.word(rng, 2, 3);
+  // Deux villes du même nom, et plus personne ne sait de laquelle on parle.
+  let name = t.language.word(rng, 2, 3);
+  for (let k = 0; k < 20 && p.tribes.some((o) => o.city === name); k++) name = t.language.word(rng, 2, 3);
+  t.city = name;
   chronicle.add(tick, `Plus de ${CITY_SIZE} personnes, des métiers, un grenier et ${t.hallKind === 'temple' ? 'un temple' : 'un palais'} : le village de la tribu ${t.name} est devenu une cité. On l'appelle ${t.city}.`, t.id);
 }
 

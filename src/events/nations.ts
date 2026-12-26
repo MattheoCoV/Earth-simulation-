@@ -22,13 +22,23 @@ export function nationWords(text: string, nations: ReadonlyMap<string, string>):
       return city ? make(city, lead) : all;
     }));
   // « Les tribus A, B et C » : chacune par son nom, ville ou tribu.
-  text = text.replace(/(?<![\p{L}])([Ll]es|[Dd]es|[Aa]ux) tribus ((?:\p{Lu}\p{L}*(?:, | et ))+\p{Lu}\p{L}*)(?![\p{L}-])/gu, (all: string, lead: string, list: string) => {
+  text = text.replace(/(?<![\p{L}])([Cc]hez les|[Ll]es|[Dd]es|[Aa]ux) tribus ((?:\p{Lu}\p{L}*(?:, | et ))+\p{Lu}\p{L}*)(?![\p{L}-])(?: et (\d+) autres)?/gu, (all: string, lead: string, list: string, more?: string) => {
     const names = list.split(/, | et /);
     if (!names.some((n) => nations.has(n))) return all;
-    const before = /^[Ll]/.test(lead) ? '' : /^[Dd]/.test(lead) ? 'de ' : 'à ';
-    const said = names.map((n) => before + (nations.get(n) ?? `la tribu ${n}`));
+    const home = /^[Cc]hez/.test(lead);
+    const before = home ? 'chez ' : /^[Ll]/.test(lead) ? '' : /^[Dd]/.test(lead) ? 'de ' : 'à ';
+    const said = names.map((n) => (home && nations.has(n) ? `à ${nations.get(n)}` : before + (nations.get(n) ?? `la tribu ${n}`)));
+    if (more) said.push(`${before}${more} autres peuples`);
     const out = `${said.slice(0, -1).join(', ')} et ${said[said.length - 1]}`;
     return /^\p{Lu}/u.test(lead) ? out.charAt(0).toUpperCase() + out.slice(1) : out;
+  });
+  // « Chez la tribu A et la tribu B » : on est chez des gens, mais à une ville.
+  text = text.replace(/(?<![\p{L}])([Cc])hez (la tribu \p{Lu}\p{L}*(?:(?:, | et )la tribu \p{Lu}\p{L}*)*)(?![\p{L}-])/gu, (all: string, c: string, list: string) => {
+    const names = list.split(/, | et /).map((s) => s.slice('la tribu '.length));
+    if (!names.some((n) => nations.has(n))) return all;
+    const said = names.map((n) => (nations.has(n) ? `à ${nations.get(n)}` : `chez la tribu ${n}`));
+    const out = said.length > 1 ? `${said.slice(0, -1).join(', ')} et ${said[said.length - 1]}` : said[0];
+    return c === 'C' ? out.charAt(0).toUpperCase() + out.slice(1) : out;
   });
   // Un camp, un village : on n'en est plus là.
   swap("(?<![\\p{L}])([Dd]u|[Aa]u|[Ll]e) (?:camp|village) de la tribu ", (city, lead) => (/^[Ll]e/.test(lead) ? city : `${/^\p{Lu}/u.test(lead) ? (/^D/.test(lead) ? 'De' : 'À') : /^d/.test(lead) ? 'de' : 'à'} ${city}`));
@@ -42,6 +52,7 @@ export function retell(chronicle: Chronicle, text: string): string {
   const p = peoples.get(chronicle);
   if (!p) return text;
   let nations: Map<string, string> | null = null;
-  for (const t of p.tribes) if (isNation(t)) (nations ??= new Map()).set(t.name, t.city);
+  // (Une vieille planète peut avoir deux villes du même nom : seule la plus grande se passe de sa tribu.)
+  for (const t of p.tribes) if (isNation(t) && !p.tribes.some((o) => o !== t && o.city === t.city && o.population > t.population)) (nations ??= new Map()).set(t.name, t.city);
   return nations ? nationWords(text, nations) : text;
 }

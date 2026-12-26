@@ -19,6 +19,11 @@ describe('Des tribus aux pays', () => {
     expect(say('Les tribus Bialial et Yalkhiar deviennent alliées.')).toBe('Tartur et Khiakhia deviennent alliées.');
     expect(say('Les tribus Eve, Vechiat et Ete refusent.')).toBe('La tribu Eve, Chiate et la tribu Ete refusent.');
     expect(say('Une route relie les villages des tribus Eve et Vechiat.')).toBe('Une route relie les villages de la tribu Eve et de Chiate.');
+    expect(say('La pluie revient enfin chez la tribu Vechiat : c’est fini.')).toBe('La pluie revient enfin à Chiate : c’est fini.');
+    expect(say('Il gèle chez la tribu Eve, la tribu Vechiat et la tribu Ete.')).toBe('Il gèle chez la tribu Eve, à Chiate et chez la tribu Ete.');
+    expect(say('Chez la tribu Eve, on chante. Chez la tribu Bialial aussi.')).toBe('Chez la tribu Eve, on chante. À Tartur aussi.');
+    expect(say('Le froid lâche les tribus Bialial, Eve et 14 autres.')).toBe('Le froid lâche Tartur, la tribu Eve et 14 autres peuples.');
+    expect(say('Il fait sec chez les tribus Eve, Bialial et 5 autres.')).toBe('Il fait sec chez la tribu Eve, à Tartur et chez 5 autres peuples.');
     expect(say('Les tribus Eve et Ete se parlent.')).toBe('Les tribus Eve et Ete se parlent.');
   });
 });
