@@ -274,7 +274,7 @@ function settle(p: People, t: Tribe, riot: Riot, loyal: number[], rebels: number
   if (!up(head)) fate = `${p.names[head]} est tombé${p.sex[head] ? '' : 'e'} dans la mêlée`;
   else if (host) {
     const n = banish(p, t, head, host, won ? rival : ruler, tick, 2 + Math.round(0.35 * side.length), rng, false);
-    fate = `${p.names[head]} s'enfuit la nuit avec ${n - 1} des siens et trouve refuge ${host.city ? `à ${host.city}` : `dans la tribu ${host.name}`}`;
+    fate = `${p.names[head]} s'enfuit la nuit avec ${n === 2 ? 'un seul' : n - 1} des siens et trouve refuge ${host.city ? `à ${host.city}` : `dans la tribu ${host.name}`}`;
   } else {
     p.prestige[head] *= 0.4;
     fate = `${p.names[head]} jure devant tous de ne plus rien demander`;
@@ -304,7 +304,7 @@ function homesick(p: People, rng: Rng, chronicle: Chronicle, tick: number): void
     if (!atWar(t, host) && t.besieged < 0 && host.besieged < 0 && (served || (gone && rng.chance(0.03 + 0.1 * will(p, t).generosity)))) {
       const back = comeBack(p, e, t, host);
       honor(p, e.who, 0.2, p.sex[e.who] ? 'a connu l’exil et en est revenu' : 'a connu l’exil et en est revenue');
-      chronicle.add(tick, `${served ? 'Les dix ans sont passés' : `${p.names[e.by]} ne gouverne plus ${t.city || `la tribu ${t.name}`}`} : ${p.names[e.who]} rentre d'exil${back > 1 ? ` avec ${back - 1} des siens` : ''} et retrouve sa maison${tick - e.tick > 3 * YEAR ? (p.sex[e.who] ? '. Des enfants qu’il n’a jamais vus lui demandent qui il est' : '. Des enfants qu’elle n’a jamais vus lui demandent qui elle est') : ''}.`, t.id);
+      chronicle.add(tick, `${served ? 'Les dix ans sont passés' : `${p.names[e.by]} ne gouverne plus ${t.city || `la tribu ${t.name}`}`} : ${p.names[e.who]} rentre d'exil${back > 1 ? ` avec ${back === 2 ? 'un seul' : back - 1} des siens` : ''} et retrouve sa maison${tick - e.tick > 3 * YEAR ? (p.sex[e.who] ? '. Des enfants qu’il n’a jamais vus lui demandent qui il est' : '. Des enfants qu’elle n’a jamais vus lui demandent qui elle est') : ''}.`, t.id);
       return false;
     }
     // Il parle, tous les soirs, de ce qu'on lui a pris : ses hôtes finissent par y penser.
