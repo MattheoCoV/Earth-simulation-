@@ -1,0 +1,136 @@
+import { CRAFT_IDS, EDIFICE_IDS, FX_IDS, STUFF_IDS, TECH_IDS, type Craft, type EdificeId, type Fx, type Stuff, type TechId } from './ids';
+import type { Grip, Mission } from './abroad';
+import type { Block } from './blocks';
+import type { Program } from './programs';
+import type { Load } from './recipes';
+import type { Calling } from './renown';
+import type { Monument } from '../society/monuments';
+import type { People, Tribe } from '../agents/people';
+
+/** Tout ce qu'une tribu retient des temps modernes, dans un seul champ : une vieille planète l'ajoute d'un bloc (voir core/save.ts). */
+export interface Modern {
+  /** Au moins une technologie connue : sinon, rien de tout cela n'est calculé. */
+  open: boolean;
+  /** Chaque technologie connue, et à quel point la ville s'en sert vraiment (0 : dans un livre, 1 : partout) ; quand elle l'a apprise. */
+  known: Partial<Record<TechId, number>>;
+  at: Partial<Record<TechId, number>>;
+  /** Ce que cherchent ses savants, et le travail déjà fait. */
+  study: TechId | '';
+  done: number;
+  /** Ce que tout cela change, additionné une fois par mois. */
+  fx: Record<Fx, number>;
+  stock: Record<Stuff, number>;
+  /** Ce qu'elle voudrait avoir devant elle, ce qu'elle a fait et usé le mois dernier. */
+  want: Record<Stuff, number>;
+  made: Partial<Record<Load, number>>;
+  used: Partial<Record<Load, number>>;
+  /** D'où vient ce qu'elle ne fait pas (numéro de tribu). */
+  from: Partial<Record<Stuff, number>>;
+  /** Ce qui arrête ses ateliers en ce moment, le plus gênant d'abord. */
+  lack: Load[];
+  /** Courant produit et demandé le mois dernier. */
+  power: number;
+  load: number;
+  /** Bras que l'on peut enlever aux champs, places offertes, gens embauchés. */
+  hands: number;
+  places: number;
+  staff: number;
+  /** Comment on vit (0 : comme avant, 1 : très bien), et à quoi l'on s'est habitué. */
+  level: number;
+  usual: number;
+  /** Fumée au-dessus de la ville (0..1). */
+  smog: number;
+  /** Naissances permises par la place qu'il reste sur la planète (voir life.ts). */
+  brake: number;
+  /** Logis dans des immeubles, en personnes. */
+  flats: number;
+  /** Ce que la chronique a déjà raconté ici, et quand une crise a commencé (-1 : aucune). */
+  told: string[];
+  slump: number;
+  /** Ses étudiants à l'étranger, quand elle en a envoyé, jusqu'à quand elle profite de ce qu'ils rapportent, et le traité qu'on lui impose (voir abroad.ts). */
+  mission: Mission | null;
+  sent: number;
+  tutor: number;
+  grip: Grip | null;
+  /** Jusqu'où vont ses vapeurs et ses avions (voir worldwide.ts). */
+  reach: number;
+  /** Ce que l'on a décidé de faire de l'argent de tous, quand, si l'on a voté, et depuis combien de mandats (voir programs.ts). */
+  program: Program | '';
+  voted: number;
+  elected: boolean;
+  terms: number;
+  /** Depuis quand le virus est ici (-1 : il n'y est pas), et combien de visiteurs ce mois-ci (voir today.ts). */
+  ill: number;
+  guests: number;
+  /** Le métier pour lequel on la connaît, et depuis combien de temps il la tient (0..1, voir renown.ts). */
+  calling: Calling | '';
+  renown: number;
+  /** Part des enfants qui ont un banc à l'école (0..1). */
+  desks: number;
+  /** Part des enfants de cet âge qui travaillent à l'atelier ou à la mine (voir rights.ts). */
+  minors: number;
+  /** Les bâtiments que ses maisons contournent (voir blocks.ts). */
+  blocks: Block[];
+}
+
+const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.map((k) => [k, 0])) as Record<K, number>;
+
+export const freshModern = () => ({
+  modern: {
+    open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, blocks: [],
+  } as Modern,
+});
+
+export type ModernState = ReturnType<typeof freshModern>;
+
+/** Ce qu'un bâtiment des temps modernes a de plus qu'un monument (voir society/monuments.ts). */
+export interface Works {
+  id: EdificeId;
+  /** Combien y travaillent, métier par métier (dans l'ordre de `staff`), et combien il en faudrait. */
+  men: number[];
+  full: number;
+  /** Places vraiment offertes ce mois-ci : un entrepôt plein renvoie du monde. */
+  open?: number;
+  /** Heures faites depuis le début du mois ; à quel point il a tourné le mois dernier (0..1). */
+  hours: number;
+  run: number;
+  /** Usure (0 : neuf, 1 : il ferme). */
+  wear: number;
+  /** Mois passés sans rien avoir à faire. */
+  idle?: number;
+  /** Ce qu'il fait, ou ce qui lui manque, en deux mots ('' : rien à dire). */
+  stop: Load | 'bras' | 'courant' | 'savoir' | '';
+}
+export type Building = Monument & { works: Works };
+
+const isBuilding = (m: Monument): m is Building => m.works !== undefined;
+/** Les bâtiments modernes de cette tribu, debout ou en chantier. */
+export const buildingsOf = (p: People, t: Tribe): Building[] => (t.modern.open ? (p.monuments.filter((m) => m.tribe === t.id && !m.ruin && isBuilding(m)) as Building[]) : []);
+
+export const knows = (t: Tribe, id: TechId) => t.modern.known[id] !== undefined;
+export const useOf = (t: Tribe, id: TechId) => t.modern.known[id] ?? 0;
+export const techCount = (t: Tribe) => Object.keys(t.modern.known).length;
+/** Les temps ont changé : plus de tournois, de fer rouge, de châteaux ni d'alchimistes (depuis les Lumières). */
+export const bygone = (t: Tribe) => t.modern.open && t.age >= 11;
+/** Ce qui a remplacé les maisons d'autrefois : des rangées d'abord, puis des immeubles, puis des tours. */
+export function flatsOf(t: Tribe): { rows: number; mid: number; high: number } {
+  const all = Math.floor(t.modern.flats + 1e-9), high = Math.floor(all * Math.min(0.4, 0.5 * useOf(t, 'beton')));
+  const mid = Math.floor((all - high) * Math.min(0.75, Math.max(useOf(t, 'ciment'), useOf(t, 'charpentes'), useOf(t, 'gaz'))));
+  return { rows: all - high - mid, mid, high };
+}
+/** Combien de personnes de plus y logent, par rapport à une simple maison. */
+export function flatRooms(t: Tribe): number {
+  if (!t.modern.flats) return 0;
+  const { rows, mid, high } = flatsOf(t);
+  return 3 * rows + 5 * mid + 12 * high;
+}
+/** Ce qui a fini ici pour de bon (voir farewell.ts) : le servage, les guildes, le fer rouge… */
+export const over = (t: Tribe, what: string) => t.modern.open && t.modern.told.includes(`fin-${what}`);
+/** Depuis la révolution industrielle, un mur n'arrête plus rien, sauf la ville elle-même : on l'abat, on n'en bâtit plus. */
+export const openTown = (t: Tribe) => t.modern.open && t.age >= 12;
+/** Le rang d'un métier dans la colonne `craft` des habitants (0 : aucun). */
+export const craftCode = (c: Craft) => CRAFT_IDS.indexOf(c) + 1;
+export const craftOf = (code: number): Craft | null => CRAFT_IDS[code - 1] ?? null;
+
+export { CRAFT_IDS, EDIFICE_IDS, STUFF_IDS, TECH_IDS };

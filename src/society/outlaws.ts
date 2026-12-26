@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { Action, dist, leaderOf, type People, type Tribe } from '../agents/people';
 import { localHour } from '../climate/sun';
 import type { Rng } from '../core/rng';
@@ -189,6 +190,7 @@ function beat(p: People, t: Tribe, lead: number, rng: Rng, chronicle: Chronicle,
   honor(p, lead, t.kindly ? 1.5 : 0.1);
   chronicle.add(tick, t.kindly
     ? `Quelqu’un a parlé. ${p.names[lead]} est pend${him(p, lead, 'u', 'ue')} à ${said} un jour de marché, devant une foule qui se tait. Le soir même, on raconte ${him(p, lead, 'qu’il', 'qu’elle')} s’est échappé${him(p, lead, '', 'e')}, et que ce n’était pas ${him(p, lead, 'lui', 'elle')}.`
+    : bygone(t) ? `Des barrages sur toutes les routes, une lampe dans les yeux, et trois mots : « C’est fini. » ${p.names[lead]} est pris${him(p, lead, '', 'e')} dans une grange. Au procès, à ${said}, on se bat pour une place assise.`
     : `Des chiens, des cors, et une aube entière à courir sous les arbres : ${p.names[lead]} est pris${him(p, lead, '', 'e')}, jug${him(p, lead, 'é', 'ée')} avant midi et pend${him(p, lead, 'u', 'ue')} au bord de la route. Les marchands de ${said} dorment mieux.`, t.id);
   disband(p, t);
 }

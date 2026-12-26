@@ -11,6 +11,7 @@ import { honor } from './prestige';
 import { knowsArt } from './scholars';
 import { Job } from './trades';
 import { hasWork } from './works';
+import { bygone } from '../modern/state';
 
 /**
  * Regarder soi-même, lire soi-même.
@@ -65,7 +66,7 @@ export function dailyReform(p: People, rng: Rng, chronicle: Chronicle, tick: num
     if (t.strife > 0) riot(p, t, rng, chronicle, tick);
     if ((day + t.id * 31) % 30 || !isVillage(t)) continue;
     t.exiles *= 0.97;
-    sky(p, t, rng, chronicle, tick);
+    if (!bygone(t)) sky(p, t, rng, chronicle, tick);
     pamphlet(p, t, rng, chronicle, tick);
     split(p, t, rng, tick);
   }

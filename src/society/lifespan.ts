@@ -45,7 +45,9 @@ export function childcare(p: People, i: number): number {
 export function yearlyRisk(p: People, i: number, t: Tribe): number {
   const age = p.age[i];
   const young = age < 6 ? NEWBORN * Math.exp(-NEWBORN_FADES * age) * infantToll(t) * childcare(p, i) : 0;
-  return ANY_AGE + young * cure(t) + OLD * Math.exp(OLD_GROWS * age);
+  // La médecine des temps modernes : on meurt bien moins au milieu de sa vie, et un peu plus tard à la fin.
+  const care = Math.min(1, t.modern.fx.sante);
+  return ANY_AGE * (1 - 0.7 * care) + young * cure(t) + OLD * (1 - 0.5 * care) * Math.exp(OLD_GROWS * age);
 }
 
 /** Le risque de l'accouchement, pour la mère. */

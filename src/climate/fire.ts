@@ -29,7 +29,7 @@ export class Fire {
   readonly carcass: Float32Array;
   /** Cases où il y a des flammes ou des braises. */
   active: number[] = [];
-  /** Présence de feu par bloc de 4×4 cases (pour que les habitants vérifient vite s'il y a du feu près d'eux). */
+  /** Présence de feu par bloc de 4×4 cases, 1 pour des braises, 2 pour des flammes (pour que les habitants vérifient vite s'il y a du feu près d'eux). */
   readonly blocks: Uint8Array;
   readonly blocksW: number;
   /** Les mêmes blocs et leurs voisins : une seule lecture suffit pour dire « pas de feu par ici ». */
@@ -171,10 +171,14 @@ export class Fire {
 
   private markBlock(i: number): void {
     const W = this.world.width, BW = this.blocksW;
-    const bx = ((i % W) / 4) | 0, by = (i / W / 4) | 0;
-    if (this.blocks[by * BW + bx]) return;
-    this.blocks[by * BW + bx] = 1;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.around[(by + dy) * BW + ((bx + dx + BW) % BW)] = 1;
+    const bx = ((i % W) / 4) | 0, by = (i / W / 4) | 0, hot = this.flame[i] > 0 ? 2 : 1;
+    if (this.blocks[by * BW + bx] >= hot) return;
+    this.blocks[by * BW + bx] = hot;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const k = (by + dy) * BW + ((bx + dx + BW) % BW);
+        if (this.around[k] < hot) this.around[k] = hot;
+      }
   }
 
   /** Allume une case : la végétation brûle, le gibier fuit (et une partie périt dans les flammes). */
@@ -225,14 +229,14 @@ export class Fire {
     return Math.min(1, h);
   }
 
-  /** Y a-t-il peut-être du feu à moins de 2 cases de ce point ? (test rapide par blocs) */
-  maybeNear(x: number, y: number): boolean {
-    const BW = this.blocksW;
-    if (!this.around[((y / 4) | 0) * BW + ((x / 4) | 0)]) return false;
+  /** Y a-t-il peut-être du feu (ou seulement des flammes) à moins de 2 cases de ce point ? (test rapide par blocs) */
+  maybeNear(x: number, y: number, flamesOnly = false): boolean {
+    const BW = this.blocksW, least = flamesOnly ? 2 : 1;
+    if (!(this.around[((y / 4) | 0) * BW + ((x / 4) | 0)] >= least)) return false;
     const bx0 = Math.floor((x - 2.5) / 4), bx1 = Math.floor((x + 2.5) / 4);
     const by0 = Math.max(0, Math.floor((y - 2.5) / 4)), by1 = Math.min(this.blocks.length / BW - 1, Math.floor((y + 2.5) / 4));
     for (let by = by0; by <= by1; by++)
-      for (let bx = bx0; bx <= bx1; bx++) if (this.blocks[by * BW + ((bx + BW) % BW)]) return true;
+      for (let bx = bx0; bx <= bx1; bx++) if (this.blocks[by * BW + ((bx + BW) % BW)] >= least) return true;
     return false;
   }
 

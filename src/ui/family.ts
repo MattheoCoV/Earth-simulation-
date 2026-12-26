@@ -106,7 +106,7 @@ export class FamilyPanel {
       const t = this.tribes[n.tribe], [x, y] = at(spots[i]);
       const when = n.alive ? (n.age < 1 ? 'vient de naître' : years(Math.floor(n.age))) : `† ${n.born > 0 ? `an ${yearOf(n.born)} à ${yearOf(n.born + n.age * TICKS_PER_YEAR)}` : years(Math.floor(n.age))}`;
       return `<button class="kin${n.alive ? '' : ' gone'}${n.id === v.head ? ' head' : ''}" data-kin="${n.id}" style="left:${x - WIDE / 2}px;top:${y}px"${n.alive ? '' : ' disabled'} title="${escapeHtml(n.name)}${n.mate ? `, avec ${escapeHtml(n.mate)}` : ''}">
-        ${portrait({ id: n.id, tribe: n.tribe, color: t?.color ?? [120, 110, 100], male: n.male, age: n.age, leader: n.note === 'crown' }, FACE)}
+        ${portrait({ id: n.id, tribe: n.tribe, color: t?.color ?? [120, 110, 100], male: n.male, age: n.age, leader: n.note === 'crown', era: t?.modern.open && n.alive ? t.ageRank : 0 }, FACE)}
         ${n.note ? `<i class="note">${icon(n.note, 13)}</i>` : ''}${n.more ? `<i class="more">+${n.more}</i>` : ''}
         <b>${escapeHtml(n.name)}</b><span>${when}</span></button>`;
     };

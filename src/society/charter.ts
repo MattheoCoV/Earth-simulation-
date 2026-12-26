@@ -1,3 +1,4 @@
+import { over, bygone } from '../modern/state';
 import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -174,6 +175,7 @@ function torn(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number)
 }
 
 function guilds(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
+  if (over(t, 'guildes')) return;
   t.guilds = t.guilds.filter((j) => countJob(p, t, j) > 0);
   for (const j of crafts()) {
     if (hasGuild(t, j) || countJob(p, t, j) < 3 || !rng.chance(0.06)) continue;
@@ -203,7 +205,7 @@ function teachApprentices(p: People, t: Tribe): void {
 
 /** L'air de la ville rend libre : on marche de nuit, et l'on se cache un an et un jour. */
 function freedom(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chronicle, tick: number): void {
-  if (t.besieged >= 0 || t.grain < 6 * t.population || !rng.chance(0.25)) return;
+  if (bygone(t) || t.besieged >= 0 || t.grain < 6 * t.population || !rng.chance(0.25)) return;
   const near = p.tribes.filter((o) => o !== t && o.population > 0 && (o.captives || o.debtors || o.serfs) && !o.chartered && dist(t.campX, t.campY, o.campX, o.campY, W) < FLIGHT);
   if (!near.length) return;
   const from = near[rng.int(near.length)];
@@ -215,7 +217,7 @@ function freedom(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chronicle,
   t.freed++;
   remember(from, t, 'refuge', -0.08, 'leur ville cache les nôtres', tick, 0.6);
   if (t.freed === 1) chronicle.add(tick, `${p.names[i]} s’enfuit de nuit de chez la tribu ${from.name} et se cache à ${nameOf(t)}. S’${p.sex[i] ? 'il' : 'elle'} y tient un an et un jour, personne ne pourra plus venir ${p.sex[i] ? 'le' : 'la'} reprendre : l’air de la ville rend libre.`, t.id);
-  else if (t.freed % 10 === 0) chronicle.add(tick, `${t.freed} personnes ont maintenant trouvé leur liberté derrière les murs de ${nameOf(t)}.`, t.id);
+  else if (t.freed % 10 === 0) chronicle.add(tick, bygone(t) ? `${t.freed} personnes ont déjà fui leur seigneur pour ${nameOf(t)}. On leur donne un lit, un papier et une adresse, et personne n’est jamais venu les réclamer.` : `${t.freed} personnes ont maintenant trouvé leur liberté derrière les murs de ${nameOf(t)}.`, t.id);
 }
 
 /** Une fois l'an, à la belle saison. */

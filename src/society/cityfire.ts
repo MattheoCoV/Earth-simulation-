@@ -1,3 +1,5 @@
+import { over } from '../modern/state';
+import { wreck } from '../modern/yards';
 import { type People, type Tribe, leaderOf, tileAt } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
@@ -87,7 +89,7 @@ export function dailyCityFire(p: People, world: World, climate: Climate, rng: Rn
 function spark(t: Tribe, dry: number): number {
   const n = townHomes(t);
   if (n < 8) return 0;
-  return ((n / 100) * (0.3 + 0.7 * dense(n)) * (0.4 + dry) * (1 - 0.7 * tiled(t)) * (1 - 0.25 * sturdy(t)) * (hasLaw(t, 'feu') ? 0.6 : 1) * (t.watch ? 0.7 : 1) * (t.besieged >= 0 ? 12 : 1)) / (360 * 4.5);
+  return ((n / 100) * (0.3 + 0.7 * dense(n)) * (0.4 + dry) * (1 - 0.7 * tiled(t)) * (1 - 0.25 * sturdy(t)) * (hasLaw(t, 'feu') ? 0.6 : 1) * (over(t, 'guet') ? 0.5 : t.watch ? 0.7 : 1) * (t.besieged >= 0 ? 12 : 1)) / (360 * 4.5);
 }
 
 /** Le feu prend. */
@@ -106,6 +108,7 @@ function burn(p: People, t: Tribe, world: World, dry: number, water: number, rng
   addHomes(t, -taken);
   burnBetter(t, taken / Math.max(1, n));
   wreckShops(t, (1.2 * taken) / Math.max(1, n), 'feu', rng, chronicle, tick);
+  if (t.modern.open) wreck(p, t, (0.35 * taken) / Math.max(1, n), rng, chronicle, tick, 'noircie');
   t.tileRoofs = Math.max(0, t.tileRoofs - 0.25 * taken * clay);
   t.blazeHomes += taken;
   t.wood *= 1 - 0.2 * t.blaze;

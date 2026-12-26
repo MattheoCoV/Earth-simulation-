@@ -1,3 +1,4 @@
+import { shortName } from '../events/nations';
 import type { PeopleView } from '../agents/people';
 import type { BattleView } from '../society/war';
 import { escapeHtml } from './chronicle';
@@ -47,7 +48,7 @@ export class BattleBanner {
     this.battle = b;
     const name = (t: number) => {
       const o = v.tribes[t];
-      return `<b><span class="mark" style="background:rgb(${o.color.join(',')})"></span>${escapeHtml(o.name)}</b>`;
+      return `<b><span class="mark" style="background:rgb(${o.color.join(',')})"></span>${escapeHtml(shortName(o))}</b>`;
     };
     const dead = b.dead[0] + b.dead[1];
     const s = dead > 1 ? 's' : '', toll = b.kind === 'mer' ? `${dead} navire${s} coulé${s}` : `${dead} mort${s}`;

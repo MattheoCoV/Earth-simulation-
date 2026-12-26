@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -121,7 +122,10 @@ function feast(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
     const all = `${guests.length} tribus`;
     chronicle.add(
       tick,
-      [
+      bygone(t) ? [
+        `Jour férié, feu d’artifice et repas gratuit sur la place : ${who.replace(/^L/, 'l')} invite ${all}, et la ville paiera pendant deux ans. Personne n’oubliera qui a tant donné.`,
+        `${who} donne sa fortune à l’hôpital et aux écoles, et garde un manteau. Les gens de ${all}, venus pour la fête, rentrent chez eux un peu honteux de ne rien pouvoir rendre d’aussi beau.`,
+      ][(t.id + Math.floor(day / 360)) % 2] : [
         `${who} fait ouvrir le grenier pour la fête des moissons : ${all} invitées, ${drunk ? 'des jarres pleines, ' : ''}des bêtes entières sur le feu, et chacun repart avec un sac de grain. L'hiver sera plus maigre, mais personne n'oubliera qui a tant donné.`,
         `À la fête des moissons, ${who.replace(/^L/, 'l')} distribue tout ce qui lui reste, jusqu'à son manteau. Les gens de ${all} rentrent chez eux les bras chargés, un peu honteux de ne rien pouvoir rendre d'aussi beau.`,
         `Trois jours de danse, ${all} autour du même feu : ${who.replace(/^L/, 'l')} veut que l'on parle de cette fête longtemps, et l'on en parlera.`,

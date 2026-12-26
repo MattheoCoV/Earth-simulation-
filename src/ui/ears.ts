@@ -24,10 +24,14 @@ export interface Heard {
   bells: number;
   /** Le tambour d'une bataille que l'on regarde. */
   battle: number;
+  /** Les machines d'une ville d'usines, les moteurs de ses rues, et de temps en temps un train. */
+  engines: number;
+  traffic: number;
+  train: number;
   /** L'air que joue ce peuple, s'il connaît la musique. */
   tune: { tribe: number; style: Style; level: number } | null;
 }
-export type Style = 'flûte' | 'lyre' | 'vielle' | 'luth';
+export type Style = 'flûte' | 'lyre' | 'vielle' | 'luth' | 'clavecin' | 'piano' | 'accordéon' | 'synthé';
 
 export interface Ear {
   world: World;
@@ -47,9 +51,9 @@ export interface Ear {
 }
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const STYLES: [RegExp, Style][] = [[/Renaissance/, 'luth'], [/Moyen Âge/, 'vielle'], [/bronze|Antiquité/, 'lyre']];
+const STYLES: [RegExp, Style][] = [[/numérique|étoiles/, 'synthé'], [/moteur|atomique/, 'accordéon'], [/industrielle/, 'piano'], [/sciences|Lumières/, 'clavecin'], [/Renaissance/, 'luth'], [/Moyen Âge/, 'vielle'], [/bronze|Antiquité/, 'lyre']];
 
-/** L'instrument d'un peuple, selon son époque : flûte en os, puis lyre, puis vielle et son bourdon, puis luth à deux voix. */
+/** L'instrument d'un peuple, selon son époque : flûte en os, puis lyre, puis vielle et son bourdon, puis luth à deux voix ; clavecin, piano, accordéon, et des machines qui chantent. */
 export const styleOf = (age: string): Style => STYLES.find(([re]) => re.test(age))?.[1] ?? 'flûte';
 
 const plays = (t: TribeView) => t.songs.length > 0 || t.skills.some((s) => s.thing.includes('flûtes'));
@@ -96,6 +100,9 @@ export function listen(e: Ear): Heard {
     metal: false,
     bells: 0,
     battle: e.battle ? Math.max(0.35, near) : 0,
+    engines: 0,
+    traffic: 0,
+    train: 0,
     tune: null,
   };
 
@@ -110,12 +117,21 @@ export function listen(e: Ear): Heard {
   }
   if (!best || near <= 0) return heard;
   const by = clamp(close) * near, day = 1 - 0.75 * e.night;
-  heard.fire = best.campFire > 0 ? by * (best.blaze > 0 ? 1 : 0.55) : best.blaze > 0 ? by : 0;
+  heard.fire = best.campFire > 0 && !(best.modern.open && best.ageRank >= 11) ? by * (best.blaze > 0 ? 1 : 0.55) : best.blaze > 0 ? by : 0;
   heard.voices = by * day * clamp(Math.sqrt(best.population / 500));
   heard.herd = best.herd > 2 ? by * day * clamp(0.3 + best.herd / 80) : 0;
   heard.metal = /fer|bronze|cuivre/.test(best.metal);
   heard.hammer = by * (1 - e.night) * (best.site ? 0.9 : heard.metal ? 0.4 : 0);
   heard.bells = best.cloister.monks > 0 ? by : 0;
+  const m = best.modern;
+  if (m.open) {
+    const shops = (['usine', 'filature', 'acierie', 'hautfourneau', 'usineauto', 'centrale'] as const).reduce((s, k) => s + (m.has[k] ?? 0), 0);
+    heard.engines = by * (1 - 0.6 * e.night) * clamp(shops / 6);
+    heard.traffic = by * (1 - 0.7 * e.night) * clamp(m.cars);
+    heard.train = m.has.gare ? by * (m.steam ? 1 : 0.5) : 0;
+    // On ne ferre plus de chevaux dans une ville de voitures.
+    heard.hammer *= 1 - 0.7 * m.cars;
+  }
   if (plays(best) && !e.battle) heard.tune = { tribe: best.id, style: styleOf(best.age), level: clamp(close) * clamp((e.zoom - 20) / 60) };
   return heard;
 }

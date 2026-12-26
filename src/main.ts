@@ -7,8 +7,13 @@ import { Camera } from './render/camera';
 import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
 import { blazing, forgetBlazes, noteBlazes } from './render/cityfire';
+import { drawScars, drawWarSky } from './render/modern-war';
+import { drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke } from './render/modern-map';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
+import { shortName } from './events/nations';
+import { Sharpness } from './render/sharpness';
+import { Streets } from './render/streets';
 import { WeatherLayer, showerAt } from './render/weather';
 import { drawAnimals } from './render/animals';
 import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
@@ -22,7 +27,8 @@ import { Chart, drawVoyages, knownFrame, voyageShips, type Atlas } from './rende
 import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
-import { drawOres } from './render/ores';
+import { drawOres, seamsAsked } from './render/ores';
+import { drawQuarters } from './render/quarters';
 import { drawTrade } from './render/trade';
 import { drawCaravans } from './render/market';
 import { MAP_MODES, faithZones, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
@@ -32,6 +38,7 @@ import { drawTerritory, territoryOutlines, type Outline } from './render/territo
 import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
+import { LorePanel } from './ui/lore/panel';
 import { Moments } from './ui/moments';
 import { CarnetPanel } from './ui/carnet';
 import { PowersBar } from './ui/powers-bar';
@@ -89,6 +96,7 @@ const mapView = new MapView();
 const detail = new DetailLayer();
 const night = new NightLayer();
 const motion = new Motion();
+const streets = new Streets();
 const weather = new WeatherLayer();
 const war = new ArmyTracker();
 const battleBanner = new BattleBanner(document.querySelector<HTMLElement>('#battle')!);
@@ -232,7 +240,8 @@ async function setMode(want3d: boolean) {
     landColorKey = '';
   }
   updateViewButtons();
-  dirty = true;
+  // (Les deux vues n'ont pas la même finesse.)
+  resize();
 }
 
 const northBtn = document.querySelector<HTMLButtonElement>('#north-btn')!;
@@ -421,6 +430,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     stopCinema();
     battleBanner.clear();
     history.clear();
+    lore.clear();
     resumed = msg.page ?? null;
     if (resumed) {
       chronicle.restore(resumed.chronicle);
@@ -478,6 +488,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     }
     history.addEvents(msg.events);
     history.record(msg.tick, msg.people.tribes);
+    lore.update(msg.people, msg.tick);
     renderTribes();
     if (mapTribe >= 0 && !msg.people.tribes[mapTribe]?.population) mapTribe = -1;
     updateMapKey();
@@ -533,7 +544,7 @@ function showTribe(id: number, force = false) {
   const t = latest.people.tribes[id];
   const chief = latest.people.leaders[id];
   renderTribe(tmp, latest.people, id, {
-    history: t ? chronicle.historyOf(id, t.name) : [],
+    history: t ? chronicle.historyOf(id, t.name, 6, t.city) : [],
     saga: { ai: ai.on && !!ai.model, ...sagas.get(id) },
     trend: history.trend(id, latest.tick),
     world,
@@ -855,10 +866,10 @@ function showLand(id: number) {
 }
 
 /** Ce que la tribu possède, en petites icônes au trait (avec leur nom pour qui survole). */
-function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; blaze: number; hardship: string[]; plague: { ill: number; famine: boolean } }): string {
+function tribeHas(t: { modern: { open: boolean }; ageRank: number; population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; blaze: number; hardship: string[]; plague: { ill: number; famine: boolean } }): string {
   if (!t.population) return '';
   const has: [string, string][] = [];
-  if (t.campFire > 0) has.push(['flame', 'Feu au camp']);
+  if (t.campFire > 0 && !(t.modern.open && t.ageRank >= 11)) has.push(['flame', 'Feu au camp']);
   if (t.store / 0.3 >= t.population) has.push(['beef', 'Réserves de nourriture']);
   if (t.field > 0) has.push(['wheat', 'Champ semé']);
   if (t.herd >= 3) has.push(['paw-print', 'Troupeau']);
@@ -883,9 +894,11 @@ let tribesKey = '';
 const chipHtml = new WeakMap<Element, string>();
 function renderTribes() {
   if (!latest || pressing) return;
-  const key = latest.people.tribes.map((t) => `${t.name}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.blaze > 0.2}${t.hardship.join()}`).join('|');
+  const key = latest.people.tribes.map((t) => `${t.name}${t.city}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.blaze > 0.2}${t.hardship.join()}`).join('|');
   if (key === tribesKey) return;
   tribesKey = key;
+  // Les plus peuplées d'abord (par l'ordre d'affichage : les boutons, eux, ne bougent pas).
+  const rank = new Map([...latest.people.tribes].sort((a, b) => b.population - a.population).map((t, k) => [t.id, k]));
   // Bouton par bouton, sans les remplacer : un bouton qui reste en place garde son clic.
   latest.people.tribes.forEach((t, k) => {
     let b = tribesEl.children[k] as HTMLButtonElement | undefined;
@@ -894,13 +907,14 @@ function renderTribes() {
       b.dataset.tribe = String(t.id);
       tribesEl.insertBefore(b, tribesEl.children[k] ?? null);
     }
-    const html = `<span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.name}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span>`;
+    const html = `<span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.city || t.name}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span>`;
     if (chipHtml.get(b) !== html) {
       b.innerHTML = html;
       chipHtml.set(b, html);
     }
     b.className = t.population ? '' : 'gone';
-    b.title = t.population ? `Aller voir la tribu ${t.name}` : `La tribu ${t.name} a disparu`;
+    b.style.order = String(rank.get(t.id));
+    b.title = t.population ? t.city ? `Aller voir ${t.city}${shortName(t) === t.city ? '' : `, de la tribu ${t.name}`}` : `Aller voir la tribu ${t.name}` : `La tribu ${t.name} a disparu`;
   });
   tribesEl.classList.toggle('many', latest.people.tribes.length > 6);
   while (tribesEl.children.length > latest.people.tribes.length) tribesEl.lastElementChild!.remove();
@@ -1038,6 +1052,8 @@ inspectorEl.addEventListener('click', (e) => {
     inspectorEl.scrollTop = 0;
     return;
   }
+  const page = (e.target as HTMLElement).closest<HTMLElement>('[data-lore]')?.dataset.lore;
+  if (page && selectedTribe >= 0) return lore.openOn(selectedTribe, page as 'arbre' | 'economie');
   const home = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
   if (home) {
     openTribe(Number(home.dataset.goto));
@@ -1271,7 +1287,7 @@ async function startSaga(id: number) {
   sagas.set(id, { ai: true, loading: true });
   tribeHtml = '';
   showTribe(id, true);
-  const events = chronicle.historyOf(id, t.name, 30).reverse().map((e) => e.text);
+  const events = chronicle.historyOf(id, t.name, 30, t.city).reverse().map((e) => e.text);
   try {
     const text = await tellSaga(ai, t.name, events);
     sagas.set(id, { ai: true, text });
@@ -1301,6 +1317,12 @@ chronicle.onPick = (id) => {
 
 const historyEl = document.querySelector<HTMLElement>('#history')!;
 const history = new HistoryView(historyEl);
+const loreEl = document.querySelector<HTMLElement>('#lore')!;
+const lore = new LorePanel(loreEl);
+lore.onPick = (id) => {
+  focusTribe(id, true);
+  openTribe(id);
+};
 const historyBtn = document.querySelector<HTMLButtonElement>('#history-btn')!;
 historyBtn.innerHTML = `${icon('chart-line', 20)}<span class="label">Histoire</span>`;
 historyBtn.addEventListener('click', () => history.toggle());
@@ -1405,6 +1427,7 @@ const tool = (id: string, sign: string, label: string, title = '') => {
 };
 tool('#chronicle-btn', 'book-open', 'Chronique', 'Ce qui est arrivé, année par année');
 tool('#history-btn', 'chart-line', 'Histoire', 'Les courbes de chaque tribu');
+tool('#lore-btn', 'library', 'Savoirs', 'L’arbre des techniques, l’encyclopédie, l’économie et les peuples côte à côte').addEventListener('click', () => lore.toggle());
 tool('#family-btn', 'heart', 'Famille', 'Suivre une famille, de génération en génération').addEventListener('click', () => family.toggle());
 tool('#carnet-btn', 'notebook-pen', 'Carnet', 'Tout ce qu’il y a à voir naître sur une planète').addEventListener('click', () => carnet.toggle());
 tool('#new-world', 'globe', 'Planètes', 'Reprendre une planète, ou en commencer une autre').addEventListener('click', () => void planets.toggle());
@@ -1437,7 +1460,7 @@ document.addEventListener('click', (e) => {
   const tight = window.matchMedia('(max-width: 1640px)');
   const el = (id: string) => document.querySelector<HTMLElement>(id)!;
   const side: [HTMLElement, string][] = [
-    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'],
+    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'], [loreEl, 'tout'],
     [planetsEl, 'droite'], [settingsEl, 'droite'], [inspectorEl, 'droite'],
   ];
   const close = (p: HTMLElement) => {
@@ -1446,7 +1469,7 @@ document.addEventListener('click', (e) => {
     if (p === inspectorEl) p.querySelector<HTMLButtonElement>('.close')?.click();
     p.hidden = true;
   };
-  const buttons: [HTMLElement, string][] = [[el('#chronicle'), '#chronicle-btn'], [carnetEl, '#carnet-btn'], [el('#family'), '#family-btn'], [historyEl, '#history-btn'], [planetsEl, '#new-world'], [settingsEl, '#settings-btn']];
+  const buttons: [HTMLElement, string][] = [[el('#chronicle'), '#chronicle-btn'], [carnetEl, '#carnet-btn'], [el('#family'), '#family-btn'], [historyEl, '#history-btn'], [loreEl, '#lore-btn'], [planetsEl, '#new-world'], [settingsEl, '#settings-btn']];
   for (const [p, at] of side)
     new MutationObserver(() => {
       const b = buttons.find(([x]) => x === p);
@@ -1541,7 +1564,7 @@ function filmBattle(v: Snapshot) {
   const b = v.people.battles.find((x) => x.id === v.battle);
   if (!b) return;
   filmed = v.battle;
-  const name = (t: number) => v.people.tribes[t].name;
+  const name = (t: number) => shortName(v.people.tribes[t]);
   director.cut({ kind: 'événement', cx: b.x, cy: b.y, scale: 0.7, tribe: b.a, follow: -1, title: `${name(b.a)} contre ${name(b.b)}`, line: `${b.men[0]} contre ${b.men[1]}${b.kind === 'mer' ? ' navires' : ' combattants'}.`, slow: true, ms: 22000 }, performance.now());
   send({ type: 'watchBattle', watch: true });
 }
@@ -1639,11 +1662,13 @@ function updateControls() {
       : `${Math.round(latest.measuredTps / 24) || '…'} jours/s`;
   const council = latest.deliberating.length ? latest.people.tribes[latest.deliberating[0]] : undefined;
   infoEl.title = `Monde n°${latest.seed}`;
-  infoEl.textContent = `${latest.people.id.length.toLocaleString('fr-FR')} habitants · ${council ? `le conseil de la tribu ${council.name} délibère…` : latest.paused ? 'en pause' : latest.battle >= 0 ? 'le temps ralentit pour une bataille' : rate}${latest.chill > 1.5 ? ' · âge de glace' : ''}`;
+  infoEl.textContent = `${latest.people.id.length.toLocaleString('fr-FR')} habitants · ${council ? `le conseil de ${shortName(council) === council.name ? `la tribu ${council.name}` : shortName(council)} délibère…` : latest.paused ? 'en pause' : latest.battle >= 0 ? 'le temps ralentit pour une bataille' : rate}${latest.chill > 1.5 ? ' · âge de glace' : ''}`;
 }
 
+const sharpness = new Sharpness();
+let drewLast = false;
 function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  dpr = Math.max(0.6, Math.min(window.devicePixelRatio || 1, 2) * (mode3d ? 1 : sharpness.scale));
   canvas.width = Math.round(canvas.clientWidth * dpr);
   canvas.height = Math.round(canvas.clientHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1727,13 +1752,17 @@ function drawPlanet(now: number) {
     }
     if (mapMode === 'ressources' && world) {
       const v3 = view3d;
-      drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world);
+      drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world, seamsAsked(tribes));
     }
     if (!themed && latest && world) {
       const v3 = view3d;
       drawVoyages(ctx, (x, y) => v3.screenOf(x, y), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
     }
     view3d.drawLabels(ctx, f, tag, mark, themed);
+    if (!themed && latest && world) {
+      const v3 = view3d;
+      drawQuarters(ctx, (x, y) => v3.screenOf(x, y), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight]);
+    }
     if (world && (!themed || mapMode === 'diplomatie')) {
       const v3 = view3d;
       drawArmies(ctx, (x, y) => v3.screenOf(x, y), camera, war, tribes, world.width, visualTime);
@@ -1764,6 +1793,8 @@ function drawPlanet(now: number) {
   }
   if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'produits' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width, waterways(world));
   if (latest && !themed && world) drawGroves(ctx, camera, latest.people.tribes, world.width);
+  const map2d = latest && world ? { cam: camera, v: latest.people, worldW: world.width, waters: waterways(world), time: visualTime } : null;
+  if (map2d && (!themed || mapMode === 'produits' || mapMode === 'ressources')) drawTracks(ctx, map2d);
   if (latest && world && !themed) drawBridges(ctx, camera, latest.people.bridges, world.width);
   if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime, waterways(world));
   if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : [...voyageShips(latest.people.voyages, tribes, herdTime, lag), ...war.ships(tribes, herdTime), ...fleets(latest.people.seaFights, tribes, motion.tick, herdTime)]);
@@ -1772,13 +1803,17 @@ function drawPlanet(now: number) {
   const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
-    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes), now, tick: motion.tick };
+    const waters = waterways(world), inSea = (x: number, y: number) => waters.inSea(x, y);
+    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters, selectedId: selectedPerson, time: visualTime, things: war.camps(tribes, inSea), now, tick: motion.tick };
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
+      if (map2d) drawScars(ctx, map2d, motion.tick);
       drawCampGrounds(ctx, scene);
       drawAnimals(ctx, camera, world, climate, herdTime);
+      if (map2d) drawTraffic(ctx, map2d);
       torches = drawStanding(ctx, scene);
       drawSmoke(ctx, scene);
+      if (map2d) drawWorksSmoke(ctx, map2d), drawFlights(ctx, map2d), drawWarSky(ctx, map2d, motion.tick);
     }
   }
   mapView.drawFireSmoke(ctx, camera, now);
@@ -1788,6 +1823,7 @@ function drawPlanet(now: number) {
     if (scene) peopleLights(scene, lights);
     mapView.fireLights(camera, lights);
     night.draw(ctx, camera, world.width, world.height, lights);
+    if (map2d && !themed) drawCityLights(ctx, map2d, (x, y) => night.darknessAt(x, y));
   }
   if (!themed) mapView.drawFires(ctx, camera, latest?.fire ?? null, now);
   if (scene && !themed) drawGlows(ctx, scene, torches);
@@ -1797,9 +1833,10 @@ function drawPlanet(now: number) {
   }
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);
-  if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world);
+  if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world, seamsAsked(tribes));
   if (world && latest && !themed) drawVoyages(ctx, flat(camera), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
+  if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], true);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
 }
 
@@ -1822,13 +1859,14 @@ let inspected = -1;
 
 function frame(now: number) {
   if (selectedPerson !== inspected) send({ type: 'inspect', id: (inspected = selectedPerson) });
-  const dt = Math.min(100, now - lastFrame);
+  const realDt = now - lastFrame, dt = Math.min(100, realDt);
   frameDt = dt;
   lastFrame = now;
   const paused = !latest || latest.paused;
   if (!paused) visualTime += dt;
   const moving = motion.frame(now);
   // La simulation place les gens à la case près : on ramène au bord ceux qui seraient au milieu d'un lac.
+  if (world && latest) streets.spread(latest.people, motion, currentSeed, motion.tick, waterways(world), world.width, dt, selectedPerson);
   if (world) waterways(world).ashore(motion.ids, motion.x, motion.y);
   // La caméra suit l'habitant choisi.
   if (director.on && latest && camera && world && !latest.paused) director.update(now, latest.people, latest.tick, formatDate(latest.tick).split(',')[0], world.width);
@@ -1865,7 +1903,10 @@ function frame(now: number) {
   if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
-  }
+    // (La vue en relief a sa propre qualité, dans les réglages.)
+    if (!mode3d && drewLast && sharpness.frame(realDt)) resize();
+    drewLast = true;
+  } else drewLast = false;
 }
 requestAnimationFrame(render);
 void setMode(mode3d);

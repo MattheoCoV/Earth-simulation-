@@ -13,6 +13,7 @@ import { sameRealm } from './realm';
 import { Job } from './trades';
 import { fighter } from './war';
 import { beginWork, worksOf } from './works';
+import { bygone } from '../modern/state';
 
 /**
  * L'honneur : tournois et duels.
@@ -51,7 +52,7 @@ export function dailyChivalry(p: People, world: World, climate: Climate, rng: Rn
       else if (!--t.joust) crown(p, t, rng, chronicle, tick);
       continue;
     }
-    if (t.population <= 0 || (day + t.id * 31) % 30 || t.rank === '' || t.atWar.length || t.besieged >= 0) continue;
+    if (t.population <= 0 || (day + t.id * 31) % 30 || t.rank === '' || t.atWar.length || t.besieged >= 0 || bygone(t)) continue;
     duel(p, t, world.width, rng, chronicle, tick);
     announce(p, t, world, climate, rng, chronicle, tick);
   }

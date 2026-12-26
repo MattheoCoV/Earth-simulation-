@@ -2,6 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { flatRooms, openTown, bygone } from '../modern/state';
 import { isVillage } from './cohesion';
 import { countRoofs, farmHomes } from './homes';
 import type { Cost } from './materials';
@@ -111,13 +112,13 @@ export function raiseBetter(p: People, t: Tribe, chronicle: Chronicle, tick: num
   t.better = '';
   t.site = '';
   const chief = leaderOf(p, t);
-  if (what === 'logis' && chief >= 0) honor(p, chief, 0.4, 'a bâti le logis des seigneurs');
+  if (what === 'logis' && chief >= 0) honor(p, chief, 0.4, bygone(t) ? 'a bâti le palais du gouvernement' : 'a bâti le logis des seigneurs');
   if (!say(t, TOLD[what])) return;
   const text = {
     muraille: `Des tours tous les cinquante pas, un chemin de ronde, une grande porte que l’on ferme le soir : ${place} achève sa muraille.`,
     pavage: `${place} achève de paver ses rues. Les charrettes ne s’embourbent plus, et l’on entend venir tout le monde de loin.`,
     grange: `${place} achève sa grande grange. Sous son toit, on rentre trois champs de gerbes en un jour, et une charrette y tourne sans toucher les poteaux.`,
-    logis: `Une grande salle, des fenêtres hautes, une place à table pour chacun selon son rang : ${place} achève le logis de son seigneur.`,
+    logis: bygone(t) ? `Des colonnes, un perron, un drapeau, et des couloirs où l’on attend longtemps : ${place} achève le palais de son gouvernement.` : `Une grande salle, des fenêtres hautes, une place à table pour chacun selon son rang : ${place} achève le logis de son seigneur.`,
     marteaux: `Au moulin de ${place}, la roue ne tourne plus seulement la meule : elle soulève de gros marteaux de bois et de fer. On les entend battre jour et nuit, sur le drap mouillé et sur le métal rouge.`,
   }[what];
   chronicle.add(tick, text[0].toUpperCase() + text.slice(1), t.id);
@@ -149,7 +150,7 @@ function rebuildHome(p: People, t: Tribe, chronicle: Chronicle, tick: number): v
 }
 
 function lodge(t: Tribe): void {
-  t.rooms = MORE_STOREY * Math.floor(t.storeys + 1e-9) + (MORE_MANSION - MORE_STOREY) * Math.floor(t.mansions + 1e-9);
+  t.rooms = MORE_STOREY * Math.floor(t.storeys + 1e-9) + (MORE_MANSION - MORE_STOREY) * Math.floor(t.mansions + 1e-9) + flatRooms(t);
   countRoofs(t);
 }
 
@@ -180,6 +181,8 @@ export function dailyUpgrades(p: People, rng: Rng, tick: number, day: number): v
     t.manor = t.hallKind === 'palais' ? Math.min(t.manor, t.hall + 0.35) : 0;
     if (t.mill <= 0) t.hammers = 0;
     t.paved = Math.max(0, t.paved - 0.00004);
+    // Le rempart que l'on refaisait n'arrête plus personne : on abandonne le chantier.
+    if (openTown(t) && (t.better === 'muraille' || t.better === 'marteaux' || t.better === 'grange')) (t.better = ''), t.site === 'mieux' && (t.site = '');
     if ((day + t.id * 23) % 30 || t.better) continue;
     t.better = choose(p, t, rng, tick);
   }
@@ -193,12 +196,12 @@ function choose(p: People, t: Tribe, rng: Rng, tick: number): Better {
   else if (t.storeys + 1 <= g.storeys || (t.mansions + 1 <= g.mansions && (t.mansions + 1) * 5 <= t.storeys)) wishes.push(['maisons', 0.55]);
   if (far && t.population >= 110) {
     // (Jusqu'à 0,9 du rempart : le reste s'use et se répare sans cesse.)
-    if (t.wall >= 0.7 && t.masonry < Math.min(0.9, t.wall - 0.05)) wishes.push(['muraille', danger ? 0.95 : 0.5]);
+    if (!openTown(t) && t.wall >= 0.7 && t.masonry < Math.min(0.9, t.wall - 0.05)) wishes.push(['muraille', danger ? 0.95 : 0.5]);
     if (t.city && t.population >= 150 && t.paved < 0.7 && (t.chartered || t.kingdom || t.market > 0.45)) wishes.push(['pavage', 0.42]);
     if (t.hallKind === 'palais' && t.hall >= 0.7 && t.manor < 0.7 && (t.rank !== '' || t.kingdom)) wishes.push(['logis', 0.5]);
   }
-  if (t.barn < 0.7 && t.granary >= 0.7 && t.population >= 90 && (t.found.includes('rotation') || t.found.includes('plough'))) wishes.push(['grange', 0.55]);
-  if (far && t.mill >= 0.7 && t.hammers < 0.7 && countJob(p, t, Job.Smith) + countJob(p, t, Job.Weaver) >= 2) wishes.push(['marteaux', 0.45]);
+  if (!openTown(t) && t.barn < 0.7 && t.granary >= 0.7 && t.population >= 90 && (t.found.includes('rotation') || t.found.includes('plough'))) wishes.push(['grange', 0.55]);
+  if (far && !openTown(t) && t.mill >= 0.7 && t.hammers < 0.7 && countJob(p, t, Job.Smith) + countJob(p, t, Job.Weaver) >= 2) wishes.push(['marteaux', 0.45]);
   if (!wishes.length) return '';
   let best: Better = '', top = 0;
   for (const [b, w] of wishes) {

@@ -13,6 +13,7 @@ import { title } from './polity';
 import { honor } from './prestige';
 import { vassalsOf } from './realm';
 import { Job } from './trades';
+import { bygone } from '../modern/state';
 
 /**
  * La cour et la rue : ce qui remplit une année du Moyen Âge entre deux guerres.
@@ -93,7 +94,7 @@ export function dailyCourt(p: People, world: World, climate: Climate, rng: Rng, 
     }
     if (!isVillage(t)) continue;
     if (day % 360 === CARNIVAL + (t.id % 9)) carnival(p, t, rng, chronicle, tick, day);
-    if ((day + t.id * 23) % 30) continue;
+    if ((day + t.id * 23) % 30 || bygone(t)) continue;
     if (!t.crest && t.rank !== '') blazon(p, t, rng, chronicle, tick);
     guard(p, t, rng, chronicle, tick);
     forest(p, t, world, climate, rng, chronicle, tick);
@@ -232,6 +233,7 @@ function guard(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   t.watch = true;
   chronicle.add(tick, first
     ? `Le soir, une cloche sonne à ${t.city} : il faut couvrir les braises, fermer sa porte et ne plus sortir sans lumière. Des habitants, chacun son tour, marchent dans le noir avec une lanterne et crient l’heure.${burnt ? ' On n’a pas oublié le dernier incendie.' : ''}`
+    : bygone(t) ? `${t.city} a maintenant sa police : un képi à chaque carrefour, une cellule, et un registre où l’on écrit tout, même les chats perdus.`
     : `${t.city} a maintenant son guet : la nuit, des lanternes font le tour des rues.`, t.id);
 }
 

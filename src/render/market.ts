@@ -73,6 +73,8 @@ export function caravans(tribes: TribeView[], W: number, time: number, water: Wa
       const n = Math.min(3, 1 + Math.floor(use * 1.5 + total / 6));
       for (let c = 0; c < n; c++) {
         const loop = 2 * total + 1.2, home = hash(A.id * 31 + id, c + 5) < 0.5 ? A : B;
+        // Les marchands d'une ville motorisée ont vendu leurs ânes : on voit passer leurs camions (voir traffic dans modern-map.ts).
+        if (home.modern.cars > 0.12) continue;
         const at = (time * SPEED + (hash(A.id * 31 + id, c) + c / n) * loop) % loop;
         for (let k = 0; k < 3; k++) {
           // Aller, halte, retour, halte ; chacun suit le précédent.

@@ -1,3 +1,6 @@
+import { EDIFICES } from '../modern/edifices';
+import type { EdificeId } from '../modern/ids';
+import type { Works } from '../modern/state';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -24,10 +27,10 @@ import { Job, countJob } from './trades';
  * Il faut des années de travail, du grain pour nourrir ceux qui portent les pierres, et la patience de ceux qui paient.
  * Quand la cité meurt, le monument reste. Ceux qui passent plus tard se demandent qui l'a bâti.
  */
-export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie' | 'leproserie' | 'banque' | 'laboratoire' | 'taverne' | 'saurisserie' | 'palais' | 'scene' | 'observatoire' | 'repaire';
+export type MonumentKind = 'tombeau' | 'dieu' | 'phare' | 'theatre' | 'bibliotheque' | 'gardien' | 'stade' | 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie' | 'leproserie' | 'banque' | 'laboratoire' | 'taverne' | 'saurisserie' | 'palais' | 'scene' | 'observatoire' | 'repaire' | 'edifice';
 /** Ceux qu'une cité bâtit pour se montrer ; les châteaux et les ouvrages ont leurs propres règles (castles.ts, works.ts). */
-export type Grand = Exclude<MonumentKind, 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie' | 'leproserie' | 'banque' | 'laboratoire' | 'taverne' | 'saurisserie' | 'palais' | 'scene' | 'observatoire' | 'repaire'>;
-const APART: ReadonlySet<MonumentKind> = new Set(['chateau', 'vent', 'beffroi', 'sanctuaire', 'monastere', 'lices', 'fosse', 'halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'leproserie', 'banque', 'laboratoire', 'taverne', 'saurisserie', 'palais', 'scene', 'observatoire', 'repaire']);
+export type Grand = Exclude<MonumentKind, 'chateau' | 'vent' | 'beffroi' | 'sanctuaire' | 'monastere' | 'lices' | 'fosse' | 'halle' | 'hospice' | 'bains' | 'college' | 'relais' | 'colombier' | 'maisonguilde' | 'horloge' | 'imprimerie' | 'leproserie' | 'banque' | 'laboratoire' | 'taverne' | 'saurisserie' | 'palais' | 'scene' | 'observatoire' | 'repaire' | 'edifice'>;
+const APART: ReadonlySet<MonumentKind> = new Set(['chateau', 'vent', 'beffroi', 'sanctuaire', 'monastere', 'lices', 'fosse', 'halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'leproserie', 'banque', 'laboratoire', 'taverne', 'saurisserie', 'palais', 'scene', 'observatoire', 'repaire', 'edifice']);
 export const isGrand = (m: { kind: MonumentKind }) => !APART.has(m.kind);
 
 /**
@@ -183,7 +186,9 @@ const FORMS = {
   cendres: ['le bûcher des morts', 'Le vent a mis des années à emporter la cendre.', 'terrasse'],
   arene: ['le cercle de lutte', 'On s’assoit tout autour, sur la terre levée, et personne n’est mal placé.', 'ronde'],
 } satisfies Record<string, Look>;
-export type MonumentForm = keyof typeof FORMS;
+/** (Les bâtiments d'après la Renaissance ont leur propre tableau : voir modern/edifices.ts.) */
+export type OldForm = keyof typeof FORMS;
+export type MonumentForm = OldForm | EdificeId;
 /** Les formes de château (voir castles.ts) et celles des autres monuments. */
 export const CASTLE_FORMS: MonumentForm[] = ['motte', 'ribat', 'tourguet', 'donjon', 'briques', 'courtines', 'kochk', 'tenshu', 'casbah', 'coupoles', 'nidaigle'];
 export const SUBURB_FORMS: MonumentForm[] = ['halle', 'souk', 'bazar', 'marchetoit', 'hoteldieu', 'bimaristan', 'maisonsoins', 'caseplantes', 'etuves', 'hammam', 'sauna', 'bassins', 'collegecour', 'madrasa', 'sankore', 'grandesalle', 'auberge', 'caravanserail', 'reposoir', 'colombier', 'tourpigeons', 'voliere', 'maisonguilde', 'loggia', 'confrerie', 'assemblee', 'horloge', 'horlogeeau', 'tourciel', 'imprimerie', 'planches', 'maladrerie', 'enclos', 'banque', 'comptoir', 'touralchimie', 'fourneaux', 'taverne', 'paillote', 'saurisserie', 'claies', 'palazzo', 'riad', 'kiosques', 'theatrebois', 'theatrecour', 'scenetoit', 'observatoire', 'grandarc', 'terrasseciel'];
@@ -224,7 +229,7 @@ export function formFor(kind: Grand, country: Country, culture: Culture, id: num
   const ways = BUILDS[kind][country];
   return ways[Math.floor(hash((culture.from >= 0 ? culture.from : id) * 23 + 11, kind.length) * ways.length)];
 }
-export const lookOf = (f: MonumentForm): Look => FORMS[f] as Look;
+export const lookOf = (f: MonumentForm): Look => (FORMS[f as OldForm] as Look | undefined) ?? [EDIFICES[f as EdificeId].names[0], ''];
 /** Les couleurs et les matériaux que prend cette forme. */
 export const dressOf = (f: MonumentForm, c: Culture): Culture => ({ ...c, tradition: lookOf(f)[2] ?? c.tradition, pigment: PAINT[f] ?? c.pigment });
 /** Une brique est rouge partout, des tuiles vernies sont bleues ou noires : ici, la couleur vient de la matière. */
@@ -253,6 +258,8 @@ export interface Monument {
   ruin: boolean;
   /** Ce que la chronique dira quand il sera fini (ouvrages de works.ts). */
   said?: string;
+  /** Pour un bâtiment des temps modernes : qui y travaille, ce qu'il fait (voir modern/state.ts). */
+  works?: Works;
 }
 
 const YEAR = 360 * TICKS_PER_DAY;
@@ -367,6 +374,8 @@ export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chr
     }
     if (m.ruin || (t.population > 0 && isVillage(t))) continue;
     m.ruin = true;
+    // (Une ville industrielle s'éteint d'un coup : modern/life.ts le raconte en une fois.)
+    if (m.works) continue;
     t.work = -1;
     if (m.built > 0.3) chronicle.add(tick, `Plus personne ne vit au pied ${of(m.name)}. L'herbe pousse entre les pierres, mais elles tiennent debout.`, t.id);
   }

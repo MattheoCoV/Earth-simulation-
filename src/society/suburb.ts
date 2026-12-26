@@ -1,3 +1,4 @@
+import { openTown } from '../modern/state';
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -79,8 +80,10 @@ function wishes(p: People, world: World, t: Tribe): Wish[] {
     out.push({ kind: 'scene', want: 0.7, first: `Les acteurs de ${place} jouaient dans les cours d’auberge, et partaient avant le propriétaire. Ils ont maintenant leur maison : une scène, une trappe, une lune en papier, et du monde tous les soirs où il ne pleut pas.`, then: `${place} a maintenant son théâtre.` });
   if (t.found.includes('spyglass') && t.school >= 0.3 && n >= 130)
     out.push({ kind: 'observatoire', want: 0.8, first: `Pour bien voir la nuit, il faut être loin des lampes et des questions. ${place} bâtit une tour pour ceux qui dorment le jour.`, then: `${place} a maintenant son observatoire.` });
-  return out;
+  // Une ville d'usines ne bâtit plus de colombier ni de relais : elle a la poste et la gare.
+  return openTown(t) ? out.filter((w) => STILL.has(w.kind)) : out;
 }
+const STILL: ReadonlySet<string> = new Set(['halle', 'bains', 'college', 'imprimerie', 'banque', 'taverne', 'scene', 'observatoire']);
 
 /** Une fois par mois : ce que les faubourgs rendent, et ce que l'on y bâtit. */
 export function dailySuburb(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {

@@ -3,6 +3,7 @@ import { hash } from '../core/hash';
 import { seaOf } from '../world/sea';
 import type { World } from '../world/world';
 import type { Camera } from './camera';
+import { drawSteamer, isSteamer, type Steamer } from './steamers';
 
 /**
  * Ce qu'on voit de la mer : les pontons des ports et les navires qui font la route d'un rivage à l'autre.
@@ -34,7 +35,7 @@ export interface Ship {
   /** Navire de guerre : une coque basse, des rames, un éperon. */
   war?: boolean;
   /** Un navire de haute mer : la caravelle et ses voiles en triangle, le galion et ses canons. */
-  rig?: Rig;
+  rig?: Rig | Steamer;
   /** Il coule : de 0 (à flot) à 1 (disparu). */
   down?: number;
 }
@@ -50,13 +51,13 @@ export interface Lane {
   sail: boolean;
 }
 
-/** Les vieilles barques ne disparaissent pas en un jour : une sur trois reste. */
-export const rigOf = (t: TribeView, k: number): Rig | undefined => (t.sea.galleon && k % 4 === 0 ? 'galion' : t.sea.caravel && k % 3 !== 2 ? 'caravelle' : undefined);
+/** Les vieilles barques ne disparaissent pas en un jour : une sur trois reste. Puis viennent les navires de fer, et enfin les boîtes. */
+export const rigOf = (t: TribeView, k: number): Rig | Steamer | undefined => ((t.modern?.known.conteneurs ?? 0) > 0.3 && k % 3 !== 2 ? 'cargo' : (t.modern?.known.bateauvapeur ?? 0) > 0.25 && k % 4 !== 3 ? 'vapeur' : t.sea.galleon && k % 4 === 0 ? 'galion' : t.sea.caravel && k % 3 !== 2 ? 'caravelle' : undefined);
 
 /** Longueur d'un navire à voile et d'une pirogue, en cases, et longueur du ponton. */
 export const SHIP = 0.15;
 /** Un navire de haute mer est plus long qu'une barque. */
-export const lengthOf = (s: Ship) => (s.rig === 'galion' ? 1.7 : s.rig ? 1.3 : 1) * (s.sail ? SHIP : CANOE);
+export const lengthOf = (s: Ship) => (s.rig === 'cargo' ? 2.5 : s.rig === 'cuirassé' ? 2 : s.rig === 'vapeur' ? 1.8 : s.rig === 'galion' ? 1.7 : s.rig ? 1.3 : 1) * (s.sail ? SHIP : CANOE);
 export const CANOE = 0.085;
 export const QUAY = 0.2;
 /** Vitesse d'un navire, en cases par heure de jeu (ralentie en accéléré, comme les troupeaux). */
@@ -145,7 +146,10 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
     const galleys = Math.min(4, q.tribe.piracy.galleys);
     const rest = Math.min(6 + galleys, Math.max(0, q.tribe.sea.ships - (away.get(q.tribe.id) ?? 0)) + galleys);
     for (let k = 0; k < rest; k++) {
-      const side = k % 2 ? 1 : -1, f = QUAY * (0.95 - 0.32 * Math.floor(k / 2)), off = 0.035 + 0.02 * hash(q.tribe.id, k);
+      const steam = rigOf(q.tribe, 0), iron = steam === 'vapeur' || steam === 'cargo';
+      const rig = k < galleys ? (iron ? 'cuirassé' : undefined) : rigOf(q.tribe, k);
+      // Les navires de fer calent trop pour le fond du port : ils mouillent plus au large, et plus écartés.
+      const side = k % 2 ? 1 : -1, f = iron ? QUAY * (0.9 + 1.15 * Math.floor(k / 2)) : QUAY * (0.95 - 0.32 * Math.floor(k / 2)), off = (0.035 + 0.02 * hash(q.tribe.id, k)) * (iron ? 1.9 : 1);
       out.push({
         x: q.x + q.dx * f - q.dy * off * side,
         y: q.y + q.dy * f + q.dx * off * side,
@@ -155,7 +159,7 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
         sail: q.tribe.sea.sail ? 'roulée' : '',
         roll: Math.sin(time * 0.7 + k * 1.7 + q.tribe.id) * 0.5,
         war: k < galleys,
-        rig: k < galleys ? undefined : rigOf(q.tribe, k),
+        rig,
       });
     }
   }
@@ -259,6 +263,11 @@ function drawShip(ctx: CanvasRenderingContext2D, x: number, y: number, z: number
   ctx.ellipse(0, L * 0.05, L * 0.5, L * 0.08, 0, 0, Math.PI * 2);
   ctx.fill();
   const [r, g, b] = s.color;
+  if (isSteamer(s.rig)) {
+    drawSteamer(ctx, L, s, s.rig);
+    ctx.restore();
+    return;
+  }
   if (s.rig) {
     drawTall(ctx, L, s);
     ctx.restore();

@@ -16,6 +16,7 @@ import { honor } from './prestige';
 import { Job } from './trades';
 import { aboardHour, isAboard } from './voyages';
 import { hasWork, worksOf } from './works';
+import { bygone, over } from '../modern/state';
 
 /**
  * Ceux que l'on voit passer, et ceux que l'on ne laisse plus entrer.
@@ -93,8 +94,12 @@ export function dailyRoamers(p: People, world: World, rng: Rng, chronicle: Chron
       continue;
     }
     // Au début de l'été, quand les soirs sont longs.
-    if (day % 360 === 150 + (t.id % 11)) mysteries(p, t, rng, chronicle, tick);
+    if (day % 360 === 150 + (t.id % 11) && !bygone(t)) mysteries(p, t, rng, chronicle, tick);
     if ((day + t.id * 17) % 30) continue;
+    if (bygone(t)) {
+      t.alchemist = -1;
+      continue;
+    }
     leave(p, t, world, W, rng, chronicle, tick);
     alchemy(p, t, rng, chronicle, tick);
     leprosy(p, t, rng, chronicle, tick);
@@ -304,7 +309,7 @@ function leprosy(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: numb
   const home = hasWork(p, t, 'leproserie');
   // On en vit dix ans, vingt avec des soins.
   for (const i of t.lepers) if (rng.chance(home ? 0.004 : 0.009)) (p.sick[i] = Math.max(p.sick[i], 1)), (p.health[i] = 0);
-  if (t.population < 110 || !t.found.includes('iron') || t.lepers.length >= Math.max(2, 0.02 * t.population)) return;
+  if (t.population < 110 || over(t, 'lepre') || !t.found.includes('iron') || t.lepers.length >= Math.max(2, 0.02 * t.population)) return;
   // Lente et rare : elle vient d'une ville qui l'a déjà, ou, la toute première fois, d'on ne sait où.
   const near = markets(p, t).some(([o]) => o.lepers.length > 0), world = p.tribes.some((o) => o.leperTold);
   if (!rng.chance((near ? 0.03 : t.lepers.length ? 0.02 : world ? 0.003 : 0.0015) * Math.min(2, t.population / 200) * (home ? 0.6 : 1))) return;

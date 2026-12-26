@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../src/core/simulation';
 import { Rng } from '../src/core/rng';
-import { burnCamps } from '../src/society/disasters';
+import { burnCamps, tellAnomalies } from '../src/society/disasters';
 import { dailyDisease } from '../src/society/disease';
 
 describe('catastrophes', () => {
@@ -71,5 +71,23 @@ describe('catastrophes', () => {
     expect(t.plague).toBe(0);
     expect(t.immuneUntil).toBeGreaterThan(2e5);
     expect(sim.chronicle.events.some((e) => e.text.includes('La fièvre quitte'))).toBe(true);
+  });
+
+  it('une même sécheresse sur plusieurs villages ne fait qu’une ligne, au début comme à la fin', () => {
+    const sim = new Simulation(5, 256, 128), p = sim.people, near = p.tribes.filter((t) => t.population > 0);
+    expect(near.length).toBeGreaterThan(2);
+    near.forEach((t, k) => ((t.campX = near[0].campX + 0.3 * k), (t.campY = near[0].campY)));
+    sim.anomalies.list.length = 0;
+    sim.anomalies.summon('secheresse', near[0].campX, near[0].campY, 100);
+    const said = () => sim.chronicle.events.map((e) => e.text).filter((t) => /sécheresse/.test(t));
+    tellAnomalies(p, sim.anomalies, sim.chronicle, 160 * 24, 160);
+    expect(said().length).toBe(1);
+    expect(said()[0]).toMatch(/frappe toute une région, chez les tribus .+, .+ et .+ : la pluie/);
+    near[2].deaths += 3;
+    sim.anomalies.list.length = 0;
+    tellAnomalies(p, sim.anomalies, sim.chronicle, 260 * 24, 260);
+    expect(said().length).toBe(2);
+    expect(said()[1]).toMatch(/La pluie revient enfin .+ Elle a coûté la vie à 3 personnes\./);
+    expect(near.every((t) => t.hardship.length === 0)).toBe(true);
   });
 });

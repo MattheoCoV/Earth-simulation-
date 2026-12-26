@@ -504,7 +504,7 @@ export class Film {
       if ((named >= most && !told) || (p.n < 25 && !told) || !tribes[p.id]) continue;
       const size = Math.min(17, 12 + p.n / 160);
       ctx.font = `600 ${size}px ${FONT}`;
-      const name = tribes[p.id].name, w = ctx.measureText(name).width / 2 + 3, y = sy - r - 7, box = [sx - w, y - size, sx + w, y + 3];
+      const name = tribes[p.id].city && p.n >= 150 ? tribes[p.id].city : tribes[p.id].name, w = ctx.measureText(name).width / 2 + 3, y = sy - r - 7, box = [sx - w, y - size, sx + w, y + 3];
       if (!told && taken.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
       taken.push(box);
       named++;

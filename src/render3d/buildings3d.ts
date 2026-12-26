@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { building, type Kind } from '../render/buildings';
-import { Mat, MAT_COUNT, TEX, TEX_ONE, TINT_COUNT, textures, type Palette, Tint } from '../render/materials';
+import { BAYS, FIXED, FLOORS, Mat, MAT_COUNT, TEX, TEX_ONE, TINT_COUNT, textures, type Palette, Tint } from '../render/materials';
 import type { Tradition } from '../society/culture';
 
 /** Teintes qui changent d'une tribu à l'autre (les autres, ouvertures et os, sont les mêmes partout). */
 const TINTS = [Tint.Wall, Tint.Roof, Tint.Wood, Tint.Stone, Tint.Trim, Tint.Cloth];
+
+/** Où voyage la part de fenêtres allumées. */
+const LIT = TINTS.indexOf(Tint.Cloth);
+/** Une couleur fixe, en lumière linéaire, pour le shader. */
+const linear = (c: readonly number[]) => `vec3(${c.map((v) => ((v / 255) ** 2.2).toFixed(4)).join(', ')})`;
 
 /** Une forme de bâtiment, et tous ses exemplaires à l'écran (un seul appel de dessin). */
 class Buildings {
@@ -28,10 +33,12 @@ class Buildings {
   begin(): void {
     this.n = 0;
   }
-  add(m: THREE.Matrix4, colors: Float32Array, light: number): void {
+  add(m: THREE.Matrix4, colors: Float32Array, light: number, lit: number): void {
     if (this.n >= this.capacity) return;
     this.mesh.setMatrixAt(this.n, m);
     this.colors.forEach((a, k) => a.setXYZW(this.n, colors[k * 4] * light, colors[k * 4 + 1] * light, colors[k * 4 + 2] * light, colors[k * 4 + 3]));
+    // Avec la couleur des tissus voyage la lumière aux fenêtres (0 : pas l'électricité).
+    this.colors[LIT].setW(this.n, lit);
     this.n++;
   }
   end(): void {
@@ -73,6 +80,8 @@ export class Buildings3D {
   readonly group = new THREE.Group();
   private readonly sets = new Map<string, Buildings>();
   private readonly mat: THREE.MeshLambertMaterial;
+  /** À quel point il fait nuit (0..1) : les fenêtres électriques s'allument. */
+  readonly night = { value: 0 };
   private readonly tex: THREE.DataArrayTexture;
   private readonly packed = new Map<Palette, Float32Array>();
 
@@ -88,27 +97,43 @@ export class Buildings3D {
     this.mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     this.mat.onBeforeCompile = (sh) => {
       sh.uniforms.tMat = { value: this.tex };
+      sh.uniforms.uNight = this.night;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec4 aInfo;\n${TINTS.map((t) => `attribute vec4 iTint${t};`).join('\n')}\nvarying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat;\nvarying float vFoot;`)
+        .replace('#include <common>', `#include <common>\nattribute vec4 aInfo;\n${TINTS.map((t) => `attribute vec4 iTint${t};`).join('\n')}\nvarying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat, vLit, vSeed;\nvarying float vFoot;`)
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
           float slot = aInfo.w;
-          vTint = slot < 0.5 ? iTint0.rgb : slot < 1.5 ? iTint1.rgb : slot < 2.5 ? iTint2.rgb : slot < 3.5 ? iTint3.rgb : slot < 4.5 ? iTint4.rgb : slot < 5.5 ? iTint5.rgb : slot < 6.5 ? vec3(0.012, 0.007, 0.004) : slot < 7.5 ? vec3(0.76, 0.68, 0.53) : slot < 8.5 ? vec3(0.11, 0.2, 0.036) : vec3(0.054, 0.12, 0.16);
-          vTrim = iTint${Tint.Trim}.rgb;
+          vTint = slot < 0.5 ? iTint0.rgb : slot < 1.5 ? iTint1.rgb : slot < 2.5 ? iTint2.rgb : slot < 3.5 ? iTint3.rgb : slot < 4.5 ? iTint4.rgb : slot < 5.5 ? iTint5.rgb : ${FIXED.map(([t, c], k) => (k === FIXED.length - 1 ? linear(c) : `slot < ${t}.5 ? ${linear(c)}`)).join(' : ')};
+          bool glass = aInfo.z == ${Mat.Facade}.0 || aInfo.z == ${Mat.Curtain}.0;
+          vTrim = glass ? ${linear(FIXED.find(([t]) => t === Tint.Glass)![1])} : iTint${Tint.Trim}.rgb;
+          // Ce qui peut s'allumer : les vitres d'une façade, et les ouvertures sombres des maisons.
+          vLit = glass ? iTint${Tint.Cloth}.w : slot > 5.5 && slot < 6.5 ? -iTint${Tint.Cloth}.w : 0.0;
+          vSeed = fract(instanceMatrix[3].x * 91.7 + instanceMatrix[3].z * 57.3);
           vTex = aInfo.xy;
           // Le motif est celui de la tribu.
           vMat = aInfo.z >= ${Mat.Motif0}.0 ? ${Mat.Motif0}.0 + iTint${Tint.Wall}.w : aInfo.z;
           vFoot = position.y;`,
         );
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tMat;\nvarying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat;\nvarying float vFoot;')
+        .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tMat;\nvarying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat, vLit, vSeed;\nvarying float vFoot;\nuniform float uNight;')
         .replace(
           '#include <color_fragment>',
           `vec4 grain = texture(tMat, vec3(vTex, vMat));
           diffuseColor.rgb = mix(vTint, vTrim, grain.a) * pow(grain.rgb * ${(255 / TEX_ONE).toFixed(4)}, vec3(1.6));
           // Le pied des murs, sali et dans l'ombre.
           diffuseColor.rgb *= 0.6 + 0.28 * smoothstep(0.0, 0.22, vFoot);`,
+        )
+        // La nuit, là où passe le courant : une fenêtre sur deux ou trois, jamais les mêmes.
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          if (uNight > 0.01 && vLit != 0.0) {
+            vec2 pane = floor(vTex * vec2(${BAYS}.0, ${FLOORS}.0));
+            float who = fract(sin(dot(pane, vec2(12.9898, 78.233)) + vSeed * 43.7) * 43758.5453);
+            float on = vLit > 0.0 ? grain.a * step(who, vLit * 0.62) : step(fract(vSeed * 7.13), -vLit * 0.8);
+            totalEmissiveRadiance += vec3(1.0, 0.66, 0.3) * on * uNight * 0.9;
+          }`,
         )
         // Les pans de toit à l'ombre reçoivent un peu de la lumière renvoyée par le sol et les murs voisins.
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= 1.5;')
@@ -135,16 +160,16 @@ export class Buildings3D {
   begin(): void {
     for (const b of this.sets.values()) b.begin();
   }
-  add(tradition: Tradition, kind: Kind, m: THREE.Matrix4, palette: Palette, motif: number, light = 1): void {
+  add(tradition: Tradition, kind: Kind, m: THREE.Matrix4, palette: Palette, motif: number, light = 1, lit = 0): void {
     const key = `${tradition}/${kind}`;
     let b = this.sets.get(key);
     if (!b) {
-      const many = kind === 'camp' || kind === 'village' || kind === 'cite' || kind === 'rempart' || kind === 'etage' || kind === 'muraille' || kind === 'glacis' || kind === 'douve' || kind === 'ferme' || kind === 'chasse';
+      const many = kind === 'camp' || kind === 'village' || kind === 'cite' || kind === 'rempart' || kind === 'etage' || kind === 'muraille' || kind === 'glacis' || kind === 'douve' || kind === 'ferme' || kind === 'chasse' || kind === 'rangee' || kind === 'immeuble' || kind === 'residence';
       b = new Buildings(tradition, kind, this.mat, many ? 600 : kind === 'hotel' || kind === 'tour' || kind === 'bastion' || kind === 'ravelin' ? 160 : 32, this.shadows);
       this.sets.set(key, b);
       this.group.add(b.mesh);
     }
-    b.add(m, this.pack(palette, motif), light);
+    b.add(m, this.pack(palette, motif), light, lit);
   }
   end(): void {
     for (const b of this.sets.values()) b.end();
@@ -157,4 +182,4 @@ export class Buildings3D {
 }
 
 // Une teinte ajoutée sans prévoir sa place dans le shader se verrait tout de suite.
-if (TINT_COUNT !== TINTS.length + 4) throw new Error('teintes et shader des bâtiments désaccordés');
+if (TINT_COUNT !== TINTS.length + FIXED.length) throw new Error('teintes et shader des bâtiments désaccordés');

@@ -1,3 +1,4 @@
+import { over } from '../modern/state';
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -32,7 +33,7 @@ export function freshEstates() {
 
 export const isSerf = (p: People, i: number) => p.serf[i] === 1;
 /** Un seigneur peut-il attacher des gens à sa terre ? */
-export const manor = (t: Tribe) => t.rule === 'chef' && t.rank !== '' && !t.chartered && isVillage(t);
+export const manor = (t: Tribe) => !over(t, 'serfs') && t.rule === 'chef' && t.rank !== '' && !t.chartered && isVillage(t);
 
 export function freeSerfs(p: People, t: Tribe): number {
   let n = 0;

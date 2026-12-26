@@ -309,6 +309,8 @@ export function complete(sim: Simulation): void {
     addMissing(t, newborn);
     // Les petites tables d'une tribu (ses manques, ses réserves…) peuvent aussi avoir une ligne de plus.
     for (const [k, v] of Object.entries(newborn)) if (isTable(v) && isTable(t[k])) addMissing(t[k] as object, v as object);
+    // Les temps modernes tiennent dans un seul champ, qui a lui-même ses tables (une matière, un effet de plus).
+    for (const [k, v] of Object.entries(newborn.modern as object)) if (isTable(v)) addMissing((t.modern as unknown as Record<string, object>)[k], v as object);
   }
   // Les armes emportées par une armée partie avant que l'on sache en faire d'autres.
   for (const a of p.armies) (addMissing(a.kit, noKit()), addMissing(a.loot.kit, noKit()));

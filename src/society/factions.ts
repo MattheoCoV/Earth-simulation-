@@ -1,3 +1,4 @@
+import { bygone, useOf } from '../modern/state';
 import { FireFirst, dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -155,7 +156,7 @@ function embrace(p: People, t: Tribe, ruler: number, r: number, chronicle: Chron
   t.factionTold &= ~TOLD_SPLIT;
   honor(p, ruler, 0.2, p.sex[ruler] ? 'a tendu la main à son rival' : 'a tendu la main à qui voulait sa place');
   p.job[r] ||= t.found.includes('writing') ? Job.Scribe : Job.Keeper;
-  chronicle.add(tick, `${p.names[ruler]} va trouver ${p.names[r]} chez ${p.sex[r] ? 'lui' : 'elle'}, sans gardes, et lui confie ${p.job[r] === Job.Scribe ? 'les comptes de la cité' : 'les clés du grenier'}. Le soir, les deux camps mangent au même feu ${t.city ? `à ${t.city}` : `dans la tribu ${t.name}`}.`, t.id);
+  chronicle.add(tick, `${p.names[ruler]} va trouver ${p.names[r]} chez ${p.sex[r] ? 'lui' : 'elle'}, sans gardes, et lui confie ${p.job[r] === Job.Scribe ? 'les comptes de la cité' : 'les clés du grenier'}. Le soir, les deux camps mangent ${bygone(t) ? 'à la même table' : 'au même feu'} ${t.city ? `à ${t.city}` : `dans la tribu ${t.name}`}.`, t.id);
 }
 
 /** Les citoyens votent : l'un des deux s'en va dix ans. */
@@ -168,6 +169,7 @@ function vote(p: People, t: Tribe, ruler: number, r: number, chronicle: Chronicl
   if (out === ruler) t.chief = t.ruler = stays;
   t.faction *= 0.35;
   t.riotAt = tick;
+  if (bygone(t)) return void chronicle.add(tick, `${inCity(t)}, ${voters} citoyens glissent un nom dans une enveloppe, et ${p.names[out]} perd. ${p.sex[out] ? 'Il' : 'Elle'} parle de complot, fait ses valises, et part écrire ses mémoires ${host.city ? `à ${host.city}` : `chez la tribu ${host.name}`}.`, t.id);
   chronicle.add(tick, `${inCity(t)}, chacun des ${voters} citoyens écrit un nom sur un tesson : celui de ${p.names[out]} sort le plus souvent. ${p.sex[out] ? 'Il' : 'Elle'} doit partir dix ans, garde ses biens, et trouve un toit ${host.city ? `à ${host.city}` : `dans la tribu ${host.name}`}.`, t.id);
 }
 
@@ -230,7 +232,7 @@ function revolt(p: People, t: Tribe, ruler: number, r: number, rng: Rng, chronic
   t.riotAt = tick;
   chronicle.add(
     tick,
-    `${inCity(t)}, on se bat dans la rue. ${p.names[r]} et ${rebels.length - 1} autres barrent la place avec des charrettes ; ${p.names[ruler]} tient ${t.hallKind === 'palais' && t.hall > 0.5 ? 'le palais' : t.granary > 0.5 ? 'le grenier' : 'la porte'} avec ${loyal.length - 1} fidèles.${freed ? ` ${weak === rebels ? p.names[r] : p.names[ruler]} promet la liberté aux captifs : ${freed} le rejoignent.` : ''}${enemy ? ` La tribu ${enemy.name} fait passer des armes ${p.sex[r] ? 'au rival' : 'à la rivale'}.` : ''}`,
+    `${inCity(t)}, on se bat dans la rue. ${p.names[r]} et ${rebels.length - 1} autres barrent ${bygone(t) ? `les rues avec des pavés, des lits et ${useOf(t, 'automobile') > 0.3 ? 'deux autobus' : 'des omnibus renversés'}` : 'la place avec des charrettes'} ; ${p.names[ruler]} tient ${bygone(t) ? (useOf(t, 'radio') > 0.3 ? 'la radio et la caserne' : 'la caserne et la poste') : t.hallKind === 'palais' && t.hall > 0.5 ? 'le palais' : t.granary > 0.5 ? 'le grenier' : 'la porte'} avec ${loyal.length - 1} fidèles.${freed ? ` ${weak === rebels ? p.names[r] : p.names[ruler]} promet la liberté aux captifs : ${freed} le rejoignent.` : ''}${enemy ? ` La tribu ${enemy.name} fait passer des armes ${p.sex[r] ? 'au rival' : 'à la rivale'}.` : ''}`,
     t.id,
   );
 }
@@ -272,7 +274,7 @@ function settle(p: People, t: Tribe, riot: Riot, loyal: number[], rebels: number
   if (!up(head)) fate = `${p.names[head]} est tombé${p.sex[head] ? '' : 'e'} dans la mêlée`;
   else if (host) {
     const n = banish(p, t, head, host, won ? rival : ruler, tick, 2 + Math.round(0.35 * side.length), rng, false);
-    fate = `${p.names[head]} s'enfuit la nuit avec ${n - 1} des siens et trouve refuge ${host.city ? `à ${host.city}` : `dans la tribu ${host.name}`}`;
+    fate = `${p.names[head]} s'enfuit la nuit avec ${n === 2 ? 'un seul' : n - 1} des siens et trouve refuge ${host.city ? `à ${host.city}` : `dans la tribu ${host.name}`}`;
   } else {
     p.prestige[head] *= 0.4;
     fate = `${p.names[head]} jure devant tous de ne plus rien demander`;
@@ -302,7 +304,7 @@ function homesick(p: People, rng: Rng, chronicle: Chronicle, tick: number): void
     if (!atWar(t, host) && t.besieged < 0 && host.besieged < 0 && (served || (gone && rng.chance(0.03 + 0.1 * will(p, t).generosity)))) {
       const back = comeBack(p, e, t, host);
       honor(p, e.who, 0.2, p.sex[e.who] ? 'a connu l’exil et en est revenu' : 'a connu l’exil et en est revenue');
-      chronicle.add(tick, `${served ? 'Les dix ans sont passés' : `${p.names[e.by]} ne gouverne plus ${t.city || `la tribu ${t.name}`}`} : ${p.names[e.who]} rentre d'exil${back > 1 ? ` avec ${back - 1} des siens` : ''} et retrouve sa maison${tick - e.tick > 3 * YEAR ? (p.sex[e.who] ? '. Des enfants qu’il n’a jamais vus lui demandent qui il est' : '. Des enfants qu’elle n’a jamais vus lui demandent qui elle est') : ''}.`, t.id);
+      chronicle.add(tick, `${served ? 'Les dix ans sont passés' : `${p.names[e.by]} ne gouverne plus ${t.city || `la tribu ${t.name}`}`} : ${p.names[e.who]} rentre d'exil${back > 1 ? ` avec ${back === 2 ? 'un seul' : back - 1} des siens` : ''} et retrouve sa maison${tick - e.tick > 3 * YEAR ? (p.sex[e.who] ? '. Des enfants qu’il n’a jamais vus lui demandent qui il est' : '. Des enfants qu’elle n’a jamais vus lui demandent qui elle est') : ''}.`, t.id);
       return false;
     }
     // Il parle, tous les soirs, de ce qu'on lui a pris : ses hôtes finissent par y penser.

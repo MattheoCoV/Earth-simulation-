@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import type { People, Tribe } from '../agents/people';
 import type { Chronicle } from '../events/chronicle';
 import { describeTraits } from '../mind/personality';
@@ -90,6 +91,14 @@ export function dailyPrestige(p: People, chronicle: Chronicle, tick: number): vo
       const line = t.dynasty >= 2 ? ` : c'est la ${t.dynasty + 1}e génération de la même famille` : '';
       chronicle.add(tick, `À la mort de ${p.names[old]}, ${male ? 'son fils' : 'sa fille'} ${p.names[next]} hérite de sa place à la tête de la tribu ${t.name}${line}.`, t.id);
       dispute(p, t, old, next, chronicle, tick);
+      continue;
+    }
+    if (bygone(t)) {
+      // Pas de vote ici : on s'entend dans un bureau, ou l'on arrive avec des camions.
+      const place = t.city || `la tribu ${t.name}`, trait = describeTraits(p.traitsOf(next), male)[0];
+      chronicle.add(tick, gone
+        ? `Après ${p.alive[old] ? 'le départ' : 'la mort'} de ${p.names[old]}, ceux qui comptent à ${place} s’enferment deux jours, et sortent avec un nom : ${p.names[next]}, ${trait}.`
+        : `À ${place}, plus personne ne répond aux lettres de ${p.names[old]}. ${p.names[next]}, ${trait}, prend son bureau, et promet que tout va changer.`, t.id);
       continue;
     }
     chronicle.add(

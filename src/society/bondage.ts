@@ -1,3 +1,4 @@
+import { over } from '../modern/state';
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -303,7 +304,7 @@ function debts(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
     if (p.status[i] === Status.Debtor) {
       if (p.debt[i] < 0.05) release(p, i), t.debtTold < MANY && chronicle.add(tick, `${p.names[i]} a fini de rendre le grain emprunté, et n'est plus ${p.sex[i] ? 'serviteur' : 'servante'} dans la tribu ${t.name}.`, t.id);
       else t.debtors++;
-    } else if (p.debt[i] > RUIN && !law && isFree(p, i) && p.age[i] >= 14 && i !== t.chief && rng.chance(0.03)) {
+    } else if (p.debt[i] > RUIN && !law && !over(t, 'captifs') && isFree(p, i) && p.age[i] >= 14 && i !== t.chief && rng.chance(0.03)) {
       p.status[i] = Status.Debtor;
       p.boundAt[i] = tick;
       p.job[i] = 0;

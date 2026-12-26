@@ -168,12 +168,15 @@ export function stoppedAtRiver(p: People, a: Army, T: Tribe, W: number, rng: Rng
       (a.passed ??= []).push(b.id);
       if (b.cut < 0) continue;
       a.wading = tick + wade(b);
-      chronicle.add(tick, `Le pont est coupé : l'armée de la tribu ${p.tribes[a.tribe].name} perd ${Math.round((a.wading - tick) / TICKS_PER_DAY)} jours au bord de la rivière à chercher un gué, et mange ses vivres.`, a.tribe);
+      if (a.passed.length < 2) chronicle.add(tick, `Le pont est coupé : l'armée de la tribu ${p.tribes[a.tribe].name} perd ${Math.round((a.wading - tick) / TICKS_PER_DAY)} jours au bord de la rivière à chercher un gué, et mange ses vivres.`, a.tribe);
       return true;
     }
     // Un seul essai par jour, tant qu'il est encore temps ; une arche se défait bien moins vite que des planches.
     if (b.cut >= 0 || d < 0.8 || T.besieged >= 0 || tick % TICKS_PER_DAY !== 8 || !rng.chance((b.stone ? 0.2 : 0.55) * (0.4 + will(p, T).caution))) continue;
+    // Une ville qui a plusieurs ponts les coupe tous : on ne le raconte qu'une fois.
+    const again = p.bridges.some((o) => o.cut >= 0 && tick - o.cut < 10 * TICKS_PER_DAY && (o.a === T.id || o.b === T.id));
     b.cut = tick;
+    if (again) continue;
     const other = p.tribes[b.a === T.id ? b.b : b.a];
     chronicle.add(tick, `L'armée de la tribu ${p.tribes[a.tribe].name} approche. Des gens de la tribu ${T.name} ${b.stone ? 'font tomber le milieu de l’arche qui les reliait' : 'arrachent les planches du pont et mettent le feu aux piles, sur la route qui les reliait'} à ${name(other)}.`, T.id);
   }

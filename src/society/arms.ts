@@ -1,5 +1,7 @@
+import { bygone } from '../modern/state';
 import { FireFirst, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
+import { modernArms, uniformOf } from '../modern/army';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS } from '../mind/learning';
 import { isVillage } from './cohesion';
@@ -175,6 +177,10 @@ export function dailyArms(p: People, rng: Rng, chronicle: Chronicle, tick: numbe
     // Ce qui est parti avec l'armée compte : on ne refait pas les lances de ceux qui marchent.
     const out = noKit();
     for (const a of p.armies) if (a.tribe === t.id) for (const k of PIECES) out[k] += a.kit[k];
+    if (uniformOf(t)) {
+      modernArms(t, out, 100 * hands);
+      continue;
+    }
     // La mine est à côté, et l'armurier réclame : on y envoie du monde. (Sans cela, les outils et les épées prenaient tout le fer.)
     if (t.lodes.includes('iron') && metalOf(t) === 'iron' && t.ores.iron < 15 && PIECES.some((k) => IRON[k] && want[k] > t.kit[k] + out[k] + 0.5)) t.ores.iron += DIG * hands;
     for (const k of PIECES) {
@@ -203,7 +209,7 @@ export function dailyArms(p: People, rng: Rng, chronicle: Chronicle, tick: numbe
     if (t.kit.cannons >= 1 && !(t.kitTold & TOLD_CANNONS)) {
       t.kitTold |= TOLD_CANNONS;
       const first = !p.tribes.some((o) => o !== t && o.kitTold & TOLD_CANNONS);
-      chronicle.add(tick, !first ? `${t.city || `La tribu ${t.name}`} a maintenant ses canons.` : `Ceux qui coulaient des cloches ${t.city ? `à ${t.city}` : `pour la tribu ${t.name}`} en font une couchée, percée d’un petit trou, et la remplissent de poudre. La pierre traverse le mur d’essai, le mur d’après et un poulailler : c’est un canon.`, t.id);
+      if (first || !bygone(t)) chronicle.add(tick, !first ? `${t.city || `La tribu ${t.name}`} a maintenant ses canons.` : `Ceux qui coulaient des cloches ${t.city ? `à ${t.city}` : `pour la tribu ${t.name}`} en font une couchée, percée d’un petit trou, et la remplissent de poudre. La pierre traverse le mur d’essai, le mur d’après et un poulailler : c’est un canon.`, t.id);
     }
     if (t.kit.chariots >= 2 && !(t.kitTold & TOLD_CHARIOTS)) {
       t.kitTold |= TOLD_CHARIOTS;
@@ -224,7 +230,7 @@ export function shareArms(from: Tribe, to: Tribe, part: number): void {
 /** Ce que n personnes emportent quand elles partent se battre (`sea` : pas de chars dans une pirogue). */
 export function takeKit(t: Tribe, n: number, sea: boolean): Kit {
   const chariots = sea ? 0 : Math.floor(Math.min(t.kit.chariots, t.horses / TEAM, n / (2 * CREW)));
-  const kit: Kit = { spears: Math.min(n, t.kit.spears), bows: Math.min(0.4 * n, t.kit.bows), slings: Math.min(0.3 * n, t.kit.slings), shields: Math.min(n, t.kit.shields), armour: Math.min(n, t.kit.armour), chariots, crossbows: Math.min(0.35 * n, t.kit.crossbows), mail: Math.min(n, t.kit.mail), guns: Math.min(0.3 * n, t.kit.guns), cannons: Math.floor(Math.min(t.kit.cannons, n / GUNNERS)), arquebuses: Math.min(0.45 * n, t.kit.arquebuses), muskets: Math.min(0.35 * n, t.kit.muskets), pistols: Math.min(0.2 * n, t.kit.pistols) };
+  const kit: Kit = { spears: Math.min(n, t.kit.spears), bows: Math.min(0.4 * n, t.kit.bows), slings: Math.min(0.3 * n, t.kit.slings), shields: Math.min(n, t.kit.shields), armour: Math.min(n, t.kit.armour), chariots, crossbows: Math.min(0.35 * n, t.kit.crossbows), mail: Math.min(n, t.kit.mail), guns: Math.min(0.3 * n, t.kit.guns), cannons: Math.floor(Math.min(t.kit.cannons, n / GUNNERS)), arquebuses: Math.min(0.45 * n, t.kit.arquebuses), muskets: Math.min((uniformOf(t) ? 1 : 0.35) * n, t.kit.muskets), pistols: Math.min(0.2 * n, t.kit.pistols) };
   for (const k of PIECES) t.kit[k] -= kit[k];
   return kit;
 }

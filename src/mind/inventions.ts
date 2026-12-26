@@ -1,8 +1,11 @@
+import { bygone } from '../modern/state';
+import { ERAS, anyMet, keysMet } from '../modern/eras';
 import { Action, FireFirst, dist, type People, type Tribe } from '../agents/people';
 import { isVillage } from '../society/cohesion';
 import { atHome } from '../society/country';
 import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
+import { note } from '../events/ledger';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { honor } from '../society/prestige';
@@ -830,6 +833,8 @@ function discover(p: People, i: number, tribe: Tribe, d: Def, chronicle: Chronic
   if (!GUILD.has(d.id)) teach(p, i, d.id as Skill, rng);
   if (tribe.found.includes(d.id)) return;
   tribe.found.push(d.id);
+  // Déjà connu ailleurs sans que le registre le dise : une vieille planète. On ne lui invente pas de premier.
+  if (!p.tribes.some((o) => o !== tribe && o.found.includes(d.id))) note(p, 'savoir', d.id, tick, tribe.id, i);
   honor(p, i, 0.4, d.deed);
   chronicle.add(tick, d.first(who(p, i), tribe.name), tribe.id);
 }
@@ -846,8 +851,10 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
     if (k[i] >= KNOWS) {
       // On pratique : on garde la main, et ceux qui regardent apprennent.
       k[i] = Math.min(1, k[i] + 0.002 * hours);
-      // (Une fois sur cent, trois leçons d'un coup : on apprend aussi vite, et le jeu cherche trois fois moins souvent qui regarde.)
-      if (shown && rng.chance(0.01 * hours)) teach(p, i, d.id as Skill, rng, 3);
+      // (Une fois sur cent, trois leçons d'un coup : on apprend aussi vite, et le jeu cherche trois fois moins souvent qui regarde.
+      // Dans une grande ville, le même geste se montre à chaque coin de rue : personne n'attend, même si l'on compte encore moins souvent.)
+      const few = tribe.population > 900 ? 6 : tribe.population > 400 ? 3 : 1;
+      if (shown && rng.chance((0.01 * hours) / few)) teach(p, i, d.id as Skill, rng, few > 1 ? 6 : 3);
       continue;
     }
     if (!d.rate || !needs.every((n) => n[i] >= KNOWS)) continue;
@@ -1002,6 +1009,8 @@ export const AGE_STEPS: AgeStep[] = [
     ],
     text: (t) => `Des livres pour tout le monde, des armes que l'on apprend en un mois, des gens qui signent leurs tableaux et d'autres qui regardent la mer autrement : la tribu ${t} entre dans la Renaissance.`,
   },
+  // Après la Renaissance, les âges se lisent dans un tableau (voir modern/eras.ts).
+  ...ERAS.map((e): AgeStep => ({ name: e.name, needs: [[e.wants[0], (t) => keysMet(t, e)], [e.wants[1], (t) => anyMet(t, e)]], text: e.text })),
 ];
 
 export const AGES = AGE_STEPS.map((a) => a.name);
@@ -1026,7 +1035,8 @@ export function dailyInventions(p: People, chronicle: Chronicle, tick: number): 
   for (const t of p.tribes) {
     if (t.population <= 0) continue;
     const members = p.members[t.id] ?? [];
-    for (const id of [...t.found]) {
+    // Depuis l'encyclopédie, ce qui est écrit ne se perd plus.
+    if (!bygone(t)) for (const id of [...t.found]) {
       const k = skill(p, id as Skill);
       if (members.some((i) => p.alive[i] && k[i] >= KNOWS)) continue;
       t.found = t.found.filter((s) => s !== id);

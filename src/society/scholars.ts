@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { hasWork } from './works';
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
@@ -95,7 +96,7 @@ const scholarsOf = (p: People, t: Tribe) => (p.members[t.id] ?? []).filter((i) =
 // --- Ce que cela change ---
 
 /** La part de la fièvre et des petits maux qui reste, quand on sait les soigner. */
-export const cure = (t: Tribe) => (t.spirits ? 0.93 : 1) * (t.healers ? 0.7 : 1) * (1 - 0.1 * artSteps(t, 'corps'));
+export const cure = (t: Tribe) => (t.spirits ? 0.93 : 1) * (t.healers ? 0.7 : 1) * (1 - 0.1 * artSteps(t, 'corps')) * (1 - 0.8 * Math.min(1, t.modern.fx.sante));
 /** Semer le bon jour. */
 export const calendar = (t: Tribe) => (knowsArt(t, 'ciel', 1) ? 1.06 : 1);
 /** Chance qu'une heure de chantier en vaille deux. */
@@ -202,7 +203,8 @@ function gain(p: People, t: Tribe, art: Art, amount: number, minds: number[], wo
   if (first && who >= 0) {
     honor(p, who, 0.8, `a donné aux siens ${short}`);
     chronicle.add(tick, tale(p.names[who], place), t.id);
-  } else if (from && now > 1) chronicle.add(tick, `Un marchand rapporte de ${from.city || `chez la tribu ${from.name}`} des tablettes que l'on recopie à ${place} : on y apprend ${short}.`, t.id);
+  } else if (from && now > 1 && bygone(t)) chronicle.add(tick, `Un professeur rentre de ${from.city || `chez la tribu ${from.name}`} avec une malle de livres, que l’on traduit à ${place} : on y apprend ${short}.`, t.id);
+  else if (from && now > 1) chronicle.add(tick, `Un marchand rapporte de ${from.city || `chez la tribu ${from.name}`} des tablettes que l'on recopie à ${place} : on y apprend ${short}.`, t.id);
 }
 
 /** Un pas de marcheur : 25 km par jour ; une case fait 1/256 du tour de la planète. */
@@ -230,9 +232,11 @@ function measure(p: People, t: Tribe, world: World, who: number, chronicle: Chro
   const days = far ? measureEarth(world, t, far) : 0;
   t.girth = days;
   if (who >= 0) honor(p, who, 1, 'a compris que la Terre est ronde');
+  // Les deux premiers font parler d'eux ; ensuite, cela s'enseigne.
+  if (p.tribes.filter((o) => o !== t && o.artsTold.includes('terre3')).length > 1) return;
   chronicle.add(
     tick,
-    days
+    days > 700 && days < 3600
       ? `Le même jour à midi, un bâton planté à ${place} et un autre dans le village de la tribu ${far.name} n'ont pas la même ombre. ${name} fait compter les pas entre les deux, trace un cercle, et n'en croit pas ses calculs : la Terre est une boule, et il faudrait ${days.toLocaleString('fr-FR')} jours de marche pour en faire le tour.`
       : `Les navires qui s'éloignent disparaissent par la coque avant la voile, et l'ombre de la Terre sur la Lune est toujours ronde. ${name}, à ${place}, ose l'écrire : la Terre est une boule.`,
     t.id,

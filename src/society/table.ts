@@ -1,6 +1,7 @@
 import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
+import { bygone, useOf } from '../modern/state';
 import type { World } from '../world/world';
 import { isVillage } from './cohesion';
 import { avgHunger } from './diplomacy';
@@ -149,7 +150,13 @@ function night(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   const a = bold[rng.int(bold.length)], b = bold[rng.int(bold.length)];
   if (a === b) return;
   for (const i of [a, b]) p.health[i] -= 0.15 + 0.1 * rng.next();
-  if (t.brawls++ === 0 || rng.chance(0.06)) chronicle.add(tick, `À la taverne de ${nameOf(t)}, ${p.names[a]} dit que son cheval va plus vite que celui de ${p.names[b]}. Aucun des deux n’a de cheval. On ramasse un banc, trois dents et une oreille.`, t.id);
+  if (t.brawls++ > 0 && !rng.chance(0.06)) return;
+  // (Le même mensonge, à chaque époque.)
+  if (bygone(t)) {
+    const ride = useOf(t, 'automobile') > 0.3 ? ['sa voiture va plus vite que celle', 'de voiture'] : ['sa machine à vapeur tire plus fort que celle', 'de machine à vapeur'];
+    return void chronicle.add(tick, `Dans un café de ${nameOf(t)}, ${p.names[a]} dit que ${ride[0]} de ${p.names[b]}. Aucun des deux n’a ${ride[1]}. On ramasse un banc, trois dents et une oreille.`, t.id);
+  }
+  chronicle.add(tick, `À la taverne de ${nameOf(t)}, ${p.names[a]} dit que son cheval va plus vite que celui de ${p.names[b]}. Aucun des deux n’a de cheval. On ramasse un banc, trois dents et une oreille.`, t.id);
 }
 
 // --- Le grand compte ---

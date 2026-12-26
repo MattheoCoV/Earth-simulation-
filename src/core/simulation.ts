@@ -11,6 +11,7 @@ import { type Frame, shoot } from '../society/reel';
 import { type Trial, watchTrial } from '../society/trials';
 import { BREATH_START, type Deed, watchDeeds } from '../society/deeds';
 import { Chronicle } from '../events/chronicle';
+import { listen } from '../events/nations';
 import { generateWorld } from '../world/generate';
 import { WORLD_HEIGHT, WORLD_WIDTH, type World } from '../world/world';
 import { Rng } from './rng';
@@ -85,6 +86,7 @@ export class Simulation {
   /** Avance la simulation d'une heure de jeu. */
   step(): void {
     this.tick++;
+    listen(this.chronicle, this.people);
     if (this.tick % TICKS_PER_ECOLOGY === 0) {
       const day = this.tick / TICKS_PER_DAY;
       this.anomalies.weekly(day, ECOLOGY_DAYS);

@@ -1,3 +1,4 @@
+import { useOf } from '../modern/state';
 import { Action, dist, leaderOf, type People, type Tribe } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
@@ -191,8 +192,21 @@ export function dailyVoyages(p: People, world: World, rng: Rng, chronicle: Chron
     if ((day + t.id * 23) % 30 || !t.found.includes('caravel') || !isVillage(t)) continue;
     share(p, t, world, rng);
     company(p, t, rng, chronicle, tick);
-    depart(p, t, world, rng, chronicle, tick);
+    if (!fromAbove(p, t, world, chronicle, tick)) depart(p, t, world, rng, chronicle, tick);
   }
+}
+
+/** Un appareil photo sous une aile : mois après mois, les derniers blancs disparaissent, et plus personne ne part vers l'inconnu. */
+function fromAbove(p: People, t: Tribe, world: World, chronicle: Chronicle, tick: number): boolean {
+  if (useOf(t, 'avion') < 0.4) return false;
+  const log = atlasOf(p, world, t), sat = useOf(t, 'satellite') > 0.2;
+  let left = 0;
+  for (let i = 0; i < log.length; i++) if (!log[i]) (sat || hash(i, tick) < 0.06 ? (log[i] = 1) : left++);
+  if (!left && !t.modern.told.includes('carte')) {
+    if (!p.tribes.some((o) => o.modern.told.includes('carte'))) chronicle.add(tick, `Le dernier blanc de la carte disparaît un mardi. ${sat ? 'Un satellite' : 'Un avion'} de ${nameOf(t)} a photographié une baie vide, trois rochers et des oiseaux. Au service des cartes, on ouvre une bouteille, puis quelqu’un demande ce que l’on va faire maintenant.`, t.id);
+    t.modern.told.push('carte');
+  }
+  return true;
 }
 
 /** Une carte se copie, se vend, se vole, et finit par s'imprimer. */

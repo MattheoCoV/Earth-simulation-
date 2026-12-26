@@ -9,6 +9,7 @@ import { markets } from './money';
 import { title, will } from './polity';
 import { rupture, sameRealm, vassalHelp } from './realm';
 import { Job, countJob } from './trades';
+import { bygone } from '../modern/state';
 
 /**
  * Le seigneur sans argent et les villes qui en ont.
@@ -50,6 +51,10 @@ export function dailyHansa(p: People, W: number, rng: Rng, chronicle: Chronicle,
       continue;
     }
     if ((day + t.id * 7) % 30) continue;
+    if (bygone(t)) {
+      t.robber = false;
+      continue;
+    }
     if (t.robber) toll(p, t, rng, chronicle, tick);
     else chain(p, t, rng, chronicle, tick);
     if (t.hansa === t.id) league(p, t, W, rng, chronicle, tick);

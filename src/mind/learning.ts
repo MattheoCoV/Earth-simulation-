@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { Action, CAMP_RADIUS, FireFirst, NEAR, dist, type People, type Tribe } from '../agents/people';
 import { atHome } from '../society/country';
 import type { Climate } from '../climate/climate';
@@ -118,6 +119,7 @@ const QUARTER = 160;
 export function teach(p: People, i: number, s: Skill, rng: Rng, lessons = 1): number {
   const k = skill(p, s);
   const gain = lessons === 1 ? 0.35 : 1 - 0.65 ** lessons;
+  const own = k[i];
   let learners = 0;
   // Dans une ville, on ne montre pas son geste à mille personnes : seulement au quartier.
   const all = p.members[p.tribe[i]] ?? [], seen = all.length > 2 * QUARTER ? QUARTER : all.length;
@@ -125,24 +127,27 @@ export function teach(p: People, i: number, s: Skill, rng: Rng, lessons = 1): nu
   for (let q = 0; q < seen; q++) {
     const j = all[(from + q) % all.length];
     // Les tout-petits regardent, mais ne retiennent pas encore les gestes.
-    if (j === i || !p.alive[j] || k[j] >= k[i] || p.age[j] < 4) continue;
+    if (k[j] >= own || j === i || !p.alive[j] || p.age[j] < 4) continue;
     if (Math.abs(p.x[j] - p.x[i]) > NEAR || Math.abs(p.y[j] - p.y[i]) > NEAR) continue;
     const attention = 0.2 + 0.35 * p.sociability[j] + 0.2 * p.curiosity[j] + (p.age[j] < 14 ? 0.3 : 0) + (p.age[i] >= ELDER ? 0.2 : 0);
     if (!rng.chance(attention)) continue;
-    k[j] += (k[i] - k[j]) * gain;
+    k[j] += (own - k[j]) * gain;
     learners++;
   }
   return learners;
 }
 
 /** Le soir, autour du camp, on raconte ce qu'on sait du feu (moins efficace que de le voir faire). */
-export function tellStories(p: People, i: number, j: number, eloquence = 1): void {
+export const QUARTERS = 4;
+/** `part` : on ne parle que d'un sujet sur quatre (lequel, de 0 à 3), quatre fois mieux ; -1 : de tout. */
+export function tellStories(p: People, i: number, j: number, eloquence = 1, part = -1): void {
   if (p.age[j] < 4) return;
   // Un ancien a tout vu, et on l'écoute jusqu'au bout.
   if (p.age[i] >= ELDER) eloquence *= 1.5;
-  for (const k of skillTables(p).told) {
-    const gap = k[i] - k[j];
-    if (gap > 0.1) k[j] += gap * 0.08 * (0.5 + p.sociability[i]) * eloquence;
+  const { told } = skillTables(p), gain = 0.08 * (0.5 + p.sociability[i]) * eloquence * (part < 0 ? 1 : QUARTERS);
+  for (let n = Math.max(0, part); n < told.length; n += part < 0 ? 1 : QUARTERS) {
+    const k = told[n], gap = k[i] - k[j];
+    if (gap > 0.1) k[j] += gap * Math.min(0.9, gain);
   }
 }
 
@@ -313,11 +318,11 @@ export function dailyFire(p: People, chronicle: Chronicle, tick: number): void {
       if (p.kFeed[i] >= KNOWS) feed++;
       if (p.kMake[i] >= KNOWS) make++;
     }
-    if (tribe.fireFirsts & FireFirst.Fed && feed === 0 && tribe.campFire <= 0) {
+    if (tribe.fireFirsts & FireFirst.Fed && feed === 0 && tribe.campFire <= 0 && !bygone(tribe)) {
       tribe.fireFirsts &= ~(FireFirst.Fed | FireFirst.Carried | FireFirst.Kept);
       chronicle.add(tick, `Plus personne dans la tribu ${tribe.name} ne sait entretenir le feu : ce savoir est perdu.`, tribe.id);
     }
-    if (tribe.fireFirsts & FireFirst.Made && make === 0) {
+    if (tribe.fireFirsts & FireFirst.Made && make === 0 && !bygone(tribe)) {
       tribe.fireFirsts &= ~FireFirst.Made;
       chronicle.add(tick, `Le secret pour allumer le feu s'est perdu dans la tribu ${tribe.name}.`, tribe.id);
     }

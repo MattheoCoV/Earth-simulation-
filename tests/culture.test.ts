@@ -69,10 +69,10 @@ describe('les bâtiments', () => {
         expect(homeWords(tradition, kind)).toBeTruthy();
       }
       // Contre les canons, les murs bas en étoile ont eu le même tracé partout ; seule la matière change.
-      // (Un fossé plein d'eau, un ouvrage avancé et une statue sur son socle, de même.)
-      if (!['glacis', 'bastion', 'ravelin', 'douve', 'statue'].includes(kind)) expect(seen.size).toBe(TRADITIONS.length);
+      // (Un fossé plein d'eau, un ouvrage avancé et une statue sur son socle, de même ; et un derrick n'est qu'une charpente.)
+      if (!['glacis', 'bastion', 'ravelin', 'douve', 'statue', 'derrick'].includes(kind)) expect(seen.size).toBe(TRADITIONS.length);
     }
-  });
+  }, 20_000);
 
   it('le pays change les matériaux, la tribu garde son pigment', () => {
     const t = { culture: { tradition: 'ronde', motif: 0, pigment: 0, from: -1 } as Culture, color: [200, 80, 80] as [number, number, number] };

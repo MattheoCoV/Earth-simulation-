@@ -5,6 +5,7 @@ import { Gear, facingOf, type ArmyView, type BattleView } from '../society/war';
 import { iconPath } from '../ui/icons';
 import type { Camera } from './camera';
 import type { Project } from './politics';
+import { drawWarThing } from './modern-war';
 import { rigOf, type Ship } from './ships';
 
 /**
@@ -45,13 +46,29 @@ export interface ShownBattle {
 
 /** Une tente, un feu ou un bélier d'un camp de siège. */
 export interface CampThing {
-  kind: 'tente' | 'feu' | 'bélier' | 'trébuchet' | 'canon' | 'barricade' | 'tranchée';
+  kind: 'tente' | 'feu' | 'bélier' | 'trébuchet' | 'canon' | 'barricade' | 'tranchée' | 'obusier' | 'char' | 'barbelés';
   x: number;
   y: number;
   /** Où il est tourné (angle sur la carte). */
   angle: number;
   tribe: number;
   seed: number;
+}
+
+/** Au temps des usines : deux lignes de tranchées face à face et du fil de fer entre elles, les canons derrière, les chars devant. */
+function modernCamp(out: CampThing[], a: ArmyView, T: TribeView, toward: number): void {
+  const cos = Math.cos(toward), sin = Math.sin(toward);
+  const put = (kind: CampThing['kind'], r: number, side: number, angle: number, seed: number, tribe = a.tribe) => out.push({ kind, x: T.campX - cos * r - sin * side, y: T.campY - sin * r + cos * side, angle, tribe, seed: a.id * 97 + seed });
+  const front = T.reach + 0.42;
+  if (a.dug) {
+    // Des lignes brisées : une balle n'enfile jamais plus de dix pas de fossé.
+    const wide = Math.min(8, 3 + Math.floor(a.men / 14));
+    for (const [r, tribe] of [[front, a.tribe], [T.reach + 0.16, T.id]] as const)
+      for (let k = -wide; k <= wide; k++) put('tranchée', r + (k % 2 ? 0.024 : -0.024), k * 0.068, toward + Math.PI / 2 + (k % 2 ? 0.5 : -0.5), 200 + k + (r === front ? 0 : 40), tribe);
+    for (let k = -wide; k <= wide; k++) for (const r of [front - 0.09, T.reach + 0.24]) put('barbelés', r + 0.012 * Math.sin(k * 2.3), k * 0.072, toward + Math.PI / 2, 300 + k);
+  }
+  for (let k = 0; k < a.park.guns; k++) put('obusier', front + 0.24 + 0.05 * (k % 2), (k - (a.park.guns - 1) / 2) * 0.15, toward + 0.1 * (hash(a.id, k) - 0.5), k);
+  for (let k = 0; k < a.park.tanks; k++) put('char', front - (a.dug ? -0.12 : 0.1), (k - (a.park.tanks - 1) / 2) * 0.19 + 0.06, toward + 0.3 * (hash(a.id, k + 9) - 0.5), 20 + k);
 }
 
 /** Suit les armées d'un état à l'autre, pour un affichage fluide et qui dure assez pour être vu. */
@@ -114,13 +131,14 @@ export class ArmyTracker {
     const out: Ship[] = [];
     for (const { view, fleet, left } of this.armies.values()) {
       if (left) continue;
-      for (let k = 0; k < fleet.length; k += 4) out.push({ x: fleet[k], y: fleet[k + 1], dx: fleet[k + 2], dy: fleet[k + 3], color: tribes[view.tribe].color, sail: view.sail ? 'hissée' : '', roll: Math.sin(time * 0.9 + k + view.id), rig: view.sail ? rigOf(tribes[view.tribe], k / 4) : undefined });
+      for (let k = 0; k < fleet.length; k += 4) out.push({ x: fleet[k], y: fleet[k + 1], dx: fleet[k + 2], dy: fleet[k + 3], color: tribes[view.tribe].color, sail: view.sail || view.steam ? 'hissée' : '', roll: Math.sin(time * 0.9 + k + view.id), rig: view.steam ? 'cuirassé' : view.sail ? rigOf(tribes[view.tribe], k / 4) : undefined });
     }
     return out;
   }
 
   /** Les tentes, les feux et les béliers des armées qui campent devant un village. */
-  camps(tribes: TribeView[]): CampThing[] {
+  /** @param sea vrai là où il y a de l'eau : on n'y creuse pas, et un canon n'y tient pas. */
+  camps(tribes: TribeView[], sea?: (x: number, y: number) => boolean): CampThing[] {
     const out: CampThing[] = [];
     for (const { view: a, left } of this.armies.values()) {
       // Les tentes restent debout pendant que l'on se bat (mais une garnison, elle, est chez elle).
@@ -133,27 +151,30 @@ export class ArmyTracker {
         out.push({ kind: 'tente', x: a.x + Math.cos(ang) * r * 1.15, y: a.y + Math.sin(ang) * r, angle: toward + (hash(a.id, k) - 0.5) * 0.6, tribe: a.tribe, seed: a.id * 31 + k });
         if (k % 4 === 1) out.push({ kind: 'feu', x: a.x + Math.cos(ang + 1) * r * 1.15, y: a.y + Math.sin(ang + 1) * r, angle: 0, tribe: a.tribe, seed: a.id * 17 + k });
       }
+      const from = out.length;
+      modernCamp(out, a, T, toward);
+      if (sea) for (let k = out.length - 1; k >= from; k--) if (sea(out[k].x, out[k].y)) out.splice(k, 1);
       const assault = a.state === 'bataille' && [...this.battles.values()].some((b) => b.live && b.view.kind === 'assaut' && b.view.a === a.tribe);
-      if (a.state === 'siège' && a.guns && T.better?.bastions) {
+      if (a.state === 'siège' && a.guns && !a.dug && T.better?.bastions) {
         // Devant un fort en étoile, on creuse : un zigzag qui avance de quelques pas chaque nuit, et une parallèle à chaque étape.
         const far = T.reach + 0.66, near = T.reach + 0.36, steps = Math.min(12, 1 + Math.floor(a.days / 4)), step = (far - near) / 12;
         const put = (r: number, side: number, angle: number, k: number) => out.push({ kind: 'tranchée', x: T.campX - Math.cos(toward) * r - Math.sin(toward) * side, y: T.campY - Math.sin(toward) * r + Math.cos(toward) * side, angle, tribe: a.tribe, seed: a.id * 5 + k });
         for (const lane of [-0.16, 0.14]) for (let k = 0; k < steps; k++) put(far - step * (k + 0.5), lane + (k % 2 ? 0.022 : -0.022), toward + (k % 2 ? 1.15 : -1.15), k);
         for (let p = 0; p < 3; p++) if (steps > p * 4 + 3) for (let k = -4; k <= 4; k++) put(far - step * (p * 4 + 4), k * 0.062, toward + Math.PI / 2, 40 + p * 9 + k);
       }
-      if (a.guns && (a.state === 'siège' || assault)) {
+      if (a.guns && !a.dress && (a.state === 'siège' || assault)) {
         // En batterie : côte à côte, la gueule vers le rempart.
         const r = T.reach + (T.better?.bastions ? 0.46 : 0.24), n = Math.min(5, a.guns);
         for (let k = 0; k < n; k++) {
           const side = 0.17 + k * 0.1;
           out.push({ kind: 'canon', x: T.campX - Math.cos(toward) * r - Math.sin(toward) * side, y: T.campY - Math.sin(toward) * r + Math.cos(toward) * side, angle: toward - (side * 0.8) / r, tribe: a.tribe, seed: a.id * 7 + k });
         }
-      } else if (a.engine && (a.state === 'siège' || assault)) {
+      } else if (a.engine && !a.dress && (a.state === 'siège' || assault)) {
         // Entre les tentes et le rempart, un peu de côté.
         const r = T.reach + 0.26, side = 0.24;
         out.push({ kind: 'trébuchet', x: T.campX - Math.cos(toward) * r - Math.sin(toward) * side, y: T.campY - Math.sin(toward) * r + Math.cos(toward) * side, angle: toward - side / r, tribe: a.tribe, seed: a.id });
       }
-      if (a.ram && (a.state === 'siège' || assault)) out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * (T.reach + 0.1), y: T.campY - Math.sin(toward) * (T.reach + 0.1), angle: toward, tribe: a.tribe, seed: a.id });
+      if (a.ram && !a.dress && (a.state === 'siège' || assault)) out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * (T.reach + 0.1), y: T.campY - Math.sin(toward) * (T.reach + 0.1), angle: toward, tribe: a.tribe, seed: a.id });
     }
     // Une ville où l'on se bat entre soi : des charrettes renversées en travers de trois rues.
     for (const t of tribes)
@@ -449,6 +470,7 @@ function drawTrebuchet(ctx: CanvasRenderingContext2D, x: number, y: number, z: n
 
 export function drawCampThing(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: CampThing, tribes: TribeView[], time: number): void {
   const [r, g, b] = tribes[t.tribe].color;
+  if (t.kind === 'obusier' || t.kind === 'char' || t.kind === 'barbelés') return drawWarThing(ctx, x, y, z, t, tribes[t.tribe].color, time);
   if (t.kind === 'tranchée') {
     // De la terre rejetée du côté de l'ennemi, et l'ombre du trou.
     const L = 0.036 * z, dx = Math.cos(t.angle) * L, dy = Math.sin(t.angle) * L;
@@ -753,7 +775,7 @@ function drawCrossbow(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: 
 
 /** Une arquebuse a une crosse ; un mousquet est plus long, et repose sur une fourche plantée en terre (`long`). */
 /** Un bâton à feu : un tube de fer au bout d'une perche, que l'on tient sous le bras ; une flamme, puis un nuage. */
-function drawGun(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, time: number, id: number, stock = false, long = false): void {
+function drawGun(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, time: number, id: number, stock = false, long = false, light = false): void {
   const u = fighting ? (time / 5200 + hash(id, 17)) % 1 : 0.5, y = sy + H * (fighting ? 0.1 : 0.22), tip = sx + facing * H * (long ? 0.92 : 0.72), ty = y - H * (fighting ? 0.04 : 0.32);
   ctx.lineCap = 'round';
   ctx.strokeStyle = 'rgb(118,84,50)';
@@ -776,7 +798,7 @@ function drawGun(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: numbe
     ctx.lineTo(sx - facing * H * 0.02, y + H * (fighting ? 0.03 : 0.16));
     ctx.stroke();
   }
-  if (long && fighting) {
+  if (long && !light && fighting) {
     ctx.strokeStyle = 'rgb(96,72,46)';
     ctx.lineWidth = Math.max(1, H * 0.045);
     ctx.beginPath();
@@ -825,7 +847,9 @@ function drawPistol(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: nu
 
 /** Lance ou arc, bouclier aux couleurs de la tribu, et l'enseigne de celui qui mène. (sx, sy) : l'épaule. */
 export function drawArms(ctx: CanvasRenderingContext2D, sx: number, sy: number, H: number, facing: number, fighting: boolean, color: [number, number, number], gear: number, time: number, id: number): void {
-  if (gear & Gear.Gun) return drawGun(ctx, sx, sy, H, facing, fighting, time, id, (gear & Gear.Morion) > 0 || (gear & Gear.Musket) > 0, (gear & Gear.Musket) > 0);
+  // Au temps des régiments, celui qui mène porte le drapeau ; dans la boue, il porte un fusil comme les autres.
+  const dressed = (gear & (Gear.Habit | Gear.Capote | Gear.Treillis)) > 0, flag = (gear & Gear.Captain) > 0 && (gear & (Gear.Habit | Gear.Capote)) > 0;
+  if (gear & Gear.Gun && !flag) return drawGun(ctx, sx, sy, H, facing, fighting, time, id, (gear & Gear.Morion) > 0 || (gear & Gear.Musket) > 0, (gear & Gear.Musket) > 0, dressed);
   if (gear & Gear.Pistol) return drawPistol(ctx, sx, sy, H, facing, fighting, time, id);
   if (gear & Gear.Crossbow) return drawCrossbow(ctx, sx, sy, H, facing, fighting, time, id);
   if (gear & Gear.Bow) return drawBow(ctx, sx, sy, H, facing, fighting, time, id);

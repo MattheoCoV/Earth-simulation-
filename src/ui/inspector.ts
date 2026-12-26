@@ -1,6 +1,12 @@
+import { nationWords, nationsOf, shortName } from '../events/nations';
+import { WORLD_WIDTH } from '../world/world';
+import { said } from '../modern/words';
+import type { TechId } from '../modern/ids';
+import { TECHS } from '../modern/techs';
+import { rungOf } from '../society/stature';
 import { farmHomes, roofless } from '../society/homes';
 import type { FireView } from '../climate/fire';
-import { ACTION_LABELS, type Action, type PeopleView } from '../agents/people';
+import { ACTION_LABELS, Action, type PeopleView, type TribeView } from '../agents/people';
 import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
@@ -27,10 +33,11 @@ import { MARKS } from '../society/money';
 import type { Ore } from '../society/ores';
 import { type Need, PRESSING } from '../society/needs';
 import { ARTS } from '../society/scholars';
-import { LAWS, type LawKind } from '../society/laws';
+import { LAWS, type Law, type LawKind, lawText } from '../society/laws';
 import { rankTitle } from '../society/crown';
-import { leaderTitle } from '../society/polity';
-import { elide } from '../core/french';
+import { leaderTitle, modernTitle } from '../society/polity';
+import { modernRows } from './modern-rows';
+import { elide, listFr } from '../core/french';
 import { tickToDate } from '../core/time';
 
 /** Comment une tribu moud son grain, pour sa fiche. */
@@ -103,6 +110,12 @@ function snowLabel(v: number): string {
   return 'très épaisse';
 }
 
+const CLASS = -1;
+/** Ce qu'il fait, avec les mots de son époque. */
+const labelOf = (a: Action, late: boolean) => said(ACTION_LABELS[a], late);
+/** Là, la raison dit déjà tout : « va au cinéma », et non « se promène (va au cinéma) ». */
+const PLAIN: ReadonlySet<number> = new Set([Action.Idle, Action.Wander, Action.Work, Action.Toil, Action.Build, Action.Assemble, Action.Tend, Action.Sow, Action.Harvest, Action.GoCamp, Action.Drink, Action.TakeStore, Action.EatProvisions, Action.Explore, Action.Gather, Action.Hunt, Action.Knap, Action.MakeClothes, Action.Haul, Action.Sleep, Action.FeedFire, Action.Store]);
+
 /** Panneau d'un habitant : qui il est, son caractère, ce qu'il fait et pourquoi, comment il va. */
 export function renderPerson(el: HTMLElement, v: PeopleView, k: number, following = -1, kin = false): void {
   const t = v.tribes[v.tribe[k]];
@@ -111,20 +124,22 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
   // Un besoin pressant (faim, soif…) vire au rouge ; une réserve qui s'épuise aussi.
   const bar = (label: string, value: number, bad = true) =>
     `<li><span>${label}</span>${meter(value, bad ? (value > 0.7 ? 'bad' : '') : value < 0.3 ? 'bad' : 'good')}</li>`;
-  const reason = v.reasons[k] ? ` <span class="why">(${v.reasons[k]})</span>` : '';
+  const late = modern(t), doing = labelOf(v.action[k] as Action, late), why = v.reasons[k];
+  const reason = why ? ` <span class="why">(${why})</span>` : '';
+  const does = late && why && PLAIN.has(v.action[k]) && !/^(a |est épuisé|la nuit|le grain|sociable|se sent|veut |s’ennuie|curieu|très curieu|prudent|le feu)/.test(why) ? why : `${doing}${reason}`;
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
-    <div class="id">${portrait({ id: v.id[k], tribe: t.id, color: t.color, male, age: v.age[k], leader }, 64)}<div>
+    <div class="id">${portrait({ id: v.id[k], tribe: t.id, color: t.color, male, age: v.age[k], leader, era: eraOf(t) }, 64)}<div>
     <h2>${v.names[k]}</h2>
-    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu <button class="person-link" data-goto="${t.id}">${t.name}</button>${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${leaderTitle(t.polity.rule, male)}` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
+    <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · ${shortName(t) === t.city ? 'de ' : 'tribu '}<button class="person-link" data-goto="${t.id}">${shortName(t)}</button>${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${titleOf(t, male)}` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
     </div></div>
     ${v.status[k] ? `<p class="sub">${cap(v.status[k])}.</p>` : ''}
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
     <p class="traits">${v.traits[k].length ? `${cap(v.traits[k].join(', '))}.` : ''}${v.fame[k] ? ` <span class="fame">${/^(a|protège) /.test(v.fame[k]) ? `C’est ${male ? 'lui' : 'elle'} qui ${v.fame[k]}` : `Connu${male ? '' : 'e'} : ${v.fame[k]}`}.</span>` : ''}${v.byname[k] ? ` <span class="fame">Surnommé${male ? '' : 'e'} « ${v.names[k].slice(v.names[k].indexOf(' ') + 1)} » : ${v.byname[k]}.</span>` : ''}</p>
     <button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>
     <button class="follow kin-btn" data-house="${v.id[k]}" aria-pressed="${kin}">${icon('heart', 16)}${kin ? 'Voir sa famille' : 'Suivre sa famille'}</button>
-    <p class="doing">${male ? 'Il' : 'Elle'} ${ACTION_LABELS[v.action[k] as Action]}${reason}.</p>
-    ${facts(v.knows[k], t.words, t.beliefs)}
+    <p class="doing">${male ? 'Il' : 'Elle'} ${does}.</p>
+    ${facts(v.knows[k], t.words, t.beliefs, modern(t))}
     <ul class="res">
       ${bar('Faim', v.hunger[k])}
       ${bar('Soif', v.thirst[k])}
@@ -147,10 +162,10 @@ function meter(v: number, tone = ''): string {
 }
 
 /** Ce qu'il sait, les mots de sa tribu, ses croyances : en lignes étiquetées. */
-function facts(knows: string, words: Record<string, string>, beliefs: { kind: string; name: string }[]): string {
+function facts(knows: string, words: Record<string, string>, beliefs: { kind: string; name: string }[], late: boolean): string {
   const rows: [string, string][] = [];
   if (knows) rows.push(['Savoirs', cap(knows)]);
-  const w = wordsLine(words);
+  const w = wordsLine(words, late);
   if (w) rows.push(['Sa langue', w]);
   const b = beliefsLine(beliefs);
   if (b) rows.push(['Croyances', b]);
@@ -158,8 +173,8 @@ function facts(knows: string, words: Record<string, string>, beliefs: { kind: st
 }
 
 /** Quelques mots de la langue de la tribu, en commençant par ceux des découvertes. */
-function wordsLine(words: Record<string, string>): string {
-  const order = ['feu', 'pierre taillée', 'graine', 'troupeau', 'hutte', 'vêtement', 'eau', 'viande', 'soleil', 'enfant'];
+function wordsLine(words: Record<string, string>, late: boolean): string {
+  const order = late ? ['eau', 'soleil', 'enfant', 'feu', 'viande', 'graine'] : ['feu', 'pierre taillée', 'graine', 'troupeau', 'hutte', 'vêtement', 'eau', 'viande', 'soleil', 'enfant'];
   const shown = order.filter((c) => words[c]).slice(0, 4).map((c) => `<span class="nw">${c}\u00a0«\u00a0<i>${words[c]}</i>\u00a0»</span>`);
   return shown.join(', ');
 }
@@ -202,13 +217,15 @@ const gauge = (label: string, value: number, tone: '' | 'bad' | 'good', title: s
   `<li title="${title}"><span>${label}</span><span class="val">${pct(value)}</span><span class="bar ${tone}"><i style="width:${Math.round(Math.max(0, Math.min(1, value)) * 100)}%"></i></span></li>`;
 
 /** Ce que font ses gens en ce moment, regroupé (« chasse 4 · dort 9 »). */
-function doingNow(v: PeopleView, members: number[]): string {
+function doingNow(v: PeopleView, members: number[], late: boolean, classes: number): string {
   const counts = new Map<number, number>();
   for (const k of members) counts.set(v.action[k], (counts.get(v.action[k]) ?? 0) + 1);
+  // Un enfant assis en classe n'est pas « chez lui ».
+  if (classes) counts.set(Action.Idle, Math.max(0, (counts.get(Action.Idle) ?? 0) - classes)), counts.set(CLASS, classes);
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6)
-    .map(([a, n]) => `<li><span>${cap(ACTION_LABELS[a as Action])}</span><b>${n}</b></li>`)
+    .map(([a, n]) => `<li><span>${a === CLASS ? 'Est à l’école' : cap(labelOf(a as Action, late))}</span><b>${n}</b></li>`)
     .join('');
 }
 
@@ -223,9 +240,9 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
-  apercu: /^(Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses vignes|Son poisson gardé|Le grand compte|Secrets rapportés|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
-  gens: /^(Guidée par|Son troubadour|Son ambassade|Son espion|On complote|Goûte avant|Sur les routes|Son livre de voyage|Son alchimiste|L’enfant roi|Comment on juge|Son bouffon|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
+  apercu: /^(Son régime|Ses savants cherchent|Ses ateliers attendent|La crise|Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
+  village: /^(On la connaît pour|Ses quartiers|Ses grands bâtiments|Ses ouvriers|Son courant|Son air|Ses immeubles|Ses lignes|Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses vignes|Son poisson gardé|Le grand compte|Secrets rapportés|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  gens: /^(À sa tête|Guidée par|Son troubadour|Son ambassade|Son espion|On complote|Goûte avant|Sur les routes|Son livre de voyage|Son alchimiste|L’enfant roi|Comment on juge|Son bouffon|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
   motte: 'une butte, une palissade et une tour de bois',
@@ -246,12 +263,23 @@ function castleWords(m: PeopleView['monuments'][number]): string {
 }
 const tabOf = (label: string): Tab => (Object.entries(LINES) as [Tab, RegExp][]).find(([, re]) => re.test(label))?.[0] ?? 'monde';
 
+/** Ce que l'on porte ici (voir portrait.ts). */
+const eraOf = (t: TribeView) => (t.modern.open ? t.ageRank : 0);
+/** Ville d'après la révolution industrielle : on n'y parle plus de seigneurs, de moulins ni de toits de paille. */
+const modern = (t: TribeView) => t.modern.open && t.ageRank >= 11;
+const titleOf = (t: TribeView, male: boolean) => (modern(t) ? modernTitle(t.polity.rule, male, t.modern.regime, t.realm.rank) : leaderTitle(t.polity.rule, male, t.realm.rank));
+const BYGONE = /^(Ses toits|Pour moudre|Pour porter|Ses ateliers|Pour produire, il lui faut|Elle s’embellit|Les trois ordres|La forêt du seigneur|Son poisson gardé|Le grand compte|Les bras manquent|Son livre de voyage|Ses bêtes de compagnie|Goûte avant|Ses frères mendiants|La paix jurée|Exclue)$/;
+/** Les derniers bâtis d'abord ; une vieille ville en a trop pour tous les nommer. */
+const MANY = 7;
+const newest = <M extends { done: number; built: number }>(list: M[]): M[] => [...list].sort((a, b) => (b.built < 1 ? 1e12 : b.done) - (a.built < 1 ? 1e12 : a.done)).slice(0, MANY);
+
 export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: TribeExtras = {}): void {
   const { history = [], saga = { ai: false }, trend = null, followingChief = false, world = null, tab = 'apercu' } = extras;
   const t = v.tribes[id];
   if (!t) return;
   const has: string[] = [];
-  if (t.campFire > 0) has.push('un feu au camp');
+  if (t.modern.open && t.ageRank >= 11) has.push('une place et sa fontaine');
+  else if (t.campFire > 0) has.push('un feu au camp');
   if (t.homes >= 1) has.push('des abris');
   if (t.field > 0) has.push('un champ');
   if (t.granary >= 0.7) has.push('un grenier');
@@ -261,7 +289,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.hall >= 0.7) has.push(t.hallKind === 'temple' ? 'un temple' : 'la grande maison du chef');
   if (t.wall >= 0.7) has.push(t.diet.bastions ? 'des remparts en étoile, faits pour les canons' : t.better.masonry >= 0.7 ? 'une muraille à tours' : 'un rempart');
   if (t.better.barn) has.push('une grande grange');
-  if (t.better.manor) has.push('le logis de son seigneur');
+  if (t.better.manor) has.push(modern(t) ? 'le palais de son gouvernement' : 'le logis de son seigneur');
   if (t.better.hammers) has.push('des marteaux au moulin');
   if (t.better.paved >= 0.7) has.push('des rues pavées');
   if (t.sea.port >= 0.7) has.push('un port');
@@ -304,10 +332,10 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const rows: [string, string][] = [];
   const g = t.polity;
   const she = v.sex[v.id.indexOf(v.leaders[id])] === 0;
-  if (t.chief) rows.push([g.rule === 'chef' && !t.realm.rank ? 'Guidée par' : cap(leaderTitle(g.rule, !she, t.realm.rank)), v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
+  if (t.chief) rows.push([modern(t) ? 'À sa tête' : g.rule === 'chef' && !t.realm.rank ? 'Guidée par' : cap(leaderTitle(g.rule, !she, t.realm.rank)), v.leaders[id] >= 0 ? `<button class="person-link" data-person="${v.leaders[id]}">${t.chief}</button>` : t.chief]);
   if (g.rule === 'conseil') rows.push(['Qui décide', `Un conseil de ${g.seats} personnes, les plus écoutées de la cité`]);
   if (g.rule === 'citoyens') rows.push(['Qui décide', `Ses ${g.citizens} citoyens, qui se réunissent tous les neuf jours et élisent un magistrat pour un an${g.captives ? '. Les captifs n’ont pas de voix' : ''}`]);
-  if (g.laws.length) rows.push([g.laws.length > 1 ? 'Ses lois' : 'Sa loi', `<ul class="laws">${g.laws.map((l) => `<li>${cap(LAWS[l.kind as LawKind].short)} <span class="sub">(an ${tickToDate(l.tick).year}, ${escapeHtml(l.by)})</span></li>`).join('')}</ul>`]);
+  if (g.laws.length) rows.push([g.laws.length > 1 ? 'Ses lois' : 'Sa loi', `<ul class="laws">${g.laws.map((l) => `<li>${cap(lawText(l as Law).short)}${LAWS[l.kind as LawKind].does ? `. ${LAWS[l.kind as LawKind].does}` : ''} <span class="sub">(an ${tickToDate(l.tick).year}, ${escapeHtml(l.by)})</span></li>`).join('')}</ul>`]);
   const bound = [g.captives ? `${g.captives} captif${g.captives > 1 ? 's' : ''} de guerre` : '', g.debtors ? `${g.debtors} personne${g.debtors > 1 ? 's' : ''} pour une dette` : ''].filter(Boolean);
   if (bound.length) rows.push(['Sans liberté', cap(listFr(bound))]);
   if (t.capacity > 0) rows.push(['Ses terres', `${t.land ? `${t.land} case${t.land > 1 ? 's' : ''} où ses gens vivent, chassent et cultivent, ` : ''}de quoi nourrir environ ${t.capacity} personnes${t.population > t.capacity ? ' : elle est à l’étroit, il naît moins d’enfants' : ''}`]);
@@ -338,8 +366,8 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const great = v.monuments.filter((k) => k.tribe === id && isGrand(k)), site = great.find((k) => k.built < 1 && !k.ruin), stand = great.filter((k) => k.built >= 1);
   if (stand.length) rows.push([stand.length > 1 ? 'Ses monuments' : stand[0].wonder ? 'Sa merveille' : 'Son monument', cap(listFr(stand.map((k) => `${escapeHtml(k.name)} (an ${tickToDate(k.done).year}${k.wonder && stand.length > 1 ? ', une merveille' : ''})`)))]);
   if (site) rows.push(['Monument', `${cap(escapeHtml(site.name))}, bâti à ${pct(site.built)}`]);
-  const works = v.monuments.filter((k) => k.tribe === id && !k.ruin && k.kind !== 'chateau' && !isGrand(k));
-  if (works.length) rows.push([works.length > 1 ? 'Ses ouvrages' : 'Son ouvrage', cap(listFr(works.map((k) => `${escapeHtml(k.name)}${k.built >= 1 ? ` (an ${tickToDate(k.done).year})` : `, en chantier à ${pct(k.built)}`}`)))]);
+  const works = v.monuments.filter((k) => k.tribe === id && !k.ruin && k.kind !== 'chateau' && !k.works && !isGrand(k));
+  if (works.length) rows.push([works.length > 1 ? 'Ses ouvrages' : 'Son ouvrage', cap(listFr([...newest(works).map((k) => `${escapeHtml(k.name)}${k.built >= 1 ? ` (an ${tickToDate(k.done).year})` : `, en chantier à ${pct(k.built)}`}`), ...(works.length > MANY ? [`${works.length - MANY} plus ancien${works.length - MANY > 1 ? 's' : ''}`] : [])]))]);
   const tw = t.town;
   if (tw.chartered) rows.push(['Sa charte', `La ville se gouverne elle-même et paie moins à son seigneur${tw.refuge ? `. ${tw.refuge} ${tw.refuge > 1 ? 'personnes y ont' : 'personne y a'} trouvé la liberté` : ''}`]);
   if (tw.guilds.length) rows.push([tw.guilds.length > 1 ? 'Ses guildes' : 'Sa guilde', `Celle${tw.guilds.length > 1 ? 's' : ''} des ${listFr(tw.guilds)}${tw.apprentices ? `, avec ${tw.apprentices} apprenti${tw.apprentices > 1 ? 's' : ''}` : ''}`]);
@@ -417,15 +445,15 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (m.market >= 0.08) rows.push(['Son marché', `${m.market > 0.6 ? 'On vient de loin y acheter et y vendre' : m.market > 0.3 ? 'Animé' : 'Quelques étals devant la porte'}`]);
   rows.push(...wareRows(t, v));
   if (m.hired) rows.push(['Soldats payés', `${m.hired} étranger${m.hired > 1 ? 's' : ''}, ${m.coin >= 0 ? 'payés en pièces' : 'payés en argent'}`]);
-  const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
+  const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '', short = (id: number) => shortName(v.tribes[id]);
   if (r.bond === 'fief') {
     const tie = r.kin > 0.6 ? 'Il se sent encore de la famille' : r.kin > 0.3 ? 'La parenté s’éloigne' : 'Ce ne sont plus que des cousins éloignés';
     rows.push(['Son seigneur', `${r.lord}, qui tient ce village de la tribu ${nameOf(r.overlord)}${r.lineage > 1 ? `, ${r.lineage}e génération` : ''}. ${tie.replace('Il se sent', 'On se sent')} : ${pct(r.tribute)} du grain, et des guerriers quand on les appelle`]);
   } else if (r.bond === 'alliance') {
-    rows.push(['Alliée de', `${nameOf(r.overlord)}, qui l’a vaincue : pas de tribut, mais des soldats pour toutes ses guerres${r.franchise ? '. Ses gens y votent comme les autres' : ''}`]);
+    rows.push(['Alliée de', `${short(r.overlord)}, qui l’a vaincue : pas de tribut, mais des soldats pour toutes ses guerres${r.franchise ? '. Ses gens y votent comme les autres' : ''}`]);
   } else if (r.overlord >= 0) {
     const mood = r.strain > 0.6 ? 'Elle est prête à rompre' : r.strain > 0.35 ? 'Elle s’en plaint' : 'Elle lui est fidèle';
-    rows.push(['Sa suzeraine', `${nameOf(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : r.bond === 'province' ? `qui la fait gouverner par ${r.governor}` : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
+    rows.push(['Sa suzeraine', `${short(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : r.bond === 'province' ? `qui la fait gouverner par ${r.governor}` : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
   }
   const le = t.learning;
   if (le.school) rows.push(['Son école', `${le.pupils ? `${le.pupils} enfant${le.pupils > 1 ? 's' : ''} y apprennent à écrire`.replace(/^1 enfant y apprennent/, '1 enfant y apprend') : 'Personne n’y apprend en ce moment'}. ${le.readers} habitant${le.readers > 1 ? 's' : ''} sur ${t.population} ${le.readers > 1 ? 'savent' : 'sait'} lire`]);
@@ -466,9 +494,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (q.given.length) rows.push(['En otage ailleurs', listFr(q.given.map((h) => `${link(h)}, dans la tribu ${nameOf(h.at)}`))]);
   if (q.broken > 0.1) rows.push(['Sa parole', q.broken > 0.5 ? 'Plus personne ne s’y fie : elle a trahi ses alliés' : 'On s’en méfie un peu : elle n’a pas toujours tenu ses promesses']);
   if (r.unions.length) rows.push([r.unions.length > 1 ? 'Ses mariages' : 'Un mariage', listFr(r.unions.map((u) => `${u.names} (avec la tribu ${nameOf(u.id)})`))]);
-  if (r.vassals.length) rows.push([r.empire ? `Empire de ${r.empire}` : r.kingdom && g.rule === 'chef' ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(nameOf))}, qui ${r.vassals.every((k) => ['fief', 'alliance'].includes(v.tribes[k].realm.bond)) ? `lui ${r.vassals.length > 1 ? 'envoient' : 'envoie'} des guerriers` : `lui ${r.vassals.length > 1 ? 'versent' : 'verse'} un tribut`}${r.relays ? '. Des relais portent ses ordres' : ''}`]);
+  if (r.vassals.length) rows.push([r.empire ? `Empire de ${r.empire}` : r.kingdom && g.rule === 'chef' ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(short))}, qui ${r.vassals.every((k) => ['fief', 'alliance'].includes(v.tribes[k].realm.bond)) ? `lui ${r.vassals.length > 1 ? 'envoient' : 'envoie'} des guerriers` : `lui ${r.vassals.length > 1 ? 'versent' : 'verse'} un tribut`}${r.relays ? '. Des relais portent ses ordres' : ''}`]);
   const dukes = r.vassals.filter((k) => ['duché', 'comté'].includes(v.tribes[k].realm.rank));
-  if (dukes.length) rows.push(['Ses grands vassaux', `<ul class="laws">${dukes.map((k) => `<li>${rankTitle(v.tribes[k].realm.rank, nameOf(k))}${v.tribes[k].realm.vassals.length ? ` <span class="sub">(qui tient ${listFr(v.tribes[k].realm.vassals.map(nameOf))})</span>` : ''}</li>`).join('')}</ul>`]);
+  if (dukes.length) rows.push(['Ses grands vassaux', `<ul class="laws">${dukes.map((k) => `<li>${rankTitle(v.tribes[k].realm.rank, short(k))}${v.tribes[k].realm.vassals.length ? ` <span class="sub">(qui tient ${listFr(v.tribes[k].realm.vassals.map(short))})</span>` : ''}</li>`).join('')}</ul>`]);
   if (r.rank === 'royaume') rows.push(['La couronne', r.custom === 'aîné' ? 'Elle passe entière à un seul enfant' : 'Les enfants du roi se la partagent']);
   if (r.league) rows.push(['Sa ligue', `Ligue de ${r.league}, avec ${listFr(v.tribes.filter((o) => o.id !== id && o.population && o.realm.league === r.league).map((o) => o.name))}`]);
   const partners = v.tribes.filter((o) => o.id !== id && o.population && (t.sea.lanes.some(([k, u]) => k === o.id && u >= SEA_LANE) || o.sea.lanes.some(([k, u]) => k === id && u >= SEA_LANE)));
@@ -486,8 +514,8 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     const text = [say(false), say(true), cut ? `celui qui mène à la tribu ${to(cut)} est coupé` : '', site ? `on en bâtit un vers la tribu ${to(site)}, à ${pct(site.built)}` : ''].filter(Boolean).join(', ');
     rows.push([spans.length > 1 ? 'Ses ponts' : 'Son pont', text[0].toUpperCase() + text.slice(1)]);
   }
-  if (t.sea.mother >= 0) rows.push(['Sa cité mère', `${nameOf(t.sea.mother)}, d’où ses fondateurs ont apporté le feu`]);
-  if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses colonies' : 'Sa colonie', listFr(t.sea.colonies.map(nameOf))]);
+  if (t.sea.mother >= 0) rows.push(['Sa cité mère', `${short(t.sea.mother)}, d’où ses fondateurs ont apporté le feu`]);
+  if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses colonies' : 'Sa colonie', listFr(t.sea.colonies.map(short))]);
   // La haute mer (voir society/voyages.ts et exchange.ts).
   const vy = t.voyages, ex = t.exchange, pa = t.patrons, rf = t.reform;
   for (const e of v.voyages.filter((o) => o.tribe === id)) {
@@ -505,7 +533,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (pa.play) rows.push(['Au théâtre', `« ${escapeHtml(pa.play)} »`]);
   if (rf.sun) rows.push(['Sa place dans le ciel', rf.sun === 1 ? `Ici, on dit avec ${escapeHtml(rf.sunBy)} que la Terre tourne autour du Soleil` : `Il est interdit de lire ${escapeHtml(rf.sunBy)}, qui dit que la Terre tourne`]);
   if (rf.halves) rows.push(['Une foi coupée en deux', `${escapeHtml(rf.halves[0])}, et ${escapeHtml(rf.halves[1].replace(/^La /, 'la ').replace(/^Le /, 'le '))}${rf.strife ? '. On se bat dans les rues' : rf.edict ? '. Un édit laisse chacun prier comme il veut' : '. On se regarde de travers'}`]);
-  const w = wordsLine(t.words);
+  const w = wordsLine(t.words, modern(t));
   if (w) rows.push(['Sa langue', w]);
   for (const [k, f] of t.faiths.entries()) {
     const born = v.tribes[f.from], where = f.from === id ? 'née ici' : `née dans la tribu ${escapeHtml(born.name)}`;
@@ -526,7 +554,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     .map((tie) => {
       const o = v.tribes[tie.id];
       return `<li>
-        <button class="tribe-link" data-tribe="${o.id}"><span class="mark" style="background:rgb(${o.color.join(',')})"></span>${o.name}</button>
+        <button class="tribe-link" data-tribe="${o.id}"><span class="mark" style="background:rgb(${o.color.join(',')})"></span>${shortName(o)}</button>
         <span class="status ${STATUS_TONE[tie.status]}">${tie.status === 'en guerre' ? icon('swords', 15) : tie.status === 'alliée' || tie.status === 'liguée' ? icon('handshake', 15) : ''}${tie.status}</span>
         ${tie.why ? `<p>${tie.why}.</p>` : ''}
       </li>`;
@@ -538,18 +566,20 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     ? `<div class="age">
         <p><b>${t.age}</b>${next ? ` · vers ${/^[AÂEÉIOU]/.test(next.name) ? 'l’' : 'le '}${next.name}` : ''}</p>
         ${next ? `<span class="bar"><i style="width:${Math.round((next.done / next.total) * 100)}%"></i></span><p class="sub">${next.missing.length ? `Il lui manque ${listFr(next.missing)}.` : 'Elle a tout ce qu’il faut.'}</p>` : ''}
+        <button class="link-btn" data-lore="arbre">${icon('library', 15)}Ce qu’elle sait, sur l’arbre des savoirs</button>
       </div>`
     : '';
 
-  const skills = t.skills
-    .slice()
-    .sort((a, b2) => b2.share - a.share)
-    .map((s) => `<li title="${pct(s.share)} de ses gens savent le faire"><span>${cap(s.thing)}</span><span class="bar ${s.share < 0.15 ? 'bad' : ''}"><i style="width:${Math.max(4, Math.round(s.share * 100))}%"></i></span><span class="val">${pct(s.share)}</span></li>`)
+  // Dans une ville moderne, on lit ce qui entre dans la vie, du plus neuf au plus ancien ; les aiguilles en os, elles, sont au musée.
+  const lore = modern(t) ? (Object.entries(t.modern.known) as [TechId, number][]).sort((a, b2) => TECHS[b2[0]].era - TECHS[a[0]].era || a[1] - b2[1]).slice(0, 14).map(([id, use]) => ({ thing: TECHS[id].name, share: use })) : t.skills.slice().sort((a, b2) => b2.share - a.share);
+  const skills = lore
+    .map((s) => `<li title="${modern(t) ? `Entré dans la vie de ${pct(s.share)} de ses gens` : `${pct(s.share)} de ses gens savent le faire`}"><span>${cap(s.thing)}</span><span class="bar ${s.share < 0.15 ? 'bad' : ''}"><i style="width:${Math.max(4, Math.round(s.share * 100))}%"></i></span><span class="val">${pct(s.share)}</span></li>`)
     .join('');
 
   // Chaque ligne va dans son onglet : on ne lit que ce qu'on est venu chercher.
+  const late = modernRows(t, v, world?.width ?? WORLD_WIDTH), shownRows = modern(t) ? [...late, ...rows.filter(([k]) => !BYGONE.test(k))] : [...rows, ...late];
   const list = (tab: Tab) => {
-    const own = rows.filter(([k]) => tabOf(k) === tab);
+    const own = shownRows.filter(([k]) => tabOf(k) === tab);
     return own.length ? `<dl class="facts">${own.map(([k, val]) => `<dt>${elide(k)}</dt><dd>${elide(val)}</dd>`).join('')}</dl>` : '';
   };
   const chief = v.id.indexOf(v.leaders[id]);
@@ -567,11 +597,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     apercu: `
       ${trials.length ? `<ul class="trials">${trials.join('')}</ul>` : ''}
       ${vitals}
-      ${chief >= 0 ? `<div class="chief"><button class="person-link face-btn" data-person="${v.leaders[id]}" aria-label="La fiche de ${v.names[chief]}">${portrait({ id: v.id[chief], tribe: id, color: t.color, male: v.sex[chief] === 1, age: v.age[chief], leader: true }, 52)}</button><p><button class="person-link" data-person="${v.leaders[id]}"><b>${v.names[chief]}</b></button><span>${cap(leaderTitle(g.rule, v.sex[chief] === 1))}, ${Math.floor(v.age[chief])} ans</span></p></div>` : ''}
+      ${chief >= 0 ? `<div class="chief"><button class="person-link face-btn" data-person="${v.leaders[id]}" aria-label="La fiche de ${v.names[chief]}">${portrait({ id: v.id[chief], tribe: id, color: t.color, male: v.sex[chief] === 1, age: v.age[chief], leader: true, era: eraOf(t) }, 52)}</button><p><button class="person-link" data-person="${v.leaders[id]}"><b>${v.names[chief]}</b></button><span>${cap(titleOf(t, v.sex[chief] === 1))}, ${Math.floor(v.age[chief])} ans</span></p></div>` : ''}
       ${ageBlock}
       ${list('apercu')}
-      ${members.length ? `<h3>En ce moment</h3><ul class="doing-now">${doingNow(v, members)}</ul>` : ''}`,
-    village: `${stockBlock(t, world)}${list('village') ? '<h3>Sa terre et ses murs</h3>' : ''}${list('village')}`,
+      ${members.length ? `<h3>En ce moment</h3><ul class="doing-now">${doingNow(v, members, modern(t), t.modern.classes)}</ul>` : ''}`,
+    village: `${t.modern.open ? `<button class="link-btn" data-lore="economie">${icon('factory', 15)}Toute son économie, ses ateliers, ses métiers</button>` : ''}${stockBlock(t, world)}${list('village') ? '<h3>Sa terre et ses murs</h3>' : ''}${list('village')}`,
     gens: `${
       members.length
         ? `<p class="people-mix">${icon('users', 15)}<span>${adults} adulte${adults > 1 ? 's' : ''}, ${kids} enfant${kids > 1 ? 's' : ''}, ${elders} ancien${elders > 1 ? 's' : ''} · ${men} homme${men > 1 ? 's' : ''} et ${womenAll} femme${womenAll > 1 ? 's' : ''}</span></p>
@@ -582,7 +612,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
         ${cold > 0.1 ? gauge('Froid', cold, cold > 0.5 ? 'bad' : '', 'Froid moyen') : ''}
       </ul>`
         : ''
-    }${list('gens')}${skills ? `<h3>Ce qu'elle sait faire</h3><ul class="skills">${skills}</ul>` : ''}`,
+    }${list('gens')}${skills ? `<h3>${modern(t) ? 'Ce qui entre dans la vie' : 'Ce qu’elle sait faire'}</h3><ul class="skills">${skills}</ul>` : ''}`,
     monde: `<h3>Ses voisines</h3>
     ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}${list('monde')}`,
     histoire: `${
@@ -597,15 +627,18 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
         : ''
     }${history.length ? `<ol class="story">${history.map((e) => `<li><time>${dateLabel(e.tick)}</time>${escapeHtml(e.text)}</li>`).join('')}</ol>` : '<p class="sub">Rien de marquant pour l’instant.</p>'}`,
   };
+  // (Ce qui est écrit dans l'histoire l'a été avec les mots de son temps : on n'y touche pas.)
+  const nations = nationsOf(v.tribes);
+  for (const k of ['apercu', 'village', 'gens', 'monde'] as const) tabs[k] = nationWords(tabs[k], nations);
   const shown = t.population ? tab : 'histoire';
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>${elide(t.city || `Tribu ${t.name}`)}</h2>
-    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${t.realm.empire ? ' · un empire' : t.realm.kingdom ? (r.rank === 'royaume' ? ' · un royaume de seigneurs' : g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : r.rank && r.rank !== 'royaume' ? ` · ${r.rank === 'seigneurie' ? 'une' : 'un'} ${r.rank}` : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · cité de la tribu ${t.name}`) : t.village ? ' · un village' : ''}` : 'Disparue'}</p>
+    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${modern(t) ? (t.realm.empire ? ' · un empire' : '') : t.realm.empire ? ' · un empire' : t.realm.kingdom ? (r.rank === 'royaume' ? ' · un royaume de seigneurs' : g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : r.rank && r.rank !== 'royaume' ? ` · ${r.rank === 'seigneurie' ? 'une' : 'un'} ${r.rank}` : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · ${rungOf(t.stature).name.replace(/^une? /, '')}${shortName(t) === t.city ? `, autrefois la tribu ${t.name}` : ` de la tribu ${t.name}`}`) : t.village ? ` · ${rungOf(Math.max(1, t.stature)).name}` : ''}` : 'Disparue'}</p>
     ${
       t.population
         ? `<div class="acts">
-        <button class="act" data-act="camp" title="Centrer la carte sur son camp">${icon('locate', 16)}Le camp</button>
+        <button class="act" data-act="camp" title="Centrer la carte sur ${t.city ? 'la ville' : 'son camp'}">${icon('locate', 16)}${t.city ? 'La ville' : t.village ? 'Le village' : 'Le camp'}</button>
         <button class="act" data-act="land" title="Voir toutes ses terres">${icon('scan', 16)}Ses terres</button>
         ${v.leaders[id] >= 0 ? `<button class="act" data-act="chief" aria-pressed="${followingChief}" title="La caméra suit la personne qui la mène">${icon('eye', 16)}${followingChief ? 'Suivi' : 'Suivre'}</button>` : ''}
       </div>
@@ -649,9 +682,6 @@ function armyText(a: ArmyView, v: PeopleView): string {
 }
 
 /** « a, b et c ». */
-function listFr(items: string[]): string {
-  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`;
-}
 
 /** Ce que veulent dire les signes de la carte et de la barre du haut. */
 export function renderLegend(): string {

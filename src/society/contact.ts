@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -74,38 +75,76 @@ export function travelTales(p: People, alive: Tribe[], rng: Rng, chronicle: Chro
   }
 }
 
+/** Un carreau où passent des gens de plusieurs tribus. */
+const MIXED = -1;
+
 /** Toutes les trois heures : qui croise qui, entre tribus voisines ? */
 export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
   const tribes = p.tribes.filter((t) => t.population > 0);
-  // Où sont les gens de chacune : on écarte d'un coup ceux qui en sont loin.
-  const boxes = tribes.map((t) => {
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const j of p.members[t.id] ?? []) {
-      const x = p.x[j], y = p.y[j];
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (y < y0) y0 = y;
-      if (y > y1) y1 = y;
+  // Une grille large comme la vue : chaque carreau dit de quelle tribu on y trouve du monde (MIXED : de plusieurs).
+  // Presque tout le monde n'a autour de soi que les siens : on écarte d'un coup des carreaux entiers.
+  const cells = new Map<number, number>();
+  const out = tribes.map((t) => {
+    const folk: number[] = [], at: number[] = [], mine = new Set<number>();
+    // Un luth ou un bâton de marche : on laisse passer ceux qui voyagent (voir roamers.ts).
+    // Des soldats en campagne ne se promènent pas : leurs rencontres sont dans war.ts.
+    for (const k of p.members[t.id] ?? []) {
+      if (p.age[k] < 8 || p.army[k] >= 0 || isApart(t, k)) continue;
+      const c = Math.floor(p.x[k] / SIGHT + 4) * 65536 + Math.floor(p.y[k] / SIGHT + 4);
+      folk.push(k);
+      if (at[at.length - 1] !== c) mine.add(c);
+      at.push(c);
     }
-    return { x0: x0 - SIGHT, x1: x1 + SIGHT, y0: y0 - SIGHT, y1: y1 + SIGHT };
+    for (const c of mine) cells.set(c, cells.has(c) ? MIXED : t.id);
+    return { folk, at, mine };
   });
+  const crossed = (c: number, id: number) => {
+    for (let dx = -65536; dx <= 65536; dx += 65536)
+      for (let dy = -1; dy <= 1; dy++) {
+        const o = cells.get(c + dx + dy);
+        if (o !== undefined && o !== id) return true;
+      }
+    return false;
+  };
+  const near = out.map(({ folk, at, mine }, a) => {
+    const busy = new Set([...mine].filter((c) => crossed(c, tribes[a].id)));
+    const some = { folk: [] as number[], at: [] as number[], cells: new Map<number, number[]>() };
+    if (busy.size)
+      for (let n = 0; n < folk.length; n++) {
+        if (!busy.has(at[n])) continue;
+        some.folk.push(folk[n]);
+        some.at.push(at[n]);
+        const same = some.cells.get(at[n]);
+        if (same) same.push(folk[n]);
+        else some.cells.set(at[n], [folk[n]]);
+      }
+    return some;
+  });
+  /** Ceux de l'autre tribu qui sont dans ce carreau ou juste à côté, dans l'ordre où on les a comptés. */
+  const around = (there: Map<number, number[]>, c: number): number[] => {
+    const out: number[] = [];
+    for (let dx = -65536; dx <= 65536; dx += 65536)
+      for (let dy = -1; dy <= 1; dy++) {
+        const some = there.get(c + dx + dy);
+        if (some) out.push(...some);
+      }
+    return out.sort((a, b) => a - b);
+  };
   for (let a = 0; a < tribes.length; a++) {
+    if (!near[a].folk.length) continue;
     for (let b = a + 1; b < tribes.length; b++) {
+      if (!near[b].folk.length) continue;
       const A = tribes[a], B = tribes[b];
       if (dist(A.campX, A.campY, B.campX, B.campY, W) > 9) continue;
       let meetings = 0;
-      const near = boxes[a], { x0, x1, y0, y1 } = boxes[b];
-      if (near.x0 > x1 || near.x1 < x0 || near.y0 > y1 || near.y1 < y0) continue;
-      // Un luth ou un bâton de marche : on laisse passer ceux qui voyagent (voir roamers.ts).
-      const inside = (o: Tribe, b: typeof near) => (p.members[o.id] ?? []).filter((k) => !isApart(o, k) && p.x[k] >= b.x0 && p.x[k] <= b.x1 && p.y[k] >= b.y0 && p.y[k] <= b.y1);
-      const ma = inside(A, boxes[b]), mb = ma.length ? inside(B, near) : [];
-      for (const i of ma) {
-        if (meetings >= 4) break;
-        for (const j of mb) {
+      const facing = new Map<number, number[]>();
+      for (let n = 0; n < near[a].folk.length && meetings < 4; n++) {
+        const i = near[a].folk[n], c = near[a].at[n];
+        let others = facing.get(c);
+        if (!others) facing.set(c, (others = around(near[b].cells, c)));
+        for (const j of others) {
           // On se voit de loin dans la plaine (une case fait des dizaines de km : c'est « dans les parages »).
           if (Math.abs(p.x[j] - p.x[i]) > SIGHT || Math.abs(p.y[j] - p.y[i]) > SIGHT) continue;
-          // Des soldats en campagne ne se promènent pas : leurs rencontres sont dans war.ts.
-          if (p.age[i] < 8 || p.age[j] < 8 || p.army[i] >= 0 || p.army[j] >= 0) continue;
           meet(p, i, j, A, B, rng, chronicle, tick, W);
           meetings++;
           break;
@@ -126,7 +165,9 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   const r = relation(A, B) ?? (A.language === B.language ? 0.1 + 0.3 * u : 0);
   remember(p, i, j, tick);
   remember(p, j, i, tick);
-  if (first) {
+  // Deux villages cousins qui se croisent : la chronique le dit les deux premières fois, ensuite cela va de soi.
+  const met = (t: Tribe) => Object.keys(t.relations).length;
+  if (first && (A.language !== B.language || u <= 0.3 || Math.min(met(A), met(B)) < 2)) {
     chronicle.add(
       tick,
       A.language === B.language
@@ -160,7 +201,8 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
     const hurtTribe = loser === i ? A : B;
     rememberTribe(hurtTribe, hurtTribe === A ? B : A, 'coups', -0.25, `ils ont blessé ${p.names[loser]}`, tick, 1);
     next -= 0.15;
-    if ((A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
+    // Entre deux pays qui ont des gazettes, une bagarre de frontière ne fait plus une ligne de l'histoire.
+    if (!(bygone(A) && bygone(B)) && (A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
       A.fightTold[B.id] = tick;
       const why = home && intrusion > 0.2 ? ` La tribu ${home.name} défend son territoire.` : '';
       chronicle.add(tick, `Affrontement entre ${p.names[i]} (${A.name}) et ${p.names[j]} (${B.name}) : ${p.names[loser]} est blessé${p.sex[loser] ? '' : 'e'}.${why}`, A.id);
@@ -202,7 +244,8 @@ export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tr
       const c = SKILL_CONCEPT[s];
       const word = c && To.words[c] === undefined ? From.words[c] : undefined;
       if (c && word) To.words[c] = word;
-      chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}${word ? ` (et l'appelle comme eux : « ${word} »)` : ''}.`, To.id);
+      // En ville, personne ne raconte plus que quelqu'un a appris à tresser une corde.
+      if (!(bygone(To) || bygone(From))) chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}${word ? ` (et l'appelle comme eux : « ${word} »)` : ''}.`, To.id);
     }
   }
 }

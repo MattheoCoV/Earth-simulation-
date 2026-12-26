@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { dist, tileAt, type People, type Tribe } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
@@ -5,6 +6,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { Status, isFree, isHired, moveTo } from './bondage';
+import { worldLink } from '../modern/worldwide';
 import { isVillage } from './cohesion';
 import { atWar, avgHunger, remember } from './diplomacy';
 import { hasLaw } from './laws';
@@ -105,7 +107,7 @@ export function markets(p: People, t: Tribe): [Tribe, number][] {
   if (t.shut) return out;
   for (const o of p.tribes) {
     if (o === t || o.shut || o.population <= 0 || !isVillage(o) || atWar(t, o)) continue;
-    const use = Math.max(roadBetween(t, o), laneBetween(t, o));
+    const use = Math.max(roadBetween(t, o), laneBetween(t, o), worldLink(t, o));
     if (use >= LINK) out.push([o, use]);
   }
   return out;
@@ -262,7 +264,7 @@ function reputation(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: n
   t.purity -= 0.2;
   t.silver += 0.8 * t.population;
   t.grudge = Math.min(1, t.grudge + 0.08);
-  if (before > 0.99) chronicle.add(tick, `À court d'argent, ${title(p, t).replace(/^./, (c) => c.toLowerCase())} fait mettre du cuivre dans les pièces. Elles brillent autant, mais les marchands commencent à les mordre.`, t.id);
+  if (before > 0.99) chronicle.add(tick, bygone(t) ? `À court d’argent, ${title(p, t).replace(/^./, (c) => c.toLowerCase())} fait tourner la planche à billets. Il y en a pour tout le monde, et le pain coûte deux pièces le matin, trois le soir.` : `À court d'argent, ${title(p, t).replace(/^./, (c) => c.toLowerCase())} fait mettre du cuivre dans les pièces. Elles brillent autant, mais les marchands commencent à les mordre.`, t.id);
 }
 
 // --- Les soldats que l'on paie ---

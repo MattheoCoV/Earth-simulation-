@@ -1,3 +1,4 @@
+import { bygone } from '../modern/state';
 import { dist, leaderOf, tileAt, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -13,7 +14,7 @@ import { sameFaith } from './faith';
 import { blendDay, breakWord, holdsHostage } from './pacts';
 import type { Custom, Rank } from './crown';
 import { newKing } from './lords';
-import { title, will } from './polity';
+import { leaderWords, title, will } from './polity';
 import { honor } from './prestige';
 import { understanding } from './speech';
 import { goesBySea, seaLeg, wayTo } from './seafaring';
@@ -153,7 +154,7 @@ function might(p: People, t: Tribe): number {
 const CITY_OATH = -2;
 const oath = (p: People, L: Tribe) => (L.rule === 'chef' ? leaderOf(p, L) : CITY_OATH);
 
-const chiefName = (p: People, c: number) => `${p.sex[c] ? 'le chef' : 'la cheffe'} ${p.names[c]}`;
+const chiefName = (p: People, c: number) => leaderWords(p, p.tribes[p.tribe[c]], c);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** V se met sous l'autorité de L. Une cité que plusieurs gouvernent ne prend pas le grain de ceux qu'elle a vaincus : elle leur demande des soldats. */
@@ -349,6 +350,7 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
     V.swornTo = to;
     V.strain = Math.min(1, V.strain + 0.12);
     if (wantsOut(p, V, L, cv, tick) > 0.35) return rupture(p, V, L, before >= 0 && !p.alive[before] ? `${p.names[before]} est ${p.sex[before] ? 'mort' : 'morte'}, et la tribu ${V.name} ne doit rien à ${p.names[cl]}` : '', rng, chronicle, tick);
+    if (bygone(V)) return void chronicle.add(tick, `${V.city || `La tribu ${V.name}`} reconnaît le nouveau gouvernement de ${L.city || `la tribu ${L.name}`}${to === CITY_OATH ? '' : `, celui de ${p.names[cl]}`}. On change le portrait dans les écoles.`, V.id);
     chronicle.add(tick, to === CITY_OATH ? `La tribu ${V.name} jure fidélité non plus à un chef, mais à ${L.city || `la tribu ${L.name}`} : son serment ne mourra avec personne.` : `La tribu ${V.name} jure fidélité à ${p.names[cl]}, qui guide désormais la tribu ${L.name}.`, V.id);
     return;
   }
@@ -390,7 +392,7 @@ function appoint(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, 
   V.council = [];
   for (const l of L.laws) if (!hasLaw(V, l.kind)) V.laws.push({ ...l, tick });
   V.strain = Math.min(1, V.strain + 0.1);
-  chronicle.add(tick, `La tribu ${L.name} envoie ${p.names[best]} gouverner la tribu ${V.name} à la place de ${old >= 0 ? p.names[old] : 'son chef'}, avec des scribes pour compter les récoltes : c'est désormais une province.`, L.id);
+  chronicle.add(tick, `La tribu ${L.name} envoie ${p.names[best]} gouverner la tribu ${V.name} à la place de ${old >= 0 ? p.names[old] : 'son chef'}, avec des ${bygone(L) ? 'fonctionnaires pour compter les usines' : 'scribes pour compter les récoltes'} : c'est désormais une province.`, L.id);
 }
 
 /** Le gouverneur est mort, ou les gens du pays en écoutent un autre : la province redevient une vassale, moins docile. */

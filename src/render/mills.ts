@@ -1,3 +1,4 @@
+import { TURBINES } from './modern-shapes';
 import type { TribeView } from '../agents/people';
 import { drawBeast } from './market';
 
@@ -148,3 +149,24 @@ export function drawBeastMill(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.stroke();
   if (!behind) ass();
 }
+
+/** Les trois pales de chaque éolienne d'un parc. `still` : personne ne s'en occupe. */
+export function drawBlades(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, still: boolean, time: number): void {
+  const c = Math.cos(YARD_TURN), s = Math.sin(YARD_TURN);
+  TURBINES.forEach(([tx, ty, tz], k) => {
+    const turn = bladeTurn(k, still, time), k9 = 0.9, z = tz + 0.09, at = (px: number, py: number): [number, number] => [x + (px * c + z * s) * k9 * size, y - (py * UP - (z * c - px * s) * OVER) * k9 * size];
+    ctx.strokeStyle = 'rgb(240,242,244)';
+    ctx.lineWidth = Math.max(0.8, size * 0.028);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let b = 0; b < 3; b++) {
+      const a = turn + (b * Math.PI * 2) / 3;
+      ctx.moveTo(...at(tx, ty));
+      ctx.lineTo(...at(tx + Math.cos(a) * BLADE, ty + Math.sin(a) * BLADE));
+    }
+    ctx.stroke();
+  });
+}
+/** Longueur d'une pale, et son angle à cet instant. */
+export const BLADE = 0.46;
+export const bladeTurn = (k: number, still: boolean, time: number) => (still ? 0.3 : (time / 1000) * (1.5 + 0.2 * k)) + k * 1.1;

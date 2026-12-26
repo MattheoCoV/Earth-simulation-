@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
 import { QUAY, lengthOf, quays, ships, type Rig, type Ship } from '../render/ships';
 import type { World } from '../world/world';
+import { CRATES, FUNNELS, isSteamer, type Steamer } from '../render/steamers';
 import { Batch, merge, tint } from './batch';
 
 /** Les pontons des ports et les navires, en relief (mêmes positions que sur la carte 2D, voir render/ships.ts). */
@@ -17,6 +18,8 @@ export class Ships3D {
   private readonly foam: Batch;
   private readonly crew: Batch;
   private readonly tall: Record<Rig, { hull: Batch; cloth: Batch; colors: Batch; furled: Batch }>;
+  private readonly iron: Record<Steamer, { hull: Batch; colors: Batch }>;
+  private readonly smoke: Batch;
   private readonly plank: Batch;
   private readonly batches: Batch[];
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -45,7 +48,9 @@ export class Ships3D {
     for (const x of [-0.3, 0.3]) for (const z of [-0.5, 0.5]) plank.push(box(0.12, 1.1, 0.12, x, 0.2, z, [88, 62, 38]));
     this.plank = new Batch(merge(plank), this.mat, 1024, shadows);
     this.tall = { caravelle: this.rigged(false, shadows), galion: this.rigged(true, shadows) };
-    this.batches = [...Object.values(this.tall).flatMap((t) => Object.values(t)), this.hull, this.sail, this.band, this.furled, this.canoe, this.galley, this.shields, this.foam, this.crew, this.plank];
+    this.iron = { vapeur: this.steamer('vapeur', shadows), cargo: this.steamer('cargo', shadows), cuirassé: this.steamer('cuirassé', shadows) };
+    this.smoke = new Batch(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.4, depthWrite: false }), 900);
+    this.batches = [...Object.values(this.tall).flatMap((t) => Object.values(t)), ...Object.values(this.iron).flatMap((t) => Object.values(t)), this.smoke, this.hull, this.sail, this.band, this.furled, this.canoe, this.galley, this.shields, this.foam, this.crew, this.plank];
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
@@ -74,6 +79,18 @@ export class Ships3D {
         if (down > 0) this.foam.add(this.at(near(s.x), 0.004, s.y, yaw, 0, L * (1 + down), 1, L * (0.6 + down)));
         // Un navire qui coule se couche sur le flanc, l'avant sous l'eau.
         this.at(near(s.x), 0.002 - 0.55 * L * down, s.y, yaw, s.roll * 0.06 + 1.1 * down, L, L, L, -0.5 * down);
+        if (isSteamer(s.rig)) {
+          const t = this.iron[s.rig];
+          t.hull.add(this.m);
+          t.colors.add(this.m, ...s.color);
+          if (s.sail !== 'roulée' && !down)
+            for (const [a, top] of FUNNELS[s.rig])
+              for (let k = 0; k < 7; k++) {
+                const age = (k + ((time * 3) % 1)) / 7, d = (a - 0.75 * age) * L, r = (0.05 + 0.2 * age) * (1 - 0.6 * age * age) * L, soot = s.rig === 'cargo' ? 150 : 96;
+                this.smoke.add(this.at(near(s.x) + s.dx * d, (top + 0.03 + 0.34 * age) * L, s.y + s.dy * d, 0, 0, r, r, r), soot, soot - 4, soot - 8);
+              }
+          continue;
+        }
         if (s.rig) {
           const t = this.tall[s.rig];
           t.hull.add(this.m);
@@ -133,6 +150,32 @@ export class Ships3D {
     return { hull: new Batch(merge(hull), this.mat, 256, shadows), cloth: new Batch(merge(cloth), this.mat, 256, shadows), colors: new Batch(merge(colors), this.mat, 256, shadows), furled: new Batch(merge(furled), this.mat, 256) };
   }
 
+  /** Un navire de fer : une coque droite, des cheminées aux couleurs du pays, et selon le siècle des hublots, des tourelles ou des boîtes. */
+  private steamer(kind: Steamer, shadows: boolean) {
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: [number, number, number]) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), ...c);
+    const war = kind === 'cuirassé', beam = kind === 'cargo' ? 0.19 : 0.17, side: [number, number, number] = war ? [112, 118, 122] : kind === 'cargo' ? [40, 60, 74] : [42, 40, 44];
+    const mast: [number, number, number] = war ? [98, 102, 104] : [92, 68, 44], pipe: [number, number, number] = war ? [116, 120, 124] : [46, 42, 42];
+    const parts = [ironHull(beam, 0.1, side), ironHull(beam * 0.98, 0.03, [136, 52, 42]), box(0.8, 0.012, beam * 0.86, -0.03, 0.1, 0, war ? [150, 154, 156] : [176, 146, 104])], colors: THREE.BufferGeometry[] = [];
+    if (kind === 'cargo') {
+      for (let k = 0; k < 7; k++) for (const z of [-0.052, 0, 0.052]) for (let h = 0; h < 2 + ((k * 5 + (z > 0 ? 1 : 0)) % 2); h++) parts.push(box(0.088, 0.052, 0.049, -0.2 + k * 0.095, 0.132 + h * 0.055, z, CRATES[(k * 3 + h * 2 + (z > 0 ? 1 : z < 0 ? 4 : 0)) % CRATES.length]));
+      parts.push(box(0.12, 0.2, 0.16, -0.38, 0.2, 0, [236, 234, 228]), box(0.124, 0.03, 0.17, -0.38, 0.27, 0, [62, 76, 90]));
+    } else {
+      parts.push(box(war ? 0.44 : 0.56, 0.07, 0.1, war ? -0.02 : 0.02, 0.14, 0, war ? [158, 162, 164] : [238, 232, 216]));
+      if (!war) for (const z of [-0.052, 0.052]) for (let k = 0; k < 8; k++) parts.push(box(0.03, 0.022, 0.003, -0.22 + k * 0.067, 0.145, z, [62, 58, 56]));
+      for (const x of war ? [-0.14, 0.2] : [-0.34, 0.36]) parts.push(tint(new THREE.CylinderGeometry(0.007, 0.01, 0.36, 5).translate(x, 0.28, 0), ...mast));
+      if (war) for (const [x, d] of [[0.31, 1], [-0.33, -1]]) {
+        parts.push(tint(new THREE.CylinderGeometry(0.05, 0.055, 0.05, 10).translate(x, 0.13, 0), 124, 128, 132));
+        for (const z of [-0.018, 0.018]) parts.push(tint(new THREE.CylinderGeometry(0.008, 0.01, 0.15, 6).rotateZ(Math.PI / 2 - 0.08 * d).translate(x + 0.1 * d, 0.143, z), 70, 74, 78));
+      }
+    }
+    for (const [x, top] of FUNNELS[kind]) {
+      parts.push(tint(new THREE.CylinderGeometry(0.027, 0.03, top - 0.12, 9).translate(x, (top + 0.12) / 2, 0), ...pipe));
+      colors.push(tint(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 9).translate(x, top - 0.06, 0), 255, 255, 255));
+    }
+    colors.push(tint(new THREE.BoxGeometry(0.07, 0.045, 0.004).translate(-0.47, 0.2, 0), 255, 255, 255), tint(new THREE.CylinderGeometry(0.004, 0.004, 0.13, 4).translate(-0.435, 0.16, 0), 235, 230, 220));
+    return { hull: new Batch(merge(parts), this.mat, 256, shadows), colors: new Batch(merge(colors), this.mat, 256) };
+  }
+
   private at(x: number, y: number, z: number, yaw: number, roll: number, sx: number, sy: number, sz: number, pitch = 0): THREE.Matrix4 {
     this.q.setFromEuler(this.e.set(roll, yaw, pitch));
     return this.m.compose(this.p.set(x, y, z), this.q, this.s.set(sx, sy, sz));
@@ -162,6 +205,23 @@ function hullShape(beam: number, depth: number, r: number, g: number, b: number)
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   const out = tint(geo, r, g, b);
+  out.computeVertexNormals();
+  return out;
+}
+
+/** Une coque de fer : des flancs droits, une étrave qui tombe à pic. */
+function ironHull(beam: number, top: number, c: [number, number, number]): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const half = beam / 2;
+  shape.moveTo(-0.48, -half * 0.75);
+  shape.lineTo(-0.42, -half);
+  shape.lineTo(0.28, -half);
+  shape.quadraticCurveTo(0.42, -half * 0.8, 0.5, 0);
+  shape.quadraticCurveTo(0.42, half * 0.8, 0.28, half);
+  shape.lineTo(-0.42, half);
+  shape.lineTo(-0.48, half * 0.75);
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: top + 0.06, bevelEnabled: false, curveSegments: 5 }).rotateX(-Math.PI / 2).translate(0, -0.06, 0), out = tint(g, ...c);
   out.computeVertexNormals();
   return out;
 }

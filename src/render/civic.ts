@@ -1,3 +1,5 @@
+import { EDIFICES } from '../modern/edifices';
+import type { EdificeId } from '../modern/ids';
 import { LISTS } from '../society/chivalry';
 import { MONK_LOOK, PENITENT_LOOK } from '../society/bondage';
 import type { TribeView } from '../agents/people';
@@ -53,4 +55,6 @@ export function drawStele(ctx: CanvasRenderingContext2D, x: number, y: number, z
 }
 
 /** Largeur d'un monument, en cases : bien plus grand que les maisons autour. */
-export const MONUMENT_SIZE: Record<MonumentKind, number> = { tombeau: 0.24, dieu: 0.25, phare: 0.24, theatre: 0.23, bibliotheque: 0.2, gardien: 0.2, stade: 0.29, chateau: 0.27, vent: 0.16, beffroi: 0.17, sanctuaire: 0.29, monastere: 0.25, lices: LISTS, fosse: 0.17, halle: 0.21, hospice: 0.21, bains: 0.17, college: 0.22, relais: 0.19, colombier: 0.13, maisonguilde: 0.18, horloge: 0.17, imprimerie: 0.16, leproserie: 0.2, banque: 0.18, laboratoire: 0.14, taverne: 0.15, saurisserie: 0.16, palais: 0.24, scene: 0.19, observatoire: 0.18, repaire: 0.13 };
+export const MONUMENT_SIZE: Record<MonumentKind, number> = { tombeau: 0.24, dieu: 0.25, phare: 0.24, theatre: 0.23, bibliotheque: 0.2, gardien: 0.2, stade: 0.29, chateau: 0.27, vent: 0.16, beffroi: 0.17, sanctuaire: 0.29, monastere: 0.25, lices: LISTS, fosse: 0.17, halle: 0.21, hospice: 0.21, bains: 0.17, college: 0.22, relais: 0.19, colombier: 0.13, maisonguilde: 0.18, horloge: 0.17, imprimerie: 0.16, leproserie: 0.2, banque: 0.18, laboratoire: 0.14, taverne: 0.15, saurisserie: 0.16, palais: 0.24, scene: 0.19, observatoire: 0.18, repaire: 0.13, edifice: 0.26 };
+/** Sa largeur sur la carte : les bâtiments des temps modernes ont chacun la leur (voir modern/edifices.ts). */
+export const sizeOfMonument = (m: { kind: MonumentKind; works?: { id: EdificeId } }) => (m.works ? EDIFICES[m.works.id].wide : MONUMENT_SIZE[m.kind]);

@@ -8,7 +8,7 @@ const LOUD: Record<Volume, number> = { coupe: 0, doux: 0.4, fort: 0.9 };
 /** Les petits sons qui accompagnent un événement. */
 export type Cue = 'page' | 'joie' | 'guerre' | 'deuil' | 'tonnerre' | 'nouvelle';
 
-type Layer = 'sea' | 'river' | 'wind' | 'rain' | 'fire' | 'voices' | 'crickets';
+type Layer = 'sea' | 'river' | 'wind' | 'rain' | 'fire' | 'voices' | 'crickets' | 'engines' | 'traffic';
 
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
@@ -26,7 +26,7 @@ export class Soundscape {
   private pink!: AudioBuffer;
   private heard: Heard | null = null;
   /** Quand jouer le prochain oiseau, coup de marteau, bêlement, coup de cloche, tambour, craquement et air (en secondes). */
-  private next = { bird: 0, hammer: 0, herd: 0, bell: 4, drum: 0, crackle: 0, tune: 3 };
+  private next = { bird: 0, hammer: 0, herd: 0, bell: 4, drum: 0, crackle: 0, tune: 3, train: 6 };
   private cueAt = -10;
 
   constructor(private volume: Volume, private seed = 0) {}
@@ -89,6 +89,9 @@ export class Soundscape {
     this.layer('wind', this.pink, [['bandpass', 420, 0.9]], [[0.11, 0.4], [0.053, 0.35]], [0.07, 190]);
     this.layer('rain', this.white, [['highpass', 900, 0.3], ['lowpass', 6500, 0.3]], [[0.4, 0.1]]);
     this.layer('fire', this.pink, [['lowpass', 260, 0.5]], [[3.1, 0.25], [0.9, 0.2]]);
+    // Une ville d'usines ronfle, une ville de voitures souffle.
+    this.layer('engines', this.pink, [['bandpass', 118, 3.2], ['lowpass', 420, 0.4]], [[1.7, 0.35], [0.31, 0.2]], [0.9, 14]);
+    this.layer('traffic', this.pink, [['bandpass', 210, 0.9], ['lowpass', 900, 0.3]], [[0.13, 0.35], [0.37, 0.2]], [0.23, 60]);
     this.layer('voices', this.pink, [['bandpass', 430, 2.2], ['lowpass', 1500, 0.3]], [[2.7, 0.4], [0.83, 0.3]], [1.9, 130]);
     this.crickets();
   }
@@ -147,7 +150,7 @@ export class Soundscape {
     const ctx = this.ctx;
     if (!ctx || this.volume === 'coupe' || (ctx instanceof AudioContext && ctx.state !== 'running')) return;
     const now = ctx.currentTime;
-    const loud: Record<Layer, number> = { sea: h.sea * 0.5, river: h.river * 0.1, wind: h.wind * 0.42, rain: h.rain * 0.13, fire: h.fire * 0.4, voices: h.voices * 0.42, crickets: h.crickets * 0.02 };
+    const loud: Record<Layer, number> = { sea: h.sea * 0.5, river: h.river * 0.1, wind: h.wind * 0.42, rain: h.rain * 0.13, fire: h.fire * 0.4, voices: h.voices * 0.42, crickets: h.crickets * 0.02, engines: h.engines * 0.5, traffic: h.traffic * 0.3 };
     for (const [name, gain] of this.layers) gain.gain.setTargetAtTime(loud[name], now, 0.9);
     this.sprinkle(now, 0.5);
   }
@@ -169,6 +172,7 @@ export class Soundscape {
     each('herd', h.herd, () => (4 + r() * 11) / (0.3 + h.herd), (at) => this.bleat(at, 0.09 * h.herd));
     each('crackle', h.fire, () => 0.05 + r() * 0.5, (at) => this.click(at, 0.12 * h.fire * r(), 1200 + r() * 3000, 0.012));
     each('bell', h.bells, () => 38 + r() * 30, (at) => [0, 2.3, 4.6].forEach((d) => this.bell(at + d, 0.07 * h.bells, 311)));
+    each('train', h.train, () => 24 + r() * 40, (at) => this.train(at, 0.09 * h.train));
     each('drum', h.battle, () => 0.62, (at) => this.drum(at, 0.35 * h.battle));
     if (!h.tune || h.tune.level < 0.05) n.tune = Math.max(n.tune, now + 1.5);
     else if (n.tune < until) {
@@ -254,6 +258,16 @@ export class Soundscape {
     for (const [ratio, part, long] of [[0.5, 0.5, 5], [1, 1, 4], [1.19, 0.5, 3], [1.5, 0.3, 2.4], [2, 0.45, 2.2], [2.74, 0.2, 1.4]]) this.tone('sine', hz * ratio, at, long, peak * part, 0.006, to);
   }
 
+  /** Un train passe derrière la ville : deux coups de sifflet, puis les roues sur les joints des rails, de plus en plus loin. */
+  private train(at: number, peak: number): void {
+    const ctx = this.ctx!, side = ctx.createStereoPanner(), way = Math.random() < 0.5 ? 1 : -1;
+    side.pan.setValueAtTime(-0.8 * way, at);
+    side.pan.linearRampToValueAtTime(0.8 * way, at + 7);
+    side.connect(this.echo);
+    for (const [d, long] of [[0, 0.35], [0.5, 0.9]]) for (const hz of [587, 740, 880]) this.tone('triangle', hz, at + d, long, peak * 0.4, 0.05, side);
+    for (let k = 0; k < 14; k++) for (const d of [0, 0.12]) this.click(at + 1.4 + k * 0.4 + d, peak * 0.9 * Math.sin((Math.PI * (k + 1)) / 15), 320, 0.06, side);
+  }
+
   private drum(at: number, peak: number): void {
     // (Un triangle plutôt qu'un son pur : le haut-parleur d'un téléphone n'a pas de graves.)
     const osc = this.tone('triangle', 118, at, 0.42, peak, 0.005, this.echo);
@@ -274,7 +288,7 @@ export class Soundscape {
 
   /** Un peuple joue son air, avec l'instrument de son époque. */
   private tune(at: number, style: Style, root: number, notes: Note[], beat: number, peak: number): void {
-    const ctx = this.ctx!, to = this.aside(-0.15), up = style === 'flûte' ? 12 : style === 'lyre' ? 0 : 5;
+    const ctx = this.ctx!, to = this.aside(-0.15), up = style === 'flûte' || style === 'synthé' ? 12 : style === 'lyre' ? 0 : 5;
     if (style === 'vielle') {
       // Le bourdon : une corde grave qui tient sous toute la mélodie.
       const f = ctx.createBiquadFilter(), all = notes[notes.length - 1].at + 4;
@@ -288,6 +302,15 @@ export class Soundscape {
       const all = notes[notes.length - 1].at + 2;
       for (let b = 0; b < all; b += 2) for (const [k, low] of [root - 12, root - 5, root].entries()) if (k === (b / 2) % 2 || k === 2) this.tone('triangle', midi(low), at + (b + k * 0.06) * beat, 1.1, peak * 0.45, 0.005, to);
     }
+    if (style === 'piano' || style === 'accordéon') {
+      // La main gauche : une basse, puis deux accords. L'accordéon valse, le piano marche.
+      const all = notes[notes.length - 1].at + 2, step = style === 'accordéon' ? 3 : 2;
+      for (let b = 0; b < all; b += step) {
+        this.tone('triangle', midi(root - 12 - ((b / step) % 2) * 5), at + b * beat, 0.7, peak * 0.5, 0.01, to);
+        for (let k = 1; k < step; k++) for (const x of [0, 7]) this.tone('triangle', midi(root + x), at + (b + k) * beat, 0.35, peak * 0.22, 0.012, to);
+      }
+    }
+    if (style === 'synthé') for (let b = 0; b < notes[notes.length - 1].at + 2; b += 0.5) this.tone('square', midi(root - 12 + [0, 0, 7, 0][(b * 2) % 4]), at + b * beat, 0.14, peak * 0.12, 0.004, to);
     for (const n of notes) {
       // Un musicien n'est pas une horloge.
       const t = at + n.at * beat + Math.random() * 0.025, hz = midi(root + up + n.pitch), long = n.long * beat;
@@ -298,6 +321,17 @@ export class Soundscape {
         // Deux cordes par note, jamais tout à fait d'accord.
         for (const off of [0.9985, 1.0015]) this.tone('triangle', hz * off, t, 0.35 + long * 0.8, peak * 0.62, 0.004, to);
         this.click(t, peak * 0.12, hz * 3, 0.03, to);
+      } else if (style === 'clavecin') {
+        // Une plume pince la corde : tout est au début, et l'on ne peut pas jouer plus fort.
+        for (const [x, part] of [[1, 0.5], [2, 0.3], [3, 0.16]]) this.tone('sawtooth', hz * x, t, 0.5, peak * part * 0.6, 0.002, to);
+        this.click(t, peak * 0.2, 4200, 0.02, to);
+      } else if (style === 'piano') {
+        for (const [x, part, more] of [[1, 0.8, 1.2], [2, 0.28, 0.7], [3, 0.1, 0.4]]) this.tone('triangle', hz * x, t, long + more, peak * part, 0.006, to);
+      } else if (style === 'accordéon') {
+        // Deux anches un peu fausses : c'est ce qui le fait trembler.
+        for (const off of [0.996, 1.004]) this.tone('square', hz * off, t, long * 1.05, peak * 0.22, 0.05, to);
+      } else if (style === 'synthé') {
+        for (const off of [0.997, 1.003]) this.tone('sawtooth', hz * off, t, long * 1.2, peak * 0.26, 0.02, to);
       } else if (style === 'flûte') {
         const osc = this.tone('sine', hz, t, long * 1.15, peak * 0.8, 0.07, to);
         this.tone('sine', hz * 2.003, t, long, peak * 0.12, 0.09, to);

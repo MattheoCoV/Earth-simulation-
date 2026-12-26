@@ -505,6 +505,28 @@ Un dixième âge. Recherches et notes : [Renaissance et grandes découvertes](ht
 97. **Autour** : fiche de tribu, seize pages de carnet, luth, et un quatrième départ tout prêt, « Le temps des caravelles » (an 236).
     - Défauts corrigés en regardant : dans une ville du bord de mer, des bâtiments se posaient au milieu de l'eau (ils reviennent au sec tout seuls sur les planètes déjà commencées), et les navires s'amarraient dans les rues quand la ville avait grandi.
 
+### Du siècle des sciences à l'âge des étoiles (mission de Mat du 25/12, 21 h 47 UTC)
+
+Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 technologies, 47 bâtiments, 36 métiers, 21 matières. Les chiffres sont des choix du jeu. Rien n'a de date : tout dépend de ce qu'une ville sait, possède, et de ce qui la presse.
+
+98. **Le moteur** (`modern/ids.ts`, `techs.ts`, `edifices.ts`, `crafts.ts`, `recipes.ts`, `stuff.ts`). Chaque ligne de tableau dit ce qu'il faut (savoirs, bâtiment, matières) et ce que cela donne. Ajouter une technologie ou un métier, c'est ajouter une ligne : un test vérifie que tout se tient. Tout ce qu'une tribu en retient est dans un seul champ (`tribe.modern`, voir `state.ts`), qu'une vieille planète ajoute en s'ouvrant.
+99. **Chercher, trouver, copier, adopter** (`research.ts`, `needs.ts`, `eras.ts`). Une mine noyée pousse à chercher une pompe, une guerre un fusil. Une idée voyage par les livres, le commerce, la conquête, les étudiants partis à l'étranger (`abroad.ts`). Savoir n'est pas utiliser : chaque technologie entre peu à peu dans la vie. Il y a des pionniers, des copieurs, des villes qui refusent.
+100. **L'usine et ce qu'elle mange** (`industry.ts`, `yards.ts`, `seams.ts`). De vrais habitants y travaillent. Pas de charbon, pas de fonte ; pas de fonte, pas de rails. Marchés, salaires, grèves, crises, dettes, impôts, bâtiments qui s'usent, brûlent et se réparent. Charbon, pétrole et uranium ont leurs veines.
+101. **Ce que cela change pour les gens** (`life.ts`, `oldjobs.ts`, `words.ts`). On mange mieux, on meurt moins, on fait moins d'enfants, on respire plus mal. L'école remplace le champ, puis l'enfant quitte l'usine. Les vieux métiers s'éteignent un par un. Chacun a sa maison, y dort la nuit et sort le jour (`render/streets.ts`).
+102. **Ce qui relie les villes** (`lines.ts`, `tracks.ts`, `worldwide.ts`) : voies ferrées, télégraphe, autoroutes, vapeurs, avions, sur la carte et en relief.
+103. **La guerre moderne** (`army.ts`, `warfare.ts`, `render/modern-war.ts`) : uniformes, tranchées, chars, raids, navires de fer, bombe, et la peur qu'elle fait.
+104. **Qui commande** (`regimes.ts`, `programs.ts`, `rights.ts`) : parlements, républiques, dictatures, partis, élections. Une ville choisit où va son argent. Six lois naissent de torts vécus : enfants à l'usine, heures, voix, air, route, retraite.
+105. **Aujourd'hui** (`today.ts`, `feats.ts`, `farewell.ts`, `renown.ts`) : virus et confinement, canicules, digues, accord pour le ciel, exploits (premier vol, premier pas), villes connues pour ce qu'elles font, et tout ce qui finit (remparts, serfs, veilleurs, léproseries).
+106. **Les villes** (`society/stature.ts`, `render/quarters.ts`, `render/town-shapes.ts`) : du camp à la ville-monde, quartiers nommés, immeubles puis tours au centre, faubourgs, fumées, fenêtres allumées.
+107. **L'écran « Savoirs »** (`ui/lore/`) : arbre des techniques, encyclopédie (bâtiments, métiers, matières, pouvoir), économie d'une ville, peuples côte à côte, frise des premières fois.
+108. **Un cinquième départ tout prêt**, « Le temps de la vapeur » (an 271).
+    - Défauts trouvés en mesurant : une ville de 2 250 habitants n'avait que 312 employés (les services embauchent maintenant les bras libres) ; les usines vidaient les fermes ; la peste tuait 632 personnes en plein âge atomique ; les sécheresses étaient racontées ville par ville.
+    - En partie libre (graine 77, ans 278 à 295) : les six lois sont votées d'elles-mêmes, la retraite en dernier (an 292).
+109. **Des tribus aux pays** (`events/nations.ts`). Depuis les usines, la chronique, les fiches, les courbes et les batailles disent « Tartur » et non plus « la tribu Bialial ». Ce qui est déjà écrit dans l'histoire garde les mots de son temps. Deux villes ne portent plus le même nom.
+110. **Vitesse**. Rencontres rangées par carreaux, liste des vivants, flammes et braises distinguées : 102 à 70 s de calcul par année simulée avec 7 600 habitants (mesuré ici). La carte 2D recopie les ombres, et peint moins finement quand l'appareil peine (`render/sharpness.ts`), puis revient au plus fin.
+111. **On s'habille comme son époque** (`render/wear.ts`) : lin, laine teinte, bas blancs, noir du charbon et casquettes, puis robes, jeans et bras nus. On grisonne plus tard quand on vit plus vieux. Au centre des villes, un hôtel de ville et des silos à la place du palais et des greniers de paille ; personne ne marche plus dans la fontaine.
+112. **Un sixième départ tout prêt**, « Le monde moderne » (an 287, 8 500 habitants) : quatre villes ont des fusées, huit tribus chassent encore.
+
 ### L'aspect : 32 ou 64 bits, et une architecture par culture (Mat, 22/12)
 
 - **Quatre styles** en vue en relief, au choix dans un menu : 16 bits (l'ancien), **32 bits** (par défaut : pixels plus fins, 32 768 couleurs, contours teintés, arêtes éclairées), 64 bits (image nette, textures fines) et réaliste. Adresse : `?style=16|32|64|reel`.

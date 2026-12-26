@@ -109,7 +109,8 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   // Des champs arrosés : au bord d'une rivière, le désert nourrit mieux que la prairie.
   if (isVillage(t)) cap = cap * saltLoss(t) * soilLoss(t) + 1.5 * FIELD_LAND * irrigation(t, world) * tillage(t) * (t.city ? 1.4 : 1);
   cap += hamletMouths(t) + farmMouths(t, world);
-  cap *= cropBoon(t);
+  // Trèfle, engrais, tracteurs : la même terre nourrit le double, puis le quadruple (voir modern/techs.ts).
+  cap *= cropBoon(t) * (1 + t.modern.fx.champs);
   // Le tribut nourrit des bouches au loin, et en retire à ceux qui le versent.
   cap = Math.max(5, cap + tributeMouths(t));
   t.capacity = t.capacity > 0 ? t.capacity * 0.995 + cap * 0.005 : cap;
@@ -123,7 +124,8 @@ export function fertility(t: Tribe): number {
   const crowd = t.population / Math.max(1, t.capacity);
   // Dans un village où les maisons manquent, les familles s'entassent et ont moins d'enfants.
   const roofs = isVillage(t) ? 0.55 + 0.45 * Math.min(1, t.shelter / 0.85) : 1;
-  return Math.min(1, Math.max(0.2, 1.4 - crowd)) * roofs;
+  // Des enfants qui vivent, une école, un métier : on en a deux au lieu de sept. Et la planète a ses limites (voir modern/life.ts).
+  return Math.min(1, Math.max(0.2, 1.4 - crowd)) * roofs * (1 - 0.8 * Math.min(1, t.modern.fx.naissances)) * t.modern.brake;
 }
 
 function isAdult(people: People, i: number): boolean {

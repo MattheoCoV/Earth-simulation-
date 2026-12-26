@@ -97,10 +97,10 @@ export const watered = (t: Tribe, plants: number) => (t.flowing ? Math.max(plant
 export const pipedWater = (t: Tribe) => t.aqueduct >= 0.7;
 
 /** Combien de fois plus souvent la fièvre naît, et à quelle vitesse elle passe : la saleté l'aide, les égouts et l'eau propre la gênent. */
-export const feverOdds = (t: Tribe) => (1 + 0.8 * t.filth) * (1 - 0.45 * t.drains) * (pipedWater(t) ? 0.8 : 1) * (1 - 0.15 * t.paved);
-export const feverSpread = (t: Tribe) => (1 - 0.3 * t.drains) * (pipedWater(t) ? 0.85 : 1);
+export const feverOdds = (t: Tribe) => (1 + 0.8 * t.filth) * (1 - 0.45 * t.drains) * (pipedWater(t) ? 0.8 : 1) * (1 - 0.15 * t.paved) * (1 - 0.8 * Math.min(1, t.modern.fx.hygiene));
+export const feverSpread = (t: Tribe) => (1 - 0.3 * t.drains) * (pipedWater(t) ? 0.85 : 1) * (1 - 0.6 * Math.min(1, t.modern.fx.hygiene));
 /** Ce que la saleté ajoute au risque de perdre un tout-petit. */
-export const infantToll = (t: Tribe) => 1 + 0.6 * t.filth;
+export const infantToll = (t: Tribe) => (1 + 0.6 * t.filth) * (1 - 0.75 * Math.min(1, 0.6 * t.modern.fx.hygiene + 0.4 * t.modern.fx.sante));
 
 // --- Où creuser ---
 

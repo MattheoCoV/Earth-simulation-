@@ -106,7 +106,7 @@ export function watchRoads(p: People, near: (tribe: number, cells: number) => bo
     const danger = t.population > 0 && (t.besieged >= 0 || near(t.id, DANGER));
     if (danger && !t.refuge && t.farms.length >= 2) {
       const fleeing = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.post[i] >= 0 && p.army[i] < 0).length;
-      if (fleeing >= 8) chronicle.add(tick, `Une armée approche : ${fleeing} paysans de la tribu ${t.name} quittent leurs fermes avec leurs enfants et leurs bêtes, et courent ${t.wall >= 0.3 ? 'derrière le rempart' : 'au village'}.`, t.id);
+      if (fleeing >= 8) chronicle.add(tick, `Une armée approche : ${fleeing} paysans de la tribu ${t.name} quittent leurs fermes avec leurs enfants et leurs bêtes, et courent ${t.wall >= 0.3 ? 'derrière le rempart' : t.city ? `à ${t.city}` : 'au village'}.`, t.id);
     }
     t.refuge = danger;
   }
@@ -144,7 +144,7 @@ export function settleCountry(p: People, t: Tribe, W: number, rng: Rng): void {
   let away = 0;
   for (const r of rolls.values()) {
     away += r.people;
-    const full = 'need' in r.place ? HANDS_PER_HAMLET : HANDS_PER_HOME * r.place.homes;
+    const full = 'need' in r.place ? HANDS_PER_HAMLET : (HANDS_PER_HOME * r.place.homes) / (1 + 2 * t.modern.fx.bras);
     r.place.hands += (Math.min(1, r.hands / full) - r.place.hands) * 0.5;
   }
   if (t.refuge) return;

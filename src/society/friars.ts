@@ -1,3 +1,4 @@
+import { over } from '../modern/state';
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -50,7 +51,7 @@ export function dailyFriars(p: People, rng: Rng, chronicle: Chronicle, tick: num
       if (t.grain > 2 * t.population) for (const i of hungry) (p.hunger[i] = 0.3), (t.grain -= 0.5);
       // On les voit arriver chez les voisins de même foi.
       if (rng.chance(0.02)) {
-        const next = p.tribes.find((o) => !o.friars && o.population >= 100 && isVillage(o) && feudal(p, o) && mainFaith(o) >= 0 && mainFaith(o) === mainFaith(t) && ((t.id < o.id ? t.roads[o.id] : o.roads[t.id]) ?? 0) > 0.25);
+        const next = p.tribes.find((o) => !o.friars && o.population >= 100 && !over(o, 'freres') && isVillage(o) && feudal(p, o) && mainFaith(o) >= 0 && mainFaith(o) === mainFaith(t) && ((t.id < o.id ? t.roads[o.id] : o.roads[t.id]) ?? 0) > 0.25);
         if (next) next.friars = true;
       }
       continue;
@@ -61,7 +62,7 @@ export function dailyFriars(p: People, rng: Rng, chronicle: Chronicle, tick: num
 
 function preach(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
   const main = mainFaith(t);
-  if (main < 0 || t.population < 120 || !feudal(p, t) || t.pest || t.besieged >= 0 || p.tribes.some((o) => tick - o.preachedAt < SILENCE)) return;
+  if (main < 0 || over(t, 'freres') || t.population < 120 || !feudal(p, t) || t.pest || t.besieged >= 0 || p.tribes.some((o) => tick - o.preachedAt < SILENCE)) return;
   // Ce que la foi possède ici, et ce que les gens n'ont pas.
   const wealth = (cloisterOf(p, t) ? 0.5 : 0) + (hasWork(p, t, 'sanctuaire') ? 0.6 : 0) + (t.opus >= 0 && p.monuments[t.opus]?.kind === 'sanctuaire' ? 0.3 : 0), woe = 0.3 + t.grudge + (t.pests ? 0.4 : 0);
   if (!wealth || !rng.chance(0.03 * wealth * woe)) return;

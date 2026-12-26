@@ -1,3 +1,4 @@
+import { blocksFor } from '../modern/blocks';
 import { cropBoon } from '../society/exchange';
 import { boonDay } from '../society/estates';
 import { CAMP_RADIUS, FireFirst, dist, tileAt, type People, type Tribe } from '../agents/people';
@@ -60,12 +61,16 @@ export function dropSeeds(tribe: Tribe, world: World, campTile: number): void {
 
 /** Semer au camp (on garde un peu de ses provisions pour les mettre en terre). */
 export function performSow(p: People, i: number, tribe: Tribe, rng: Rng): void {
-  if (p.provisions[i] < 0.05 || !rng.chance(0.5)) return;
+  // Un semoir, puis un tracteur : la graine vient des greniers, et la même personne en sème bien plus.
+  const wide = 1 + 4 * tribe.modern.fx.bras, stored = wide > 1.2 && tribe.grain > 20;
+  if ((!stored && p.provisions[i] < 0.05) || !rng.chance(0.5)) return;
   const k = p.kSow[i];
   const max = fieldMax(tribe);
-  const put = Math.min(0.03 + 0.03 * k, max - tribe.field, p.provisions[i]);
+  const put = Math.min((0.03 + 0.03 * k) * wide, max - tribe.field, stored ? 1 : p.provisions[i]);
   if (put <= 0) return;
-  p.provisions[i] -= put * 0.5; // une graine, c'est un peu de nourriture qu'on ne mange pas
+  // Une graine, c'est un peu de nourriture qu'on ne mange pas.
+  if (stored) tribe.grain -= put * 0.5;
+  else p.provisions[i] -= put * 0.5;
   tribe.field += put;
   learn(p, i, 'sow', 0.01);
   // Un semis sur quatre, quatre leçons d'un coup : on apprend aussi vite, pour bien moins de calcul.
@@ -75,10 +80,11 @@ export function performSow(p: People, i: number, tribe: Tribe, rng: Rng): void {
 /** Récolter ce qui a mûri : le grain va dans les réserves, le reste dans les provisions. */
 export function performHarvest(p: People, i: number, tribe: Tribe, day = 0): void {
   if (tribe.crop < 1 || tribe.field <= 0) return;
-  const take = Math.min(0.08, tribe.field);
+  // Une faux, puis une moissonneuse, puis un tracteur : la même personne rentre bien plus de grain dans sa journée.
+  const take = Math.min(0.08 * (1 + 4 * tribe.modern.fx.bras), tribe.field);
   tribe.field -= take;
   // Ce qu'on sait du champ (choisir les bonnes graines, désherber) multiplie la récolte.
-  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill)) * saltLoss(tribe) * soilLoss(tribe) * (tribe.flowing ? 1 + 0.3 * tribe.canal : 1) * calendar(tribe) * cropBoon(tribe);
+  let food = take * (3 + 5 * Math.max(p.kSow[i], tribe.fieldSkill)) * saltLoss(tribe) * soilLoss(tribe) * (tribe.flowing ? 1 + 0.3 * tribe.canal : 1) * calendar(tribe) * cropBoon(tribe) * (1 + tribe.modern.fx.champs);
   // Moudre le grain le rend plus nourrissant ; compter les lunes aide à semer au bon moment.
   if (p.know.grind[i] >= KNOWS) food *= 1.3;
   if (tribe.found.includes('count')) food *= 1.15;
@@ -116,6 +122,8 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
       if (soaked > 0.15) (tribe.field *= 1 - 0.009 * soaked), (tribe.grain *= 1 - 0.0015 * soaked);
       // Un âge de glace : des gelées en plein été noircissent une partie des pousses.
       if (climate.chill > 1 && tribe.crop < 1) tribe.field *= 1 - 0.0006 * climate.chill;
+      // Une planète qui chauffe : des étés qui grillent les champs des pays déjà chauds.
+      else if (climate.chill < -0.8 && tribe.crop < 1 && climate.temperature[tile] > 24) tribe.field *= 1 + 0.0008 * climate.chill;
       // Mûr et pas récolté : les grains tombent, les bêtes mangent.
       if (tribe.crop >= 1) tribe.field *= 0.985;
       if (tribe.field < 0.01) (tribe.field = 0), (tribe.crop = 0);
@@ -126,7 +134,8 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
     // (Une ville ne grandit pas en un jour : inutile de la mesurer chaque matin.)
     if (tribe.population < 200 || (day + tribe.id) % 5 === 0) {
       const { id, homes, farms, culture, campX, campY } = tribe;
-      tribe.reach = villagePlan({ id, homes, farms, culture, campX, campY, village: (tribe.fireFirsts & FireFirst.Village) !== 0 }, waterways(world)).radius;
+      if (tribe.modern.open) tribe.modern.blocks = blocksFor(p.monuments, campX, campY, tribe.reach, world.width);
+      tribe.reach = villagePlan({ id, homes, farms, culture, campX, campY, blocks: tribe.modern.blocks, village: (tribe.fireFirsts & FireFirst.Village) !== 0 }, waterways(world)).radius;
     }
     tribe.grain *= 1 - grainLoss(p, tribe);
     const members = p.members[tribe.id] ?? [];

@@ -10,7 +10,7 @@ import type { Page } from '../src/worker/protocol';
 /** Les planètes toutes prêtes du site : chacune doit s'ouvrir, dire vrai, et continuer à vivre. */
 describe('les planètes déjà vécues', () => {
   /** Ceux dont parle le texte d'arrivée. */
-  const cast: Record<string, string[]> = { champs: ['Tridai'], cites: ['Eiei', 'Kreiol'], chateaux: ['Chiate'], caravelles: ['Chiate', 'Vetchat'] };
+  const cast: Record<string, string[]> = { champs: ['Tridai'], cites: ['Eiei', 'Kreiol'], chateaux: ['Chiate'], caravelles: ['Chiate', 'Vetchat'], vapeur: ['Tartur', 'Chiate'], moderne: ['Tartur', 'Vetchat'] };
   for (const s of STARTS)
     it(s.title, () => {
       const file = `public/planetes/${s.file}`;
@@ -20,7 +20,10 @@ describe('les planètes déjà vécues', () => {
       const { sim, page } = loadSim(new Uint8Array(gunzipSync(bytes)));
       expect(Math.floor(sim.tick / TICKS_PER_YEAR) + 1).toBe(s.year);
       expect((page as Page).since).toBe(sim.tick);
-      expect(sim.reel.length).toBeGreaterThan(s.year - 5);
+      // Une image par an depuis le début ; au-delà de 240, le film n'en garde qu'une sur deux au début (voir society/reel.ts).
+      expect(sim.reel.length).toBeGreaterThan(s.year <= 240 ? s.year - 5 : 180);
+      expect(sim.reel[0].tick).toBeLessThan(TICKS_PER_YEAR);
+      expect(sim.tick - sim.reel.at(-1)!.tick).toBeLessThanOrEqual(TICKS_PER_YEAR);
       const names = packPeople(sim.people, -1, sim.tick).tribes.filter((t) => t.population > 0).flatMap((t) => [t.name, t.city]);
       for (const name of cast[s.id]) {
         expect(names).toContain(name);

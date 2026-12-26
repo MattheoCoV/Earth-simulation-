@@ -1,3 +1,5 @@
+import type { TechId } from '../modern/ids';
+import { useOf } from '../modern/state';
 import type { People, Tribe } from '../agents/people';
 import { FireFirst } from '../agents/people';
 import { storePerPerson } from '../mind/store';
@@ -31,6 +33,20 @@ export const BIG_VILLAGE = 80;
 const SCRIBE = 6;
 
 const CUSTOMS = ['music', 'burial', 'ochre', 'jewel', 'count'] as const;
+
+/** Ce qui fait une nation, technologie par technologie. */
+const NATION: [TechId, number, string][] = [
+  ['ecole', 260, 'ses écoles'],
+  ['droits', 220, 'les droits de chacun'],
+  ['gazette', 160, 'ses journaux'],
+  ['radio', 200, 'sa radio'],
+  ['television', 240, 'sa télévision'],
+  ['regiments', 90, 'son drapeau'],
+  ['locomotive', 120, 'son chemin de fer'],
+  ['syndicats', 120, 'ses syndicats'],
+  ['antibiotiques', 120, 'ses hôpitaux'],
+  ['mobile', 200, 'le téléphone dans chaque poche'],
+];
 
 export interface Cohesion {
   /** Nombre de personnes que ces liens tiennent bien ensemble : une bande se sépare au-delà, un village devient fragile. */
@@ -69,6 +85,8 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     if (songs) bonds.push([6 * Math.min(3, songs), songs > 1 ? 'ses grands chants' : 'son grand chant']);
     if (t.school > 0.5) bonds.push([10, 'son école']);
     if (t.laws.length) bonds.push([12 * t.laws.length, t.laws.length > 1 ? 'ses lois' : 'sa loi']);
+    // Une ville de deux mille personnes ne tient plus par ceux que l'on connaît, mais par ce que l'on apprend, lit et écoute tous ensemble.
+    if (t.modern.open) for (const [id, n, what] of NATION) bonds.push([n * useOf(t, id), what]);
     // Qui décide avec les autres accepte mieux de vivre avec eux.
     if (t.rule === 'conseil') bonds.push([15, 'son conseil']);
     if (t.rule === 'citoyens') bonds.push([45, 'le vote de ses citoyens']);

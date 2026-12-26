@@ -12,6 +12,7 @@ import { shake, title, will } from './polity';
 import { honor } from './prestige';
 import { sameRealm } from './realm';
 import { hasWork } from './works';
+import { bygone } from '../modern/state';
 
 /**
  * Autour du trône : ce qui se joue entre deux batailles.
@@ -75,6 +76,10 @@ export function dailyThrone(p: People, W: number, rng: Rng, chronicle: Chronicle
     }
     bank(p, t, rng, chronicle, tick);
     borrow(p, t, rng, chronicle, tick);
+    if (bygone(t)) {
+      t.jester = -1;
+      continue;
+    }
     judge(p, t, rng, chronicle, tick);
     fool(p, t, rng, chronicle, tick);
     call(p, t, W, rng, chronicle, tick);
@@ -154,6 +159,7 @@ function bank(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number)
   const first = !p.tribes.some((o) => o !== t && (o.bank || o.ruinedAt > 0));
   chronicle.add(tick, first
     ? `À ${nameOf(t)}, une famille de marchands ne vend plus rien : elle garde l’argent des uns et le prête aux autres, sur un banc, au bord du marché. Quand elle ne peut plus rendre, on casse le banc. C’est la première banque.`
+    : bygone(t) ? `${cap(nameOf(t))} a maintenant sa banque : un guichet, un coffre plus gros que la porte, et une horloge qui avance de cinq minutes.`
     : `${cap(nameOf(t))} a maintenant sa banque, et des princes attendent leur tour dans l’escalier.`, t.id);
 }
 

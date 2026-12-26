@@ -1,3 +1,5 @@
+import { OLD_JOBS, jobNames, keeps } from '../modern/oldjobs';
+import { bygone, openTown } from '../modern/state';
 import type { World } from '../world/world';
 import { performHaul, potterCost, siteCost, smithCost, supply } from './materials';
 import type { People, Tribe } from '../agents/people';
@@ -49,6 +51,8 @@ export enum Job {
   Scholar,
   Knight,
   Monk,
+  /** Employé dans un bâtiment des temps modernes : son vrai métier est dans la colonne `craft` (voir modern/crafts.ts). */
+  Worker,
 }
 
 export const JOBS = [Job.Keeper, Job.Potter, Job.Smith, Job.Priest, Job.Guard, Job.Scribe, Job.Sailor, Job.Soldier, Job.Merchant, Job.Weaver, Job.Scholar, Job.Knight, Job.Monk];
@@ -69,6 +73,7 @@ export const JOB_NAMES: Record<Job, [string, string, string]> = {
   [Job.Scholar]: ['savant', 'savante', 'savants'],
   [Job.Knight]: ['chevalier', 'chevalière', 'chevaliers'],
   [Job.Monk]: ['moine', 'moniale', 'moines'],
+  [Job.Worker]: ['ouvrier', 'ouvrière', 'ouvriers'],
 };
 
 /** Pourquoi il ou elle travaille (affiché dans sa fiche). */
@@ -87,6 +92,7 @@ export const JOB_REASONS: Record<Job, string> = {
   [Job.Scholar]: 'lit, observe et note, nourri par le grenier',
   [Job.Knight]: 's’exerce à cheval, la lance sous le bras',
   [Job.Monk]: 'vit au monastère : bêche, prie et recopie des livres',
+  [Job.Worker]: 'travaille',
 };
 
 /** Ce que l'on bâtit en ce moment avec les bras libres. */
@@ -190,7 +196,7 @@ export function grainLoss(p: People, t: Tribe): number {
   // Un gardien surveille, des sceaux disent qui a pris quoi.
   const kept = (countJob(p, t, Job.Keeper) ? 0.0012 : 0.002) * (t.found.includes('seal') ? 0.7 : 1);
   const exposed = Math.max(0, 1 - safe / t.grain);
-  return (kept + 0.006 * exposed) * gnawed(t);
+  return (kept + 0.006 * exposed) * gnawed(t) * (1 - 0.7 * Math.min(1, t.modern.fx.garde));
 }
 
 /** Une récolte rentre : le chef en met une part de côté, et bien plus quand ce sont des captifs ou des serviteurs qui moissonnent. */
@@ -347,7 +353,7 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
   // Un rempart : tout de suite si l'on est attaqué, sinon quand il y a beaucoup à défendre.
   const danger = t.atWar.length > 0 || tick - t.attackedAt < 24 * 360 * 20;
   const wallTo = t.site === 'rempart' || !(t.told & TOLD_WALL) ? 1 : 0.7;
-  const wantsWall = t.population >= (danger ? 70 : 110) && each > 6 && t.wall < wallTo;
+  const wantsWall = !openTown(t) && t.population >= (danger ? 70 : 110) && each > 6 && t.wall < wallTo;
   if (wantsWall && (danger || t.hall >= 0.7)) return 'rempart';
   if (t.hall >= 0.7 && each > 8) {
     if (wantsDrains(t)) return 'égouts';
@@ -371,7 +377,7 @@ function nextSite(p: People, t: Tribe, tick: number): Site {
 /** De quoi le village a-t-il le plus besoin ? (0 = inutile) */
 function need(p: People, t: Tribe, job: Job, tick: number): number {
   const have = countJob(p, t, job);
-  const share = (each: number) => Math.max(0, 1 - have / Math.max(1, t.population / each));
+  const kept = keeps(t, job), share = (each: number) => Math.max(0, 1 - have / Math.max(1, (kept * t.population) / each));
   const faith = t.beliefs.reduce((m, b) => Math.max(m, b.strength), 0);
   if (guildFull(p, t, job)) return 0;
   switch (job) {
@@ -461,6 +467,7 @@ const FIRST: Record<Job, (n: string, t: Tribe, male: boolean) => string> = {
   [Job.Merchant]: (n, t) => `${n} ne cultive ni ne fabrique rien : acheter ici ce qui manque ailleurs suffit à vivre. La tribu ${t.name} découvre le métier de marchand.`,
   [Job.Weaver]: (n, t, m) => `Du matin au soir, ${n} croise des fils sur un cadre de bois : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est ${m ? 'son premier tisserand' : 'sa première tisserande'}.`,
   [Job.Knight]: (n, t, m) => `${n} reçoit ${mounted(t) ? 'un cheval, une épée et une terre pour les nourrir' : 'une épée, une armure de fer et une terre pour vivre'}, et jure de venir chaque fois qu’on l’appellera : la tribu ${t.name} a ${m ? 'son premier chevalier' : 'sa première chevalière'}.${mounted(t) ? '' : ' Il n’y a pas de chevaux ici : on se battra à pied.'}`,
+  [Job.Worker]: () => '',
   [Job.Monk]: (n, t, m) => `${n} se rase la tête, donne ce qu’${m ? 'il' : 'elle'} a, et entre au monastère de ${t.city || `la tribu ${t.name}`} pour ne plus en sortir.`,
   [Job.Scholar]: (n, t, m) => `${n} pose des questions auxquelles personne ne sait répondre. Au lieu de s'en agacer, ${t.city || `la tribu ${t.name}`} ${m ? 'le' : 'la'} nourrit pour qu'${m ? 'il' : 'elle'} cherche : c'est ${m ? 'son premier savant' : 'sa première savante'}.`,
 };
@@ -504,16 +511,24 @@ function dailyCity(p: People, t: Tribe, members: number[], rng: Rng, chronicle: 
   }
   if (t.population < CITY_SIZE || t.hall < 0.7 || t.granary < 0.5) return;
   if (members.filter((i) => p.job[i]).length < 8) return;
-  t.city = t.language.word(rng, 2, 3);
+  // Deux villes du même nom, et plus personne ne sait de laquelle on parle.
+  let name = t.language.word(rng, 2, 3);
+  for (let k = 0; k < 20 && p.tribes.some((o) => o.city === name); k++) name = t.language.word(rng, 2, 3);
+  t.city = name;
   chronicle.add(tick, `Plus de ${CITY_SIZE} personnes, des métiers, un grenier et ${t.hallKind === 'temple' ? 'un temple' : 'un palais'} : le village de la tribu ${t.name} est devenu une cité. On l'appelle ${t.city}.`, t.id);
 }
 
 function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, tick: number): void {
   // On quitte son métier trop vieux ou trop faible pour le faire.
-  for (const i of members) if (p.job[i] && (p.health[i] < 0.3 || p.age[i] > 70 || !(isFree(p, i) || isHired(p, i)))) p.job[i] = Job.None;
-  // (Les soldats payés vivent de leur solde, pas du grenier : ils ne prennent la place de personne.)
-  const workers = members.filter((i) => p.alive[i] && p.job[i] && !isHired(p, i));
+  for (const i of members) if (p.job[i] && p.job[i] !== Job.Worker && (p.health[i] < 0.3 || p.age[i] > 70 || !(isFree(p, i) || isHired(p, i)))) p.job[i] = Job.None;
+  // (Les soldats payés vivent de leur solde, pas du grenier : ils ne prennent la place de personne. Les ouvriers des temps modernes non plus : voir modern/industry.ts.)
+  const workers = members.filter((i) => p.alive[i] && p.job[i] && p.job[i] !== Job.Worker && !isHired(p, i));
   const slots = jobSlots(t);
+  // Les usines font la même chose, et l'on ferme boutique : un artisan de trop à la fois, le plus jeune, qui peut encore apprendre autre chose.
+  if (bygone(t) && Math.floor(tick / 240) % 2 === 0) {
+    const extra = OLD_CRAFTS.filter((j) => countJob(p, t, j) > 1.15 * keeps(t, j) * (t.population / (j === Job.Weaver ? 35 : j === Job.Priest ? 50 : j === Job.Scribe ? 40 : 30)) + 1);
+    if (extra.length) return closeShop(p, t, extra[Math.floor(tick / 480) % extra.length], members, chronicle, tick);
+  }
   // Le grain manque : le métier le moins utile retourne aux champs (un à la fois, avec un peu de marge).
   if (workers.length > slots + 1) {
     const least = workers.reduce((a, b) => (usefulness(t, p.job[b]) < usefulness(t, p.job[a]) ? b : a));
@@ -540,6 +555,18 @@ function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, 
   }
 }
 
+const OLD_CRAFTS = [Job.Potter, Job.Smith, Job.Weaver, Job.Scribe, Job.Priest];
+function closeShop(p: People, t: Tribe, job: Job, members: number[], chronicle: Chronicle, tick: number): void {
+  const who = members.filter((i) => p.alive[i] && p.job[i] === job).reduce((a, b) => (a < 0 || p.age[b] < p.age[a] ? b : a), -1);
+  if (who < 0) return;
+  p.job[who] = Job.None;
+  t.grudge = Math.min(1, t.grudge + 0.15 / Math.max(60, t.population));
+  const told = `boutique-${job}`, last = OLD_JOBS[job]?.last;
+  if (!last || !t.city || p.tribes.some((o) => o.modern.told.includes(told))) return;
+  t.modern.told.push(told);
+  chronicle.add(tick, last(p.names[who], p.sex[who] ? 'il' : 'elle', t.city), t.id);
+}
+
 /** Dans la disette, on garde en dernier le gardien du grain, puis les gardes si l'on est en guerre. */
 const usefulness = (t: Tribe, job: number) => (job === Job.Keeper ? 5 : job === Job.Knight ? 4 : job === Job.Guard || job === Job.Soldier ? (t.atWar.length ? 4 : 0.5) : job === Job.Scribe ? 4.5 : job === Job.Smith ? 3 : job === Job.Sailor ? 2.5 : job === Job.Potter ? 2 : 1);
 
@@ -562,10 +589,11 @@ function levyAndGrudge(p: People, t: Tribe, members: number[], rng: Rng, chronic
     if (!before && t.levy > 0) {
       const again = t.told & TOLD_LEVY;
       t.told |= TOLD_LEVY;
-      chronicle.add(tick, `${t.rule === 'chef' ? `${p.names[chief]}, à la tête de la tribu ${t.name}, garde désormais pour ${p.sex[chief] ? 'lui' : 'elle'} et les siens une part de chaque récolte` : `${title(p, t)} met désormais de côté une part de chaque récolte pour les dépenses de tous`}${again ? " : l'impôt revient" : " : c'est le premier impôt"}.`, t.id);
+      if (bygone(t)) chronicle.add(tick, `${title(p, t)} ${again ? 'rétablit' : 'crée'} l’impôt : une part de chaque salaire et de chaque récolte, sur un formulaire en trois exemplaires.`, t.id);
+      else chronicle.add(tick, `${t.rule === 'chef' ? `${p.names[chief]}, à la tête de la tribu ${t.name}, garde désormais pour ${p.sex[chief] ? 'lui' : 'elle'} et les siens une part de chaque récolte` : `${title(p, t)} met désormais de côté une part de chaque récolte pour les dépenses de tous`}${again ? " : l'impôt revient" : " : c'est le premier impôt"}.`, t.id);
     } else if (before && !t.levy) {
       t.reserved = 0;
-      chronicle.add(tick, `La tribu ${t.name} ne prélève plus rien sur les récoltes : le grain est de nouveau à tous.`, t.id);
+      chronicle.add(tick, bygone(t) ? `À ${t.city || t.name}, on supprime l’impôt. On défile, on embrasse des inconnus, et personne ne demande qui paiera les écoles.` : `La tribu ${t.name} ne prélève plus rien sur les récoltes : le grain est de nouveau à tous.`, t.id);
     }
   }
 
@@ -626,7 +654,7 @@ export function jobsLine(p: People, t: Tribe): string {
   return JOBS.map((job) => {
     const who = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.job[i] === job);
     if (!who.length) return '';
-    const [m, f, many] = JOB_NAMES[job];
+    const [m, f, many] = jobNames(job, t.age) ?? JOB_NAMES[job];
     return `${who.length} ${who.length > 1 ? many : p.sex[who[0]] ? m : f}`;
   })
     .filter(Boolean)
