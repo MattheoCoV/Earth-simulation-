@@ -556,6 +556,13 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
 - **Chemins** : la largeur dépend du passage. Les ruelles se rejoignent en une grande rue jusqu'à la porte sud ; les sentiers des champs s'élargissent en approchant du village ; les routes sont plus larges près des grands villages et contournent le rempart.
 - **Territoire** (`growLand`) : environ une case pour trois habitants, gagnée de proche en proche, vite en plaine fertile, mal en montagne, jamais sur la mer. Entre voisins, la frontière se fixe là où chacun est aussi présent. Avant, un village de 100 personnes qui ne bougeait plus finissait avec 3 cases.
 
+### De plus grands champs, et de petits villages (Mat, 26/12)
+
+- **Ce qui n'allait pas** : à 1 600 habitants, une ville cultivait de quoi couvrir 14,5 cases, et l'on n'en voyait que 3,5. Les usines, les monuments, les voisins et la mer prenaient toute la place autour d'elle, et le reste de ses champs n'était dessiné nulle part.
+- **Champs** (`render/fields.ts`) : une même récolte occupe 75 % de terre en plus. Ce que le bourg n'a pas la place de cultiver chez lui l'est autour de ses fermes et de ses villages (`FieldPlan.short`, `farmstead`). La frontière entre deux champs penche du côté du plus petit. Depuis l'âge du moteur, les parcelles sont réunies et plus larges. Le sable des plages ne se laboure qu'en dernier.
+- **Petits villages** (`society/farms.ts`) : à partir de 150 habitants, puis un de plus tous les 150 (12 au plus), une ferme bien placée devient un village, avec un nom, des ruelles, un lieu où l'on se réunit et ses propres champs. On y habite vraiment (`society/country.ts`). Au moins 3 personnes sur 10 vivent à la campagne, et 1 ou 2 sur 10 quand des machines font le travail. Une armée en brûle quatre maisons à la fois.
+- La fiche d'une tribu donne le nom et la population de chacun, et la carte écrit leur nom.
+
 ### Des villages que personne n'a dessinés (Mat, 22/12)
 
 - **Dans les murs** (`render/village.ts`) : chaque tribu a son propre plan, et chaque maison sa taille et son orientation. Cours de famille pour les maisons rondes, pâtés mitoyens posés de travers pour les terrasses, ruelles courbes pour les pilotis, tentes éparpillées dos au vent, longues maisons presque parallèles qui dévient peu à peu vers la gauche (mesuré au Néolithique, [Müller-Scheeßel et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC6953813/)). Le rempart n'est plus un ovale parfait.

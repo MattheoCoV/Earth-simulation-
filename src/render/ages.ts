@@ -3,6 +3,7 @@ import { hash } from '../core/hash';
 import type { TechId } from '../modern/ids';
 import type { Kind } from './buildings';
 import type { LaterTrade } from './later-shapes';
+import type { ModernHeart, ModernHome } from './modern-shapes';
 
 /**
  * Les fermes, les ateliers et les maisons isolées suivent leur âge.
@@ -10,7 +11,7 @@ import type { LaterTrade } from './later-shapes';
  * Personne ne les compte ni ne les commande : chacun refait sa maison quand le voisin a refait la sienne. Ici, on choisit seulement l'allure
  * d'un bâtiment que d'autres règles ont placé (voir fields.ts et hamlets.ts). Une fois changé, il ne redevient jamais ce qu'il était.
  */
-type Step = [era: number, tech: TechId, look: LaterTrade];
+type Step = [era: number, tech: TechId, look: LaterTrade | ModernHome | ModernHeart];
 const TODAY: Partial<Record<Kind, Step[]>> = {
   ferme: [[12, 'moissonneuse', 'fermebrique'], [13, 'tracteur', 'fermetole']],
   chasse: [[11, 'manufacture', 'cottage'], [14, 'automobile', 'pavillon']],
@@ -23,7 +24,15 @@ const TODAY: Partial<Record<Kind, Step[]>> = {
   fonderie: [[11, 'coke', 'fonderiebrique'], [14, 'beton', 'ateliertole']],
   moulin: [[12, 'usine', 'turbine']],
   marteaux: [[12, 'usine', 'turbine']],
+  // Les petits villages d'un royaume (voir farmPlan dans hamlets.ts).
+  village: [[11, 'manufacture', 'cottage'], [14, 'automobile', 'pavillon']],
+  cite: [[11, 'manufacture', 'facade']],
+  etage: [[11, 'manufacture', 'facade'], [12, 'filature', 'rangee'], [14, 'ciment', 'immeuble']],
+  palais: [[12, 'ecole', 'mairie']],
+  temple: [[12, 'ecole', 'mairie']],
 };
+
+const HOMES: ReadonlySet<Kind> = new Set(['village', 'cite', 'etage']);
 
 /** Combien ont déjà changé (0..1) : quelques-uns dès que l'on sait faire, presque tous une génération plus tard. */
 const moved = (t: TribeView, era: number, tech: TechId) => {
@@ -36,6 +45,8 @@ const moved = (t: TribeView, era: number, tech: TechId) => {
 export function lookNow(t: TribeView, kind: Kind, seed: number): Kind {
   const steps = t.modern.era ? TODAY[kind] : undefined;
   if (!steps) return kind;
+  // Une maison sur cinq reste comme la grand-mère l'a laissée.
+  if (HOMES.has(kind) && hash(seed, 72) > 0.8) return kind;
   const turn = hash(seed, 71);
   for (let k = steps.length - 1; k >= 0; k--) if (turn < moved(t, steps[k][0], steps[k][1])) return steps[k][2];
   return kind;
@@ -56,7 +67,8 @@ export const groundOf = (t: TribeView): [number, number, number] => {
 };
 const GROUNDS = [[126, 114, 88], [122, 114, 98], [118, 115, 102], [112, 116, 94], [100, 118, 84], [90, 120, 74]];
 /** Au village, on a gardé de l'herbe entre les maisons. */
-const GREEN = [112, 118, 72];
+const GREEN: [number, number, number] = [112, 118, 72];
+export const greenOf = (t: TribeView): [number, number, number] => (t.modern.era < 11 ? [124, 106, 76] : GREEN);
 
 /** La couleur d'une route entre deux villes : de la terre, du gravier, puis du goudron quand on y roule en voiture. */
 export function roadLook(a: TribeView, b: TribeView): 'terre' | 'gravier' | 'goudron' {

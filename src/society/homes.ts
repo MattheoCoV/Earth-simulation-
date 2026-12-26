@@ -15,6 +15,8 @@ type Lodged = Pick<Tribe, 'population'> & { rooms?: number };
 export const homesNeeded = (t: Lodged) => Math.ceil(Math.max(0, t.population - (t.rooms ?? 0)) / PER_HOME);
 /** Combien de ces maisons sont dans des fermes, loin du village (voir farms.ts). */
 export const farmHomes = (t: { farms: { homes: number }[] }) => t.farms.reduce((s, f) => s + f.homes, 0);
+/** À peu près jusqu'où va une ferme ou un petit village autour de son centre, en cases. */
+export const farmRadius = (f: { homes: number }) => (f.homes <= 4 ? 0.2 : 0.14 + 0.085 * Math.sqrt(f.homes));
 /** Combien de personnes n'ont pas de toit. */
 export const roofless = (t: Lodged & Pick<Tribe, 'homes'>) => Math.max(0, Math.round(t.population - Math.floor(t.homes + 1e-6) * PER_HOME - (t.rooms ?? 0)));
 

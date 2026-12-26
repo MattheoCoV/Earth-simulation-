@@ -1,6 +1,6 @@
 import { stageOf } from '../society/roamers';
 import { raising } from '../society/homes';
-import { type HamletHome, farmHouses, hamletHomes } from '../render/hamlets';
+import { type HamletHome, farmPlan, hamletHomes } from '../render/hamlets';
 import * as THREE from 'three';
 import type { Monument } from '../society/monuments';
 import type { ClimateView } from '../climate/climate';
@@ -12,7 +12,7 @@ import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
 import { HEARTHS, type Kind } from '../render/buildings';
 import { isModern } from '../render/modern-shapes';
-import { FLUES, asphalt, groundOf, lookNow, millSeed, spotSeed, tiledLand } from '../render/ages';
+import { FLUES, asphalt, greenOf, groundOf, lookNow, millSeed, spotSeed, tiledLand } from '../render/ages';
 import { homeKind } from '../render/town-shapes';
 import { isLater } from '../modern/later';
 import { tribePalette } from '../render/materials';
@@ -340,10 +340,12 @@ export class Camp3D {
         this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)},${Math.round(t.water.salt * 12)}`, () => drapePlots(heights, x, y, fields.plots, (f) => salted(plotColor(f, isSown(t, f), ripe * 0.74), t.water.salt)));
         if (o.zoom >= 40 && t.crop > 0.02) {
           const hgt = 0.006 + 0.014 * ripe;
+          // De loin, une plante sur deux ou trois suffit : la terre dessous a déjà leur couleur.
+          const step = o.zoom >= 90 ? 2 : o.zoom >= 60 ? 4 : 6, wide = Math.max(1.5, o.dist * 1.6);
           for (const f of fields.plots) {
-            if (!isSown(t, f)) continue;
+            if (!isSown(t, f) || Math.hypot(x + f.verts[0] - cx, y + f.verts[1] - cy) > wide) continue;
             const dx = f.tone * 24 - 12;
-            for (let k = 0; k < f.plants.length; k += 2)
+            for (let k = 0; k < f.plants.length; k += step)
               place(this.sprout, x + f.plants[k], y + f.plants[k + 1], hgt * 0.9, hgt, hgt * 0.9, hash(k, 50) * 3, 100 + 140 * ripe * ripe + dx, 160 + 42 * ripe + dx, 70 - 20 * ripe);
           }
         }
@@ -353,8 +355,14 @@ export class Camp3D {
       for (const h of t.hamlets) if (seen(h)) cluster(t, h, hamletHomes(t, h));
       t.farms.forEach((f, k) => {
         if (!seen(f)) return;
-        farmland(farmstead(t, k));
-        cluster(t, f, farmHouses(t, f));
+        farmland(farmstead(t, k, o.tribes, waters, o.monuments));
+        const plan = farmPlan(t, f, waters);
+        cluster(t, f, plan.homes);
+        if (!plan.lanes.length) return;
+        // Un petit village : la terre battue entre les maisons, et ses ruelles.
+        const x = wrap(f.x), pos = `${f.x.toFixed(2)},${f.y.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0},${plan.homes.length}`, paved = asphalt(t) ? 2 : Math.round(t.better.paved * 3) / 5, soil = greenOf(t);
+        this.decal(`v${t.id}.${k}`, `${pos},${soil[0]}`, () => drape(heights, x, f.y, plan.yard, plan.yard, true, soil, true));
+        this.decal(`w${t.id}.${k}`, `${pos},${paved}`, () => drapeLanes(heights, x, f.y, plan.lanes, streetColor(STREET, paved)));
       });
     }
     for (const t of o.tribes) {

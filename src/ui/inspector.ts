@@ -4,7 +4,7 @@ import { said } from '../modern/words';
 import type { TechId } from '../modern/ids';
 import { TECHS } from '../modern/techs';
 import { rungOf } from '../society/stature';
-import { farmHomes, roofless } from '../society/homes';
+import { PER_HOME, farmHomes, roofless } from '../society/homes';
 import type { FireView } from '../climate/fire';
 import { ACTION_LABELS, Action, type PeopleView, type TribeView } from '../agents/people';
 import type { ClimateView } from '../climate/climate';
@@ -243,7 +243,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
   apercu: /^(Son régime|Ses savants cherchent|Ses ateliers attendent|La crise|Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
-  village: /^(On la connaît pour|Ses quartiers|Ses grands bâtiments|Ses ouvriers|Son courant|Son air|Ses immeubles|Ses lignes|Ses terres|Logement|Ses fermes|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses vignes|Son poisson gardé|Le grand compte|Secrets rapportés|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
+  village: /^(On la connaît pour|Ses quartiers|Ses grands bâtiments|Ses ouvriers|Son courant|Son air|Ses immeubles|Ses lignes|Ses terres|Logement|Ses fermes|Ses villages|Son village|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses vignes|Son poisson gardé|Le grand compte|Secrets rapportés|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
   gens: /^(À sa tête|Guidée par|Son troubadour|Son ambassade|Son espion|On complote|Goûte avant|Sur les routes|Son livre de voyage|Son alchimiste|L’enfant roi|Comment on juge|Son bouffon|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
 const CASTLES: Record<string, string> = {
@@ -355,8 +355,10 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     rows.push(['Logement', `${n} maison${n > 1 ? 's' : ''} pour ${t.population} habitants${out >= 5 ? `, ${out} personnes n’ont pas encore de toit` : ''}`]);
   }
   if (t.farms.length) {
-    const n = farmHomes(t);
-    rows.push(['Ses fermes', `${t.farms.length} loin du village (${n} maison${n > 1 ? 's' : ''}), où des paysans cultivent d’autres terres`]);
+    const small = t.farms.filter((f) => f.name).sort((a, b) => b.homes - a.homes), farms = t.farms.filter((f) => !f.name), n = farmHomes({ farms });
+    const souls = (f: (typeof small)[number]) => f.people || f.homes * PER_HOME;
+    if (small.length) rows.push([small.length > 1 ? 'Ses villages' : 'Son village', `${listFr(small.map((f) => `${f.name} (${souls(f)} hab.)`))}, avec leurs propres champs`.replace('leurs', small.length > 1 ? 'leurs' : 'ses')]);
+    if (farms.length) rows.push(['Ses fermes', `${farms.length} loin du bourg (${n} maison${n > 1 ? 's' : ''}), où des paysans cultivent d’autres terres`]);
   }
   if (t.population && t.homes >= 1) {
     const c = t.culture, from = v.tribes[c.from];

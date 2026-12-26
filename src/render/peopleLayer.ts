@@ -1,5 +1,5 @@
 import { raising } from '../society/homes';
-import { HAMLET_RADIUS, farmHouses, hamletHomes } from './hamlets';
+import { HAMLET_RADIUS, farmPlan, hamletHomes } from './hamlets';
 import { Action, type PeopleView, type TribeView } from '../agents/people';
 import type { Biome } from '../world/biomes';
 import type { Waterways } from '../world/waterways';
@@ -13,7 +13,7 @@ import { PET_ZOOM, drawPet, pets } from './companions';
 import { tribePalette } from './materials';
 import { drawAqueduct, drawDitches, salted } from './canals';
 import { farmstead, fieldPlan, isSown, plotColor } from './fields';
-import { GRANARY, HALL, SQUARE, STATUES, WELL, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, type VillagePlan, streetColor } from './village';
+import { GRANARY, HALL, SQUARE, STATUES, WELL, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
@@ -95,7 +95,16 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     if (t.population <= 0) continue;
     t.farms.forEach((f, k) => {
       const x = screenX(cam, f.x, worldW), y = screenY(cam, f.y);
-      if (!offscreen(cam, x, y, 1.2 * z)) drawFields(ctx, s, farmstead(t, k), x, y);
+      if (offscreen(cam, x, y, 2.3 * z)) return;
+      drawFields(ctx, s, farmstead(t, k, v.tribes, s.waters, v.monuments), x, y);
+      const plan = farmPlan(t, f, s.waters);
+      if (!plan.lanes.length) return;
+      // Un petit village : la terre battue entre les maisons, et ses ruelles.
+      ctx.fillStyle = 'rgba(150,128,90,0.75)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, plan.yard * z, plan.yard * 0.88 * z, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (z >= CAMP_ZOOM) drawLanes(ctx, streetsOf(plan), x, y, z, 0.6 * t.better.paved + (asphalt(t) ? 1 : 0));
     });
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
     if (t.water.aqueduct && !offscreen(cam, sx, sy, 8 * z)) drawAqueduct(ctx, t, sx, sy, z);
@@ -175,7 +184,7 @@ function drawLanes(ctx: CanvasRenderingContext2D, lanes: [number, Path2D][], sx:
   ctx.restore();
 }
 
-function streetsOf(plan: VillagePlan): [number, Path2D][] {
+function streetsOf(plan: { lanes: Lane[] }): [number, Path2D][] {
   let d = drawn.get(plan);
   if (!d) drawn.set(plan, (d = { plots: [], lanes: lanePaths(plan.lanes) }));
   return d.lanes;
@@ -332,7 +341,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
         const x = screenX(cam, f.x, worldW), y = screenY(cam, f.y);
         if (offscreen(cam, x, y, 0.4 * z)) continue;
         const colors = tribePalette(t, s.biomeAt(f.x, f.y), tiledLand(t));
-        for (const o of farmHouses(t, f)) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, o.kind, spotSeed(f.x + o.x, f.y + o.y)), colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
+        for (const o of farmPlan(t, f, s.waters).homes) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, o.kind, spotSeed(f.x + o.x, f.y + o.y)), colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
       }
 
   for (const t of v.tribes) {

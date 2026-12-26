@@ -27,7 +27,7 @@ function village(seed = 5) {
     const x = t.campX + Math.cos(k * 0.6) * 3, y = t.campY + Math.sin(k * 0.6) * 3, tile = Math.floor(y) * W + ((Math.floor(x) + W) % W);
     if (isLand(sim.world, tile) && !spots.some((s) => s.tile === tile)) spots.push({ tile, x, y });
   }
-  t.farms = spots.map((s) => ({ ...s, homes: 2, hands: 0 }));
+  t.farms = spots.map((s) => ({ ...s, homes: 2, hands: 0, people: 0, name: '' }));
   p.refreshMembers();
   return { sim, p, t, W, rng };
 }

@@ -14,7 +14,7 @@ import type { World } from '../world/world';
 import { farmstead, fieldPlan, type FieldPlan } from '../render/fields';
 import { villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
-import { FARM_YARD, HAMLET_RADIUS } from '../render/hamlets';
+import { HAMLET_RADIUS, farmPlan } from '../render/hamlets';
 import { Bridges3D } from './bridges3d';
 import { Roads3D } from './roads3d';
 import { Canals3D } from './canals3d';
@@ -479,9 +479,9 @@ export class View3D {
       if (t.population <= 0) continue;
       for (const h of t.hamlets) clearings.push([h.x, h.y, HAMLET_RADIUS]);
       t.farms.forEach((h, k) => {
-        clearings.push([h.x, h.y, FARM_YARD]);
+        clearings.push([h.x, h.y, farmPlan(t, h, waters).yard]);
         if (dist < 34 && Math.hypot(h.x - cam.cx, h.y - cam.cy) < Math.max(4, dist * 5)) {
-          const site = farmstead(t, k);
+          const site = farmstead(t, k, tribes, waters, f.people?.monuments);
           farmed.push([site, fieldPlan(site, tribes, waters, f.people?.monuments, true)]);
         }
       });

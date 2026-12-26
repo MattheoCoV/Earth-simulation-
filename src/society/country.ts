@@ -5,7 +5,7 @@ import { isBound } from './bondage';
 import { isVillage } from './cohesion';
 import { remember } from './diplomacy';
 import { PER_HOME, addHomes } from './homes';
-import type { Farm } from './farms';
+import { FARM_HOMES, type Farm } from './farms';
 import type { Hamlet } from './needs';
 import { Job } from './trades';
 
@@ -30,6 +30,8 @@ export function freshCountry() {
   return {
     /** L'ennemi approche : personne ne reste dans les fermes. */
     refuge: false,
+    /** La chronique a raconté son premier petit village (voir farms.ts). */
+    villageTold: false,
   };
 }
 
@@ -147,6 +149,7 @@ export function settleCountry(p: People, t: Tribe, W: number, rng: Rng): void {
   let away = 0;
   for (const r of rolls.values()) {
     away += r.people;
+    if ('homes' in r.place) r.place.people = r.people;
     const full = 'need' in r.place ? HANDS_PER_HAMLET : (HANDS_PER_HOME * r.place.homes) / (1 + 2 * t.modern.fx.bras);
     r.place.hands += (Math.min(1, r.hands / full) - r.place.hands) * 0.5;
   }
@@ -196,10 +199,13 @@ function findFamily(p: People, t: Tribe, members: number[], rng: Rng): number[] 
 export function ravage(A: Tribe, B: Tribe, W: number, rng: Rng, chronicle: Chronicle, tick: number): number {
   if (!B.farms.length || !rng.chance(0.3)) return 0;
   const near = B.farms.reduce((x, y) => (dist(y.x, y.y, B.campX, B.campY, W) < dist(x.x, x.y, B.campX, B.campY, W) ? y : x));
-  B.farms = B.farms.filter((f) => f !== near);
-  addHomes(B, -near.homes);
+  // Une ferme isolée disparaît d'un coup ; d'un village, il reste des murs et des gens.
+  const burnt = Math.min(near.homes, FARM_HOMES);
+  near.homes -= burnt;
+  if (!near.homes) B.farms = B.farms.filter((f) => f !== near);
+  addHomes(B, -burnt);
   const told = (B.memory[A.id] ?? []).some((m) => m.key === 'ravage' && tick - m.tick < 120 * 24);
   remember(B, A, 'ravage', -0.35, 'ils ont brûlé nos fermes', tick, 1.2);
   if (!told) chronicle.add(tick, `Les guerriers de la tribu ${A.name} vident les greniers des fermes de la tribu ${B.name} et y mettent le feu. ${B.wall >= 0.3 ? 'Du haut du rempart, les paysans regardent monter la fumée.' : 'Du village, les paysans regardent monter la fumée.'}`, B.id);
-  return near.homes * LARDER;
+  return burnt * LARDER;
 }

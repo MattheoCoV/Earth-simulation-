@@ -1,4 +1,5 @@
 import { dist, type People, type Tribe } from '../agents/people';
+import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS } from '../mind/learning';
@@ -26,6 +27,10 @@ export interface Farm {
   homes: number;
   /** Y a-t-il assez de bras pour ses terres, 0..1 (voir country.ts). */
   hands: number;
+  /** Combien de gens y vivent vraiment (voir country.ts). */
+  people: number;
+  /** Le nom de ce petit village ('' : ce n'est encore qu'une ferme). */
+  name: string;
 }
 
 /** Une ferme commence par une maison, et finit en petit groupe de quatre. */
@@ -36,6 +41,19 @@ const NEAREST = 2.6, FARTHEST = 9;
 const APART = 1.9;
 /** Au plus cette part de la tribu vit loin du village. */
 const RURAL = 0.45;
+/**
+ * Un pays n'est pas qu'une ville : à partir de tant d'habitants, certaines fermes deviennent de petits villages, avec un nom,
+ * une place et leurs propres champs. Il y en a un de plus à chaque fois que la population grandit d'autant.
+ */
+const A_VILLAGE_PER = 150, MOST_VILLAGES = 12;
+/** Au moins cette part des gens vit alors à la campagne, même quand la terre du bourg suffit encore ; et ce qu'il en reste quand des machines font le travail. */
+const VILLAGERS = 0.3, MODERN_VILLAGERS = 0.16;
+/** On n'en commence pas un autre tant que le dernier n'a pas cette taille. */
+const SETTLED = 7;
+/** Entre deux villages, il y a la place de leurs champs. */
+const VILLAGES_APART = 2.8;
+/** Une maison de plus dans un village rapporte moins que la première : la bonne terre est de plus en plus loin. */
+const FARTHER = 0.6;
 /** En dessous, le village a assez à faire chez lui. */
 const FIRST_FARM = 45;
 /** Combien de monde nourrit une maison de paysans, au mieux (elle comprise). */
@@ -46,7 +64,7 @@ const ROUND = 10;
 /** Combien de monde nourrissent les fermes : une bonne terre, de bons outils, et pas trop de route jusqu'au grenier (une charrette la raccourcit). */
 export function farmMouths(t: Tribe, world: World): number {
   const tools = 0.45 + 0.55 * tillage(t), road = 0.04 * (1 - 0.6 * haul(t));
-  return t.farms.reduce((s, f) => s + (f.homes * HOME_MOUTHS * f.hands * tools * (world.plants[f.tile] / 255)) / (1 + road * dist(f.x, f.y, t.campX, t.campY, world.width)), 0);
+  return t.farms.reduce((s, f) => s + ((Math.min(f.homes, FARM_HOMES) + FARTHER * Math.max(0, f.homes - FARM_HOMES)) * HOME_MOUTHS * f.hands * tools * (world.plants[f.tile] / 255)) / (1 + road * dist(f.x, f.y, t.campX, t.campY, world.width)), 0);
 }
 
 export function dailyFarms(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
@@ -54,13 +72,34 @@ export function dailyFarms(p: People, world: World, rng: Rng, chronicle: Chronic
     if (t.population <= 0 || !isVillage(t)) t.farms = t.farms.length ? [] : t.farms;
     if (t.population <= 0 || (day + t.id * 7) % ROUND) continue;
     if (t.farms.length) keep(p, t, world, chronicle, tick);
-    if (isVillage(t) && !t.refuge) spread(p, t, world, rng, chronicle, tick);
+    if (isVillage(t) && !t.refuge) (spread(p, t, world, rng, chronicle, tick), foundVillage(p, t, world.width, rng, chronicle, tick));
     settleCountry(p, t, world.width, rng);
   }
 }
 
-/** Une moissonneuse fait le travail de dix familles : les enfants des paysans partent à la ville. */
-const exodus = (t: Tribe) => 1 - 0.8 * Math.min(1, t.modern.fx.bras / 0.6);
+/** Une moissonneuse fait le travail de dix familles : les enfants des paysans partent à la ville. Les villages, eux, restent. */
+const exodus = (t: Tribe) => 1 - 0.65 * Math.min(1, t.modern.fx.bras / 0.6);
+
+/** Combien de petits villages un pays de cette taille peut avoir autour de son bourg. */
+export const villagesWanted = (population: number) => Math.min(MOST_VILLAGES, Math.floor(population / A_VILLAGE_PER));
+/** Jusqu'où grandit cet endroit : une ferme reste une ferme ; un village grandit avec le pays, l'un plus que l'autre. */
+const roomFor = (t: Tribe, f: Farm) => (f.name ? Math.round(Math.min(26, 8 + t.population / 110) * (0.6 + 0.8 * hash(f.tile, 41))) : FARM_HOMES);
+
+/** La plus grosse des fermes bien placées devient un village. */
+function foundVillage(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chronicle, tick: number): void {
+  const villages = t.farms.filter((f) => f.name);
+  if (villages.length >= villagesWanted(t.population) || villages.some((f) => f.homes < Math.min(SETTLED, roomFor(t, f)))) return;
+  const apart = (f: Farm, o: { x: number; y: number }, r: number) => dist(f.x, f.y, o.x, o.y, W) >= r;
+  // Il lui faut de la place : ni un autre village, ni le camp d'un voisin, ni une usine, ni une mine juste à côté.
+  const fit = t.farms.filter((f) => !f.name && f.homes >= FARM_HOMES && villages.every((o) => apart(f, o, VILLAGES_APART)) && p.monuments.every((m) => apart(f, m, 0.95)) && p.tribes.every((o) => (o === t || o.population <= 0 || apart(f, { x: o.campX, y: o.campY }, o.reach + 1)) && o.hamlets.every((h) => apart(f, h, 0.95))));
+  if (!fit.length) return;
+  const f = fit[0], used = (name: string) => p.tribes.some((o) => o.city === name || o.farms.some((g) => g.name === name));
+  f.name = t.language.word(rng, 2, 3);
+  for (let k = 0; k < 20 && used(f.name); k++) f.name = t.language.word(rng, 2, 3);
+  if (t.villageTold) return;
+  t.villageTold = true;
+  chronicle.add(tick, `Quatre familles, un puits, bientôt une cinquième : une ferme de la tribu ${t.name} est devenue un petit village. On l'appelle ${f.name}. ${t.city ? `${t.city} n'est` : "Le bourg n'est"} plus seul dans son pays.`, t.id);
+}
 
 /** On quitte une ferme quand un voisin en a pris la terre, ou quand il n'y a plus assez de monde. */
 function keep(p: People, t: Tribe, world: World, chronicle: Chronicle, tick: number): void {
@@ -78,8 +117,9 @@ function keep(p: People, t: Tribe, world: World, chronicle: Chronicle, tick: num
   });
   // Moins de monde, ou des maisons tombées : on se regroupe au village, en quittant d'abord la dernière ferme.
   while (t.farms.length && farmHomes(t) > Math.max(1, (0.62 * exodus(t) * Math.min(t.population, t.homes * PER_HOME)) / PER_HOME)) {
-    const last = t.farms[t.farms.length - 1];
-    if (--last.homes <= 0) t.farms.pop();
+    // Les fermes isolées se vident avant les villages.
+    const last = t.farms.filter((f) => !f.name).at(-1) ?? t.farms[t.farms.length - 1];
+    if (--last.homes <= 0) t.farms.splice(t.farms.indexOf(last), 1);
   }
 }
 
@@ -88,12 +128,14 @@ function spread(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicl
   if (t.population < FIRST_FARM || t.fieldSkill < KNOWS) return;
   // Plus la terre du village est chargée, plus on est nombreux à partir.
   const crowd = t.population / Math.max(1, t.capacity);
-  const want = (RURAL * exodus(t) * Math.min(1, Math.max(0, (crowd - 0.55) / 0.35)) * t.population) / PER_HOME;
+  const share = Math.max(RURAL * exodus(t) * Math.min(1, Math.max(0, (crowd - 0.55) / 0.35)), villagesWanted(t.population) ? Math.max(MODERN_VILLAGERS, VILLAGERS * exodus(t)) : 0);
+  const want = (share * t.population) / PER_HOME;
   const homes = farmHomes(t);
   if (homes + 1 > want || t.homes - homes < 6) return;
-  const small = t.farms.filter((f) => f.homes < FARM_HOMES);
+  // On rejoint plus volontiers un village, avec ses voisins et son puits, qu'une ferme isolée.
+  const open = t.farms.filter((f) => f.homes < roomFor(t, f)), named = open.filter((f) => f.name), small = named.length ? named : open;
   const joined = small.length ? small[rng.int(small.length)] : null;
-  if (joined && rng.chance(0.55)) return void joined.homes++;
+  if (joined && rng.chance(named.length ? 0.75 : 0.55)) return void joined.homes++;
   const s = site(p, t, world, rng);
   if (!s) return void (joined && joined.homes++);
   t.farms.push(s);
@@ -129,7 +171,7 @@ function site(p: People, t: Tribe, world: World, rng: Rng): Farm | null {
     if (!clear({ x: t.campX, y: t.campY }, NEAREST) || !t.farms.every((f) => clear(f, APART))) continue;
     if (!rivals.every((o) => clear({ x: o.campX, y: o.campY }, 2.4) && o.farms.every((f) => clear(f, APART)))) continue;
     if (!p.tribes.every((o) => o.hamlets.every((h) => clear(h, 0.8)))) continue;
-    return { tile, x, y, homes: 1, hands: 0 };
+    return { tile, x, y, homes: 1, hands: 0, people: 0, name: '' };
   }
   return null;
 }
