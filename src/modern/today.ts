@@ -5,7 +5,7 @@ import { remember } from '../society/diplomacy';
 import { markets } from '../society/money';
 import type { World } from '../world/world';
 import { REACH } from './worldwide';
-import { buildingsOf, useOf } from './state';
+import { buildingsOf, eraSeen, useOf } from './state';
 import { have, take } from './yards';
 
 /**
@@ -64,7 +64,10 @@ function outbreak(p: People, rng: Rng, chronicle: Chronicle, tick: number): void
   const t = at[rng.int(at.length)];
   p.virus = { name: `la grippe ${/^[AEIOUYÉÈ]/i.test(t.city || t.name) ? 'd’' : 'de '}${t.city || t.name}`, born: tick, from: t.id, cure: -1, dead: 0, been: [t.id] };
   t.modern.ill = tick;
-  chronicle.add(tick, `Sur un marché de ${placeOf(t)}, un vendeur tousse. Dix jours plus tard, son médecin aussi. On regarde au microscope une petite boule à piquants que personne n’a jamais vue, et l’on dit qu’il n’y a pas de quoi s’inquiéter.`, t.id);
+  // Le marché peut être celui d'un village sans docteur : c'est alors une ville lointaine qui reçoit le flacon.
+  const labs = p.tribes.filter((o) => o !== t && o.population > 0 && flies(o)), lab = labs.length ? labs.reduce((x, y) => (y.modern.level > x.modern.level ? y : x)) : null;
+  const seen = eraSeen(t) >= 13 || !lab ? 'son médecin aussi. On regarde au microscope' : `la guérisseuse aussi. Un flacon part dans la paille, sur deux ânes puis dans un avion. À ${placeOf(lab)}, on regarde au microscope`;
+  chronicle.add(tick, `Sur un marché de ${placeOf(t)}, un vendeur tousse. Dix jours plus tard, ${seen} une petite boule à piquants que personne n’a jamais vue, et l’on dit qu’il n’y a pas de quoi s’inquiéter.`, t.id);
 }
 
 /** Des laboratoires du monde entier sur le même problème. */
