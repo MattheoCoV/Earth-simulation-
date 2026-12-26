@@ -4,11 +4,14 @@ import { packClimate } from '../climate/climate';
 import { packLand, packRange } from '../society/territory';
 import { packFire } from '../climate/fire';
 import { Simulation } from '../core/simulation';
+import { loadSim, saveSim } from '../core/save';
 import { renderTerrain } from '../render/terrain';
-import { DAYLIGHT_MAX_TPS, DEFAULT_TPS } from '../core/time';
+import { DAYLIGHT_MAX_TPS, DEFAULT_TPS, SPEEDS, TICKS_PER_DAY } from '../core/time';
+import { fightsToWatch } from '../society/war';
 import { BattleWatch } from './battle-watch';
 import { Clock } from './clock';
-import type { FromWorker, ToWorker } from './protocol';
+import type { FromWorker, Page, ToWorker } from './protocol';
+import { put, squeeze, take, unsqueeze } from './shelf';
 import { aiCouncil, COUNCIL_WAIT_MS } from '../society/council-ai';
 
 /** Le conseil délibère au plus ce temps (réel) ; ensuite le chef décide d'instinct. */
@@ -54,10 +57,11 @@ function sendClimate(s: Simulation) {
   const range = s.people.land ? packRange(s.people.land) : new Int16Array(s.world.width * s.world.height).fill(-1);
   const day = s.tick / 24;
   const anomalies = s.anomalies.list.map((a) => ({ kind: a.kind, x: a.x, y: a.y, radius: a.radius, s: s.anomalies.strengthAt(a, a.x, a.y, day) }));
-  post({ type: 'climate', seed: s.seed, tick: s.tick, climate, burnt, land, range, anomalies }, [...Object.values(climate).map((a) => a.buffer), burnt.buffer, land.buffer, range.buffer]);
+  const wood = s.world.wood.slice();
+  post({ type: 'climate', seed: s.seed, tick: s.tick, climate, burnt, wood, land, range, anomalies }, [...Object.values(climate).map((a) => a.buffer), burnt.buffer, wood.buffer, land.buffer, range.buffer]);
 }
 
-function sendWorld(s: Simulation) {
+function sendWorld(s: Simulation, page?: Page) {
   const terrain = renderTerrain(s.world, TERRAIN_SCALE);
   // Copie des données de la carte pour l'affichage (la simulation garde les siennes).
   const w = s.world;
@@ -73,9 +77,10 @@ function sendWorld(s: Simulation) {
     wood: w.wood.slice(),
     stone: w.stone.slice(),
     freshwater: w.freshwater.slice(),
+    forest: w.forest?.slice(),
   };
   const transfer = [terrain.data.buffer, ...Object.values(world).filter((v) => ArrayBuffer.isView(v)).map((v) => (v as Uint8Array).buffer)];
-  post({ type: 'world', seed: s.seed, world, terrain, terrainScale: TERRAIN_SCALE }, transfer);
+  post({ type: 'world', seed: s.seed, world, terrain, terrainScale: TERRAIN_SCALE, page }, transfer);
 }
 
 let lastEventId = -1;
@@ -117,7 +122,7 @@ function frame() {
 
   if (sim && !paused && !waiting) {
     const before = pace;
-    pace = watch.pace(speed, sim.people.battles, now);
+    pace = watch.pace(speed, fightsToWatch(sim.people, sim.tick), now);
     if (pace !== before) clock.reset();
     sim.people.closeUp = pace <= DAYLIGHT_MAX_TPS;
     const n = clock.ticksFor(elapsed, pace);
@@ -128,8 +133,8 @@ function frame() {
       sim.step();
       done++;
       // Une bataille va s'engager : le temps ralentit tout de suite, au milieu de la tranche.
-      if (watch.spot(sim.people.battles, sim.tick, now, speed)) {
-        pace = watch.pace(speed, sim.people.battles, now);
+      if (watch.spot(fightsToWatch(sim.people, sim.tick), sim.tick, now, speed)) {
+        pace = watch.pace(speed, fightsToWatch(sim.people, sim.tick), now);
         snapshotForced = true;
         break;
       }
@@ -160,20 +165,80 @@ function frame() {
   setTimeout(frame, Math.max(0, FRAME_MS - (performance.now() - now)));
 }
 
+/** Une planète commence, ou reprend. */
+function begin(s: Simulation, page?: Page) {
+  sim = s;
+  watch.reset();
+  aiCouncil.reset();
+  askedAt.clear();
+  lastEventId = page?.told ?? -1;
+  // Réglé ici et non par la page : le temps qu'elle réponde, la planète aurait déjà avancé.
+  if (page) {
+    paused = page.paused === true;
+    speed = pace = page.speed > 0 ? Math.min(page.speed, SPEEDS[SPEEDS.length - 1].tps) : DEFAULT_TPS;
+  }
+  sendWorld(s, page);
+  sendClimate(s);
+  clock.reset();
+  last = performance.now();
+}
+
+/** Le nom de ce fichier change à chaque version du site : il dit si la planète vient d'une autre version. */
+const BUILD = self.location.pathname;
+/** Jours vécus à l'essai par une planète venue d'une autre version, avant de la montrer. */
+const TRIAL_DAYS = 8;
+/** Change à chaque planète demandée : une reprise trop lente ne doit pas remplacer la suivante. */
+let asked = 0;
+
+async function save(msg: ToWorker & { type: 'save' }) {
+  if (!sim) return;
+  try {
+    // Tout est écrit d'un coup, entre deux heures de jeu ; compresser et ranger peuvent prendre leur temps.
+    const s = sim, tick = s.tick;
+    const world = await squeeze(saveSim(s, { ...msg.page, build: BUILD }));
+    const card = { ...msg.card, seed: s.seed, tick, size: world.length, build: BUILD };
+    await put(card, world);
+    post({ type: 'saved', card });
+  } catch (e) {
+    console.warn('Planète non gardée', e);
+    post({ type: 'notSaved', full: (e as Error)?.name === 'QuotaExceededError' });
+  }
+}
+
+async function resume(id: string, file?: Uint8Array<ArrayBuffer>) {
+  const turn = ++asked;
+  sim = null;
+  try {
+    const bytes = await unsqueeze(file ?? ((await take(id)) as Uint8Array<ArrayBuffer>));
+    if (turn !== asked) return;
+    const saved = loadSim(bytes, !!file);
+    const page = saved.page as (Page & { build?: string }) | null;
+    if (file || page?.build !== BUILD) {
+      const trial = loadSim(bytes).sim;
+      for (let k = 0; k < TRIAL_DAYS * TICKS_PER_DAY; k++) trial.step();
+    }
+    begin(saved.sim, page ?? undefined);
+    snapshotForced = true;
+    snapshot();
+  } catch (e) {
+    console.warn('Planète illisible', e);
+    if (turn === asked) post({ type: 'lost', id });
+  }
+}
+
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const msg = e.data;
   switch (msg.type) {
     case 'init':
-      sim = new Simulation(msg.seed);
-      watch.reset();
-      aiCouncil.reset();
-      askedAt.clear();
-      lastEventId = -1;
-      sendWorld(sim);
-      sendClimate(sim);
-      clock.reset();
-      last = performance.now();
+      asked++;
+      begin(new Simulation(msg.seed));
       break;
+    case 'save':
+      void save(msg);
+      return;
+    case 'resume':
+      void resume(msg.id, msg.file);
+      return;
     case 'setPaused':
       paused = msg.paused;
       clock.reset();

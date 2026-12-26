@@ -6,6 +6,7 @@ import { localTick } from './climate/sun';
 import { Camera } from './render/camera';
 import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
+import { blazing, forgetBlazes, noteBlazes } from './render/cityfire';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
 import { WeatherLayer } from './render/weather';
@@ -14,9 +15,14 @@ import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawSta
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
 import { renderInspector, renderLegend, renderPerson, renderTribe } from './ui/inspector';
+import { drawBridges } from './render/bridges';
+import { drawGroves } from './render/groves';
+import { fleets } from './render/seafight';
 import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
+import { drawOres } from './render/ores';
+import { drawTrade } from './render/trade';
 import { drawCaravans } from './render/market';
 import { MAP_MODES, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
 import { renderMapKey } from './ui/map-key';
@@ -25,11 +31,13 @@ import { drawTerritory, territoryOutlines, type Outline } from './render/territo
 import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
+import { PlanetsPanel } from './ui/planets';
+import { cards } from './worker/shelf';
 import type { ClimateView } from './climate/climate';
 import { type World, tileIndex } from './world/world';
 import { waterways } from './world/waterways';
 import type { Biome } from './world/biomes';
-import type { FromWorker, Snapshot, ToWorker } from './worker/protocol';
+import type { FromWorker, Page, Snapshot, ToWorker } from './worker/protocol';
 import type { Look, Quality, View3D } from './render3d/view3d';
 import { listModels, loadSettings, saveSettings } from './llm/ollama';
 import { deliberate, tellSaga } from './llm/council';
@@ -282,15 +290,40 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     void runCouncils();
     return;
   }
+  if (msg.type === 'saved') {
+    savedTick = msg.card.tick;
+    if (planets.current === msg.card.id) planets.warn('');
+    saveDone?.();
+    return;
+  }
+  if (msg.type === 'notSaved') {
+    planets.warn(msg.full ? "Il n'y a plus assez de place sur cet appareil pour garder cette planète. En effacer une, ou la garder dans un fichier." : "Ce navigateur n'a pas pu garder cette planète (navigation privée ?). Elle sera perdue en fermant la page.");
+    saveDone?.();
+    return;
+  }
+  if (msg.type === 'lost') {
+    // Illisible : on ne reste pas devant un écran vide.
+    newWorld();
+    if (planetsEl.hidden) void planets.toggle();
+    planets.say("Cette planète n'a pas pu reprendre : ses données sont abîmées, ou elles viennent d'une version trop différente du site. En voici une nouvelle.");
+    return;
+  }
   if (msg.type === 'world') {
     world = msg.world;
+    latest = null;
+    savedTick = -1;
+    settled = true;
+    store('planete', planets.current);
     outlines = [];
     rangeOutlines = [];
     currentSeed = msg.seed;
     climate = null;
     burnt = undefined;
+    forgetBlazes();
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
     detail.setWorld(world);
+    // Même numéro ne veut pas dire même planète : sur celle que l'on reprend, des forêts ont été coupées.
+    seed3d = -1;
     if (mode3d) sync3d();
     if (!camera) {
       camera = new Camera(world.width, world.height);
@@ -309,6 +342,11 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     chronicle.clear();
     battleBanner.clear();
     history.clear();
+    resumed = msg.page ?? null;
+    if (resumed) {
+      chronicle.restore(resumed.chronicle);
+      history.restore(resumed.history);
+    }
     dirty = true;
   } else if (msg.type === 'climate') {
     if (!world || msg.seed !== currentSeed) return;
@@ -317,6 +355,10 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     land = msg.land;
     range = msg.range;
     anomalies = msg.anomalies;
+    // Le bois encore debout ; la forêt d'avant les haches est gardée pour dessiner les souches.
+    if (!world.forest && msg.wood.some((w, i) => w < world!.wood[i])) world.forest = world.wood.slice();
+    world.wood.set(msg.wood);
+    if (detail.setWood() && seed3d === currentSeed) view3d?.setWood();
     mapView.setClimate(world, climate, burnt);
     lastLand = msg.land;
     lastRange = msg.range;
@@ -331,6 +373,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     // Les habitants glissent jusqu'à leur nouvelle place pendant le temps qui sépare deux états.
     const tps = msg.measuredTps > 0 ? Math.max(Math.min(msg.pace, msg.measuredTps), msg.pace * 0.25) : msg.pace;
     const now = performance.now();
+    noteBlazes(msg.people.tribes, now);
     motion.update(msg.seed, msg.tick, msg.people.id, msg.people.x, msg.people.y, world.width, now, ((msg.tick - prevTick) * 1000) / Math.max(0.01, tps));
     mapView.setFire(msg.fire, now);
     if (seed3d === currentSeed) view3d?.setFire(msg.fire, now);
@@ -349,7 +392,11 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (mapTribe >= 0 && !msg.people.tribes[mapTribe]?.population) mapTribe = -1;
     updateMapKey();
     // Nouvelle planète : on commence en regardant la première tribu.
-    if (first && msg.people.tribes.length) focusTribe(0, false);
+    // Une planète reprise : on revient où on regardait.
+    if (first && resumed?.camera && camera) {
+      Object.assign(camera, resumed.camera);
+      camera.setViewport(canvas.clientWidth, canvas.clientHeight);
+    } else if (first && msg.people.tribes.length) focusTribe(0, false);
     updateControls();
     battleBanner.update(msg.people, msg.battle, msg.watching, msg.pace <= DAYLIGHT_MAX_TPS);
     if (selectedPerson >= 0) {
@@ -431,7 +478,8 @@ canvas.addEventListener('pointermove', stopFollowing);
 host3d.addEventListener('pointermove', stopFollowing);
 
 function newWorld() {
-  loadingEl.hidden = false;
+  leave(newId());
+  loadingEl.textContent = 'Création du monde…';
   send({ type: 'init', seed: askedSeed || randomSeed() });
   send({ type: 'setAi', on: ai.on && !!ai.model });
   sagas.clear();
@@ -439,7 +487,76 @@ function newWorld() {
   councilQueue.length = 0;
   askedSeed = 0;
 }
-newWorld();
+
+// --- Les planètes gardées : rangées toutes seules, reprises où on les a laissées. ---
+const planetsEl = document.querySelector<HTMLElement>('#planets')!;
+const planets = new PlanetsPanel(planetsEl);
+/** Heure de jeu de la dernière sauvegarde, et ce que la page avait retenu de la planète reprise. */
+let savedTick = -1;
+/** Une planète est bien arrivée à l'écran (faux entre deux planètes). */
+let settled = false;
+let resumed: Page | null = null;
+let saveDone: (() => void) | null = null;
+const SAVE_EVERY_MS = 30_000;
+const newId = () => `${Date.now().toString(36)}-${randomSeed().toString(36)}`;
+
+/** Range la planète en cours, si elle a vécu depuis la dernière fois. */
+function savePlanet(): Promise<void> {
+  if (!latest || !settled || latest.tick === savedTick) return Promise.resolve();
+  const living = latest.people.tribes.filter((t) => t.population > 0).sort((a, b) => b.population - a.population);
+  const [all, major] = chronicle.pack();
+  const population = living.reduce((n, t) => n + t.population, 0);
+  const card = { id: planets.current, seen: Date.now(), population, tribes: living.length, first: living[0]?.name ?? '', age: living[0]?.age ?? '' };
+  const view = camera && { cx: camera.cx, cy: camera.cy, zoom: camera.zoom };
+  const told = all.length ? all[all.length - 1].id : -1;
+  send({ type: 'save', card, page: { chronicle: [all, major], history: history.pack(), camera: view, told, speed: skipSpeed ?? latest.speed, paused: latest.paused } });
+  // Une sauvegarde qui ne répond pas ne bloque rien.
+  return new Promise((ok) => {
+    const timer = setTimeout(ok, 5000);
+    saveDone = () => (clearTimeout(timer), ok());
+  });
+}
+
+/** Quitte la planète en cours (elle est rangée) pour celle-ci. */
+function leave(id: string) {
+  void savePlanet();
+  settled = false;
+  planets.current = id;
+  loadingEl.hidden = false;
+}
+
+function resume(id: string, file?: Uint8Array<ArrayBuffer>) {
+  leave(id);
+  loadingEl.textContent = 'Retour sur la planète…';
+  send({ type: 'resume', id, file });
+  send({ type: 'setAi', on: ai.on && !!ai.model });
+  sagas.clear();
+  aiJournal = [];
+  councilQueue.length = 0;
+}
+
+planets.onNew = newWorld;
+planets.onResume = (id) => resume(id);
+planets.onFile = (bytes) => resume(newId(), bytes);
+planets.onSave = savePlanet;
+setInterval(() => {
+  if (!document.hidden) void savePlanet();
+}, SAVE_EVERY_MS);
+// Sur téléphone, une page cachée peut être fermée sans prévenir : c'est le dernier moment sûr pour ranger.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) void savePlanet();
+});
+window.addEventListener('pagehide', () => void savePlanet());
+
+/** À l'ouverture : la planète d'un lien, sinon celle qu'on regardait, sinon une nouvelle. */
+async function start() {
+  const kept = askedSeed ? [] : await cards().catch(() => []);
+  const last = kept.find((c) => c.id === stored('planete')) ?? kept[0];
+  if (last) resume(last.id);
+  else newWorld();
+  // Le navigateur ne doit pas faire de la place en jetant des planètes. (Firefox poserait la question : on ne l'embête pas.)
+  if (!/firefox/i.test(navigator.userAgent)) void navigator.storage?.persist?.().catch(() => false);
+}
 
 function onTap(sx: number, sy: number) {
   if (!camera || !world) return;
@@ -589,7 +706,7 @@ function showLand(id: number) {
 }
 
 /** Ce que la tribu possède, en petites icônes au trait (avec leur nom pour qui survole). */
-function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; hardship: string[] }): string {
+function tribeHas(t: { population: number; campFire: number; store: number; field: number; herd: number; atWar: number[]; sick: number; blaze: number; hardship: string[] }): string {
   if (!t.population) return '';
   const has: [string, string][] = [];
   if (t.campFire > 0) has.push(['flame', 'Feu au camp']);
@@ -599,6 +716,7 @@ function tribeHas(t: { population: number; campFire: number; store: number; fiel
   // Ce qu'elle traverse : guerre, fièvre, sécheresse, grand froid (en couleur d'alerte).
   const trials: [string, string][] = [];
   if (t.atWar.length) trials.push(['swords', 'En guerre']);
+  if (t.blaze > 0.2) trials.push(['flame', 'Incendie dans la ville']);
   if (t.sick) trials.push(['biohazard', 'Épidémie']);
   if (t.hardship.includes('secheresse')) trials.push(['thermometer-sun', 'Sécheresse']);
   if (t.hardship.includes('froid')) trials.push(['thermometer-snowflake', 'Hiver terrible']);
@@ -613,7 +731,7 @@ let tribesKey = '';
 const chipHtml = new WeakMap<Element, string>();
 function renderTribes() {
   if (!latest || pressing) return;
-  const key = latest.people.tribes.map((t) => `${t.name}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.hardship.join()}`).join('|');
+  const key = latest.people.tribes.map((t) => `${t.name}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.blaze > 0.2}${t.hardship.join()}`).join('|');
   if (key === tribesKey) return;
   tribesKey = key;
   // Bouton par bouton, sans les remplacer : un bouton qui reste en place garde son clic.
@@ -649,7 +767,7 @@ tribesEl.addEventListener('wheel', (e) => {
   if (tribesEl.scrollWidth > tribesEl.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) tribesEl.scrollLeft += e.deltaY;
 }, { passive: true });
 
-// --- Les cartes à thème : paysage, territoires, diplomatie, âges. ---
+// --- Les cartes à thème : paysage, territoires, diplomatie, âges, ressources. ---
 const mapModesEl = document.querySelector<HTMLElement>('#map-modes')!;
 const mapKeyEl = document.querySelector<HTMLElement>('#map-key')!;
 mapModesEl.innerHTML = MAP_MODES.map((m) => `<button data-map="${m.id}" title="Carte : ${m.label}" aria-label="${m.label}">${icon(m.icon, 18)}<span class="t">${m.label}</span></button>`).join('');
@@ -1006,9 +1124,15 @@ history.onPick = (id) => {
     }).observe(a, { attributes: true, attributeFilter: ['hidden'] });
   watch(historyEl, chronicleEl);
   watch(chronicleEl, historyEl);
+  // Les planètes aussi, par-dessus la fiche.
+  for (const el of [historyEl, chronicleEl]) watch(planetsEl, el);
+  for (const el of [historyEl, chronicleEl, inspectorEl]) watch(el, planetsEl);
+  new MutationObserver(() => {
+    if (!planetsEl.hidden && !inspectorEl.hidden) inspectorEl.querySelector<HTMLButtonElement>('.close')?.click();
+  }).observe(planetsEl, { attributes: true, attributeFilter: ['hidden'] });
 }
 document.querySelector('#chronicle-btn')!.innerHTML = `${icon('book-open', 20)}<span class="label">Chronique</span>`;
-newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Nouvelle planète</span>`;
+newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Planètes</span>`;
 // Sur téléphone, la fiche et la chronique occupent la même place : en ouvrir une ferme l'autre.
 {
   const narrow = window.matchMedia('(max-width: 720px)');
@@ -1034,7 +1158,7 @@ newWorldBtn.innerHTML = `${icon('globe', 20)}<span class="label">Nouvelle planè
 playBtn.addEventListener('click', () => {
   if (latest) send({ type: 'setPaused', paused: !latest.paused });
 });
-newWorldBtn.addEventListener('click', newWorld);
+newWorldBtn.addEventListener('click', () => void planets.toggle());
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
@@ -1129,6 +1253,14 @@ function draw(now: number) {
       const v3 = view3d;
       drawTies(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapMode, mapTribe);
     }
+    if (mapMode === 'produits' && world) {
+      const v3 = view3d;
+      drawTrade(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapTribe);
+    }
+    if (mapMode === 'ressources' && world) {
+      const v3 = view3d;
+      drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world);
+    }
     view3d.drawLabels(ctx, f, tag, mark, themed);
     if (world && (!themed || mapMode === 'diplomatie')) {
       const v3 = view3d;
@@ -1158,15 +1290,17 @@ function draw(now: number) {
     drawTerritory(ctx, camera, rangeOutlines, colors, world.width, strong, true, boost);
     drawTerritory(ctx, camera, outlines, colors, world.width, strong, false, boost);
   }
-  if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies')) drawRoads(ctx, camera, latest.people.tribes, world.width);
-  if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime);
-  if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : war.ships(tribes, herdTime));
+  if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'produits' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width, waterways(world));
+  if (latest && !themed && world) drawGroves(ctx, camera, latest.people.tribes, world.width);
+  if (latest && world && !themed) drawBridges(ctx, camera, latest.people.bridges, world.width);
+  if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime, waterways(world));
+  if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : [...war.ships(tribes, herdTime), ...fleets(latest.people.seaFights, tribes, motion.tick, herdTime)]);
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
   const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
-    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes) };
+    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters: waterways(world), selectedId: selectedPerson, time: visualTime, things: war.camps(tribes), now, tick: motion.tick };
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
       drawCampGrounds(ctx, scene);
@@ -1190,6 +1324,8 @@ function draw(now: number) {
     if (!themed || mapMode === 'diplomatie') drawTies(ctx, flat(camera), camera, tribes, world.width, mapMode, mark);
   }
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
+  if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);
+  if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
 }
@@ -1245,10 +1381,11 @@ function frame(now: number) {
     if (date !== lastDate) dateEl.textContent = lastDate = date;
   }
   // On ne redessine que si quelque chose bouge (économise la batterie).
-  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || weather.active || (mode3d && view3d?.animating))) {
+  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
   }
 }
 requestAnimationFrame(render);
 void setMode(mode3d);
+void start();

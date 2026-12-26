@@ -33,6 +33,7 @@ const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /le siège .* commence/, icon: 'tent', label: 'Siège' },
   { re: /deviennent alliées/, icon: 'handshake', label: 'Alliance' },
   { re: /incendie atteint le camp/, icon: 'flame', label: 'Incendie' },
+  { re: /^Le feu s'éteint enfin/, icon: 'flame', label: 'Ville incendiée' },
   { re: /est devenu une cité/, icon: 'milestone', label: 'Une cité naît' },
   { re: /invente l'écriture/, icon: 'milestone', label: 'Écriture' },
   { re: /entre dans (un nouvel âge|le (Paléolithique|Mésolithique|Néolithique|Chalcolithique)|l'âge du bronze|l'Antiquité)/, icon: 'milestone', label: 'Nouvel âge' },
@@ -129,6 +130,21 @@ export class HistoryView {
     this.lastSample = -1;
     this.caption = '';
     this.picked.clear();
+    if (!this.panel.hidden) this.render();
+  }
+
+  /** Les courbes et les repères, pour les retrouver plus tard. */
+  pack(): unknown {
+    return { samples: this.samples, marks: this.marks.map((m) => ({ ...m, kind: MARKS[m.kind].label })) };
+  }
+
+  restore(saved: unknown): void {
+    this.clear();
+    const s = saved as { samples: Sample[]; marks: { tick: number; kind: string; text: string; tribe: number }[] };
+    this.samples = s.samples;
+    // La liste des repères peut avoir changé depuis : on les retrouve par leur nom.
+    this.marks = s.marks.map((m) => ({ ...m, kind: MARKS.findIndex((k) => k.label === m.kind) })).filter((m) => m.kind >= 0);
+    this.lastSample = this.samples.length ? Math.floor(this.samples[this.samples.length - 1].tick / (SAMPLE_DAYS * TICKS_PER_DAY)) : -1;
     if (!this.panel.hidden) this.render();
   }
 

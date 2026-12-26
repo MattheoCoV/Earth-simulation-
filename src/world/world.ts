@@ -26,6 +26,8 @@ export interface World {
   wood: Uint8Array;
   stone: Uint8Array;
   freshwater: Uint8Array;
+  /** Le bois d'avant les haches (voir society/forest.ts). Absent tant que personne n'a rien coupé. */
+  forest?: Uint8Array;
 }
 
 export function createWorld(width: number, height: number): World {

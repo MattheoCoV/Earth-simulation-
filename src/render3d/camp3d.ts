@@ -11,6 +11,9 @@ import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
 import { HEARTHS, type Kind, dwelling } from '../render/buildings';
 import { tribePalette } from '../render/materials';
+import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
+import { CAT, DOG, type Pet } from '../render/companions';
+import { salted } from '../render/canals';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
 import { GRANARY, HALL, WELL, villagePlan, wallFacing } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
@@ -43,6 +46,18 @@ const SPECIES: Partial<Record<Biome, Species>> = {
   [Biome.Rainforest]: { body: [96, 70, 50], size: 0.9 },
   [Biome.Beach]: { body: [150, 120, 90], size: 0.8 },
 };
+
+/** Un chien ou un chat, debout ou couché, tourné vers +x, longueur 1. */
+function petShape(cat: boolean, lying: boolean): THREE.BufferGeometry {
+  const up = lying ? 0.12 : 0.42, parts: THREE.BufferGeometry[] = [new THREE.IcosahedronGeometry(0.5, 1).scale(0.9, lying ? 0.3 : 0.36, 0.34).translate(0, up + 0.06, 0)];
+  if (!lying) for (const [lx, lz] of [[-0.3, -0.09], [-0.3, 0.09], [0.3, -0.09], [0.3, 0.09]]) parts.push(new THREE.CylinderGeometry(0.05, 0.04, 0.4, 4).translate(lx, 0.2, lz));
+  const hy = up + (lying ? 0.12 : 0.34), hx = 0.52;
+  parts.push(new THREE.IcosahedronGeometry(0.17, 1).translate(hx, hy, 0));
+  if (!cat) parts.push(new THREE.BoxGeometry(0.2, 0.11, 0.13).translate(hx + 0.2, hy - 0.04, 0));
+  for (const z of [-0.1, 0.1]) parts.push(cat ? new THREE.ConeGeometry(0.06, 0.16, 4).translate(hx, hy + 0.2, z) : new THREE.BoxGeometry(0.08, 0.16, 0.04).translate(hx - 0.05, hy + 0.02, z * 1.6));
+  parts.push(new THREE.CylinderGeometry(0.035, 0.03, cat ? 0.55 : 0.36, 4).translate(0, 0.2, 0).rotateZ(cat ? 1.1 : 0.7).translate(-0.42, up + 0.06, 0));
+  return merge(parts);
+}
 
 /** Une bête de longueur 1, tête levée ou en train de brouter. */
 function beastShape(grazing: boolean): THREE.BufferGeometry {
@@ -78,6 +93,8 @@ export class Camp3D {
   private readonly sprout: Batch;
   private readonly beastUp: Batch;
   private readonly beastDown: Batch;
+  /** Chien debout, chien couché, chat debout, chat couché. */
+  private readonly pets: Batch[];
   private readonly flame: Batch;
   private readonly smoke: Batch;
   private readonly batches: Batch[];
@@ -136,10 +153,11 @@ export class Camp3D {
     this.sprout = new Batch(tint(new THREE.ConeGeometry(0.28, 1, 4).translate(0, 0.5, 0), 255, 255, 255), solid, 16000);
     this.beastUp = new Batch(tint(beastShape(false), 255, 255, 255), solid, 1500, shadows);
     this.beastDown = new Batch(tint(beastShape(true), 255, 255, 255), solid, 1500, shadows);
+    this.pets = [false, true].flatMap((cat) => [false, true].map((lying) => new Batch(tint(petShape(cat, lying), 255, 255, 255), solid, 300, shadows)));
     this.flame = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0), tongueMat, 3000);
     fireMat.dispose();
     this.smoke = new Batch(new THREE.PlaneGeometry(1, 1), smokeMat, 800);
-    this.batches = [this.pit, this.rack, this.pile, this.basket, this.well, this.stele, this.frameWork, this.sprout, this.beastUp, this.beastDown, this.flame, this.smoke];
+    this.batches = [this.pit, this.rack, this.pile, this.basket, this.well, this.stele, this.frameWork, this.sprout, this.beastUp, this.beastDown, ...this.pets, this.flame, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
     this.buildings = new Buildings3D(shadows);
     this.group.add(this.buildings.group);
@@ -163,7 +181,7 @@ export class Camp3D {
   readonly groundGlow: number[] = [];
 
   get glowing(): boolean {
-    return this.burning.size > 0;
+    return this.burning.size > 0 || blazing();
   }
 
   private decal(id: string, key: string, make: () => THREE.BufferGeometry): void {
@@ -217,6 +235,7 @@ export class Camp3D {
     herdTime: number;
     now: number;
     night: number;
+    pets: Pet[];
     torches: THREE.Vector3[];
     /** Orientation de la caméra : flammes et fumée lui font face. */
     facing: THREE.Quaternion;
@@ -227,6 +246,7 @@ export class Camp3D {
     this.frame++;
     for (const b of this.batches) b.begin();
     this.buildings.begin();
+    this.groundGlow.length = 0;
     const M = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const place = (b: Batch, x: number, y: number, sx: number, sy: number, sz: number, rot: number, r = 255, g = 255, bl = 255, lift = 0) => {
       p.set(x, Math.max(0.003, heights.at(x, y)) + lift, y);
@@ -301,7 +321,7 @@ export class Camp3D {
       if (fields.lanes.length) this.decal(`s${t.id}`, `${pos},${fields.key}`, () => drapeLanes(heights, x, y, fields.lanes, STREET));
       if (fields.plots.length) {
         const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length;
-        this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)}`, () => drapePlots(heights, x, y, fields.plots, (f) => plotColor(f, isSown(t, f), ripe * 0.74)));
+        this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)},${Math.round(t.water.salt * 12)}`, () => drapePlots(heights, x, y, fields.plots, (f) => salted(plotColor(f, isSown(t, f), ripe * 0.74), t.water.salt)));
         if (o.zoom >= 40 && t.crop > 0.02) {
           const hgt = 0.006 + 0.014 * ripe;
           for (const f of fields.plots) {
@@ -340,8 +360,8 @@ export class Camp3D {
       const R = 0.024;
       place(this.pit, x, y, R, R, R, t.id);
       const { tradition, motif } = t.culture;
-      const colors = tribePalette(t, world.biome[tileIndex(world, t.campX, t.campY)] as Biome);
-      const build = (kind: Kind, bx: number, by: number, size: number, rot: number, tall = 1, light = 1) => {
+      const land = world.biome[tileIndex(world, t.campX, t.campY)] as Biome, colors = tribePalette(t, land), tiles = t.tiles > 0 ? tribePalette(t, land, true) : colors;
+      const build = (kind: Kind, bx: number, by: number, size: number, rot: number, tall = 1, light = 1, look = colors) => {
         // Une maison posée sur une pente s'enfonce un peu, pour qu'aucun coin ne flotte.
         const half = size * 0.4;
         const low = Math.min(heights.at(bx, by), heights.at(bx - half, by - half), heights.at(bx + half, by - half), heights.at(bx - half, by + half), heights.at(bx + half, by + half));
@@ -349,15 +369,31 @@ export class Camp3D {
         q.setFromAxisAngle(up, rot);
         s.set(size, size * tall, size);
         M.compose(p, q, s);
-        this.buildings.add(tradition, kind, M, colors, motif, light);
+        this.buildings.add(tradition, kind, M, look, motif, light);
       };
       const home = dwelling(t), size = HOME_SIZE[home];
       if (plan.next && raising(t)) place(this.frameWork, x + plan.next.x, y + plan.next.y, size, size, size, plan.next.rot);
+      // Une maison en flammes noircit.
+      const blaze = blazing() ? blazeOf(t, o.now) : 0, alight = blaze > 0 ? burningHomes(t, plan, blaze) : [];
       plan.homes.forEach((h, n) => {
         // Pas deux maisons tout à fait pareilles : un peu plus haute ou plus claire.
         const v = hash(t.id * 13 + n, 1), v2 = hash(t.id * 13 + n, 2);
-        build(home, x + h.x, y + h.y, size * h.size, h.rot, 0.94 + 0.16 * v2, 0.88 + 0.22 * v);
+        build(home, x + h.x, y + h.y, size * h.size, h.rot, 0.94 + 0.16 * v2, (0.88 + 0.22 * v) * (alight.includes(h) ? 0.4 : 1), hasTiles(t, n) ? tiles : colors);
       });
+      // La ville brûle : des flammes sur les toits, un panache que le vent couche, le sol qui rougeoie.
+      if (blaze > 0) {
+        this.groundGlow.push(tileIndex(world, t.campX, t.campY), 0.35 + 0.5 * blaze, 0);
+        alight.forEach((h, n) => {
+          const hx = x + h.x, hy = y + h.y, top = heights.at(hx, hy);
+          if (o.zoom >= 30) for (let k = 0; k < 4; k++) flameAt(hx + (hash(n * 5 + k, 31) - 0.5) * 0.07, hy + 0.02 + (hash(n * 5 + k, 32) - 0.5) * 0.05, (0.1 + 0.09 * hash(n * 5 + k, 33)) * (0.7 + 0.5 * blaze), n * 3.7 + k * 1.3 + t.id, 0.055 * h.size, 4);
+          if (n % 2 === 0)
+            for (let j = 0; j < 6; j++) {
+              const ph = (o.now / 5200 + j / 6 + hash(n, 41)) % 1;
+              puff(hx + ph * ph * 0.7, top + 0.08 + ph * 0.8, hy + Math.cos(j * 1.7 + n) * 0.03, 0.08 + 0.34 * ph, 0.5 * Math.min(1, ph * 6) * (1 - ph) * (0.4 + 0.6 * blaze), 0.4 - 0.12 * ph);
+            }
+          if (n < 3) fires.push({ x: hx, y: hy, h: top + 0.1, power: 1.3 * blaze + 0.3, d });
+        });
+      }
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
       fieldPlan(t, o.tribes, waters, o.monuments).outskirts.forEach((h, n) => {
         const v = hash(t.id * 13 + n, 4), big = (h.kind === 'moulin' ? MILL_SIZE : size) * h.size, fire = HEARTHS[h.kind];
@@ -388,7 +424,7 @@ export class Camp3D {
       if (t.polity.laws.length) place(this.stele, x + STELE[0], y + STELE[1], STELE_HEIGHT, STELE_HEIGHT, STELE_HEIGHT, -0.35);
       if (t.hall > 0.02) {
         const temple = t.hallKind === 'temple';
-        if (t.hall >= 0.7) build(temple ? 'temple' : 'palais', x + HALL[0], y + HALL[1], temple ? 0.16 : 0.17, -0.7);
+        if (t.hall >= 0.7) build(temple ? 'temple' : 'palais', x + HALL[0], y + HALL[1], temple ? 0.16 : 0.17, -0.7, 1, 1, t.tiles > 0.2 ? tiles : colors);
         else place(this.frameWork, x + HALL[0], y + HALL[1], 0.16, 0.16, 0.16, -0.7);
       }
       // Les bêtes gardées paissent au sud-ouest du camp.
@@ -415,6 +451,12 @@ export class Camp3D {
     }
     for (const [, d] of this.decals) if (d.used !== this.frame) d.mesh.visible = false;
     for (const [, g] of this.glows) if (g.used !== this.frame) g.mesh.visible = false;
+
+    // --- Chiens et chats ---
+    for (const a of o.pets) {
+      const L = a.cat ? CAT : DOG, beat = a.pose === 'marche' ? 0.0012 * Math.abs(Math.sin(time * 0.012 + a.phase)) : 0;
+      place(this.pets[(a.cat ? 2 : 0) + (a.pose === 'couché' ? 1 : 0)], wrap(a.x), a.y, L, L, L, -a.look, ...a.coat, beat);
+    }
 
     // --- Le gibier : de petits troupeaux qui tournent lentement dans leur case ---
     if (o.climate && o.zoom >= 60) {
@@ -443,7 +485,6 @@ export class Camp3D {
 
     // --- Les incendies : lueur sur chaque case qui brûle (posée sur le relief par le terrain), flammes et fumée de près, braises ---
     const FADE = 1500;
-    this.groundGlow.length = 0;
     for (const [i, g] of this.burning) {
       const age = o.now - g.t;
       if (age > FADE) {

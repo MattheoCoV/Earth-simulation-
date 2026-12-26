@@ -6,11 +6,16 @@ import type { FireView } from '../climate/fire';
 import type { RgbaImage } from '../render/terrain';
 import type { World } from '../world/world';
 import type { CouncilAnswer, CouncilRequest } from '../society/council-ai';
+import type { Card } from './shelf';
 
 /** Messages échangés entre la page (affichage) et le Web Worker (simulation). */
 
 export type ToWorker =
   | { type: 'init'; seed: number }
+  /** Ranger la planète sur l'étagère (voir worker/shelf.ts), avec ce que la page en a retenu. */
+  | { type: 'save'; card: Omit<Card, 'tick' | 'seed' | 'size' | 'build'>; page: Page }
+  /** Reprendre une planète de l'étagère, ou celle d'un fichier. */
+  | { type: 'resume'; id: string; file?: Uint8Array<ArrayBuffer> }
   | { type: 'setPaused'; paused: boolean }
   /** Vitesse en ticks (heures de jeu) par seconde réelle. */
   | { type: 'setSpeed'; speed: number }
@@ -24,6 +29,20 @@ export type ToWorker =
   | { type: 'setAi'; on: boolean }
   | { type: 'councilAnswer'; answer: CouncilAnswer }
   | { type: 'councilDrop'; id: number };
+
+/** Ce que la page a retenu d'une planète, et que la simulation ne sait pas. */
+export interface Page {
+  chronicle: ChronicleEvent[][];
+  history: unknown;
+  camera: { cx: number; cy: number; zoom: number } | null;
+  /** Dernier événement déjà raconté. */
+  told: number;
+  speed: number;
+  paused: boolean;
+}
+
+/** La planète est rangée ; ou elle n'a pas pu l'être, ou être reprise. */
+export type ShelfMessage = { type: 'saved'; card: Card } | { type: 'notSaved'; full: boolean } | { type: 'lost'; id: string };
 
 /** Une grande question à poser à l'IA locale (la simulation attend la réponse). */
 export interface CouncilMessage {
@@ -61,6 +80,8 @@ export interface WorldMessage {
   world: World;
   terrain: RgbaImage;
   terrainScale: number;
+  /** Une planète reprise : ce que la page en avait retenu. */
+  page?: Page;
 }
 
 /** État du climat (saisons, neige, végétation, gibier), envoyé quand il a changé. */
@@ -71,6 +92,8 @@ export interface ClimateMessage {
   climate: ClimateView;
   /** Brûlis (0..255 par case). */
   burnt: Uint8Array;
+  /** Le bois encore debout. */
+  wood: Uint8Array;
   /** Tribu qui tient chaque case (-1 : personne). */
   land: Int16Array;
   /** Pays parcouru par chaque tribu, même rarement (-1 : personne). */
@@ -79,4 +102,4 @@ export interface ClimateMessage {
   anomalies: AnomalyView[];
 }
 
-export type FromWorker = Snapshot | WorldMessage | ClimateMessage | CouncilMessage;
+export type FromWorker = Snapshot | WorldMessage | ClimateMessage | CouncilMessage | ShelfMessage;

@@ -1,4 +1,5 @@
 import { Action, CAMP_RADIUS, FireFirst, NEAR, dist, type People, type Tribe } from '../agents/people';
+import { atHome } from '../society/country';
 import type { Climate } from '../climate/climate';
 import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
@@ -167,10 +168,10 @@ export function updateCampFire(tribe: Tribe, climate: Climate, campTile: number)
   if (tribe.campFire <= 0) tribe.campFire = 0;
 }
 
-/** Chaleur du feu de camp pour quelqu'un qui est au camp (0..1). */
+/** Chaleur du feu pour quelqu'un qui est au camp, ou dans sa ferme : on y a porté des braises du village (0..1). */
 export function campHeat(p: People, i: number, tribe: Tribe, W: number): number {
   if (tribe.campFire <= 0) return 0;
-  return dist(p.x[i], p.y[i], tribe.campX, tribe.campY, W) < CAMP_RADIUS ? Math.min(1, 0.4 + tribe.campFire * 0.5) : 0;
+  return atHome(p, i, tribe, W) ? Math.min(1, 0.4 + tribe.campFire * 0.5) : 0;
 }
 
 function who(p: People, i: number): string {

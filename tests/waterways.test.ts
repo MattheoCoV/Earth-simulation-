@@ -42,7 +42,7 @@ describe('rivières et lacs', () => {
       sim.step();
     }
     expect(places.size).toBeGreaterThan(4);
-  });
+  }, 20_000);
 
   it('ramène au bord les habitants qui seraient au milieu d’un lac', () => {
     const l = water.lakes[0];

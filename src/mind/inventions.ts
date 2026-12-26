@@ -1,4 +1,6 @@
-import { Action, CAMP_RADIUS, FireFirst, dist, type People, type Tribe } from '../agents/people';
+import { Action, FireFirst, dist, type People, type Tribe } from '../agents/people';
+import { isVillage } from '../society/cohesion';
+import { atHome } from '../society/country';
 import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -7,6 +9,8 @@ import { honor } from '../society/prestige';
 import { GUILD, INVENTION_IDS, type Invention } from './invention-ids';
 import { trafficOf } from '../society/seafaring';
 import { meadow } from '../society/war';
+import { dryness } from '../society/water';
+import { singed } from '../society/cityfire';
 import { KNOWS, learn, skill, teach, type Skill } from './learning';
 import { describeTraits } from './personality';
 
@@ -33,6 +37,7 @@ interface Ctx {
   world: World;
   climate: Climate;
   tile: number;
+  tick: number;
   W: number;
 }
 
@@ -57,7 +62,7 @@ interface Def {
   lost: string;
 }
 
-const atCamp = (c: Ctx) => dist(c.p.x[c.i], c.p.y[c.i], c.tribe.campX, c.tribe.campY, c.W) < CAMP_RADIUS;
+const atCamp = (c: Ctx) => atHome(c.p, c.i, c.tribe, c.W);
 const river = (c: Ctx) => (c.climate.water[c.tile] >= 80 ? 1 : c.climate.water[c.tile] >= 45 ? 0.3 : 0);
 const plants = (c: Ctx) => (c.world.plants[c.tile] / 255) * c.climate.plants[c.tile];
 const stone = (c: Ctx) => c.world.stone[c.tile] / 255;
@@ -439,6 +444,84 @@ export const INVENTIONS: Def[] = [
     first: (w, t) => `Une roue tombée dans la rivière se met à tourner toute seule. ${w} la regarde longtemps, puis pense à la meule : la tribu ${t} sait bâtir des moulins à eau.`,
     lost: 'bâtir des moulins à eau',
   },
+  {
+    id: 'canal',
+    verb: 'creuser des canaux',
+    thing: 'des canaux d’irrigation',
+    needs: ['sow'],
+    during: ['Sow', 'Harvest'],
+    // Une rivière toute proche et des champs qui ont soif : l'idée vient vite au désert, rarement là où il pleut.
+    where: (c) => (c.tribe.canalAt && c.tribe.population >= 45 ? 0.05 + 0.95 * dryness(c.world, c.tribe) : 0),
+    rate: 1.5e-05,
+    deed: 'a mené la rivière jusqu’aux champs',
+    first: (w, t) => `Du bout de son bâton, ${w} ouvre une rigole dans la berge : l'eau court jusqu'au pied des épis. La tribu ${t} sait maintenant mener la rivière à ses champs.`,
+    lost: 'creuser des canaux',
+  },
+  {
+    id: 'drain',
+    verb: 'bâtir des égouts',
+    thing: 'des égouts couverts',
+    needs: ['build', 'pottery'],
+    during: ['Work', 'Build'],
+    // Il faut des rues sales, et avoir vu où la fièvre frappe d'abord.
+    where: (c) => (c.tribe.city && c.tribe.filth > 0.2 ? c.tribe.filth * (c.tribe.immuneUntil > 0 ? 1 : 0.2) : 0),
+    rate: 6e-06,
+    deed: 'a couvert les rigoles de la cité',
+    first: (w, t) => `La fièvre frappe toujours d'abord les maisons près de la mare aux ordures. ${w} fait creuser une rigole en pente et la couvre de briques : la tribu ${t} sait bâtir des égouts.`,
+    lost: 'bâtir des égouts',
+  },
+  {
+    id: 'aqueduct',
+    verb: 'bâtir des aqueducs',
+    thing: 'des aqueducs',
+    needs: ['build'],
+    during: ['Work', 'Build', 'Drink'],
+    // Une source plus haute que la ville ; qui a déjà creusé des canaux sait suivre une pente, qui sait compter la calcule.
+    where: (c) => (c.tribe.city && c.tribe.springAt && c.tribe.population >= 150 ? 1 : 0) * (knownHere(c, 'canal') ? 1 : 0.25) * (knownHere(c, 'writing') ? 1 : 0.3) * (metal(c) ? 1 : 0.3),
+    rate: 4e-06,
+    deed: 'a fait descendre une source jusqu’à la cité',
+    first: (w, t) => `Une source coule là-haut, dans les collines, et la cité boit une eau trouble. ${w} calcule une pente douce d'un bout à l'autre du chemin : la tribu ${t} sait bâtir des aqueducs.`,
+    lost: 'bâtir des aqueducs',
+  },
+  {
+    id: 'weave',
+    verb: 'tisser',
+    thing: 'des étoffes tissées',
+    needs: ['cord', 'basket'],
+    during: ['MakeClothes', 'Idle', 'Tend'],
+    // De la laine sous la main, ou du lin dans les champs, et le temps de rester assis au même endroit.
+    where: (c) => (atCamp(c) && isVillage(c.tribe) ? (c.tribe.herd >= 5 ? 1 : c.tribe.field > 5 ? 0.4 : 0) : 0),
+    rate: 1e-06,
+    deed: 'a tissé la première étoffe',
+    first: (w, t) => `${w} tend des fils entre deux bâtons, comme pour un panier, et en croise d'autres au travers : c'est souple, léger et chaud. La tribu ${t} sait tisser.`,
+    lost: 'tisser',
+  },
+  {
+    id: 'brew',
+    verb: 'faire de la bière et du vin',
+    thing: 'de la bière et du vin',
+    needs: ['pottery', 'sow'],
+    during: ['Harvest', 'Idle', 'Work'],
+    // Il faut que du grain traîne assez longtemps dans une jarre.
+    where: (c) => (atCamp(c) && isVillage(c.tribe) ? Math.min(1, c.tribe.grain / (15 * Math.max(1, c.tribe.population))) : 0),
+    rate: 8e-07,
+    deed: 'a bu la première bière',
+    first: (w, t) => `Il a plu dans une jarre de grain oubliée, et cela mousse. ${w} goûte, rit, et appelle les autres : la tribu ${t} connaît la bière.`,
+    lost: 'faire de la bière',
+  },
+  {
+    id: 'tile',
+    verb: 'cuire des tuiles',
+    thing: 'des toits de tuiles',
+    needs: ['pottery', 'build'],
+    during: ['Build', 'Work', 'Idle'],
+    // Il faut avoir vu la paille brûler et l'argile cuite rester debout ; on y pense dans les années qui suivent un grand feu.
+    where: (c) => (atCamp(c) && atKiln(c) && c.tribe.population >= 60 && isVillage(c.tribe) ? (singed(c.tribe, c.tick) ? 1 : 0) : 0),
+    rate: 2e-06,
+    deed: 'a posé le premier toit de tuiles',
+    first: (w, t) => `Après le feu, dans les cendres, il ne reste debout que le four du potier. ${w} aplatit de l'argile, la cuit, et en couvre un toit : la tribu ${t} sait faire des tuiles.`,
+    lost: 'cuire des tuiles',
+  },
 ];
 
 const BY_ID = new Map(INVENTIONS.map((d) => [d.id, d]));
@@ -496,7 +579,7 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
       continue;
     }
     if (!d.rate || !needs.every((n) => n[i] >= KNOWS)) continue;
-    c ??= { p, i, tribe, world, climate, tile, W: world.width };
+    c ??= { p, i, tribe, world, climate, tile, tick, W: world.width };
     const w = d.where(c);
     if (w <= 0) continue;
     if (rng.chance(d.rate * w * (0.3 + p.curiosity[i]))) discover(p, i, tribe, d, chronicle, tick, rng);

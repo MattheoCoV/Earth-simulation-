@@ -76,7 +76,7 @@ const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] 
  * Les couleurs des bâtiments d'une tribu : le pays donne la terre, le bois et la pierre ;
  * la tribu donne son pigment et la couleur de ses tissus.
  */
-function palette(culture: Culture, color: RGB, biome: Biome): Palette {
+function palette(culture: Culture, color: RGB, biome: Biome, tiled: boolean): Palette {
   const land = LAND[biome] ?? LAND[Biome.Grassland]!;
   const hide: RGB = [176, 140, 98], felt: RGB = [214, 200, 174];
   const roof = culture.tradition === 'tertre' ? land.grass : culture.tradition === 'feutre' ? mix(felt, hide, 0.18) : culture.tradition === 'pilotis' ? mix(land.straw, land.grass, 0.35) : land.straw;
@@ -87,7 +87,8 @@ function palette(culture: Culture, color: RGB, biome: Biome): Palette {
   if (far < 110) trim = mix(trim, [40, 30, 26], 0.5);
   const out: Palette = [];
   out[Tint.Wall] = wall;
-  out[Tint.Roof] = roof;
+  // La terre cuite garde la couleur du pays : rouge, plus ou moins brune.
+  out[Tint.Roof] = tiled ? mix([184, 84, 52], land.wall, 0.16) : roof;
   out[Tint.Wood] = land.wood;
   out[Tint.Stone] = land.stone;
   out[Tint.Trim] = trim;
@@ -98,11 +99,11 @@ function palette(culture: Culture, color: RGB, biome: Biome): Palette {
 }
 
 const palettes = new Map<string, Palette>();
-/** Les couleurs des bâtiments d'une tribu, gardées d'une image à l'autre. */
-export function tribePalette(t: { culture: Culture; color: RGB }, biome: Biome): Palette {
-  const key = `${t.color.join()}/${t.culture.tradition}/${t.culture.pigment}/${biome}`;
+/** Les couleurs des bâtiments d'une tribu, gardées d'une image à l'autre ; `tiled` : ceux qui ont un toit de tuiles. */
+export function tribePalette(t: { culture: Culture; color: RGB }, biome: Biome, tiled = false): Palette {
+  const key = `${tiled ? 'tuiles/' : ''}${t.color.join()}/${t.culture.tradition}/${t.culture.pigment}/${biome}`;
   let c = palettes.get(key);
-  if (!c) palettes.set(key, (c = palette(t.culture, t.color, biome)));
+  if (!c) palettes.set(key, (c = palette(t.culture, t.color, biome, tiled)));
   return c;
 }
 

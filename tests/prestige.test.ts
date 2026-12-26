@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../src/core/simulation';
-import { dailyPrestige, honor, mostRespected } from '../src/society/prestige';
+import { dailyPrestige, honor, mostRespected, famed } from '../src/society/prestige';
 
 describe('prestige et chefs', () => {
   const sim = new Simulation(11, 256, 128);
@@ -13,6 +13,7 @@ describe('prestige et chefs', () => {
     const i = adults[adults.length - 1];
     honor(p, i, 5, 'grand chasseur');
     expect(p.fame[i]).toBe('grand chasseur');
+    expect([famed(p.fame[i]), famed('a semé les premières graines'), famed('')]).toEqual(['grand chasseur', 'qui a semé les premières graines', '']);
     expect(mostRespected(p, t)).toBe(i);
   });
 

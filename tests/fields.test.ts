@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { displayView } from './fields-view';
 import { fieldPlan, isSown } from '../src/render/fields';
-import { roadPath, roadWidths } from '../src/render/politics';
+import { roadWidths } from '../src/render/politics';
+import { roadPath } from '../src/world/roads';
 import { FLAT, clash, villagePlan } from '../src/render/village';
 import { TRADITIONS } from '../src/society/culture';
 
@@ -58,7 +59,7 @@ describe('les champs et les chemins', () => {
 
   it('un chemin part de la porte, contourne le village et s’élargit près des grands villages', () => {
     const A = tribe(0, 400), B = { ...tribe(1, 30), campX: A.campX + 1, campY: A.campY - 5 };
-    const path = roadPath(A, B, 256), w = roadWidths(A, B, 0.8, path.length);
+    const path = roadPath(A, B, 256, waters), w = roadWidths(A, B, 0.8, path.length);
     expect(path[0][1]).toBeGreaterThan(A.campY);
     for (const [x, y] of path.slice(1, -1)) expect(Math.hypot(x - A.campX, (y - A.campY) / 0.86)).toBeGreaterThan(A.reach);
     expect(w[0]).toBeGreaterThan(w[Math.floor(w.length / 2)] * 1.5);

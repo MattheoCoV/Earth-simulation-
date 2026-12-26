@@ -12,6 +12,9 @@ import { shake, vacancy } from './polity';
  * Le chef est la personne la plus respectée ; quand ce n'est plus elle, la chronique le raconte.
  */
 
+/** Ce qui l'a fait connaître, à la suite de son nom : « grand chasseur », « qui a uni deux familles ». */
+export const famed = (fame: string | undefined) => (!fame ? '' : /^(a|protège) /.test(fame) ? `qui ${fame}` : fame);
+
 /** Quelqu'un gagne du prestige ; un grand geste reste ce pour quoi on le connaît. */
 export function honor(p: People, i: number, amount: number, why?: string): void {
   p.prestige[i] += amount;
@@ -79,8 +82,9 @@ export function dailyPrestige(p: People, chronicle: Chronicle, tick: number): vo
     const heir = old >= 0 && !p.alive[old] && childOf(p, next, old) && (t.levy > 0 || t.hallKind === 'palais' || t.bond === 'fief');
     t.dynasty = heir ? t.dynasty + 1 : 0;
     if (old < 0 || tick < 24 * 2) continue; // le tout premier chef n'est pas raconté
-    const male = p.sex[next] === 1;
-    const why = p.fame[next] ? `, ${p.fame[next]},` : p.age[next] >= 45 ? `, ${male ? 'un ancien' : 'une ancienne'},` : `, ${describeTraits(p.traitsOf(next), male)[0]},`;
+    const male = p.sex[next] === 1, gone = !p.alive[old] || p.tribe[old] !== t.id;
+    const feat = famed(p.fame[next]);
+    const why = feat ? `, ${feat}${feat.startsWith('qui ') && gone ? '' : ','}` : p.age[next] >= 45 ? `, ${male ? 'un ancien' : 'une ancienne'},` : `, ${describeTraits(p.traitsOf(next), male)[0]},`;
     const role = male ? 'chef' : 'cheffe';
     if (heir) {
       const line = t.dynasty >= 2 ? ` : c'est la ${t.dynasty + 1}e génération de la même famille` : '';
@@ -88,11 +92,10 @@ export function dailyPrestige(p: People, chronicle: Chronicle, tick: number): vo
       dispute(p, t, old, next, chronicle, tick);
       continue;
     }
-    const gone = !p.alive[old] || p.tribe[old] !== t.id;
     chronicle.add(
       tick,
       gone
-        ? `Après ${p.alive[old] ? 'le départ' : 'la mort'} de ${p.names[old]}, la tribu ${t.name} se tourne vers ${p.names[next]}${why} qui devient ${male ? 'son' : 'sa'} ${role}.`
+        ? `Après ${p.alive[old] ? 'le départ' : 'la mort'} de ${p.names[old]}, la tribu ${t.name} se tourne vers ${p.names[next]}${why} ${why.startsWith(', qui ') ? 'et' : 'qui'} devient ${male ? 'son' : 'sa'} ${role}.`
         : `${p.names[next]}${why} est désormais plus écouté${male ? '' : 'e'} que ${p.names[old]} : ${male ? 'il' : 'elle'} devient ${role} de la tribu ${t.name}.`,
       t.id,
     );

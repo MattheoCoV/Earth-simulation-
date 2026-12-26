@@ -6,8 +6,11 @@ import { INVENTIONS } from '../mind/inventions';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
 import { GUILD } from '../mind/invention-ids';
 import { isVillage } from './cohesion';
+import { knowsArt } from './scholars';
 import { trespass } from './territory';
 import { catchDisease } from './disease';
+import { wayTo } from './seafaring';
+import { TICKS_PER_DAY } from '../core/time';
 import { barter, remember as rememberTribe, traded } from './diplomacy';
 
 /**
@@ -45,6 +48,29 @@ const VERB: Partial<Record<Skill, string>> = {
 function remember(p: People, i: number, j: number, tick: number) {
   p.lastForeign[i] = j;
   p.lastForeignTick[i] = tick;
+}
+
+/** Jusqu'où l'on va voir un peuple dont on a entendu parler. */
+const HEARSAY = 14;
+/**
+ * Les nouvelles vont de proche en proche : un ami commun parle d'un autre peuple, et des marcheurs finissent par aller voir.
+ * C'est ainsi que l'obsidienne et l'étain faisaient des milliers de kilomètres, de voisin en voisin.
+ */
+export function travelTales(p: People, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
+  const day = Math.floor(tick / TICKS_PER_DAY);
+  for (const A of alive) {
+    if ((day + A.id * 7) % 30) continue;
+    for (const C of alive) {
+      if (C === A || (A.relations[C.id] ?? 0) < 0.1) continue;
+      const B = alive.find((o) => o !== A && o !== C && A.relations[o.id] === undefined && (C.relations[o.id] ?? -1) > 0 && wayTo(p, A, o, W) < HEARSAY);
+      if (!B || !rng.chance(knowsArt(A, 'terre', 1) ? 0.25 : 0.08)) continue;
+      const alone = alive.filter((o) => A.relations[o.id] !== undefined).length < 3;
+      setRelation(A, B, 0.05);
+      // Un voisin de plus quand on en a déjà beaucoup n'est pas une nouvelle.
+      if (alone) chronicle.add(tick, `Des gens de la tribu ${C.name} racontent qu'ailleurs vit un autre peuple, la tribu ${B.name}. Quelques marcheurs de la tribu ${A.name} vont voir, et reviennent en parler.`, A.id);
+      break;
+    }
+  }
 }
 
 /** Toutes les trois heures : qui croise qui, entre tribus voisines ? */

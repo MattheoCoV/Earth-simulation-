@@ -46,6 +46,15 @@ describe('échanges et conflits', () => {
     expect(ties(p, A)[0].status).toBe('alliée');
   });
 
+  it('une alliance qui ne sert plus à rien s’oublie, sans que personne la rompe', () => {
+    for (const [X, Y] of [[A, B], [B, A]]) (X.allies = [Y.id]), (X.memory[Y.id] = []);
+    for (let y = 0; y < 6 && A.allies.length; y++) days(360, 2000 + y * 360);
+    expect(A.allies).toEqual([]);
+    expect(B.allies).toEqual([]);
+    expect(sim.chronicle.events.some((e) => e.text.includes('elle est oubliée'))).toBe(true);
+    expect(A.broken).toBe(0);
+  });
+
   it('un chef téméraire et rancunier déclare la guerre, en donnant ses raisons', () => {
     A.allies = [];
     B.allies = [];

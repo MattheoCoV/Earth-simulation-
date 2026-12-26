@@ -30,6 +30,10 @@ export interface Ship {
   sail: 'hissée' | 'roulée' | '';
   /** Tangage, pour que la mer ne soit pas figée. */
   roll: number;
+  /** Navire de guerre : une coque basse, des rames, un éperon. */
+  war?: boolean;
+  /** Il coule : de 0 (à flot) à 1 (disparu). */
+  down?: number;
 }
 
 export interface Lane {
@@ -130,7 +134,8 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
   }
   for (const q of quays(world, tribes)) {
     // Les navires à quai, de part et d'autre du ponton.
-    const rest = Math.min(6, Math.max(0, q.tribe.sea.ships - (away.get(q.tribe.id) ?? 0)));
+    const galleys = Math.min(4, q.tribe.piracy.galleys);
+    const rest = Math.min(6 + galleys, Math.max(0, q.tribe.sea.ships - (away.get(q.tribe.id) ?? 0)) + galleys);
     for (let k = 0; k < rest; k++) {
       const side = k % 2 ? 1 : -1, f = QUAY * (0.95 - 0.32 * Math.floor(k / 2)), off = 0.035 + 0.02 * hash(q.tribe.id, k);
       out.push({
@@ -141,6 +146,7 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
         color: q.tribe.color,
         sail: q.tribe.sea.sail ? 'roulée' : '',
         roll: Math.sin(time * 0.7 + k * 1.7 + q.tribe.id) * 0.5,
+        war: k < galleys,
       });
     }
   }
@@ -223,6 +229,20 @@ function drawShip(ctx: CanvasRenderingContext2D, x: number, y: number, z: number
     ctx.lineTo(-s.dx * L * 1.3 + s.dy * L * 0.2, L * 0.05 - s.dy * L * 1.1 - s.dx * L * 0.12);
     ctx.stroke();
   }
+  const down = s.down ?? 0;
+  if (down > 0) {
+    // Il se couche et s'enfonce : on ne voit plus que ce qui dépasse, au milieu de l'écume.
+    ctx.strokeStyle = `rgba(230,240,245,${0.7 * (1 - down)})`;
+    ctx.beginPath();
+    ctx.ellipse(0, L * 0.06, L * (0.45 + 0.35 * down), L * (0.12 + 0.12 * down), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(-L, -L * 1.2, 2 * L, L * 1.28);
+    ctx.clip();
+    ctx.translate(0, L * 0.45 * down);
+    ctx.rotate(0.9 * down);
+    ctx.globalAlpha = 1 - 0.5 * down;
+  }
   ctx.scale(left * squash, 1);
   ctx.rotate(s.roll * 0.05);
   ctx.fillStyle = 'rgba(8,22,34,0.3)';
@@ -273,7 +293,31 @@ function drawShip(ctx: CanvasRenderingContext2D, x: number, y: number, z: number
   ctx.strokeStyle = 'rgba(58,36,18,0.8)';
   ctx.lineWidth = Math.max(0.5, L * 0.02);
   ctx.stroke();
-  if (!s.sail) {
+  if (s.war) {
+    // L'éperon au ras de l'eau, les rames, et les boucliers accrochés au bord.
+    ctx.strokeStyle = 'rgb(196,150,74)';
+    ctx.lineWidth = Math.max(1, L * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(L * 0.44, L * 0.01);
+    ctx.lineTo(L * 0.64, L * 0.03);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgb(150,116,74)';
+    ctx.lineWidth = Math.max(0.5, L * 0.014);
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const x = L * (-0.32 + k * 0.085);
+      ctx.moveTo(x, L * 0.02);
+      ctx.lineTo(x - L * (0.05 + 0.03 * s.roll), L * 0.14);
+    }
+    ctx.stroke();
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    for (let k = 0; k < 6; k++) {
+      ctx.beginPath();
+      ctx.arc(L * (-0.27 + k * 0.105), -L * 0.045, L * 0.034, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (!s.sail && !s.war) {
     // Deux rameurs.
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     for (const k of [-0.16, 0.12]) {

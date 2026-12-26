@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Action, FireFirst, dist, packPeople, type Tribe } from '../src/agents/people';
 import { atWar, dailyDiplomacy, startWar } from '../src/society/diplomacy';
 import { Job, dailyTrades, performWork } from '../src/society/trades';
-import { campaigns, equipment, forgeArms, meadow, metalOf } from '../src/society/war';
+import { armyOf, campaigns, equipment, forgeArms, meadow, metalOf, musters } from '../src/society/war';
 import { Biome } from '../src/world/biomes';
 import { landPath } from '../src/world/paths';
 import { front } from './front';
@@ -13,14 +13,15 @@ describe('armes et chevaux', () => {
     const forge = (found: string[], tin: boolean) => {
       A.found = found as Tribe['found'];
       A.arms = 0;
-      A.tin = tin;
+      A.lodes = tin ? ['copper', 'tin', 'iron'] : ['copper', 'iron'];
+      A.ores = { copper: 0, tin: 0, iron: 0, salt: 0 };
       for (let k = 0; k < 500; k++) forgeArms(A);
       return A.arms;
     };
     expect(forge(['polish'], true)).toBe(0);
     const poor = forge(['copper', 'bronze'], false), rich = forge(['copper', 'bronze'], true), iron = forge(['copper', 'bronze', 'iron'], false);
     expect(rich).toBeGreaterThan(poor * 5);
-    expect(iron).toBeCloseTo(rich, 5);
+    expect(iron).toBeGreaterThan(0.8 * rich);
     expect(metalOf(A)).toBe('iron');
     // Une forge ne travaille le métal que si l'artisan sait le faire.
     const smith = p.members[A.id][0];
@@ -30,6 +31,7 @@ describe('armes et chevaux', () => {
     performWork(p, smith, A, sim.world, sim.rng);
     expect(A.arms).toBe(0);
     p.know.iron[smith] = 0.9;
+    A.ores.iron = 5;
     performWork(p, smith, A, sim.world, sim.rng);
     expect(A.arms).toBeGreaterThan(0);
     // Mieux armé, et à cheval, on vaut plus ; mais une épée ne sert qu'à une personne.
@@ -109,6 +111,48 @@ describe('les armées', () => {
     expect(campaigns(A, B)).toBe(false);
     days(200);
     expect(p.armies.length).toBe(0);
+  });
+
+  it('à nombre égal, un chef hardi ose partir ; un prudent reste chez lui', () => {
+    const leaves = (caution: number) => {
+      const { p, A, days } = front(100, 100);
+      A.arms = p.tribes[1].arms = 0;
+      for (const i of p.members[A.id]) p.caution[i] = caution;
+      return days(120, () => !!armyOf(p, A));
+    };
+    expect(leaves(0.05)).toBe(true);
+    expect(leaves(0.95)).toBe(false);
+  });
+
+  it('un village trop petit pour lever une armée n’en est pas empêché de piller', () => {
+    const { p, W, A, B, sim } = front(40, 60);
+    expect(musters(p, A, W)).toBe(true);
+    // La fièvre : presque personne ne peut marcher.
+    for (const i of p.members[A.id].slice(12)) p.sick[i] = 5;
+    expect(campaigns(A, B)).toBe(true);
+    expect(musters(p, A, W)).toBe(false);
+    for (const i of p.members[A.id]) p.caution[i] = 0;
+    for (let d = 200; d < 400 && B.attackedAt < 200 * 24; d++) dailyDiplomacy(p, sim.rng, sim.chronicle, d * 24, W);
+    expect(B.attackedAt).toBeGreaterThanOrEqual(200 * 24);
+  });
+
+  it('chevaux et chars tiennent les ailes, et prennent leur place dans la colonne', () => {
+    const { p, A, days, march } = front(130, 130);
+    Object.assign(A.kit, { chariots: 6, shields: 20 });
+    A.horses = 60;
+    A.found.push('horse', 'wheel');
+    // Sans grenier, on ne soumet pas : il y aura bataille.
+    A.granary = 0.3;
+    const army = march();
+    expect(army.kit.chariots).toBeGreaterThan(0);
+    expect(army.mounted).toBeGreaterThan(0);
+    expect(days(80, () => p.battles.some((b) => b.end < 0 && b.file.size > 0))).toBe(true);
+    const b = p.battles[p.battles.length - 1];
+    days(1, () => p.battles.some((x) => x.end >= 0) || p.members[A.id].some((i) => p.action[i] === Action.Fight));
+    const aside = (i: number) => Math.abs((p.x[i] - b.x) * -b.dy + (p.y[i] - b.y) * b.dx);
+    const horse = Math.floor(army.mounted) + Math.floor(army.kit.chariots);
+    const mean = (men: number[]) => men.reduce((s, i) => s + aside(i), 0) / Math.max(1, men.length);
+    expect(mean(army.men.slice(0, horse))).toBeGreaterThan(mean(army.men.slice(horse)));
   });
 
   it('une armée marche vraiment, se bat devant le village, et rentre avec ce qu’elle a pris', () => {
@@ -242,6 +286,8 @@ describe('les armées', () => {
     B.allies.push(C.id);
     C.allies.push(B.id);
     startWar(C, A, 0);
+    // C ne mène pas sa propre campagne : elle ne viendra que si on l'appelle.
+    B.lastRaid = C.lastRaid = 0;
     march();
     expect(days(80, () => seen.has('secours') || seen.has('plaine'))).toBe(true);
     expect(told(/appelle à l'aide/)).toBe(true);

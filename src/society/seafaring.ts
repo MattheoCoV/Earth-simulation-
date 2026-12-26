@@ -6,6 +6,7 @@ import { KNOWS } from '../mind/learning';
 import { waterways } from '../world/waterways';
 import { lighthouse } from './monuments';
 import type { World } from '../world/world';
+import { knowsArt } from './scholars';
 import { isVillage } from './cohesion';
 import { shareSkills } from './contact';
 import { atWar, remember, traded } from './diplomacy';
@@ -137,7 +138,7 @@ function voyages(p: People, A: Tribe, alive: Tribe[], crew: number, rng: Rng, ch
       continue;
     }
     if (known < -0.3 || A.ships < 1 || !rng.chance((0.3 * zeal) / (1 + 0.35 * far))) continue;
-    if (rng.chance(0.0007 * (far / SEA_EASE) * (A.found.includes('sail') ? 1 : 1.5) * (storm ? 5 : 1) * (lighthouse(p, A) || lighthouse(p, B) ? 0.4 : 1))) wreck(p, A, B, storm, rng, chronicle, tick);
+    if (rng.chance(0.0007 * (far / SEA_EASE) * (A.found.includes('sail') ? 1 : 1.5) * (storm ? 5 : 1) * (lighthouse(p, A) || lighthouse(p, B) ? 0.4 : 1) * (knowsArt(A, 'ciel', 2) ? 0.6 : 1))) wreck(p, A, B, storm, rng, chronicle, tick);
     else land(p, A, B, rng, chronicle, tick);
   }
 }
@@ -160,7 +161,9 @@ function land(p: People, A: Tribe, B: Tribe, rng: Rng, chronicle: Chronicle, tic
   const [lo, hi] = A.id < B.id ? [A, B] : [B, A];
   const lane = lo.seaRoutes[hi.id] ?? 0;
   lo.seaRoutes[hi.id] = lane + (1 - lane) * 0.06;
-  if (lane < SEA_LANE && lo.seaRoutes[hi.id] >= SEA_LANE) chronicle.add(tick, `Les navires des tribus ${A.name} et ${B.name} vont et viennent chaque année : c'est une route de mer.`, A.id);
+  // Une route qui faiblit puis reprend reste la même route : on ne la raconte qu'une fois.
+  const known = `mer ${hi.id}`;
+  if (lo.seaRoutes[hi.id] >= SEA_LANE && !lo.routesTold.includes(known)) lo.routesTold.push(known), chronicle.add(tick, `Les navires des tribus ${A.name} et ${B.name} vont et viennent chaque année : c'est une route de mer.`, A.id);
 
   // Un navire porte ce que vingt porteurs ne porteraient pas. Le grain venu de loin nourrit des bouches que la terre d'ici ne nourrirait pas.
   const load = 2 * Math.min(2, A.ships);

@@ -1,0 +1,186 @@
+import { FireFirst, type People, type Tribe } from '../agents/people';
+import type { Rng } from '../core/rng';
+import type { Chronicle } from '../events/chronicle';
+import { KNOWS } from '../mind/learning';
+import { isVillage } from './cohesion';
+import { metalOf } from './ores';
+
+/**
+ * Lances, arcs, frondes, boucliers, cuirasses et chars : de vrais objets, faits, usés, perdus et pris un par un.
+ * (Les armes de métal sortent de la forge : voir forgeArms dans war.ts.)
+ *
+ * Lois du monde :
+ * - chacun fait sa lance et son arc le soir, avec du bois. On les use à la chasse, et il faut en refaire ;
+ * - un bouclier de bois et de cuir n'attend pas le métal, mais on n'en fait que lorsqu'on craint quelqu'un ;
+ * - une cuirasse de cuir mange des peaux, un char beaucoup de bois, deux chevaux et des roues : peu de gens en ont ;
+ * - les flèches et les pierres volent avant le choc, les boucliers en arrêtent, et des lances serrées
+ *   arrêtent les chevaux ;
+ * - qui s'enfuit jette ce qui le ralentit : le vainqueur ramasse.
+ */
+export interface Kit {
+  spears: number;
+  bows: number;
+  slings: number;
+  shields: number;
+  armour: number;
+  /** Chars de guerre : deux chevaux et deux hommes chacun. */
+  chariots: number;
+}
+export type Piece = keyof Kit;
+export const PIECES: Piece[] = ['spears', 'bows', 'slings', 'shields', 'armour', 'chariots'];
+export const noKit = (): Kit => ({ spears: 0, bows: 0, slings: 0, shields: 0, armour: 0, chariots: 0 });
+/** Un objet, plusieurs objets. */
+export const PIECE_NAMES: Record<Piece, [string, string]> = {
+  spears: ['lance', 'lances'],
+  bows: ['arc', 'arcs'],
+  slings: ['fronde', 'frondes'],
+  shields: ['bouclier', 'boucliers'],
+  armour: ['cuirasse', 'cuirasses'],
+  chariots: ['char', 'chars'],
+};
+
+export function freshArms() {
+  return {
+    kit: noKit(),
+    /** Part des chasseurs qui ont vraiment leur lance, leur arc (0..1). */
+    speared: 1,
+    bowed: 1,
+    kitTold: 0,
+  };
+}
+
+export const CREW = 2;
+export const TEAM = 2;
+const ROUND = 10;
+/** Ce que coûte un objet : du bois (en charges), des peaux. */
+const COST: Record<Piece, { wood: number; hides: number }> = {
+  spears: { wood: 0.1, hides: 0 },
+  bows: { wood: 0.1, hides: 0 },
+  slings: { wood: 0, hides: 0.05 },
+  shields: { wood: 0.3, hides: 0.5 },
+  armour: { wood: 0, hides: 1.5 },
+  chariots: { wood: 5, hides: 1 },
+};
+/** Ce que cent adultes peuvent en faire en dix jours, le soir. */
+const PACE: Kit = { spears: 25, bows: 15, slings: 20, shields: 5, armour: 1.5, chariots: 0.3 };
+/** Ce que dix jours usent. */
+const WEAR = 0.01;
+
+const TOLD_SHIELDS = 1;
+const TOLD_CHARIOTS = 2;
+
+/** Craint-elle quelqu'un ? On ne fait pas de boucliers pour chasser. */
+const wary = (t: Tribe, tick: number) => t.atWar.length > 0 || tick - t.attackedAt < 24 * 360 * 15;
+
+/** Ce que la tribu voudrait avoir de chaque arme. */
+export function armsWanted(p: People, t: Tribe, tick: number): Kit {
+  let adults = 0, spears = 0, bows = 0;
+  for (const i of p.members[t.id] ?? []) {
+    if (!p.alive[i] || p.age[i] < 12) continue;
+    adults++;
+    if (p.know.spear[i] >= KNOWS) spears++;
+    if (p.know.bow[i] >= KNOWS) bows++;
+  }
+  // Environ un adulte sur deux irait se battre.
+  const fighters = 0.5 * adults, war = t.atWar.length > 0, fear = wary(t, tick), village = isVillage(t);
+  return {
+    spears,
+    bows,
+    slings: t.found.includes('cord') ? (t.herd > 0.1 * t.population ? 0.15 : 0.04) * adults : 0,
+    shields: fear && t.fireFirsts & FireFirst.Tool ? (war ? 1 : 0.7) * fighters : village && metalOf(t) ? 0.35 * fighters : 0,
+    armour: village && metalOf(t) && t.fireFirsts & FireFirst.Clothes && (fear || t.levy > 0) ? (war ? 0.6 : 0.3) * fighters : 0,
+    // Un char est une affaire de chef : il faut des artisans, des chevaux et du grain pour tout cela.
+    chariots: village && t.found.includes('wheel') && t.found.includes('horse') && ['bronze', 'iron'].includes(metalOf(t)) && (t.levy > 0 || t.city) ? Math.min(t.horses / 4, fighters / 6) : 0,
+  };
+}
+
+/** Prend des peaux à ceux qui en ont d'avance, sinon une bête du troupeau. */
+function takeHides(p: People, t: Tribe, n: number): boolean {
+  if (n <= 0) return true;
+  const from = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.hides[i] >= 1 && p.clothes[i] > 0.3);
+  if (from.length >= n) {
+    for (let k = 0; k < n; k++) p.hides[from[k]] -= 1;
+    return true;
+  }
+  if (t.herd < 0.3 * t.population + 0.5 * n) return false;
+  t.herd -= 0.4 * n;
+  return true;
+}
+
+/** Tous les dix jours : on refait ce qui est usé ou perdu, avec le bois et les peaux du camp. */
+export function dailyArms(p: People, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
+  for (const t of p.tribes) {
+    if (t.population <= 0 || (day + t.id) % ROUND) continue;
+    const want = armsWanted(p, t, tick), hands = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 12).length / 100;
+    // Ce qui est parti avec l'armée compte : on ne refait pas les lances de ceux qui marchent.
+    const out = noKit();
+    for (const a of p.armies) if (a.tribe === t.id) for (const k of PIECES) out[k] += a.kit[k];
+    for (const k of PIECES) {
+      t.kit[k] *= 1 - WEAR;
+      let n = Math.min(want[k] - t.kit[k] - out[k], PACE[k] * hands * (t.atWar.length ? 1.5 : 1));
+      if (n <= 0) continue;
+      const c = COST[k];
+      // Une perche se coupe toujours quelque part, mais plus lentement quand le tas est vide.
+      if (c.wood && t.wood < n * c.wood) n = k === 'chariots' ? 0 : n * 0.5;
+      else t.wood -= n * c.wood;
+      const cut = n * c.hides, hides = Math.floor(cut) + (cut % 1 > 0 && rng.chance(cut % 1) ? 1 : 0);
+      if (n > 0 && takeHides(p, t, hides)) t.kit[k] += n;
+    }
+    t.speared = want.spears ? Math.min(1, (t.kit.spears + out.spears) / want.spears) : 1;
+    t.bowed = want.bows ? Math.min(1, (t.kit.bows + out.bows) / want.bows) : 1;
+    if (t.kit.shields >= 5 && !(t.kitTold & TOLD_SHIELDS)) {
+      t.kitTold |= TOLD_SHIELDS;
+      chronicle.add(tick, `La tribu ${t.name} tend du cuir sur des cadres de bois : ce sont ses premiers boucliers.`, t.id);
+    }
+    if (t.kit.chariots >= 2 && !(t.kitTold & TOLD_CHARIOTS)) {
+      t.kitTold |= TOLD_CHARIOTS;
+      chronicle.add(tick, `Deux roues légères, deux chevaux, un homme qui conduit et un autre qui se bat : la tribu ${t.name} a ses premiers chars de guerre.`, t.id);
+    }
+  }
+}
+
+/** Une nouvelle tribu emporte sa part des armes. */
+export function shareArms(from: Tribe, to: Tribe, part: number): void {
+  for (const k of PIECES) {
+    const n = k === 'chariots' ? 0 : from.kit[k] * part;
+    from.kit[k] -= n;
+    to.kit[k] += n;
+  }
+}
+
+/** Ce que n personnes emportent quand elles partent se battre (`sea` : pas de chars dans une pirogue). */
+export function takeKit(t: Tribe, n: number, sea: boolean): Kit {
+  const chariots = sea ? 0 : Math.floor(Math.min(t.kit.chariots, t.horses / TEAM, n / (2 * CREW)));
+  const kit: Kit = { spears: Math.min(n, t.kit.spears), bows: Math.min(0.4 * n, t.kit.bows), slings: Math.min(0.3 * n, t.kit.slings), shields: Math.min(n, t.kit.shields), armour: Math.min(n, t.kit.armour), chariots };
+  for (const k of PIECES) t.kit[k] -= kit[k];
+  return kit;
+}
+
+export function addKit(to: Kit, from: Kit, part = 1): void {
+  for (const k of PIECES) to[k] += from[k] * part;
+}
+
+/** Ôte une part de ces armes et la renvoie. */
+export function dropKit(from: Kit, part: number): Kit {
+  const out = noKit();
+  for (const k of PIECES) (out[k] = from[k] * part), (from[k] -= out[k]);
+  return out;
+}
+
+const per = (v: number, n: number) => Math.min(1, v / Math.max(1, n));
+
+/** Ce que ces armes ajoutent à n personnes ; des lances en face (0..1) arrêtent une partie des chars. */
+export const kitPower = (k: Kit, n: number, pikes = 0): number =>
+  n <= 0 ? 1 : 1 + 0.2 * per(k.spears, n) + 0.1 * per(k.bows + 0.6 * k.slings, n) + 0.12 * per(k.shields, n) + 0.18 * per(k.armour, n) + 0.8 * per(CREW * k.chariots, n) * (1 - 0.5 * pikes);
+
+/** Chance qu'un coup ne porte pas : le bouclier d'abord, la cuirasse ensuite. */
+export const guardOf = (k: Kit, n: number): number => 0.22 * per(k.shields, n) + 0.13 * per(k.armour, n);
+/** Une volée : combien de traits arrivent sur ceux d'en face, à travers leurs boucliers. */
+export const volley = (k: Kit, foes: Kit, m: number): number => 0.09 * (k.bows + 0.6 * k.slings + k.chariots) * (1 - 0.55 * per(foes.shields, m));
+
+/** « 12 lances, 3 boucliers » : ce qu'il y a d'entier dans ce lot. */
+export function kitWords(k: Kit, metal = 0): string {
+  const out = PIECES.filter((x) => k[x] >= 1).map((x) => `${Math.floor(k[x])} ${PIECE_NAMES[x][k[x] >= 2 ? 1 : 0]}`);
+  if (metal >= 1) out.unshift(`${Math.floor(metal)} arme${metal >= 2 ? 's' : ''} de métal`);
+  return out.length < 2 ? (out[0] ?? '') : `${out.slice(0, -1).join(', ')} et ${out[out.length - 1]}`;
+}

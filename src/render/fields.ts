@@ -3,8 +3,9 @@ import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
 import { PER_HOME, farmHomes } from '../society/homes';
 import type { Waterways } from '../world/waterways';
-import { roadPath } from './politics';
+import { roadPath } from '../world/roads';
 import { NO_MILL } from '../society/mills';
+import { NO_WATER } from '../society/water';
 import { FARM_YARD } from './hamlets';
 import { FLAT, outerHomes, type Lane } from './village';
 
@@ -250,7 +251,7 @@ const SPARE = 2.6;
 /** Une ferme lointaine vue comme un tout petit camp de la même tribu : ses champs suivent alors le terrain, comme ceux du village. */
 export function farmstead(t: TribeView, k: number): TribeView {
   const f = t.farms[k], share = (rural(t) * f.homes) / farmHomes(t);
-  return { ...t, id: -1 - t.id * 1000 - k, campX: f.x, campY: f.y, village: false, homes: 0, farms: [], hamlets: [], mill: NO_MILL, reach: FARM_YARD, tilled: t.tilled * share * SPARE, field: t.field * share * SPARE, realm: { ...t.realm, roads: [] } };
+  return { ...t, id: -1 - t.id * 1000 - k, campX: f.x, campY: f.y, village: false, homes: 0, farms: [], hamlets: [], mill: NO_MILL, water: NO_WATER, reach: FARM_YARD, tilled: t.tilled * share * SPARE, field: t.field * share * SPARE, realm: { ...t.realm, roads: [] } };
 }
 
 /** Pas de nouveau plan de ferme avant cette heure. */
@@ -295,11 +296,11 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
   }
   return remember(plans, waters, key, 260, () => {
     const country = remember(countries, waters, land, 90, () => survey(t.campX, t.campY, t.culture.tradition, waters));
-    return layOut(t, tribes, near, linked, country, step < 0 ? 0 : Math.round(8 * 1.05 ** step), outer, crafts, key, W, kept);
+    return layOut(t, tribes, near, linked, country, step < 0 ? 0 : Math.round(8 * 1.05 ** step), outer, crafts, key, W, kept, waters);
   });
 }
 
-function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: TribeView[], country: Country, cells: number, outer: number, crafts: OuterKind[], key: string, W: number, kept: Place[]): FieldPlan {
+function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: TribeView[], country: Country, cells: number, outer: number, crafts: OuterKind[], key: string, W: number, kept: Place[], waters: Waterways): FieldPlan {
   const { plot, order, effort, angle } = country;
   const wrap = (x: number) => x - Math.round(x / W) * W;
   // Ce que le village, les routes et les voisins gardent pour eux.
@@ -307,7 +308,7 @@ function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: Tribe
   const homeR = t.reach + 0.05;
   const me = tribes[t.id];
   for (const o of linked) {
-    const path = roadPath(...((t.id < o.id ? [me, o] : [o, me]) as [TribeView, TribeView]), W);
+    const path = roadPath(...((t.id < o.id ? [me, o] : [o, me]) as [TribeView, TribeView]), W, waters);
     for (const [x, y] of path) {
       const c = cellOf(wrap(x - t.campX), y - t.campY);
       if (c < 0) continue;

@@ -1,7 +1,11 @@
 import type { TribeView } from '../agents/people';
 import { elide } from '../core/french';
 import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, faithZones, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
+import { oreSign } from '../render/ores';
+import { GOOD_COLOR, GOOD_NAMES, traded } from '../render/trade';
+import type { Good } from '../society/goods';
 import { MARKS } from '../society/money';
+import { ORES, ORE_NAMES } from '../society/ores';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
 
@@ -56,6 +60,26 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
     const rows = zones.slice(0, 8).map((z) => `<li>${sw(z.from.color)}${cap(elide(escapeHtml(z.name)))}<b>${z.users}</b></li>`);
     rows.push(`<li class="${others ? '' : 'none'}">${sw(BARTER_COLOR)}Les esprits de chacun<b>${others || ''}</b></li>`);
     return `<h2>Religions</h2><ul>${rows.join('')}</ul><p>${zones.length ? 'Chaque couleur est celle de la tribu où cette religion est née.' : 'Aucun esprit n’a encore de prêtres ni de temple à lui.'}</p>${acts}`;
+  }
+  if (mode === 'produits') {
+    const arrow = (g: Good) => `<svg width="26" height="8" aria-hidden="true"><path d="M2 4h18" stroke="rgb(${GOOD_COLOR[g].join(',')})" stroke-width="3" stroke-linecap="round"/><path d="M18 0l7 4-7 4z" fill="rgb(${GOOD_COLOR[g].join(',')})"/></svg>`;
+    if (f) {
+      const rows = [
+        ...f.goods.made.map((m) => `<li>${arrow(m.good)}${cap(GOOD_NAMES[m.good])}, fait ici<b>${m.users || ''}</b></li>`),
+        ...f.goods.bought.map((b) => `<li>${arrow(b.good)}${cap(GOOD_NAMES[b.good])}, ${elide(`de ${escapeHtml(tribes[b.from].name)}`)}</li>`),
+      ];
+      return `<h2>${sw(SELF_COLOR)}Marché de ${escapeHtml(f.name)}</h2>${rows.length ? `<ul>${rows.join('')}</ul><p>Les nombres disent dans combien d’autres villages on en trouve.</p>` : '<p>Elle n’a encore rien à vendre ni à acheter.</p>'}${acts}`;
+    }
+    const rows = traded(tribes).map((g) => `<li>${arrow(g.good)}${cap(GOOD_NAMES[g.good])}<b>${g.users}</b></li>`);
+    return `<h2>Produits</h2>${rows.length ? `<ul>${rows.join('')}</ul>` : ''}<p>${rows.length ? 'Une flèche va du vendeur à l’acheteur, le nombre dit combien de villages en achètent.' : 'Aucun marché ne se passe encore de belles choses. Près de chaque nom : ce que son pays donne.'}</p>${acts}`;
+  }
+  if (mode === 'ressources') {
+    const rows = ORES.map((o) => {
+      const n = f ? Math.floor(f.stock.ores[o]) : alive.filter((t) => t.stock.lodes.includes(o)).length;
+      return `<li class="${n ? '' : 'none'}">${oreSign(o)}${cap(ORE_NAMES[o])}<b>${n || ''}</b></li>`;
+    });
+    const note = f ? 'Les nombres disent ce qu’elle garde en réserve.' : 'Les nombres disent combien de tribus en ont près de chez elles. Le fer se montre de plus près.';
+    return `<h2>${f ? `${sw(SELF_COLOR)}Mines de ${escapeHtml(f.name)}` : 'Ressources'}</h2><ul>${rows.join('')}</ul><p>${note}</p>${acts}`;
   }
   if (f) {
     const n = (s: Status) => f.ties.filter((t) => t.status === s).length;

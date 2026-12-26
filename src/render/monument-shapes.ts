@@ -252,6 +252,45 @@ export const MONUMENTS: Record<MonumentForm, () => Shape> = {
     for (const x of [-0.36, -0.12, 0.12, 0.36]) s.pole([x, 0.1, 0.7], [x, 0.36, 0.7], 0.026, P);
     return s.box(0, 0.36, 0.7, 0.86, 0.05, 0.1, T, Mat.Plain);
   },
+  stade: () => {
+    // Une longue piste de sable entre deux talus de gradins, fermée en rond au bout ; au départ, une rangée de bornes.
+    const s = S().box(0.05, 0, 0, 1.9, 0.015, 0.36, O, Mat.Plain), N = 9;
+    for (let k = 0; k < 4; k++) {
+      const r0 = 0.2 + k * 0.09, r1 = r0 + 0.09, h = 0.05 + k * 0.06;
+      for (const e of [-1, 1]) s.box(-0.02, 0, e * (r0 + 0.045), 1.6, h, 0.09, k % 2 ? P : W, Mat.Stone);
+      const q = (a: number, r: number, y: number): V3 => [0.78 + Math.cos(a) * r * 0.62, y, Math.sin(a) * r];
+      for (let j = 0; j < N; j++) {
+        const a = Math.PI * (j / N - 0.5), b = Math.PI * ((j + 1) / N - 0.5);
+        s.poly([q(a, r0, h), q(b, r0, h), q(b, r1, h), q(a, r1, h)], [0, -1, 0], k % 2 ? P : W, Mat.Stone);
+        s.poly([q(a, r0, h - 0.06), q(b, r0, h - 0.06), q(b, r0, h), q(a, r0, h)], q((a + b) / 2, r1, h), O, Mat.Plain);
+        if (k === 3) s.poly([q(a, r1, 0), q(b, r1, 0), q(b, r1, h), q(a, r1, h)], [0.78, 0.2, 0], P, Mat.Stone);
+      }
+    }
+    for (let k = -2; k <= 2; k++) s.box(-0.8, 0, k * 0.075, 0.03, 0.1, 0.03, T, Mat.Plain);
+    // La tribune de ceux qui jugent.
+    return s.box(0.1, 0.23, -0.5, 0.3, 0.1, 0.1, P, Mat.Stone).box(0.1, 0.33, -0.53, 0.34, 0.02, 0.16, C, Mat.Felt);
+  },
+  hippodrome: () => {
+    // Un grand ovale de sable, un mur bas au milieu, une borne à chaque bout, et des étendards.
+    const s = S(), N = 28;
+    const q = (a: number, r: number, y: number): V3 => [Math.cos(a) * (0.55 + r), y, Math.sin(a) * (0.16 + r)];
+    for (let j = 0; j < N; j++) {
+      const a = (Math.PI * 2 * j) / N, b = (Math.PI * 2 * (j + 1)) / N;
+      s.poly([[0, 0.012, 0], q(a, 0.38, 0.012), q(b, 0.38, 0.012)], [0, -1, 0], O, Mat.Plain);
+      s.poly([q(a, 0.38, 0), q(b, 0.38, 0), q(b, 0.44, 0.13), q(a, 0.44, 0.13)], [0, 0.4, 0], W, Mat.Turf);
+      s.poly([q(a, 0.44, 0.13), q(b, 0.44, 0.13), q(b, 0.54, 0), q(a, 0.54, 0)], [0, -1, 0], W, Mat.Turf);
+    }
+    s.box(0, 0, 0, 0.7, 0.07, 0.05, P, Mat.Stone);
+    for (const e of [-1, 1]) for (const z of [-0.035, 0, 0.035]) s.frustum(e * 0.4, 0, z, 0.045, 0.24, 0.035, 0.02, 0.02, O, Mat.Plain);
+    for (const [x, z] of [[-0.9, -0.42], [0, -0.62], [0.9, -0.42]] as const) s.banner(x, 0, z, 0.52, 0.18, 0.16);
+    return s;
+  },
+  arene: () => {
+    // Un cercle de terre levée, tassée par les pieds, et du sable au milieu.
+    const s = S().lathe(0, 0, 0, [[0.98, 0], [0.88, 0.26], [0.74, 0.26], [0.72, 0.17], [0.6, 0.17], [0.58, 0.08], [0.46, 0.08], [0.44, 0]], 26, W, Mat.Turf).drum(0, 0, 0, 0.44, 0.015, 22, O, Mat.Plain);
+    ring(13, 0.93, (x, z, _, k) => k !== 0 && s.pole([x, 0.1, z], [x * 1.02, 0.46, z * 1.02], 0.018, B));
+    return s.drum(0, 0, 0, 0.2, 0.02, 16, W, Mat.Plain);
+  },
   centcolonnes: () => {
     // Une forêt de colonnes sur une terrasse ; le milieu du toit, plus haut, laisse entrer la lumière.
     const s = S().box(0, 0, 0, 1.8, 0.12, 1.5, P, Mat.Stone).box(0, 0.12, -0.62, 1.6, 0.56, 0.1, W, Mat.Adobe);

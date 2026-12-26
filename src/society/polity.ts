@@ -8,7 +8,7 @@ import { freshBondage, isCaptive, isFree } from './bondage';
 import { isVillage } from './cohesion';
 import { avgHunger } from './diplomacy';
 import { freshLaws, hasLaw, monthlyLaws, partners } from './laws';
-import { honor } from './prestige';
+import { famed, honor } from './prestige';
 import { Job, countJob } from './trades';
 import { metalOf } from './war';
 
@@ -142,6 +142,17 @@ export function vacancy(p: People, t: Tribe, chronicle: Chronicle, tick: number,
   return true;
 }
 
+/** Quelqu'un prend la place, par la rue ou derrière une armée (voir factions.ts). */
+export function seizePower(p: People, t: Tribe, who: number, rule: 'chef' | 'citoyens', tick: number): void {
+  const old = t.chief;
+  setRule(p, t, rule, tick);
+  if (old >= 0 && old !== who) p.prestige[old] *= 0.5;
+  // Il faut qu'on l'écoute plus que les autres, au moins au début.
+  for (const i of p.members[t.id] ?? []) if (p.alive[i] && i !== who) p.prestige[who] = Math.max(p.prestige[who], p.prestige[i] + 0.4);
+  t.chief = t.ruler = who;
+  if (rule !== 'chef') temper(p, t);
+}
+
 function setRule(p: People, t: Tribe, rule: Rule, tick: number): void {
   t.rule = rule;
   t.ruleSince = tick;
@@ -229,7 +240,7 @@ function tyranny(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: numb
   if (breaks) t.laws = t.laws.filter((l) => l.kind !== 'impot');
   chronicle.add(
     tick,
-    `${p.names[who]}${p.fame[who] ? `, ${p.fame[who]},` : ''} fait occuper la place par des gens en armes et renvoie ${before === 'citoyens' ? 'l’assemblée' : 'le conseil'} : ${nameOf(t)} obéit de nouveau à une seule personne.${breaks ? ' La pierre qui limitait l’impôt est brisée.' : ''}`,
+    `${p.names[who]}${p.fame[who] ? `, ${famed(p.fame[who])},` : ''} fait occuper la place par des gens en armes et renvoie ${before === 'citoyens' ? 'l’assemblée' : 'le conseil'} : ${nameOf(t)} obéit de nouveau à une seule personne.${breaks ? ' La pierre qui limitait l’impôt est brisée.' : ''}`,
     t.id,
   );
   return true;

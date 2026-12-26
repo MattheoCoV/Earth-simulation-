@@ -19,12 +19,12 @@ export const freshMaterials = () => ({ wood: 0, stone: 0, clay: 0 });
 /** Charges rapportées en une heure là où le pays en regorge. */
 const LOAD_PER_HOUR = 0.25;
 /** À partir de quelle richesse on bâtit en pierre plutôt qu'en terre. */
-const STONY = 0.3;
+export const STONY = 0.3;
 
 /** Ce que les environs du camp offrent (0..1). On trouve toujours quelques branches et des galets. */
-export function around(world: World, t: Pick<Tribe, 'campX' | 'campY'>, what: Material): number {
+export function around(world: World, t: Pick<Tribe, 'campX' | 'campY'> & { nearWood?: number }, what: Material): number {
   const here = tileAt(world, t.campX, t.campY);
-  if (what === 'wood') return Math.max(0.1, world.wood[here] / 255);
+  if (what === 'wood') return Math.max(0.1, (t.nearWood ?? -1) >= 0 ? t.nearWood! : world.wood[here] / 255);
   if (what === 'clay') return 0.6;
   const vein = nearestStone(world, here);
   return Math.max(0.1, stoneAt(world, here), vein ? 0.8 * stoneAt(world, tileAt(world, vein[0], vein[1])) : 0);
@@ -39,6 +39,13 @@ export function siteCost(world: World, t: Tribe): Cost {
     case 'grenier':
     case 'port':
       return { wood: 0.03 };
+    // Un canal ne prend que des bras, et quelques fagots pour tenir les digues.
+    case 'canal':
+      return { wood: 0.004 };
+    case 'égouts':
+      return { clay: 0.03 };
+    case 'aqueduc':
+      return stony ? { stone: 0.03, wood: 0.005 } : { clay: 0.03, wood: 0.01 };
     case 'moulin':
       // Une charpente, une roue, et des meules de bonne pierre.
       return { wood: 0.025, stone: 0.005 };
@@ -55,7 +62,9 @@ export function siteCost(world: World, t: Tribe): Cost {
 
 /** Une heure à aller chercher ce matériau. */
 export function haul(t: Tribe, world: World, what: Material): void {
-  t[what] += LOAD_PER_HOUR * around(world, t, what);
+  const load = LOAD_PER_HOUR * around(world, t, what);
+  t[what] += load;
+  if (what === 'wood') t.felling += load;
 }
 
 /** Prend au tas de quoi travailler une heure ; s'il manque quelque chose, l'heure passe à aller le chercher (false). */
@@ -79,7 +88,11 @@ export function takeTimber(t: Tribe, world: World): boolean {
   if (what) t[what] -= 1;
   // Là où le bois manque, on monte des murs de terre ; sans argile, on tend des peaux sur quelques perches.
   else if (around(world, t, 'wood') < 0.3 && t.found.includes('pottery')) haul(t, world, 'clay');
-  else t.wood += LOAD_PER_HOUR * Math.max(around(world, t, 'wood'), t.fireFirsts & FireFirst.Clothes ? 0.3 : 0);
+  else {
+    const load = LOAD_PER_HOUR * Math.max(around(world, t, 'wood'), t.fireFirsts & FireFirst.Clothes ? 0.3 : 0);
+    t.wood += load;
+    t.felling += load;
+  }
   return what !== null;
 }
 
@@ -91,7 +104,7 @@ export function wanted(t: Tribe, what: Material): number {
   const n = t.population, village = (t.fireFirsts & FireFirst.Village) !== 0;
   switch (what) {
     case 'wood':
-      return (t.campFire > 0 ? 0.1 * n : 0) + (t.fireFirsts & FireFirst.Shelter ? 0.1 * n : 0) + (village ? 0.2 * n : 0) + (t.site ? 10 : 0) + forHomes(t);
+      return (t.campFire > 0 ? 0.1 * n : 0) + (t.fireFirsts & FireFirst.Shelter ? 0.1 * n : 0) + (village ? 0.2 * n : 0) + (t.site ? 10 : 0) + forHomes(t) + (t.preyed > 0.15 || (t.atWar.length && t.ships >= 1) ? 8 : 0);
     case 'stone':
       return (t.fireFirsts & FireFirst.Tool ? 0.1 * n : 0) + (village ? 0.1 * n : 0) + (t.site && t.site !== 'grenier' && t.site !== 'port' ? 10 : 0);
     case 'clay':

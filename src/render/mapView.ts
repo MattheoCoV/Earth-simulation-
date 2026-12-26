@@ -44,11 +44,14 @@ export class MapView {
         if (ice > 0.02) (r = 232), (g = 238), (b = 244), (a = ice * 0.9);
       } else {
         const snow = c.snow[i] / 255;
+        // Forêt coupée : la terre et l'herbe rase paraissent sous les arbres qui manquent.
+        const cut = world.forest ? (world.forest[i] - world.wood[i]) / 255 : 0;
+        if (cut > 0.05) (r = 158), (g = 138), (b = 84), (a = 0.6 * cut);
         const lush = world.plants[i] / 255; // végétation possible ici
         const p = c.plants[i] / 255; // végétation actuelle
         if (lush > 0.15 && p < 0.55) {
           // Herbe et feuillage jaunis / bruns.
-          (r = 150), (g = 120), (b = 70), (a = Math.min(0.55, (0.55 - p) * 1.1) * Math.min(1, lush * 1.5));
+          (r = 150), (g = 120), (b = 70), (a = Math.max(a, Math.min(0.55, (0.55 - p) * 1.1) * Math.min(1, lush * 1.5)));
         }
         // Brûlis : sol noirci, qui reverdit peu à peu.
         const ash = burnt ? burnt[i] / 255 : 0;

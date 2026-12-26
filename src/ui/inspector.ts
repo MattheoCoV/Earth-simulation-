@@ -6,16 +6,21 @@ import { BIOMES, Biome } from '../world/biomes';
 import { latitude, tileIndex, type World } from '../world/world';
 import { icon } from './icons';
 import { stockBlock } from './stock';
+import { wareRows } from './wares';
 import { dateLabel, escapeHtml } from './chronicle';
 import { SITE_TEXT } from '../society/trades';
 import type { Grinding } from '../society/mills';
 import { AGE_STEPS } from '../mind/inventions';
 import { dwelling, homeWords } from '../render/buildings';
 import { MOTIF_NAMES, PIGMENT_NAMES } from '../render/materials';
+import { SPLIT } from '../society/factions';
+import { PIRATE } from '../society/piracy';
 import { SEA_LANE } from '../society/seafaring';
 import type { ArmyView } from '../society/war';
 import { MARKS } from '../society/money';
+import type { Ore } from '../society/ores';
 import { type Need, PRESSING } from '../society/needs';
+import { ARTS } from '../society/scholars';
 import { LAWS, type LawKind } from '../society/laws';
 import { leaderTitle } from '../society/polity';
 import { elide } from '../core/french';
@@ -105,7 +110,7 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
     <p class="sub">${male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · tribu ${t.name}${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${leaderTitle(t.polity.rule, male)}` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
     ${v.status[k] ? `<p class="sub">${cap(v.status[k])}.</p>` : ''}
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
-    <p class="traits">${v.traits[k].length ? `${cap(v.traits[k].join(', '))}.` : ''}${v.fame[k] ? ` <span class="fame">Connu${male ? '' : 'e'} : ${v.fame[k]}.</span>` : ''}</p>
+    <p class="traits">${v.traits[k].length ? `${cap(v.traits[k].join(', '))}.` : ''}${v.fame[k] ? ` <span class="fame">${/^(a|protège) /.test(v.fame[k]) ? `C’est ${male ? 'lui' : 'elle'} qui ${v.fame[k]}` : `Connu${male ? '' : 'e'} : ${v.fame[k]}`}.</span>` : ''}</p>
     <button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>
     <p class="doing">${male ? 'Il' : 'Elle'} ${ACTION_LABELS[v.action[k] as Action]}${reason}.</p>
     ${facts(v.knows[k], t.words, t.beliefs)}
@@ -204,15 +209,23 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.field > 0) has.push('un champ');
   if (t.granary >= 0.7) has.push('un grenier');
   if (t.well) has.push('un puits');
+  if (t.water.aqueduct >= 0.7) has.push('un aqueduc');
+  if (t.water.drains >= 0.7) has.push('des égouts');
   if (t.hall >= 0.7) has.push(t.hallKind === 'temple' ? 'un temple' : 'la grande maison du chef');
   if (t.wall >= 0.7) has.push('un rempart');
   if (t.sea.port >= 0.7) has.push('un port');
   if (t.sea.ships) has.push(`${t.sea.ships} ${t.sea.sail ? `navire${t.sea.ships > 1 ? 's' : ''} à voile` : `grande${t.sea.ships > 1 ? 's' : ''} pirogue${t.sea.ships > 1 ? 's' : ''}`}`);
+  if (t.piracy.galleys) has.push(`${t.piracy.galleys} navire${t.piracy.galleys > 1 ? 's' : ''} de guerre`);
   const trials: string[] = [];
   if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
   if (t.hardship.includes('froid')) trials.push(`<li>${icon('thermometer-snowflake', 18)}<span>Un hiver terrible s'est abattu sur elle.</span></li>`);
+  if (t.blaze > 0) trials.push(`<li>${icon('flame', 18)}<span>Le feu court d’un toit à l’autre${t.blaze > 0.5 ? ', et rien ne l’arrête' : ''}.</span></li>`);
+  if (t.factions.riot) trials.push(`<li>${icon('swords', 18)}<span>On se bat dans les rues : ${t.factions.riot[0]} pour ceux qui gouvernent, ${t.factions.riot[1]} pour ${escapeHtml(t.factions.rival) || 'l’autre camp'}.</span></li>`);
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
-  if (t.atWar.length) trials.push(`<li>${icon('swords', 18)}<span>En guerre contre ${t.atWar.map((o) => v.tribes[o]?.name).filter(Boolean).join(', ')}.</span></li>`);
+  for (const w of t.pacts.wars) {
+    const lead = w.score >= 0.75 ? 'Elle a l’avantage' : w.score <= -0.75 ? 'Elle est en train de perdre' : 'Personne n’a encore l’avantage';
+    trials.push(`<li>${icon('swords', 18)}<span>En guerre contre la tribu ${v.tribes[w.id].name}, ${w.aim}. ${lead}.</span></li>`);
+  }
 
   // Ce qui lui manque, et ce qu'elle a choisi d'y faire.
   const lackRows = t.needs.map((n) => `<li>${cap(NEED_TEXT[n.need])} : ${n.level > 0.7 ? 'il en manque beaucoup' : n.level >= PRESSING ? 'il en manque' : 'cela va mieux'}, ${escapeHtml(n.doing)}.</li>`);
@@ -245,7 +258,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.village) {
     // Un village n'a pas de taille limite : ses liens disent seulement s'il est solide ou fragile.
     const frail = t.limit > 0 && t.population > t.limit;
-    if (t.bonds.length) rows.push(['Vivre ensemble', `Ce qui l’unit : ${listFr(t.bonds)}${frail ? '. C’est peu pour tant de monde : si la colère monte, des familles partiront' : ''}`]);
+    if (t.bonds.length) rows.push(['Vivre ensemble', `Ce qui l’unit : ${listFr(t.bonds.length > 6 ? [...t.bonds.slice(0, 5), `${t.bonds.length - 5} autres liens`] : t.bonds)}${frail ? '. C’est peu pour tant de monde : si la colère monte, des familles partiront' : ''}`]);
   } else if (t.limit > 0) rows.push(['Vivre ensemble', `jusqu’à ${t.limit} personnes environ : au-delà, la bande se séparera`]);
   if (t.population && (t.homes >= 1 || t.village)) {
     const n = Math.floor(t.homes + 1e-6), out = roofless(t);
@@ -261,13 +274,20 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     rows.push(['Ses maisons', `${cap(homeWords(c.tradition, dwelling(t)))}${decor}${from && from.id !== id ? `. Une façon de bâtir qui lui vient de la tribu ${from.name}` : ''}`]);
   }
   if (lackRows.length) rows.push(['Ce qui lui manque', `<ul class="laws">${lackRows.join('')}</ul>`]);
-  if (t.hamlets.length) rows.push([t.hamlets.length > 1 ? 'Ses hameaux' : 'Son hameau', cap(listFr(t.hamlets.map((h) => HAMLET_TEXT[h.need])))]);
+  if (t.hamlets.length) rows.push([t.hamlets.length > 1 ? 'Ses hameaux' : 'Son hameau', hamletList(t.hamlets)]);
   if (has.length) rows.push(['Possède', cap(has.join(', '))]);
   if (t.jobs) rows.push(['Métiers', `${cap(t.jobs)}, nourris par le grain des autres`]);
   const great = v.monuments.filter((k) => k.tribe === id), site = great.find((k) => k.built < 1 && !k.ruin), stand = great.filter((k) => k.built >= 1);
   if (stand.length) rows.push([stand.length > 1 ? 'Ses monuments' : stand[0].wonder ? 'Sa merveille' : 'Son monument', cap(listFr(stand.map((k) => `${escapeHtml(k.name)} (an ${tickToDate(k.done).year}${k.wonder && stand.length > 1 ? ', une merveille' : ''})`)))]);
   if (site) rows.push(['Monument', `${cap(escapeHtml(site.name))}, bâti à ${pct(site.built)}`]);
-  if (t.site && t.site !== 'monument') rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall, moulin: t.mill.built }[t.site])}`]);
+  if (t.nearWood >= 0 && t.bare > 0.12) rows.push(['Ses forêts', `${t.nearWood < 0.15 ? 'Il n’en reste presque rien, et chaque fagot vient de très loin' : t.nearWood < 0.4 ? 'Elles ont reculé : une journée pour rapporter un fagot' : 'On commence à voir des souches tout autour'}${t.bare > 0.45 ? '. Les pentes nues perdent leur terre, et la rivière monte plus vite' : ''}`]);
+  if (t.planting > 0.05) rows.push(['Elle replante', t.planting > 0.5 ? 'À l’automne et au printemps, des gens partent chaque jour planter de jeunes arbres, et des haies les gardent des chèvres' : 'Quelques-uns plantent des saules et des peupliers là où il ne restait que des souches']);
+  if (t.tiles >= 0.1) rows.push(['Ses toits', t.tiles > 0.85 ? 'De tuiles presque partout : le feu n’y saute plus d’une maison à l’autre' : t.tiles > 0.45 ? 'Une bonne moitié de tuiles, le reste de paille' : 'De paille pour la plupart, et les premières tuiles']);
+  if (t.site && t.site !== 'monument') rows.push(['Chantier', `${SITE_TEXT[t.site][1]} à ${pct({ grenier: t.granary, rempart: t.wall, port: t.sea.port, temple: t.hall, palais: t.hall, moulin: t.mill.built, canal: t.water.canal, égouts: t.water.drains, aqueduc: t.water.aqueduct }[t.site])}`]);
+  const wa = t.water;
+  if (wa.canal >= 0.3)
+    rows.push(['Ses canaux', `${wa.canal >= 0.7 ? 'Ils arrosent tous ses champs' : 'À moitié envasés'}${wa.flowing ? '' : '. À sec en ce moment'}${wa.salt > 0.7 ? '. La terre est blanche de sel et ne rend presque plus rien' : wa.salt > 0.3 ? '. Le sel remonte et la récolte baisse' : ''}${wa.resting ? '. On laisse reposer un champ sur deux' : ''}`]);
+  if (wa.filth > 0.25 || wa.drains >= 0.7) rows.push(['Ses rues', wa.drains >= 0.7 ? 'Des égouts couverts emportent l’eau sale : la fièvre y vient moins' : wa.filth > 0.55 ? 'Trop de monde et trop d’ordures : la fièvre y revient souvent, et les petits en meurent' : 'L’eau sale stagne entre les maisons, et la fièvre aime cela']);
   const grind = GRIND_TEXT[t.mill.grinding];
   if (grind) rows.push(['Pour moudre', `${grind}${t.mill.built >= 0.7 && !t.mill.turning ? '. Son moulin à eau est arrêté : rivière trop basse, gel ou guerre' : ''}`]);
   if (t.mill.carts) rows.push(['Pour porter', 'Des charrettes tirées par des bœufs : la récolte rentre de plus loin, et le grain voyage mieux']);
@@ -280,6 +300,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     rows.push(['Sa monnaie', `${cap(MARKS[m.mark].name)}${own ? ', frappée ici' : `, de ${escapeHtml(maker.city || maker.name)}`}. Elle circule dans ${m.users} village${m.users > 1 ? 's' : ''}${worth}`]);
   } else if (m.weighed) rows.push(['Pour payer', 'De l’argent, pesé à chaque fois sur une balance']);
   if (m.market >= 0.08) rows.push(['Son marché', `${m.market > 0.6 ? 'On vient de loin y acheter et y vendre' : m.market > 0.3 ? 'Animé' : 'Quelques étals devant la porte'}`]);
+  rows.push(...wareRows(t, v));
   if (m.hired) rows.push(['Soldats payés', `${m.hired} étranger${m.hired > 1 ? 's' : ''}, ${m.coin >= 0 ? 'payés en pièces' : 'payés en argent'}`]);
   const r = t.realm, nameOf = (id: number) => v.tribes[id]?.name ?? '';
   if (r.bond === 'fief') {
@@ -291,11 +312,62 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     const mood = r.strain > 0.6 ? 'Elle est prête à rompre' : r.strain > 0.35 ? 'Elle s’en plaint' : 'Elle lui est fidèle';
     rows.push(['Sa suzeraine', `${nameOf(r.overlord)}, ${r.bond === 'serment' ? 'par serment' : r.bond === 'province' ? `qui la fait gouverner par ${r.governor}` : 'depuis sa défaite'} : ${pct(r.tribute)} de son grain chaque année. ${mood}`]);
   }
+  const le = t.learning;
+  if (le.school) rows.push(['Son école', `${le.pupils ? `${le.pupils} enfant${le.pupils > 1 ? 's' : ''} y apprennent à écrire`.replace(/^1 enfant y apprennent/, '1 enfant y apprend') : 'Personne n’y apprend en ce moment'}. ${le.readers} habitant${le.readers > 1 ? 's' : ''} sur ${t.population} ${le.readers > 1 ? 'savent' : 'sait'} lire`]);
+  if (le.scholars) rows.push([le.scholars > 1 ? 'Ses savants' : 'Un savant', `${le.scholars > 1 ? `Ils sont ${le.scholars} et étudient` : 'Il y en a un, qui étudie'} ${le.study ? ARTS[le.study].about : 'ce qui leur passe par la tête'}`]);
+  const learnt = le.arts.filter((x) => x.steps);
+  if (learnt.length) rows.push(['Ses livres', `<ul class="laws">${learnt.map((x) => `<li>${cap(ARTS[x.art].about)} : ${ARTS[x.art].steps.slice(0, x.steps).map(([s]) => s).join(', ')}${x.art === 'terre' && le.girth ? ` <span class="sub">(${le.girth.toLocaleString('fr-FR')} jours de marche pour en faire le tour)</span>` : ''}</li>`).join('')}</ul>`]);
+  const fe = t.festival;
+  if (fe.games) rows.push(['Ses jeux', `<ul class="laws"><li>Tous les quatre ans : ${fe.games.held > 1 ? `${fe.games.held} fois` : 'une seule fois'} jusqu’ici, avec ${fe.games.villages} villages${fe.games.held > 1 ? ' la dernière' : ''}</li>${fe.games.winners.map((w) => `<li>${cap(w.event)} : <button class="person-link" data-person="${w.who}">${w.name}</button> <span class="sub">(${v.tribes[w.tribe].name})</span></li>`).join('')}</ul>`]);
+  if (t.songs.length)
+    rows.push([
+      t.songs.length > 1 ? 'Ce qu’on y chante' : 'Son chant',
+      `<ul class="laws">${t.songs
+        .map((s) => {
+          const tale = s.hostile ? `où ${escapeHtml(s.hero)}, de la tribu ${escapeHtml(s.from)}, est le méchant de l’histoire` : `${escapeHtml(s.hero)}${s.own ? '' : `, de la tribu ${escapeHtml(s.from)}`}, ${escapeHtml(s.deed)}`;
+          return `<li>« ${cap(escapeHtml(s.title))} » : ${tale}${s.twist ? `. Aujourd’hui, ${s.twist}` : ''}${s.written ? '. Mis par écrit' : ''}${s.peoples > 1 ? ` <span class="sub">(${s.peoples} peuples le chantent)</span>` : ''}</li>`;
+        })
+        .join('')}</ul>`,
+    ]);
+  const pet = t.pets;
+  if (pet.dogs || pet.cats || pet.mice > 0.35) {
+    const some = [pet.dogs && `${pet.dogs} chien${pet.dogs > 1 ? 's' : ''}`, pet.cats && `${pet.cats} chat${pet.cats > 1 ? 's' : ''}`].filter(Boolean).join(' et ');
+    rows.push(['Ses bêtes de compagnie', `${some ? cap(some) : 'Aucune'}${pet.mice > 0.35 ? `${some ? '. ' : ' : '}${some ? 'Les' : 'les'} souris mangent une bonne part du grain` : ''}`]);
+  }
+  if (fe.wins) rows.push(['Ses champions', `${fe.wins} victoire${fe.wins > 1 ? 's' : ''} aux grands jeux`]);
+  const mv = t.moving, folk = (list: [number, number][]) => `${list.slice(0, 4).map(([k, n]) => `${n} de la tribu ${nameOf(k)}`).join(', ')}${list.length > 4 ? '…' : ''}`;
+  const many = mv.from.reduce((s, [, n]) => s + n, 0), gone = mv.gone.reduce((s, [, n]) => s + n, 0);
+  if (many) rows.push(['Venus vivre ici', `${many} habitant${many > 1 ? 's' : ''} sur ${t.population} : ${folk(mv.from)}${g.rule === 'citoyens' ? '. Ils travaillent et paient, mais n’ont pas de voix' : ''}`]);
+  if (mv.closed) rows.push(['Ses portes', 'Fermées aux familles qui cherchent où vivre']);
+  if (gone) rows.push(['Partis vivre ailleurs', `${gone} de ses gens : ${mv.gone.slice(0, 4).map(([k, n]) => `${n} chez la tribu ${nameOf(k)}`).join(', ')}`]);
+  const q = t.pacts, link = (h: { who: number; name: string }) => `<button class="person-link" data-person="${h.who}">${h.name}</button>`;
+  for (const f of q.feuds) rows.push([`Querelle avec la tribu ${nameOf(f.id)}`, f.line]);
+  if (r.overlord >= 0 && q.blend > 0.3) rows.push(['Un seul peuple ?', q.blend >= 1 ? `Ses gens et ceux de la tribu ${nameOf(r.overlord)} ne se distinguent plus` : q.blend > 0.65 ? `On s’y marie souvent avec ceux de la tribu ${nameOf(r.overlord)}` : `La langue de la tribu ${nameOf(r.overlord)} y gagne du terrain`]);
+  const f = t.factions, person = (h: { id: number; name: string }) => link({ who: h.id, name: h.name });
+  if (f.rivalId >= 0) rows.push([f.share >= SPLIT ? 'Deux camps' : 'On murmure', `${person({ id: f.rivalId, name: f.rival })} voudrait gouverner, et ${pct(Math.min(1, f.share))} des gens ${f.share >= SPLIT ? 'sont derrière' : 'l’écoutent déjà'}`]);
+  if (f.gone.length) rows.push([f.gone.length > 1 ? 'Ses bannis' : 'Banni', listFr(f.gone.map((h) => `${person(h)}, réfugié dans la tribu ${nameOf(h.at)}`))]);
+  if (f.hosts.length) rows.push(['Elle abrite', listFr(f.hosts.map((h) => `${person(h)}, que la tribu ${nameOf(h.from)} a chassé`))]);
+  if (q.held.length) rows.push([q.held.length > 1 ? 'Ses otages' : 'Son otage', `${listFr(q.held.map((h) => `${link(h)} (de la tribu ${nameOf(h.from)})`))}, pour garantir la paix`]);
+  if (q.given.length) rows.push(['En otage ailleurs', listFr(q.given.map((h) => `${link(h)}, dans la tribu ${nameOf(h.at)}`))]);
+  if (q.broken > 0.1) rows.push(['Sa parole', q.broken > 0.5 ? 'Plus personne ne s’y fie : elle a trahi ses alliés' : 'On s’en méfie un peu : elle n’a pas toujours tenu ses promesses']);
   if (r.unions.length) rows.push([r.unions.length > 1 ? 'Ses mariages' : 'Un mariage', listFr(r.unions.map((u) => `${u.names} (avec la tribu ${nameOf(u.id)})`))]);
   if (r.vassals.length) rows.push([r.empire ? `Empire de ${r.empire}` : r.kingdom && g.rule === 'chef' ? 'Son royaume' : 'Ses vassales', `${listFr(r.vassals.map(nameOf))}, qui ${r.vassals.every((k) => ['fief', 'alliance'].includes(v.tribes[k].realm.bond)) ? `lui ${r.vassals.length > 1 ? 'envoient' : 'envoie'} des guerriers` : `lui ${r.vassals.length > 1 ? 'versent' : 'verse'} un tribut`}${r.relays ? '. Des relais portent ses ordres' : ''}`]);
   if (r.league) rows.push(['Sa ligue', `Ligue de ${r.league}, avec ${listFr(v.tribes.filter((o) => o.id !== id && o.population && o.realm.league === r.league).map((o) => o.name))}`]);
   const partners = v.tribes.filter((o) => o.id !== id && o.population && (t.sea.lanes.some(([k, u]) => k === o.id && u >= SEA_LANE) || o.sea.lanes.some(([k, u]) => k === id && u >= SEA_LANE)));
   if (partners.length) rows.push(['Par la mer', `Ses navires et ceux de ${listFr(partners.map((o) => o.name))} vont et viennent`]);
+  if (t.piracy.piracy >= PIRATE) rows.push(['Ses pirates', `Prennent les navires qui passent devant chez elle${t.piracy.keeps ? `, et gardent ${t.piracy.keeps > 1 ? `${t.piracy.keeps} marins` : 'un marin'} contre rançon` : ''}`]);
+  if (t.piracy.held.length) rows.push(['Aux mains des pirates', `${listFr(t.piracy.held.map((h) => escapeHtml(h.name)))} : ${v.tribes[t.piracy.held[0].by].name} attend une rançon`]);
+  else if (t.piracy.preyed > 0.2) rows.push(['Ses marchands', 'Des pirates leur prennent des navires']);
+  const spans = v.bridges.filter((b) => b.a === id || b.b === id);
+  if (spans.length) {
+    const say = (stone: boolean) => {
+      const n = spans.filter((b) => b.stone === stone && b.built >= 1 && !b.cut).length;
+      return n ? `${n > 1 ? n : 'un'} ${n > 1 ? 'ponts' : 'pont'} ${stone ? 'de pierre' : 'de bois'}` : '';
+    };
+    const cut = spans.find((b) => b.cut), site = spans.find((b) => b.built < 1 && !b.cut), to = (b: { a: number; b: number }) => nameOf(b.a === id ? b.b : b.a);
+    const text = [say(false), say(true), cut ? `celui qui mène à la tribu ${to(cut)} est coupé` : '', site ? `on en bâtit un vers la tribu ${to(site)}, à ${pct(site.built)}` : ''].filter(Boolean).join(', ');
+    rows.push([spans.length > 1 ? 'Ses ponts' : 'Son pont', text[0].toUpperCase() + text.slice(1)]);
+  }
   if (t.sea.mother >= 0) rows.push(['Sa cité mère', `${nameOf(t.sea.mother)}, d’où ses fondateurs ont apporté le feu`]);
   if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses colonies' : 'Sa colonie', listFr(t.sea.colonies.map(nameOf))]);
   const w = wordsLine(t.words);
@@ -390,8 +462,20 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.hidden = false;
 }
 
-const NEED_TEXT: Record<Need, string> = { nourriture: 'la nourriture', eau: 'l’eau', toit: 'de quoi bâtir des maisons', vêtements: 'les peaux contre le froid', outils: 'de quoi faire des outils' };
-const HAMLET_TEXT: Record<Need, string> = { nourriture: 'un pour chasser et cueillir', eau: 'un près de l’eau', toit: 'un pour couper du bois', vêtements: 'un pour les peaux', outils: 'un pour la pierre ou l’étain' };
+const COUNT = ['', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six'];
+/** « Deux pour les peaux et une mine de cuivre » : les hameaux d'une tribu, ceux de même sorte ensemble. */
+function hamletList(hamlets: PeopleView['tribes'][number]['hamlets']): string {
+  const kinds = new Map<string, number>();
+  for (const h of hamlets) {
+    const what = h.ore && (h.need === 'métal' || h.need === 'sel') ? MINE_TEXT[h.ore] : HAMLET_TEXT[h.need];
+    kinds.set(what, (kinds.get(what) ?? 0) + 1);
+  }
+  return cap(listFr([...kinds].map(([what, n]) => (n === 1 ? `${what.startsWith('mine') ? 'une' : 'un'} ${what}` : `${COUNT[n] ?? n} ${what.replace(/^mine/, 'mines')}`))));
+}
+
+const NEED_TEXT: Record<Need, string> = { nourriture: 'la nourriture', eau: 'l’eau', toit: 'de quoi bâtir des maisons', vêtements: 'les peaux contre le froid', outils: 'de quoi faire des outils', bois: 'le bois', sel: 'le sel', métal: 'le métal pour ses forges' };
+const HAMLET_TEXT: Record<Need, string> = { nourriture: 'pour chasser et cueillir', eau: 'près de l’eau', toit: 'pour couper du bois', vêtements: 'pour les peaux', outils: 'pour la pierre', bois: 'de bûcherons', sel: 'pour le sel', métal: 'pour le métal' };
+const MINE_TEXT: Record<Ore, string> = { copper: 'mine de cuivre', tin: 'mine d’étain', iron: 'mine de fer', salt: 'où l’on récolte le sel' };
 
 const days = (n: number) => `${Math.max(1, n)} jour${n > 1 ? 's' : ''}`;
 
@@ -435,6 +519,7 @@ export function renderLegend(slowForBattles = true): string {
     <h3>Ce qu'elle traverse</h3>
     <ul class="legend warn">
       ${row(icon('swords', 16), 'En guerre.')}
+      ${row(icon('flame', 16), 'Un incendie court dans ses rues.')}
       ${row(icon('biohazard', 16), 'Une fièvre court dans le camp.')}
       ${row(icon('thermometer-sun', 16), 'Une grande sécheresse.')}
       ${row(icon('thermometer-snowflake', 16), 'Un hiver terrible.')}
@@ -449,6 +534,8 @@ export function renderLegend(slowForBattles = true): string {
       ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
       ${row(line('rgb(222,178,92)', false), 'Une vassale et sa suzeraine (la flèche va vers celle qui reçoit le tribut).')}
       ${row(line('rgb(176,146,106)', false), 'Un chemin, ou une route s’il est large.')}
+      ${row(line('rgb(150,116,74)', false), 'Sur une rivière, un pont de planches ou une arche de pierre. On le coupe quand une armée arrive.')}
+      ${row(icon('paw-print', 16), 'Un chien qui suit les chasseurs, un chat près du grenier.')}
       ${row(icon('wheat', 16), 'Un champ semé près du camp ; plus tard, des maisons : un village.')}
       ${row(icon('house', 16), 'Chaque peuple bâtit à sa façon : maisons rondes, longues maisons, terrasses, pilotis, tentes de feutre ou toits d’herbe. Le pays donne les matériaux, la tribu ses motifs et sa couleur, et une tribu qui se sépare garde la manière de ses parents.')}
       ${row(icon('wheat', 16), 'Dans un village : le grenier sur pilotis, le puits, puis un temple ou la grande maison du chef.')}
@@ -456,9 +543,14 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('scale', 16), 'Une pierre dressée devant le temple ou la grande maison : ses lois écrites, une ligne de signes par loi.')}
       ${row(icon('coins', 16), 'Devant la porte d’un village : les étals de son marché, plus nombreux quand on y commerce beaucoup. Sur les chemins, les marchands et leurs ânes chargés.')}
       ${row(icon('wheat', 16), 'Au bord d’une rivière : un moulin à eau, dont la roue s’arrête quand l’eau est basse ou gelée. Près du grenier : une meule tournée par un âne. Sur les chemins, des charrettes tirées par des bœufs, une fois la roue inventée.')}
+      ${row(line('rgb(74,132,158)', false), 'Autour des champs, les canaux qui partent de la rivière, bruns quand ils sont à sec. Une terre trop arrosée blanchit de sel. Sur des arches de pierre : un aqueduc, d’une source à la cité.')}
       ${row(icon('landmark', 16), 'Près d’une grande cité : un monument, bâti en plusieurs années. Tombeau, maison d’un dieu, phare, lieu d’assemblée ou gardien, selon ce qui compte pour elle ; sa forme vient du pays : pyramides et sphinx au désert, kourganes dans la steppe, temples de bois au nord… Il reste en ruine quand elle disparaît.')}
+      ${row(line('rgb(158,138,84)', false), 'Autour d’une grande ville, une clairière et des souches : on a coupé plus vite que la forêt ne repousse. Elle revient si on la laisse tranquille, et plus vite si l’on replante.')}
+      ${row(icon('house', 16), 'Des toits rouges parmi les toits de paille : des tuiles, que l’on apprend à cuire après un grand incendie.')}
+      ${row(icon('landmark', 16), 'Un stade, un hippodrome ou un cercle de lutte : là où se tiennent de grands jeux, tous les quatre ans.')}
+      ${row(icon('flame', 16), 'Des gens qui tournent autour du feu, le soir : la fête des moissons, une fois le grain rentré.')}
       ${row(icon('users', 16), 'Des gens assis en demi-cercle près du feu, le matin : un conseil, ou l’assemblée des citoyens.')}
-      ${row(icon('sailboat', 16), 'Au bord de la mer : le ponton d’un port, ses pirogues, puis ses navires à voile, à la couleur de leur tribu.')}
+      ${row(icon('sailboat', 16), 'Au bord de la mer : le ponton d’un port, ses pirogues, puis ses navires à voile, à la couleur de leur tribu. Une coque basse, avec des rames et des boucliers, est un navire de guerre.')}
       ${row(line('rgb(233,226,208)', true), 'Une route de mer entre deux rivages (vue de loin).')}
       ${row(icon('swords', 16), 'Une armée en marche (le nombre dit combien ils sont) et son chemin en pointillés ; au milieu d’un cercle, le lieu d’une bataille.')}
       ${row(icon('tent', 16), 'Une armée qui campe devant un village pour l’assiéger.')}
@@ -472,6 +564,8 @@ export function renderLegend(slowForBattles = true): string {
       ${row(icon('mountain', 16), 'Paysage : la planète telle qu’elle est.')}
       ${row(icon('flag', 16), 'Territoires : qui tient quelles terres.')}
       ${row(icon('handshake', 16), 'Diplomatie : guerres, alliances, amitiés et méfiances. Touchez une tribu pour voir le monde à travers elle.')}
+      ${row(icon('amphora', 16), 'Produits : le vin, l’ambre, l’ivoire ou les étoffes, et leur chemin de marché en marché. Une tribu est plus claire quand la vie y est plus douce.')}
+      ${row(icon('pickaxe', 16), 'Ressources : où se trouvent le cuivre, l’étain, le fer et le sel. Qui n’en a pas doit en échanger, fonder un hameau de mineurs, ou se battre.')}
       ${row(icon('milestone', 16), 'Âges : plus c’est clair, plus la tribu est avancée.')}
     </ul>
     <h3>Les âges</h3>

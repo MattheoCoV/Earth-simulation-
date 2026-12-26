@@ -51,6 +51,8 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     bonds.push([20 * Math.min(1, chief / 2.5), 'le respect de son chef']);
     if (t.hall >= 0.7) bonds.push([15, t.hallKind === 'temple' ? 'son temple' : 'son palais']);
     if (t.wall >= 0.7) bonds.push([10, 'son rempart']);
+    if (t.canal >= 0.5) bonds.push([15 * t.canal, 'ses canaux']);
+    if (t.aqueduct >= 0.7) bonds.push([10, 'son aqueduc']);
     if (t.found.includes('seal')) bonds.push([10, 'ses sceaux']);
     if (scribes(p, t)) bonds.push([90, 'ses scribes']);
     const shared = Math.max(0, ...Object.values(t.flock));
@@ -58,6 +60,10 @@ export function cohesion(p: People, t: Tribe): Cohesion {
     const great = p.monuments.filter((m) => m.tribe === t.id && m.built >= 1 && !m.ruin).length;
     if (great) bonds.push([15 * great, great > 1 ? 'ses monuments' : 'son monument']);
     if (t.market > 0.1) bonds.push([20 * t.market, 'son marché']);
+    if (t.comfort > 0.2) bonds.push([25 * t.comfort, 'la vie douce qu’on y mène']);
+    const songs = p.epics.filter((e) => e.sung[t.id] && !e.sung[t.id].hostile).length;
+    if (songs) bonds.push([6 * Math.min(3, songs), songs > 1 ? 'ses grands chants' : 'son grand chant']);
+    if (t.school > 0.5) bonds.push([10, 'son école']);
     if (t.laws.length) bonds.push([12 * t.laws.length, t.laws.length > 1 ? 'ses lois' : 'sa loi']);
     // Qui décide avec les autres accepte mieux de vivre avec eux.
     if (t.rule === 'conseil') bonds.push([15, 'son conseil']);

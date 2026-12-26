@@ -3,7 +3,7 @@ import type { BattleView } from '../society/war';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
 
-const WHERE: Record<BattleView['kind'], string> = { plaine: 'Bataille', assaut: 'Assaut du rempart', secours: 'Les secours arrivent' };
+const WHERE: Record<BattleView['kind'], string> = { plaine: 'Bataille', assaut: 'Assaut du rempart', secours: 'Les secours arrivent', mer: 'Bataille en mer' };
 
 /** Le bandeau d'une bataille en cours : qui se bat, à combien, et un bouton pour y aller. */
 export class BattleBanner {
@@ -50,7 +50,8 @@ export class BattleBanner {
       return `<b><span class="mark" style="background:rgb(${o.color.join(',')})"></span>${escapeHtml(o.name)}</b>`;
     };
     const dead = b.dead[0] + b.dead[1];
-    const state = b.end < 0 ? `${b.men[0] - b.dead[0]} contre ${b.men[1] - b.dead[1]}` : `${b.won ? 'Les assaillants l’emportent' : 'Les défenseurs l’emportent'}, ${dead} mort${dead > 1 ? 's' : ''}`;
+    const s = dead > 1 ? 's' : '', toll = b.kind === 'mer' ? `${dead} navire${s} coulé${s}` : `${dead} mort${s}`;
+    const state = b.end < 0 ? `${b.men[0] - b.dead[0]} contre ${b.men[1] - b.dead[1]}${b.kind === 'mer' ? ' navires' : ''}` : `${b.won ? 'Les assaillants l’emportent' : 'Les défenseurs l’emportent'}, ${toll}`;
     const html = `<span class="what">${WHERE[b.kind]}</span>${name(b.a)} contre ${name(b.b)}<span class="score">${state}</span>`;
     if (html !== this.html) this.text.innerHTML = this.html = html;
     this.go.hidden = watching;

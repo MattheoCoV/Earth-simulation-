@@ -3,6 +3,7 @@ import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
+import { pack } from '../society/companions';
 import { KNOWS, learn, teach } from './learning';
 import { describeTraits } from './personality';
 
@@ -91,7 +92,7 @@ export function dailyHerd(p: People, world: World, climate: Climate, rng: Rng, c
       const tile = tileAt(world, tribe.campX, tribe.campY);
       const grass = Math.min(1, 0.3 + climate.plants[tile]);
       tribe.herd += tribe.herd * 0.006 * grass * (1 - tribe.herd / cap) * (0.3 + 0.7 * care);
-      tribe.herd *= 1 - 0.01 * (1 - care);
+      tribe.herd *= 1 - 0.01 * (1 - care) * (1 - 0.6 * pack(tribe));
       // Le lait, chaque jour ; on abat les bêtes en trop, ou une bête quand les réserves sont vides.
       tribe.store += tribe.herd * 0.01 * care;
       if (tribe.herd > cap || (hunger > 0.6 && tribe.store + tribe.grain < 0.1 * tribe.population && tribe.herd > 4)) {

@@ -13,11 +13,16 @@ import { FIELD_LAND, tillage } from '../mind/farm';
 import { isKin } from './lords';
 import { tributeMouths } from './realm';
 import { haul } from './mills';
+import { shareArms } from './arms';
 import { colonySite, foundColony } from './seafaring';
 import { farmMouths } from './farms';
 import { hamletMouths } from './needs';
 import { BAND_SIZE, BIG_VILLAGE, type SplitReason, isVillage, splitReason } from './cohesion';
 import { childCulture } from './culture';
+import { shareCompanions } from './companions';
+import { carrySongs } from './epics';
+import { soilLoss } from './forest';
+import { irrigation, saltLoss } from './water';
 
 /** Durée d'une grossesse, en jours. */
 const PREGNANCY_DAYS = 270;
@@ -99,6 +104,8 @@ function updateCapacity(t: Tribe, world: World, climate: Climate): void {
   // Un village défriche et cultive autour de lui, d'autant plus qu'il a de quoi ouvrir et enrichir la terre.
   // Une cité fait venir le grain de plus loin, et l'écriture permet de le compter, de le répartir et de prévoir.
   if (isVillage(t)) cap += FIELD_LAND * (world.plants[cy * W + ((cx + W) % W)] / 255) * tillage(t) * (1 + 0.15 * haul(t)) * (t.city ? 1.5 : 1) * (t.found.includes('writing') ? 1.4 : 1);
+  // Des champs arrosés : au bord d'une rivière, le désert nourrit mieux que la prairie.
+  if (isVillage(t)) cap = cap * saltLoss(t) * soilLoss(t) + 1.5 * FIELD_LAND * irrigation(t, world) * tillage(t) * (t.city ? 1.4 : 1);
   cap += hamletMouths(t) + farmMouths(t, world);
   // Le tribut nourrit des bouches au loin, et en retire à ceux qui le versent.
   cap = Math.max(5, cap + tributeMouths(t));
@@ -128,7 +135,9 @@ function tryPairing(people: People, i: number, rng: Rng, chronicle: Chronicle, t
   let best = -1, bestAffinity = 0.35;
   for (const j of people.members[people.tribe[i]] ?? []) {
     if (!people.alive[j] || people.sex[j] !== 1 || people.partner[j] >= 0 || !isAdult(people, j)) continue;
-    if (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR) continue;
+    // Qui vit dans une ferme rencontre les autres au marché du village.
+    const market = people.post[i] >= 0 || people.post[j] >= 0;
+    if (!market && (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR)) continue;
     if (people.mother[i] >= 0 && people.mother[i] === people.mother[j]) continue; // frère et sœur
     if (people.mother[j] === i || people.mother[i] === j || people.father[i] === j) continue;
     // Affinité : âges proches et caractères qui se ressemblent un peu, plus une part de hasard.
@@ -160,6 +169,7 @@ function tryPairing(people: People, i: number, rng: Rng, chronicle: Chronicle, t
       const moving = [i, ...(people.members[from.id] ?? []).filter((c) => people.age[c] < 12 && people.mother[c] === i)];
       for (const m of moving) {
         people.tribe[m] = to.id;
+        people.post[m] = -1;
         from.population--;
         to.population++;
       }
@@ -190,6 +200,7 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
   const k = people.add(tribe, people.x[mother], people.y[mother], 0, rng.int(2), tribe.language.word(rng), rng);
   if (k < 0) return;
   people.mother[k] = mother;
+  people.post[k] = people.post[mother];
   people.father[k] = father;
   people.generation[k] = people.generation[mother] + 1;
   people.hunger[k] = 0;
@@ -276,9 +287,12 @@ function splitTribe(people: People, tribe: Tribe, world: World, rng: Rng, chroni
   if (bestScore < 0) return;
 
   const newTribe = branchOff(people, tribe, tribe.language, campX, campY, day, tick, rng, !!colony);
+  carrySongs(people, tribe, newTribe);
+  shareCompanions(tribe, newTribe, Math.min(0.5, followers.size / Math.max(1, tribe.population)));
   const name = newTribe.name;
   // Les plus fâchés sont partis.
   if (why === 'colère') tribe.grudge *= 0.5;
+  shareArms(tribe, newTribe, followers.size / Math.max(1, tribe.population));
   settle(people, tribe, newTribe, [...followers]);
   if (colony) return foundColony(people, tribe, newTribe, founder, followers.size - 1, chronicle, tick);
   const trait = describeTraits(people.traitsOf(founder), people.sex[founder] === 1)[0];
@@ -355,6 +369,7 @@ function settle(people: People, from: Tribe, to: Tribe, who: number[]): void {
   for (const i of who) {
     people.tribe[i] = to.id;
     people.job[i] = 0;
+    people.post[i] = -1;
     from.population--;
     to.population++;
     people.members[to.id].push(i);

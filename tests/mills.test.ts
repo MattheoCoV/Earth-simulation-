@@ -96,7 +96,7 @@ describe('la roue et les moulins', () => {
     t.money = { ...t.money, market: 0.5 };
     t.realm = { ...t.realm, roads: [[1, 0.8]] };
     const seen = new Set<string>();
-    for (let h = 0; h < 200; h++) for (const c of caravans([t, b], 256, h)) seen.add(c.what);
+    for (let h = 0; h < 200; h++) for (const c of caravans([t, b], 256, h, waters)) seen.add(c.what);
     expect([...seen].sort()).toEqual(['boeuf', 'charrette', 'marchand']);
   });
 

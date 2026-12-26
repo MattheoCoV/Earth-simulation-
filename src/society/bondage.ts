@@ -50,10 +50,13 @@ export function freshBondage() {
     /** Captifs et serviteurs pour dettes en ce moment. */
     captives: 0,
     debtors: 0,
+    /** Combien ils étaient la dernière fois que la chronique en a parlé. */
+    debtTold: 0,
     /** Premières fois racontées. */
     bondTold: 0,
   };
 }
+const MANY = 4;
 const TOLD_CAPTIVES = 1;
 const TOLD_DEBT = 2;
 
@@ -83,6 +86,7 @@ export function moveTo(p: People, i: number, to: Tribe, kids = true): void {
   for (const k of group) {
     p.tribe[k] = to.id;
     p.job[k] = 0;
+    p.post[k] = -1;
     from.population--;
     to.population++;
     p.members[from.id] = (p.members[from.id] ?? []).filter((x) => x !== k);
@@ -108,10 +112,12 @@ export function enslave(p: People, i: number, A: Tribe, army: number, tick: numb
   if (B.chief === i) B.chief = -1;
   p.tribe[i] = A.id;
   p.origin[i] = origin;
+  p.movedAt[i] = -1;
   p.status[i] = Status.Captive;
   p.boundAt[i] = tick;
   p.debt[i] = 0;
   p.job[i] = 0;
+  p.post[i] = -1;
   p.army[i] = army;
   // On soigne ceux qu'on emmène, juste assez pour qu'ils marchent.
   p.health[i] = Math.max(p.health[i], 0.35);
@@ -289,7 +295,7 @@ function debts(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
     p.debt[i] -= back;
     t.reserved = Math.min(t.grain, t.reserved + back);
     if (p.status[i] === Status.Debtor) {
-      if (p.debt[i] < 0.05) release(p, i), chronicle.add(tick, `${p.names[i]} a fini de rendre le grain emprunté, et n'est plus ${p.sex[i] ? 'serviteur' : 'servante'} dans la tribu ${t.name}.`, t.id);
+      if (p.debt[i] < 0.05) release(p, i), t.debtTold < MANY && chronicle.add(tick, `${p.names[i]} a fini de rendre le grain emprunté, et n'est plus ${p.sex[i] ? 'serviteur' : 'servante'} dans la tribu ${t.name}.`, t.id);
       else t.debtors++;
     } else if (p.debt[i] > RUIN && !law && isFree(p, i) && p.age[i] >= 14 && i !== t.chief && rng.chance(0.03)) {
       p.status[i] = Status.Debtor;
@@ -300,8 +306,14 @@ function debts(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
       if (!(t.bondTold & TOLD_DEBT)) {
         t.bondTold |= TOLD_DEBT;
         chronicle.add(tick, `${p.names[i]} ne peut plus rendre le grain emprunté au grenier du chef : ${p.sex[i] ? 'le voilà son serviteur' : 'la voilà sa servante'} jusqu'à la dernière mesure. C'est la première fois que quelqu'un perd sa liberté pour une dette dans la tribu ${t.name}.`, t.id);
-      } else chronicle.add(tick, `${p.names[i]}, de la tribu ${t.name}, perd sa liberté pour une dette de grain.`, t.id);
+      } else if (t.debtors < MANY) chronicle.add(tick, `${p.names[i]}, de la tribu ${t.name}, perd sa liberté pour une dette de grain.`, t.id);
     }
+  }
+  // Quand ils sont nombreux, on ne les nomme plus un par un : on compte.
+  if (t.debtors < 0.4 * t.debtTold) t.debtTold = 0;
+  if (t.debtors >= Math.max(MANY, 1.6 * t.debtTold)) {
+    t.debtTold = t.debtors;
+    chronicle.add(tick, `${t.debtors} personnes de la tribu ${t.name} servent maintenant pour une dette de grain : la colère monte contre ceux qui tiennent le grenier.`, t.id);
   }
   if (!t.debtors) return;
   // Voir les siens réduits à servir met en colère plus que l'impôt lui-même.
@@ -339,6 +351,7 @@ export function statusLine(p: People, i: number, tick: number): string {
   }
   if (p.status[i] === Status.Debtor) return `${male ? 'serviteur' : 'servante'} pour une dette de grain, ${ago}`;
   if (isHired(p, i)) return `${male ? 'soldat payé, venu' : 'soldate payée, venue'} de la tribu ${p.tribes[p.origin[i]].name} ${ago}`;
+  if (p.origin[i] >= 0 && p.movedAt[i] >= 0) return `${male ? 'venu' : 'venue'} vivre ici de la tribu ${p.tribes[p.origin[i]].name}, ${ago}`;
   if (p.origin[i] >= 0) return `${male ? 'ancien captif, né' : 'ancienne captive, née'} dans la tribu ${p.tribes[p.origin[i]].name}`;
   return p.debt[i] > 1 ? `doit ${Math.round(p.debt[i])} mesures de grain au grenier du chef` : '';
 }
