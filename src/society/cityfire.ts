@@ -1,4 +1,4 @@
-import { over } from '../modern/state';
+import { eraSeen, over } from '../modern/state';
 import { wreck } from '../modern/yards';
 import { type People, type Tribe, leaderOf, tileAt } from '../agents/people';
 import type { Climate } from '../climate/climate';
@@ -182,5 +182,6 @@ function reroof(t: Tribe, world: World, chronicle: Chronicle, tick: number): voi
   t.clay -= n * CLAY;
   t.wood -= n * KILN;
   t.tileRoofs += n;
-  if (before < 0.5 && tiled(t) >= 0.5) chronicle.add(tick, `Du haut de la colline, ${t.city || `le village de la tribu ${t.name}`} n'est plus jaune mais rouge : plus d'une maison sur deux porte un toit de tuiles.`, t.id);
+  // (Une ville qui grandit repasse souvent par la moitié, et au temps des usines plus personne ne regarde les toits : on le raconte une fois.)
+  if (before < 0.5 && tiled(t) >= 0.5 && eraSeen(t) < 12 && !chronicle.events.some((e) => e.tribe === t.id && e.text.includes('plus jaune mais rouge'))) chronicle.add(tick, `Du haut de la colline, ${t.city || `le village de la tribu ${t.name}`} n'est plus jaune mais rouge : plus d'une maison sur deux porte un toit de tuiles.`, t.id);
 }

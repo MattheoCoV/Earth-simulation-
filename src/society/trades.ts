@@ -514,8 +514,9 @@ function dailyCity(p: People, t: Tribe, members: number[], rng: Rng, chronicle: 
   // Deux villes du même nom, et plus personne ne sait de laquelle on parle.
   let name = t.language.word(rng, 2, 3);
   for (let k = 0; k < 20 && p.tribes.some((o) => o.city === name); k++) name = t.language.word(rng, 2, 3);
+  // (On le dit avant de la nommer : ensuite, la chronique ne parle plus de la tribu, mais de la ville. Voir events/nations.ts.)
+  chronicle.add(tick, `Plus de ${CITY_SIZE} personnes, des métiers, un grenier et ${t.hallKind === 'temple' ? 'un temple' : 'un palais'} : le village de la tribu ${t.name} est devenu une cité. On l'appelle ${name}.`, t.id);
   t.city = name;
-  chronicle.add(tick, `Plus de ${CITY_SIZE} personnes, des métiers, un grenier et ${t.hallKind === 'temple' ? 'un temple' : 'un palais'} : le village de la tribu ${t.name} est devenu une cité. On l'appelle ${t.city}.`, t.id);
 }
 
 function fillJobs(p: People, t: Tribe, members: number[], chronicle: Chronicle, tick: number): void {

@@ -2,6 +2,7 @@ import { bygone } from '../modern/state';
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
+import { chain, worthTelling } from '../events/news';
 import { KNOWS, SKILLS, skillTables, type Skill } from '../mind/learning';
 import { INVENTIONS } from '../mind/inventions';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
@@ -224,7 +225,7 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
     // Troc : ce qu'on a en trop contre ce qui nous manque.
     const what = barter(p, i, j);
     if (what) {
-      traded(A, B, what, chronicle, tick, [p.names[i], p.names[j]]);
+      traded(A, B, what, chronicle, tick, [p.names[i], p.names[j]], !worthTelling(p, A, B));
       next += 0.03;
       setRelation(A, B, next);
     }
@@ -237,7 +238,8 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
 export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tribe, u: number, chronicle: Chronicle, tick: number) {
   // Entre deux pays qui ont leurs écoles, on ne s'apprend plus à tresser une corde : les inventions voyagent par les livres et les machines (voir modern/research.ts).
   if (bygone(From) && bygone(To)) return;
-  const all = skillTables(p).all;
+  const all = skillTables(p).all, learnt: string[] = [];
+  let theirs = '';
   for (let n = 0; n < SKILLS.length; n++) {
     const s = SKILLS[n], k = all[n];
     if (k[i] < KNOWS || k[j] >= k[i]) continue;
@@ -251,10 +253,14 @@ export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tr
       const c = SKILL_CONCEPT[s];
       const word = c && To.words[c] === undefined ? From.words[c] : undefined;
       if (c && word) To.words[c] = word;
-      // En ville, personne ne raconte plus que quelqu'un a appris à tresser une corde.
-      if (!(bygone(To) || bygone(From))) chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}${word ? ` (et l'appelle comme eux : « ${word} »)` : ''}.`, To.id);
+      learnt.push(verb);
+      theirs ||= word ?? '';
     }
   }
+  // Une seule visite, une seule phrase. (En ville, personne ne raconte plus que quelqu'un a appris à tresser une corde.)
+  if (!learnt.length || bygone(To) || bygone(From)) return;
+  const word = !theirs ? '' : learnt.length > 1 ? ', avec les mots de là-bas' : ` (et l'appelle comme eux : « ${theirs} »)`;
+  chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${chain(learnt, 'et', 'à ')}${word}.`, To.id);
 }
 
 /** Pour déplacer un camp : se tenir loin des tribus hostiles. */

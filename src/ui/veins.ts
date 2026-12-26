@@ -1,6 +1,6 @@
 import type { PeopleView, TribeView } from '../agents/people';
 import { veinSign } from '../render/veins';
-import { SIZE_WORDS, VEINS, capital } from '../veins/kinds';
+import { SIZE_WORDS, VEINS, capital, wordsAt } from '../veins/kinds';
 import { crownWords, leftWords, noteWords, questWords } from '../veins/words';
 import type { VeinView } from '../veins/view';
 import { dateLabel, escapeHtml } from './chronicle';
@@ -25,8 +25,8 @@ export function veinBlock(t: TribeView, v: PeopleView): string {
   if (!rows.length && !mine.length) return '';
   const years = (n: number) => `encore ${n} an${n > 1 ? 's' : ''}`;
   const line = (r: (typeof rows)[number]) => {
-    const f = VEINS[r.kind], bits = [
-      r.supply < 0.4 ? f.without : r.supply > 0.85 ? `elle en fait ${f.makes}` : '',
+    const f = VEINS[r.kind], say = wordsAt(r.kind, t.modern.era), bits = [
+      r.supply < 0.4 ? say.without : r.supply > 0.85 ? `elle en fait ${say.makes}` : '',
       r.dug > 0 ? 'ses mines en donnent' : '',
       r.from >= 0 ? `elle en achète à ${name(r.from)}${r.dear > 2.2 ? ', très cher' : r.dear > 1.5 ? ', assez cher' : ''}` : '',
       r.crown ? `elle porte ${crownWords(r.kind)}` : '',
@@ -54,7 +54,7 @@ export function renderVein(o: VeinView, v: PeopleView): string {
     ['À qui', owner ? link(owner) : o.left > 0 ? 'Personne n’y creuse' : 'Plus personne'],
     ...(lord ? [['Sur les terres de', `${link(lord)} qui prend ${Math.round(o.share * 100)} % de ce qui en sort`] as [string, string]] : []),
     ...(owner ? [['Le poste', `${capital(post)}, et ${o.hands > 0.75 ? 'du monde à tous les étages' : o.hands > 0.35 ? 'assez de mineurs' : 'trop peu de mineurs'}`] as [string, string]] : []),
-    ['On en fait', capital(f.makes)],
+    ['On en fait', capital(wordsAt(o.kind, owner?.modern.era ?? Math.max(...v.tribes.map((t) => t.modern.era))).makes)],
     ...(wanted.length ? [['Qui le voudrait', wanted.map((id) => link(v.tribes[id])).join(' ')] as [string, string]] : []),
   ];
   const left = o.left / o.full;

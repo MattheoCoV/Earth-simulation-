@@ -5,6 +5,7 @@ import type { Anomalies, AnomalyKind } from '../climate/anomaly';
 import type { Fire } from '../climate/fire';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { named } from '../events/nations';
 import { witness } from './beliefs';
 import { bygone } from '../modern/state';
 import { isVillage } from './cohesion';
@@ -47,12 +48,6 @@ export function tellAnomalies(p: People, anomalies: Anomalies, chronicle: Chroni
 
 const bySize = (a: Tribe, b: Tribe) => b.population - a.population;
 const sows = (t: Tribe) => t.field > 0 || t.tilled > 0;
-/** « la tribu A », « les tribus A, B et C », « les tribus A, B, C et 4 autres ». */
-function named(list: Tribe[]): string {
-  if (list.length === 1) return `la tribu ${list[0].name}`;
-  const few = list.slice(0, list.length > 4 ? 3 : 4).map((t) => t.name), rest = list.length - few.length;
-  return `les tribus ${rest ? `${few.join(', ')} et ${rest} autres` : `${few.slice(0, -1).join(', ')} et ${few.at(-1)}`}`;
-}
 
 function begins(kind: AnomalyKind, list: Tribe[]): string {
   const who = named(list), late = bygone(list[0]);

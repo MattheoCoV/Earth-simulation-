@@ -1,13 +1,13 @@
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
-import { useOf } from '../modern/state';
+import { eraSeen, useOf } from '../modern/state';
 import { allied, atWar, balance, declareWar, remember, strength } from '../society/diplomacy';
 import { gain } from '../society/pacts';
 import { title, will } from '../society/polity';
 import { sameRealm } from '../society/realm';
 import type { World } from '../world/world';
-import { atPlace, capital, many, ofPlace, VEINS, VEIN_KINDS, type VeinKind } from './kinds';
+import { atPlace, capital, many, ofPlace, VEINS, VEIN_KINDS, wordsAt, type VeinKind } from './kinds';
 import { reachOf, wayToVein, worldOf } from './land';
 import { hunger, open, priceOf } from './monthly';
 import { holdings, record, tellOnce, type Quest, type Trek, type Vein } from './state';
@@ -307,7 +307,7 @@ function threaten(p: People, world: World, A: Tribe, B: Tribe, v: Vein, k: numbe
   const help = ally ? 0.6 * strength(p, ally) : 0, go = strength(p, A) > 0.95 * (strength(p, B) + help) && !A.atWar.length && rng.chance(0.4 + 0.5 * (1 - will(p, A).caution));
   record(v, 'refus', tick, B.id, A.id);
   chronicle.add(tick, `Un messager de ${nameOf(A)} apporte trois mots à ${nameOf(B)} : ${speech}. ${title(p, B)} le renvoie avec un caillou${ally ? `, et fait prévenir ${nameOf(ally)}` : ''}.${go ? '' : ` ${Name(A)} dit que ce n’était qu’une question.`}`, B.id);
-  if (go) march(p, A, B, k, [`ils refusent de partager ${v.name}`, `sans ${f.name}, ${f.without}`], alive, chronicle, tick);
+  if (go) march(p, A, B, k, [`ils refusent de partager ${v.name}`, `sans ${f.name}, ${wordsAt(v.kind, eraSeen(A)).without}`], alive, chronicle, tick);
   else remember(A, B, 'refus', -0.2, `ils nous ont renvoyé notre messager avec un caillou`, tick, 0.8);
 }
 

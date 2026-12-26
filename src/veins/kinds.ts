@@ -40,7 +40,11 @@ export interface VeinFacts {
   /** Ce que l'on fait avec, et ce qui arrive sans. */
   makes: string;
   without: string;
+  /** La même chose au temps des usines, quand ce n'est plus pour les mêmes raisons qu'on le cherche. */
+  late?: { makes: string; without: string };
 }
+/** Ce que l'on en fait et ce qui arrive sans, avec les mots de l'âge (`era` : modern.era dans une vue, eraSeen(t) ailleurs). */
+export const wordsAt = (kind: VeinKind, era: number): { makes: string; without: string } => (era >= 12 ? VEINS[kind].late : undefined) ?? VEINS[kind];
 
 const has = (t: Tribe, ...ids: Invention[]) => ids.some((i) => t.found.includes(i));
 const u = (t: Tribe, id: TechId) => useOf(t, id);
@@ -64,36 +68,42 @@ export const VEINS: Record<VeinKind, VeinFacts> = {
     use: (t) => (!isVillage(t) ? 0 : 0.5 * (1 - 0.7 * u(t, 'conserves'))), crumbs: (t) => (t.lodes.includes('salt') ? 0.55 : 0.2),
     ground: (w, i) => 0.5 * dry(w, i) + 0.5 * (w.coastDistance[i] <= 2 ? 0.8 : high(w, i, 200, 900)), wild: 4, price: 0.6,
     makes: 'de quoi garder la viande tout l’hiver', without: 'sa viande tourne avant le printemps',
+    late: { makes: 'des conserves, du savon et des routes sans verglas', without: 'ses saloirs sont vides et ses savonneries attendent' },
   },
   cuivre: {
     name: 'cuivre', some: 'du cuivre', the: 'le cuivre', of: 'de cuivre', color: [232, 132, 66],
     use: (t) => (u(t, 'dynamo') > 0.15 ? 0.6 + 0.4 * u(t, 'dynamo') : has(t, 'iron') ? 0.25 : has(t, 'copper', 'bronze') ? 0.9 : 0), crumbs: (t) => (t.lodes.includes('copper') ? 0.5 : 0.2),
     ground: (w, i) => 0.6 * rock(w, i) + 0.4 * high(w, i, 150, 900), wild: 4, price: 0.8,
     makes: 'des outils et des armes, et un jour des fils électriques', without: 'ses forges tournent à vide',
+    late: { makes: 'des chaudières, des fils et des moteurs', without: 'ses chaudronniers et ses électriciens se croisent les bras' },
   },
   etain: {
     name: 'étain', some: 'de l’étain', the: 'l’étain', of: 'd’étain', color: [112, 204, 222],
     use: (t) => (has(t, 'iron') ? (u(t, 'conserves') > 0.2 ? 0.4 : 0.12) : has(t, 'bronze') ? 1 : 0), crumbs: (t) => (t.lodes.includes('tin') ? 0.5 : 0.15),
     ground: (w, i) => 0.5 * rock(w, i) + 0.5 * high(w, i, 400, 1500), wild: 3, price: 1.6,
     makes: 'du bronze, donc des épées', without: 'son bronze est mou et ses épées plient',
+    late: { makes: 'des boîtes de conserve et des soudures', without: 'ses conserveries ferment un jour sur deux' },
   },
   or: {
     name: 'or', some: 'de l’or', the: 'l’or', of: 'd’or', color: [246, 200, 72],
     use: (t) => (t.city || t.kingdom ? 0.5 : 0), crumbs: () => 0.25,
     ground: (w, i) => 0.6 * rock(w, i) + 0.4 * high(w, i, 300, 1600), wild: 4, price: 4,
     makes: 'des pièces, des soldats payés et des couronnes', without: 'son trésor sonne creux',
+    late: { makes: 'des lingots, donc la confiance des banques', without: 'ses banques prêtent du bout des doigts' },
   },
   fer: {
     name: 'fer', some: 'du fer', the: 'le fer', of: 'de fer', color: [196, 92, 88],
     use: (t) => (has(t, 'iron') ? 0.8 + 0.4 * u(t, 'usine') : 0), crumbs: (t) => (t.lodes.includes('iron') ? 0.5 : 0.25),
     ground: (w, i) => 0.7 * rock(w, i) + 0.3 * high(w, i, 50, 700), wild: 5, price: 0.7,
-    makes: 'des épées, des socs et des rails', without: 'ses armes et ses outils se font rares',
+    makes: 'des épées, des socs et des clous', without: 'ses armes et ses outils se font rares',
+    late: { makes: 'de l’acier, des rails et des charpentes', without: 'ses aciéries tournent au ralenti et ses chantiers attendent' },
   },
   gemmes: {
     name: 'pierres précieuses', some: 'des pierres précieuses', the: 'les pierres précieuses', of: 'de pierres précieuses', color: [214, 74, 148],
     use: (t) => (t.kingdom || t.rank === 'royaume' ? 0.35 : t.city && t.population > 180 ? 0.2 : 0), crumbs: () => 0.2,
     ground: (w, i) => 0.5 * rock(w, i) + 0.3 * high(w, i, 300, 1500) + 0.2 * clamp((w.temperature[i] - 10) / 15), wild: 3, price: 6,
     makes: 'de quoi éblouir ses rivaux', without: 'sa cour brille moins que les autres',
+    late: { makes: 'des bagues, des montres et des scies qui coupent la pierre', without: 'ses joailliers taillent du verre et n’en parlent pas' },
   },
   salpetre: {
     name: 'salpêtre', some: 'du salpêtre', the: 'le salpêtre', of: 'de salpêtre', color: [238, 236, 222],

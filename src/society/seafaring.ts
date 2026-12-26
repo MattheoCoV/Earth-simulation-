@@ -2,6 +2,7 @@ import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { worthTelling } from '../events/news';
 import { KNOWS } from '../mind/learning';
 import { type Rig, SAIL_RANGE } from '../world/sea';
 import { waterways } from '../world/waterways';
@@ -182,7 +183,7 @@ function land(p: People, A: Tribe, B: Tribe, rng: Rng, chronicle: Chronicle, tic
   const got = swap(poor, rich, load);
   if (got) {
     poor.flow += got.grain * 0.45;
-    traded(A, B, got.what, chronicle, tick, [`les marins de la tribu ${A.name}`, `la tribu ${B.name}`]);
+    traded(A, B, got.what, chronicle, tick, [`les marins de la tribu ${A.name}`, `la tribu ${B.name}`], !worthTelling(p, A, B));
   } else {
     remember(A, B, 'troc', 0.04, 'leurs navires et les nôtres se connaissent', tick, 0.8);
     remember(B, A, 'troc', 0.04, 'leurs navires et les nôtres se connaissent', tick, 0.8);

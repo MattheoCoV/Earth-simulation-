@@ -19,7 +19,7 @@ import { travelTales } from './contact';
 import { understanding } from './speech';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
-import { callRealm, conquers, demandSubmission, hegemony, realmDistance, sameRealm, submit, vassalHelp } from './realm';
+import { callRealm, conquers, demandSubmission, followersRest, hegemony, realmDistance, sameRealm, submit, vassalHelp } from './realm';
 import { goesBySea, wayTo } from './seafaring';
 import { aiCouncil, askCouncil, type CouncilKind } from './council-ai';
 import { describeTraits } from '../mind/personality';
@@ -480,13 +480,14 @@ function offerPeace(p: People, A: Tribe, B: Tribe, chief: number, losses: number
     // Celui qui a l'avantage dit ce qu'il en coûte à l'autre.
     const [winner, loser] = tally >= 0 ? [A, B] : [B, A], aim = winner.aims[loser.id] ?? 'défense';
     endWar(A, B, tick);
+    const rest = followersRest(p, A, B, tick);
     const cost = terms(p, winner, loser, aim, Math.abs(tally), W, tick);
     remember(A, B, 'paix', 0.25, 'nous avons fait la paix', tick, 0.5);
     remember(B, A, 'paix', 0.25, 'nous avons fait la paix', tick, 0.5);
     const back = exchangeCaptives(p, A, B);
     const why = shut ? 'du haut de son rempart' : losses > 0.5 ? `après tant de pertes` : since > 1 ? `après une longue guerre` : `sans plus de combats`;
     const opening = speech ? `${cap(chiefWords(p, chief, ''))} va trouver la tribu ${B.name} : « ${speech} »` : `${A.rule === 'chef' ? cap(chiefWords(p, chief, trait(p, chief, careful > gen ? 'caution' : 'generosity'))) : title(p, A)} propose la paix à la tribu ${B.name} ${why}.`;
-    chronicle.add(tick, `${opening} Elle accepte : la guerre entre les tribus ${A.name} et ${B.name} est finie.${cost}${back ? ` On se rend ${back > 1 ? `${back} captifs` : 'un captif'}.` : ''}`, A.id);
+    chronicle.add(tick, `${opening} Elle accepte : la guerre entre les tribus ${A.name} et ${B.name} est finie.${rest.length ? (rest.length > 1 ? ' Leurs vassaux posent les armes aussi.' : ` La tribu ${rest[0].name}, qui les avait suivies, rentre chez elle.`) : ''}${cost}${back ? ` On se rend ${back > 1 ? `${back} captifs` : 'un captif'}.` : ''}`, A.id);
   } else {
     const no = reasons(B, A, -1, 1)[0];
     chronicle.add(tick, `${speech ? `${cap(chiefWords(p, chief, ''))} propose la paix : « ${speech} » ` : ''}La tribu ${A.name} propose la paix, mais ${B.rule === 'chef' ? chiefWords(p, other, trait(p, other, 'caution')) : head(p, B)} refuse${no ? ` : ${no}` : ''}.`, A.id);

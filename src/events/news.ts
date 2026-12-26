@@ -1,0 +1,13 @@
+import type { People, Tribe } from '../agents/people';
+
+/**
+ * Ce qui mérite une ligne.
+ * Quand le monde compte six tribus, un premier troc entre deux camps est un événement. Quand il en compte cinquante, c'est du bruit : la chronique
+ * ne garde alors que ce qui touche un vrai village ou une ville. (Rien ne change dans le monde : seulement ce que l'on en raconte.)
+ */
+const CROWDED = 12, NOTABLE = 60;
+export const worthTelling = (p: People, ...who: Tribe[]): boolean => who.some((t) => t.population >= NOTABLE || !!t.city) || p.tribes.filter((t) => t.population > 0).length <= CROWDED;
+
+/** « polir la pierre, faire des roues ni chasser à l’arc » ou « polir la pierre, à faire des roues et à chasser à l’arc ». */
+export const chain = (items: string[], last: string, each = ''): string =>
+  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(`, ${each}`)} ${last} ${each}${items[items.length - 1]}`;

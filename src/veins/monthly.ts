@@ -1,7 +1,7 @@
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
-import { bygone, useOf } from '../modern/state';
+import { bygone, eraSeen, useOf } from '../modern/state';
 import { atWar, remember, traded } from '../society/diplomacy';
 import { metalOf } from '../society/ores';
 import { will } from '../society/polity';
@@ -11,7 +11,7 @@ import { wayTo } from '../society/seafaring';
 import { holdLand } from '../society/territory';
 import type { World } from '../world/world';
 import { advanceTreks, claims } from './claims';
-import { atPlace, capital, many, ofPlace, PACE, SIZE_WORDS, VEINS, VEIN_KINDS, type VeinKind } from './kinds';
+import { atPlace, capital, many, ofPlace, PACE, SIZE_WORDS, VEINS, VEIN_KINDS, wordsAt, type VeinKind } from './kinds';
 import { knowWorld, reachOf, settleCountries, sow, wayToVein } from './land';
 import { crowned, holdings, PLAIN, record, supplyOf, tellOnce, wantOf, type Vein } from './state';
 
@@ -147,7 +147,7 @@ function dig(p: People, world: World, v: Vein, chronicle: Chronicle, tick: numbe
   record(v, 'epuise', tick, t.id);
   const years = Math.max(1, Math.round((tick - v.since) / YEAR)), last = !p.lodes.list.some((o) => o !== v && o.owner === t.id && o.kind === v.kind);
   Object.assign(v, { owner: -1, hands: 0, dug: 0, lord: -1, share: 0 });
-  chronicle.add(tick, `Après ${years > 1 ? `${years} ans` : 'un an'}, le gisement ${ofPlace(v.name)} est épuisé. Le dernier mineur souffle sa lampe et laisse la porte ouverte.${last && wantOf(t, v.kind) > 0 ? ` Pour ${place}, c’est la fin d’une époque : ${VEINS[v.kind].without}, ou il faudra acheter, demander, prendre.` : ''}`, t.id);
+  chronicle.add(tick, `Après ${years > 1 ? `${years} ans` : 'un an'}, le gisement ${ofPlace(v.name)} est épuisé. Le dernier mineur souffle sa lampe et laisse la porte ouverte.${last && wantOf(t, v.kind) > 0 ? ` Pour ${place}, c’est la fin d’une époque : ${wordsAt(v.kind, eraSeen(t)).without}, ou il faudra acheter, demander, prendre.` : ''}`, t.id);
 }
 
 /** Ce qui sort d'un grand gisement va d'abord là où l'on s'en sert : à la forge, au trésor, à l'usine. */
@@ -231,7 +231,7 @@ export function find(p: People, v: Vein, t: Tribe, rng: Rng, chronicle: Chronicl
   // Tout le monde l'apprend quand c'est énorme : on ne cache pas une montagne.
   if (v.rush === tick) for (const o of p.tribes) if (o !== t && o.population > 0 && o.relations[t.id] !== undefined && VEINS[v.kind].use(o) > 0.05 && !v.known.includes(o.id)) v.known.push(o.id);
   if (v.size === 3) chronicle.add(tick, `${how}, et trouve ${f.some}. Pas une poignée : une montagne. On l’appelle ${v.name}, et la nouvelle court plus vite que les chevaux. Avant la fin du mois, chacun compte ses pioches, puis ses lances. C’est la ruée.`, t.id);
-  else if (first) chronicle.add(tick, `${how}, et trouve ${f.some} : un vrai gisement, le premier que l’on connaisse au monde. ${capital(v.name)} ${many(v.name) ? 'donneront' : 'donnera'} ${f.makes}. ${capital(place)} n’est déjà plus la seule à le savoir : la ruée commence.`, t.id);
+  else if (first) chronicle.add(tick, `${how}, et trouve ${f.some} : un vrai gisement, le premier que l’on connaisse au monde. ${capital(v.name)} ${many(v.name) ? 'donneront' : 'donnera'} ${wordsAt(v.kind, eraSeen(t)).makes}. ${capital(place)} n’est déjà plus la seule à le savoir : la ruée commence.`, t.id);
   else chronicle.add(tick, `${how}, et trouve ${f.some}. Le gisement est ${SIZE_WORDS[v.size]} ; on le nomme ${v.name}, et l’on se promet de n’en parler à personne.`, t.id);
 }
 

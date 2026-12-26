@@ -8,7 +8,7 @@ import { dailyStature, freshStature, statureOf, type StatureState } from '../soc
 import type { Virus } from '../modern/today';
 import type { Line } from '../modern/lines';
 import { jobNames } from '../modern/oldjobs';
-import { bygone, freshModern, useOf, type ModernState } from '../modern/state';
+import { bygone, eraSeen, freshModern, useOf, type ModernState } from '../modern/state';
 import { modernReason, modernSkills } from '../modern/words';
 import { NO_MODERN, modernView, type ModernView } from '../modern/view';
 import { TRIBE_COLORS } from '../society/colors';
@@ -1233,8 +1233,8 @@ export function updatePeople(
   // Le jour et la nuit dépendent de l'endroit : heure solaire locale (longitude), durée du jour (latitude, saison).
   const sun = sunFor(W, H).at(tick);
   people.refreshMembers();
-  // Un foyer dans chaque maison, une cheminée au-dessus : le feu commun n'a plus besoin de gardien.
-  for (const t of people.tribes) if (bygone(t)) t.campFire = 1;
+  // Un foyer dans chaque maison, une cheminée au-dessus, et bientôt des allumettes, jusque dans les villages : le feu commun n'a plus besoin de gardien.
+  for (const t of people.tribes) if (eraSeen(t)) t.campFire = 1;
   else if (t.campFire > 0) updateCampFire(t, climate, tileAt(world, t.campX, t.campY));
 
   updateArmies(people, world, climate, rng, chronicle, tick);

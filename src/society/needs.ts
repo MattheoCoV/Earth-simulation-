@@ -4,6 +4,7 @@ import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { worthTelling } from '../events/news';
 import { learn } from '../mind/learning';
 import { nearestStone } from '../mind/tools';
 import { waterways } from '../world/waterways';
@@ -591,7 +592,7 @@ function trade(p: People, A: Tribe, need: Need, a: Answer, world: World, climate
   }
   A.trades[B.id] ??= 0;
   B.trades[A.id] ??= 0;
-  if (paid) traded(A, B, `ce qui manque à l'une contre ${paid}`, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`]);
+  if (paid) traded(A, B, `ce qui manque à l'une contre ${paid}`, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`], !worthTelling(p, A, B));
   else {
     remember(A, B, 'aide', 0.1, 'ils nous donnent ce qui nous manque', tick, 1);
     // Un crédit qui dure finit par peser.

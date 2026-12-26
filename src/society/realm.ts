@@ -3,6 +3,8 @@ import { dist, leaderOf, tileAt, type People, type Tribe } from '../agents/peopl
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { worthTelling } from '../events/news';
+import { named } from '../events/nations';
 import type { World } from '../world/world';
 import { riverEase } from './bridges';
 import { isVillage, scribes } from './cohesion';
@@ -112,6 +114,21 @@ export function realmOf(p: People, t: Tribe): Tribe[] {
   const out = [t];
   for (let k = 0; k < out.length; k++) out.push(...vassalsOf(p, out[k]));
   return out;
+}
+
+/**
+ * Deux suzerains font la paix : ceux qui n'étaient venus que pour les suivre rentrent chez eux le même jour. Combien ont posé les armes.
+ * (Qui se battait pour ses propres raisons continue, et fera sa paix lui-même.)
+ */
+export function followersRest(p: People, A: Tribe, B: Tribe, tick: number): Tribe[] {
+  const home = new Set<Tribe>();
+  for (const X of realmOf(p, A))
+    for (const Y of realmOf(p, B)) {
+      if (X === Y || !atWar(X, Y) || (X.aims[Y.id] !== 'aide' && Y.aims[X.id] !== 'aide')) continue;
+      endWar(X, Y, tick);
+      for (const V of [X, Y]) if (V !== A && V !== B) home.add(V);
+    }
+  return [...home];
 }
 
 /** Peut-elle garder le grain des autres et envoyer des gens le chercher ? */
@@ -236,15 +253,19 @@ export function conquers(p: People, A: Tribe, B: Tribe, sa: number, sb: number, 
 
 /** Les vassaux de X entrent en guerre avec lui, puis les vassaux de ceux-là. */
 function follow(p: People, X: Tribe, enemy: Tribe, chronicle: Chronicle, tick: number): void {
+  const came: Tribe[] = [];
   for (const V of vassalsOf(p, X)) {
     if (atWar(V, enemy) || sameRealm(p, V, enemy)) continue;
     if (V.strain < 0.45) {
       startWar(V, enemy, tick);
       V.served++;
-      chronicle.add(tick, `La tribu ${V.name} envoie ses guerriers auprès de sa suzeraine, la tribu ${X.name}.`, V.id);
-      follow(p, V, enemy, chronicle, tick);
+      came.push(V);
     } else remember(X, V, 'lache', -0.3, 'ils n’ont pas répondu à notre appel', tick, 0.8);
   }
+  // Un empire appelle dix villages d'un coup : une seule phrase suffit.
+  if (came.length > 2) chronicle.add(tick, `La tribu ${X.name} appelle ses vassaux, et ${came.length} viennent avec leurs guerriers : ${named(came)}.`, X.id);
+  else for (const V of came) chronicle.add(tick, `La tribu ${V.name} envoie ses guerriers auprès de sa suzeraine, la tribu ${X.name}.`, V.id);
+  for (const V of came) follow(p, V, enemy, chronicle, tick);
 }
 
 /** Une guerre commence entre A et B : les suzerains protègent (ou non), les vassaux suivent (ou non). */
@@ -595,7 +616,7 @@ function visits(p: People, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick:
       }
       if (A.relations[B.id] < -0.3 || !rng.chance((0.25 * (1 + 0.3 * Math.min(4, countJob(p, A, Job.Merchant) + countJob(p, B, Job.Merchant)))) / (1 + far))) continue;
       const deal = sellHorses(p, A, B) || sellHorses(p, B, A) || swap(A, B) || swap(B, A);
-      if (deal) traded(A, B, deal.what, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`]);
+      if (deal) traded(A, B, deal.what, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`], !worthTelling(p, A, B));
     }
   }
 }

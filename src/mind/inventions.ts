@@ -1,4 +1,4 @@
-import { bygone } from '../modern/state';
+import { bygone, eraSeen } from '../modern/state';
 import { ERAS, anyMet, keysMet } from '../modern/eras';
 import { Action, FireFirst, dist, type People, type Tribe } from '../agents/people';
 import { isVillage } from '../society/cohesion';
@@ -10,6 +10,7 @@ import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { honor } from '../society/prestige';
 import { GUILD, INVENTION_IDS, type Invention } from './invention-ids';
+import { chain } from '../events/news';
 import { trafficOf } from '../society/seafaring';
 import { meadow } from '../society/war';
 import { dryness } from '../society/water';
@@ -1036,13 +1037,18 @@ export function dailyInventions(p: People, chronicle: Chronicle, tick: number): 
   for (const t of p.tribes) {
     if (t.population <= 0) continue;
     const members = p.members[t.id] ?? [];
-    // Depuis l'encyclopédie, ce qui est écrit ne se perd plus.
-    if (!bygone(t)) for (const id of [...t.found]) {
+    // Depuis l'encyclopédie, ce qui est écrit ne se perd plus ; et dans un village qu'une ville éclaire, le livre est chez le maître d'école.
+    const lost: Invention[] = [];
+    if (!eraSeen(t)) for (const id of [...t.found]) {
       const k = skill(p, id as Skill);
       if (members.some((i) => p.alive[i] && k[i] >= KNOWS)) continue;
       t.found = t.found.filter((s) => s !== id);
-      chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${BY_ID.get(id)!.lost} : ce savoir est perdu.`, t.id);
+      lost.push(id as Invention);
     }
+    // Quand meurt le dernier qui savait presque tout, on le dit une fois.
+    const said = lost.map((id) => BY_ID.get(id)!.lost);
+    if (said.length === 1) chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${said[0]} : ce savoir est perdu.`, t.id);
+    else if (said.length) chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${chain(said.slice(0, 4), 'ni')}${said.length > 4 ? `, et ${said.length > 5 ? `${said.length - 4} autres savoirs sont partis` : 'un autre savoir est parti'} avec` : ' : ces savoirs sont perdus'}.`, t.id);
     // Un savoir appris d'une autre tribu compte aussi.
     for (const d of INVENTIONS) {
       if (t.found.includes(d.id)) continue;
