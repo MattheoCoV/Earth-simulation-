@@ -1,4 +1,5 @@
 import { raising } from '../society/homes';
+import { drawFlag, drawPit, postParts } from './veins';
 import { HAMLET_RADIUS, farmPlan, hamletHomes } from './hamlets';
 import { Action, type PeopleView, type TribeView } from '../agents/people';
 import type { Biome } from '../world/biomes';
@@ -13,7 +14,7 @@ import { PET_ZOOM, drawPet, pets } from './companions';
 import { tribePalette } from './materials';
 import { drawAqueduct, drawDitches, salted } from './canals';
 import { farmstead, fieldPlan, isSown, plotColor } from './fields';
-import { GRANARY, HALL, SQUARE, STATUES, WELL, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor } from './village';
+import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
@@ -319,6 +320,18 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       });
     }
 
+  // Les grands gisements et leurs postes.
+  if (z >= CAMP_ZOOM)
+    for (const o of v.lodes.veins) {
+      const x = screenX(cam, o.x, worldW), y = screenY(cam, o.y);
+      if (offscreen(cam, x, y, 0.45 * z)) continue;
+      drawPit(ctx, o, x, y, z);
+      if (o.owner < 0) continue;
+      const t = v.tribes[o.owner], colors = tribePalette(t, s.biomeAt(o.x, o.y), t.modern.known.manufacture !== undefined);
+      for (const b of postParts(o, t, s.waters)) items.push({ y: y + b.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, b.kind, spotSeed(o.x + b.x, o.y + b.y)), colors, x + b.x * z, y + b.y * z, b.size * z, b.rot) });
+      items.push({ y: y + 0.06 * z, draw: () => drawFlag(ctx, x + 0.07 * z, y + 0.06 * z, 0.13 * z, t.color, s.time) });
+    }
+
   // Les hameaux, loin de leur village.
   if (z >= CAMP_ZOOM)
     for (const t of v.tribes)
@@ -331,7 +344,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
         ctx.beginPath();
         ctx.ellipse(x, y + 0.02 * z, HAMLET_RADIUS * z, HAMLET_RADIUS * 0.8 * z, 0, 0, Math.PI * 2);
         ctx.fill();
-        for (const o of hamletHomes(t, h)) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, o.kind, spotSeed(h.x + o.x, h.y + o.y)), colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
+        for (const o of hamletHomes(t, h, s.waters)) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, o.kind, spotSeed(h.x + o.x, h.y + o.y)), colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
       }
 
   // Les fermes des paysans, au milieu de leurs champs.
@@ -371,20 +384,20 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       if (beastTurns(t)) items.push({ y: sy + BEAST_MILL[1] * z, draw: () => drawBeastMill(ctx, sx + BEAST_MILL[0] * z, sy + BEAST_MILL[1] * z, z, beastTurn(t, s.time)) });
       if (t.table.picking) stand('cuve', ...stageOf(t), size * 0.8, 0);
       if (t.roam.play) stand('mysteres', ...stageOf(t), size * 1.5, 0);
-      for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) stand('statue', bx, by, 0.045, -0.3);
+      for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) if (plan.dry(bx, by, 0.02)) stand('statue', bx, by, 0.045, -0.3);
       for (const w of wallParts(t, plan)) stand(w.kind, w.x, w.y, w.size, w.rot);
       // (Une ville moderne ne laisse plus sa viande ni son grain dehors, à côté du feu.)
       const outside = !hasSquare(t);
       if (outside && t.food > 0.05 && t.dries) items.push({ y: sy + RACK[1] * z, draw: () => rack(ctx, sx + RACK[0] * z, sy + RACK[1] * z, z, t) });
       else if (outside && t.food > 0.05) items.push({ y: sy + PILE[1] * z, draw: () => pile(ctx, sx + PILE[0] * z, sy + PILE[1] * z, z, t) });
       if (outside && t.grain > 0.05) items.push({ y: sy + BASKETS[1] * z, draw: () => baskets(ctx, sx + BASKETS[0] * z, sy + BASKETS[1] * z, z, t) });
-      if (t.well && outside) items.push({ y: sy + WELL[1] * z, draw: () => well(ctx, sx + WELL[0] * z, sy + WELL[1] * z, z) });
-      if (t.hall >= 0.7) stand(hallLook(t)[0], HALL[0], HALL[1], hallLook(t)[1], -0.7, 1, t.tiles > 0.2 || !outside ? tiles : colors);
-      else if (t.hall > 0.02) items.push({ y: sy + HALL[1] * z, draw: () => framework(ctx, sx + HALL[0] * z, sy + HALL[1] * z, 0.15 * z) });
+      if (t.well && outside) items.push({ y: sy + plan.well[1] * z, draw: () => well(ctx, sx + plan.well[0] * z, sy + plan.well[1] * z, z) });
+      if (t.hall >= 0.7) stand(hallLook(t)[0], plan.hall[0], plan.hall[1], hallLook(t)[1], -0.7, 1, t.tiles > 0.2 || !outside ? tiles : colors);
+      else if (t.hall > 0.02) items.push({ y: sy + plan.hall[1] * z, draw: () => framework(ctx, sx + plan.hall[0] * z, sy + plan.hall[1] * z, 0.15 * z) });
       if (t.polity.laws.length) items.push({ y: sy + STELE[1] * z, draw: () => drawStele(ctx, sx + STELE[0] * z, sy + STELE[1] * z, z, t) });
       for (const m of stalls(t, s.waters)) items.push({ y: sy + m.y * z, draw: () => drawStall(ctx, sx + m.x * z, sy + m.y * z, z, m) });
-      if (t.granary >= 0.7) stand(granaryLook(t)[0], GRANARY[0], GRANARY[1], granaryLook(t)[1], -0.5, 1, outside ? colors : tiles);
-      else if (t.granary > 0.02) items.push({ y: sy + GRANARY[1] * z, draw: () => framework(ctx, sx + GRANARY[0] * z, sy + GRANARY[1] * z, 0.09 * z) });
+      if (t.granary >= 0.7) stand(granaryLook(t)[0], plan.granary[0], plan.granary[1], granaryLook(t)[1], -0.5, 1, outside ? colors : tiles);
+      else if (t.granary > 0.02) items.push({ y: sy + plan.granary[1] * z, draw: () => framework(ctx, sx + plan.granary[0] * z, sy + plan.granary[1] * z, 0.09 * z) });
       if (hasSquare(t)) {
         stand('fontaine', 0, 0, SQUARE, 0);
         items.push({ y: sy + 0.001, draw: () => drawJets(ctx, sx, sy, z, s.time) });

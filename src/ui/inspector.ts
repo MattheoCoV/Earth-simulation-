@@ -13,6 +13,7 @@ import { latitude, tileIndex, type World } from '../world/world';
 import { icon } from './icons';
 import { portrait } from './portrait';
 import { stockBlock } from './stock';
+import { veinBlock, veinStrip } from './veins';
 import { wareRows } from './wares';
 import { dateLabel, escapeHtml } from './chronicle';
 import { SITE_TEXT } from '../society/trades';
@@ -605,11 +606,12 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     apercu: `
       ${trials.length ? `<ul class="trials">${trials.join('')}</ul>` : ''}
       ${vitals}
+      ${veinStrip(t)}
       ${chief >= 0 ? `<div class="chief"><button class="person-link face-btn" data-person="${v.leaders[id]}" aria-label="La fiche de ${v.names[chief]}">${portrait({ id: v.id[chief], tribe: id, color: t.color, male: v.sex[chief] === 1, age: v.age[chief], leader: true, era: eraOf(t) }, 52)}</button><p><button class="person-link" data-person="${v.leaders[id]}"><b>${v.names[chief]}</b></button><span>${cap(titleOf(t, v.sex[chief] === 1))}, ${Math.floor(v.age[chief])} ans</span></p></div>` : ''}
       ${ageBlock}
       ${list('apercu')}
       ${members.length ? `<h3>En ce moment</h3><ul class="doing-now">${doingNow(v, members, modern(t), t.modern.classes)}</ul>` : ''}`,
-    village: `${t.modern.open ? `<button class="link-btn" data-lore="economie">${icon('factory', 15)}Toute son économie, ses ateliers, ses métiers</button>` : ''}${stockBlock(t, world)}${list('village') ? '<h3>Sa terre et ses murs</h3>' : ''}${list('village')}`,
+    village: `${t.modern.open ? `<button class="link-btn" data-lore="economie">${icon('factory', 15)}Toute son économie, ses ateliers, ses métiers</button>` : ''}${veinBlock(t, v)}${stockBlock(t, world)}${list('village') ? '<h3>Sa terre et ses murs</h3>' : ''}${list('village')}`,
     gens: `${
       members.length
         ? `<p class="people-mix">${icon('users', 15)}<span>${adults} adulte${adults > 1 ? 's' : ''}, ${kids} enfant${kids > 1 ? 's' : ''}, ${elders} ancien${elders > 1 ? 's' : ''} · ${men} homme${men > 1 ? 's' : ''} et ${womenAll} femme${womenAll > 1 ? 's' : ''}</span></p>

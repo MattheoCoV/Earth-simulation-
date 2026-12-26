@@ -7,6 +7,8 @@ import { GOOD_COLOR, GOOD_NAMES, imports, LANES, traded, type Ware } from '../re
 import { STUFF } from '../modern/stuff';
 import { MARKS } from '../society/money';
 import { ORES, ORE_NAMES } from '../society/ores';
+import { kindsSeen, veinSign } from '../render/veins';
+import { VEINS } from '../veins/kinds';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
 
@@ -102,6 +104,15 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
     for (const s of seamsAsked(alive)) {
       const n = f ? Math.floor(f.modern.stock[s] ?? 0) : alive.filter((t) => (t.modern.made[s] ?? 0) > 0).length;
       rows.push(`<li class="${n ? '' : 'none'}">${oreSign(s)}${cap(STUFF[s].the.replace(/^(le |la |l’)/, ''))}<b>${n || ''}</b></li>`);
+    }
+    const kinds = people ? kindsSeen(people) : [];
+    if (kinds.length && people) {
+      const all = people.lodes.veins, big = kinds.map((k) => {
+        const list = all.filter((o) => o.kind === k && (!f || o.owner === f.id)), row = f?.veins.rows.find((r) => r.kind === k), free = list.filter((o) => o.owner < 0 && o.left > 0).length;
+        const state = f ? (row ? `${Math.round(Math.min(1, row.supply) * 100)} %` : '') : `${list.filter((o) => o.owner >= 0).length || ''}${free ? `<i>${free} libre${free > 1 ? 's' : ''}</i>` : ''}`;
+        return `<li class="${row && row.supply < 0.4 ? 'lack' : state ? '' : 'none'}">${veinSign(k, 18)}${cap(VEINS[k].name)}<b>${state}</b></li>`;
+      });
+      return `<h2>${f ? `${sw(SELF_COLOR)}Ressources de ${escapeHtml(f.city || f.name)}` : 'Grands gisements'}</h2><ul class="veins">${big.join('')}</ul><p>${f ? 'La part de ses besoins qu’elle arrive à couvrir. En rouge, ce qui lui manque.' : 'Touchez un signe : son anneau dit à qui il est, et ce qu’il en reste. Les petits points sont les mines de tous les jours.'}</p>${acts}`;
     }
     const note = f ? 'Les nombres disent ce qu’elle garde en réserve.' : 'Les nombres disent combien de tribus en ont près de chez elles, ou en extraient. Le fer se montre de plus près.';
     return `<h2>${f ? `${sw(SELF_COLOR)}Mines de ${escapeHtml(f.name)}` : 'Ressources'}</h2><ul>${rows.join('')}</ul><p>${note}</p>${acts}`;

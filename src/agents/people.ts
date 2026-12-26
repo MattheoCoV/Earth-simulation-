@@ -39,6 +39,9 @@ import { type Awe, type Belief, believes, dailyBeliefs, noAwe, witness } from '.
 import { type Bond, dailyRealm, freshRealm, realmView, type RealmView } from '../society/realm';
 import { MONK_LOOK, PENITENT_LOOK, dailyBondage, statusLine } from '../society/bondage';
 import { type Faith, type FaithView, dailyFaith, faithView, freshFaith } from '../society/faith';
+import { dailyVeins } from '../veins/monthly';
+import { NO_VEINS, lodeViews, veinsView, type TrekView, type VeinView, type VeinsView } from '../veins/view';
+import { freshLodes, freshVeins, type Lodes, type VeinLife } from '../veins/state';
 import { type Monument, dailyMonuments, freshMonuments } from '../society/monuments';
 import { type GoodsState, type GoodsView, NO_GOODS, dailyGoods, freshGoods, goodsView } from '../society/goods';
 import { type MovingState, type MovingView, NO_MOVING, dailyMoving, freshMoving, movingView } from '../society/moving';
@@ -593,6 +596,8 @@ export interface Tribe extends ModernState, StatureState, VoyageState, ExchangeS
   /** Métal et sel gardés, gisements à portée (voir society/ores.ts) ; lances, arcs, boucliers (voir society/arms.ts). */
   ores: Record<Ore, number>;
   lodes: Ore[];
+  /** Ce qu'elle a, ce qu'elle cherche et ce qu'elle doit des grands gisements (voir veins/state.ts). */
+  veins: VeinLife;
   kit: Kit;
   speared: number;
   bowed: number;
@@ -690,6 +695,8 @@ export class People {
   /** Les chants que l'on se passe de peuple en peuple (voir society/epics.ts). */
   epics: Epic[] = [];
   monuments: Monument[] = [];
+  /** Les grands gisements de la planète, ceux qui marchent vers eux, et qui domine chaque marché (voir veins/). */
+  lodes: Lodes = freshLodes();
   /** Voies ferrées, fils et autoroutes (voir modern/lines.ts), les exploits déjà faits, et la fumée que le ciel a gardée. */
   lines: Line[] = [];
   feats: FeatDone[] = [];
@@ -1588,6 +1595,7 @@ export function updatePeople(
     dailyCompanions(people, world, climate, rng, chronicle, tick, Math.floor(day));
     dailyMonuments(people, world, rng, chronicle, tick, Math.floor(day));
     dailyModern(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyVeins(people, world, rng, chronicle, tick, Math.floor(day));
     dailyStature(people, chronicle, tick, Math.floor(day));
     dailyWarfare(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
@@ -2119,6 +2127,7 @@ export function freshTribeState() {
     ...freshPacts(),
     ...freshFeuds(),
     ...freshOres(),
+    ...freshVeins(),
     ...freshArms(),
     ruler: -1,
     dynasty: 0,
@@ -2291,6 +2300,8 @@ export interface PeopleView {
   bound: Uint8Array;
   /** Tombeaux, phares, théâtres… bâtis, en chantier ou en ruine. */
   monuments: Monument[];
+  /** Les grands gisements connus, et ceux qui marchent vers eux (voir veins/). */
+  lodes: { veins: VeinView[]; treks: TrekView[] };
   /** Voies ferrées, télégraphes, autoroutes ; exploits déjà faits ; degrés gagnés par la planète (voir modern/). */
   lines: Line[];
   feats: FeatDone[];
@@ -2414,6 +2425,7 @@ export interface TribeView {
   hardship: string[];
   /** Ce qui lui manque et ce qu'elle y fait ; ses hameaux, loin du village. */
   needs: NeedView[];
+  veins: VeinsView;
   hamlets: { x: number; y: number; need: Need; ore: Ore | '' }[];
   /** Ses fermes loin du village, et combien de maisons elles ont. */
   farms: { x: number; y: number; homes: number; people: number; name: string }[];
@@ -2510,6 +2522,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     reasons: [],
     traits: [],
     monuments: p.monuments,
+    lodes: lodeViews(p, tick),
     lines: p.lines,
     feats: p.feats,
     ledger: p.ledger,
@@ -2605,6 +2618,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       city,
       hardship: [],
       needs: [],
+      veins: NO_VEINS,
       hamlets: [],
       farms: [],
       mill: NO_MILL,
@@ -2676,6 +2690,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.rooms = t.rooms;
     v2.hardship = t.hardship.map((h) => h.kind);
     v2.needs = needsView(p, t);
+    v2.veins = veinsView(p, t, tick);
     v2.mill = millView(t);
     v2.town = townView(p, t);
     v2.modern = modernView(p, t, tick);

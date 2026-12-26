@@ -34,6 +34,8 @@ import { drawCaravans } from './render/market';
 import { MAP_MODES, faithZones, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
 import { renderMapKey } from './ui/map-key';
 import { AGES } from './mind/inventions';
+import { drawVeins, veinAt } from './render/veins';
+import { renderVein } from './ui/veins';
 import { drawTerritory, territoryOutlines, type Outline } from './render/territoryLayer';
 import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
@@ -122,6 +124,8 @@ let range: Int16Array | null = null;
 let rangeOutlines: Outline[] = [];
 /** Tribu dont la fiche est ouverte, ou -1, et l'onglet qu'on y lit. */
 let selectedTribe = -1;
+/** Le gisement dont la fiche est ouverte (-1 : aucun). */
+let selectedVein = -1;
 let tribeTab: Tab = 'apercu';
 /** Carte à thème affichée, et la tribu mise en avant dessus (ou -1). */
 let mapMode: MapMode = 'normal';
@@ -516,6 +520,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       }
     }
     if (selectedTribe >= 0) showTribe(selectedTribe);
+    if (selectedVein >= 0) showVein();
     dirty = true;
   }
 };
@@ -557,7 +562,40 @@ function showTribe(id: number, force = false) {
   inspectorEl.hidden = false;
 }
 
+let veinHtml = '';
+/** La fiche d'un gisement, tenue à jour tant qu'elle est ouverte. */
+function showVein(force = false) {
+  // Une autre fiche a pris la place.
+  if (selectedTribe >= 0 || selectedPerson >= 0 || selected || (inspectorEl.hidden && !force)) return void (selectedVein = -1);
+  const o = latest?.people.lodes.veins.find((x) => x.id === selectedVein);
+  if (!latest || !o || (pressing && !force)) return;
+  const html = renderVein(o, latest.people);
+  if (html === veinHtml && !force) return;
+  inspectorEl.innerHTML = veinHtml = html;
+  inspectorEl.hidden = false;
+}
+function openVein(id: number, go = false) {
+  const o = latest?.people.lodes.veins.find((x) => x.id === id);
+  if (!o || !camera) return;
+  aiPanelOpen = false;
+  selectedTribe = selectedPerson = -1;
+  selected = null;
+  selectedVein = id;
+  showVein(true);
+  inspectorEl.scrollTop = 0;
+  if (go) follow(-1), fly(o.x, o.y, mapMode === 'normal' ? closeUp(1.4) : Math.max(camera.zoom, 22));
+  dirty = true;
+}
+/** Les signes des gisements sont dessinés par-dessus tout : on les touche d'abord. */
+function tapVein(sx: number, sy: number): boolean {
+  if (!camera || !world || !latest || (mapMode !== 'normal' && mapMode !== 'ressources')) return false;
+  const v3 = mode3d ? view3d : null, id = veinAt(v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world.width, latest.people, mapMode === 'ressources', sx, sy);
+  if (id >= 0) openVein(id);
+  return id >= 0;
+}
+
 function openTribe(id: number, tab?: Tab) {
+  selectedVein = -1;
   if (tab) tribeTab = tab;
   aiPanelOpen = false;
   selectedTribe = id;
@@ -712,6 +750,8 @@ function onTap(sx: number, sy: number) {
   if (!camera || !world) return;
   if (director.on) return stopCinema();
   if (powers.chosen) return act(sx, sy);
+  if (tapVein(sx, sy)) return;
+  selectedVein = -1;
   // Carte à thème : on touche d'abord le repère d'une tribu, sinon ses terres.
   if (mapMode !== 'normal' && latest) {
     const W = world.width;
@@ -1038,6 +1078,7 @@ inspectorEl.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('.close')) {
     aiPanelOpen = false;
     inspectorEl.hidden = true;
+    selectedVein = -1;
     selected = null;
     selectedPerson = -1;
     selectedTribe = -1;
@@ -1054,6 +1095,8 @@ inspectorEl.addEventListener('click', (e) => {
   }
   const page = (e.target as HTMLElement).closest<HTMLElement>('[data-lore]')?.dataset.lore;
   if (page && selectedTribe >= 0) return lore.openOn(selectedTribe, page as 'arbre' | 'economie');
+  const lode = (e.target as HTMLElement).closest<HTMLElement>('[data-vein]');
+  if (lode) return openVein(Number(lode.dataset.vein), true);
   const home = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
   if (home) {
     openTribe(Number(home.dataset.goto));
@@ -1752,7 +1795,11 @@ function drawPlanet(now: number) {
     }
     if (mapMode === 'ressources' && world) {
       const v3 = view3d;
-      drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world, seamsAsked(tribes));
+      drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world, seamsAsked(tribes), true);
+    }
+    if ((!themed || mapMode === 'ressources') && latest && world) {
+      const v3 = view3d;
+      drawVeins(ctx, (x, y) => v3.screenOf(x, y), camera, world, latest.people, visualTime, themed, mark);
     }
     if (!themed && latest && world) {
       const v3 = view3d;
@@ -1833,7 +1880,8 @@ function drawPlanet(now: number) {
   }
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);
-  if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world, seamsAsked(tribes));
+  if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world, seamsAsked(tribes), true);
+  if (world && latest && (!themed || mapMode === 'ressources')) drawVeins(ctx, flat(camera), camera, world, latest.people, visualTime, themed, mark);
   if (world && latest && !themed) drawVoyages(ctx, flat(camera), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
   if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], true);

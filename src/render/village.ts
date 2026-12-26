@@ -51,6 +51,12 @@ export interface VillagePlan {
   wall: [number, number, number][];
   /** Rues et ruelles, de chez chacun jusqu'au feu et à la porte. */
   lanes: Lane[];
+  /** La cour : le grenier, le puits et le temple (ou le palais), déplacés si la mer ou une rivière prend leur place. */
+  granary: [number, number];
+  well: [number, number];
+  hall: [number, number];
+  /** Vrai si l'on peut bâtir là (par rapport au centre, à `margin` près). */
+  dry: Dry;
 }
 
 /** Un chemin : ses points (en cases, par rapport au centre du camp) et sa largeur en chacun d'eux. */
@@ -220,15 +226,36 @@ export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
   if (!known || known.size > 400) plans.set(waters, (known = new Map()));
   let plan = known.get(key);
   if (!plan) {
-    // Ni dans la rivière, ni dans la cour d'une usine.
-    const dry: Dry = (x, y, margin) => !waters.isWet(t.campX + x, t.campY + y, margin) && !blocks.some(([bx, by, r]) => Math.hypot(x - bx, y - by) < r + margin * 0.8);
+    // Ni dans la mer, ni dans la rivière, ni dans la cour d'une usine.
+    const dry: Dry = (x, y, margin) => !waters.afloat(t.campX + x, t.campY + y, margin) && !blocks.some(([bx, by, r]) => Math.hypot(x - bx, y - by) < r + margin * 0.8);
     const all = t.village ? village(t.culture.tradition, t.id, n + 1, dry) : camp(t.id, n, dry);
     const homes = all.slice(0, n), next = (t.village && all[n]) || null;
     const reach = t.village ? homes.reduce((m, h) => Math.max(m, Math.hypot(h.x, h.y / FLAT)), 0) : 0;
     const radius = Math.max(RADIUS, reach + 0.075);
-    known.set(key, (plan = { homes, next, radius, wall: wallSpots(1, radius, t.id + 1).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius, FOOTPRINT[t.culture.tradition][1]) : [] }));
+    known.set(key, (plan = { homes, next, radius, wall: wallSpots(1, radius, t.id + 1).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius, FOOTPRINT[t.culture.tradition][1]) : [], ...court(homes, dry), dry }));
   }
   return plan;
+}
+
+/** Chaque bâtiment de la cour à sa place, ou à la plus proche qui soit au sec et libre. */
+function court(homes: Home[], dry: Dry): Pick<VillagePlan, 'granary' | 'well' | 'hall'> {
+  const put: [number, number, number][] = [];
+  const place = ([x, y]: [number, number], r: number): [number, number] => {
+    const free = (u: number, v: number) => dry(u, v, r) && Math.hypot(u, v) > r + 0.05 && put.every(([a, b, q]) => Math.hypot(a - u, b - v) > q + r) && homes.every((h) => Math.hypot(h.x - u, h.y - v) > r + 0.05 * h.size);
+    let at: [number, number] = [x, y];
+    if (!dry(x, y, r))
+      search: for (let d = 0.04; d < 1.2; d += 0.04)
+        for (let k = 0, n = Math.ceil(d * 60); k < n; k++) {
+          const u = x + d * Math.cos((k / n) * 6.283), v = y + d * Math.sin((k / n) * 6.283);
+          if (free(u, v)) {
+            at = [u, v];
+            break search;
+          }
+        }
+    put.push([...at, r]);
+    return at;
+  };
+  return { hall: place(HALL, 0.07), granary: place(GRANARY, 0.05), well: place(WELL, 0.02) };
 }
 
 export function village(tradition: Tradition, id: number, n: number, dry: Dry): Home[] {
@@ -238,8 +265,13 @@ export function village(tradition: Tradition, id: number, n: number, dry: Dry): 
     if (places.size > 300) places.clear();
     places.set(key, (all = seats(tradition, id + 1)));
   }
-  // Personne ne bâtit dans la rivière : la maison prend la place suivante.
-  return all.filter((h) => dry(h.x, h.y, 0.045)).slice(0, Math.min(n, MAX_HOMES));
+  // Personne ne bâtit dans l'eau : la maison prend la place suivante.
+  const out: Home[] = [];
+  for (const h of all) {
+    if (out.length >= Math.min(n, MAX_HOMES)) break;
+    if (dry(h.x, h.y, 0.045)) out.push(h);
+  }
+  return out;
 }
 
 /** Un camp de passage : les huttes en arc autour du feu, pas du côté du champ (à l'est). */
@@ -341,7 +373,7 @@ export function wallParts(t: Pick<TribeView, 'wall' | 'better'>, plan: VillagePl
     return { kind: (high ? 'tour' : solid ? 'muraille' : 'rempart') as Kind, x: w[0], y: w[1], size: high ? 0.07 : 0.056, rot: wallFacing(w) };
   });
   // La porte, dès que ses deux premiers pans sont en pierre.
-  if (stone >= 4 && up.length >= 4) out.push({ kind: 'porte', x: 0, y: plan.radius * FLAT, size: 0.09, rot: 0 });
+  if (stone >= 4 && up.length >= 4 && plan.dry(0, plan.radius * FLAT, 0.03)) out.push({ kind: 'porte', x: 0, y: plan.radius * FLAT, size: 0.09, rot: 0 });
   return out;
 }
 
@@ -382,7 +414,8 @@ function starParts(up: [number, number, number][], plan: VillagePlan): ReturnTyp
     out.push({ kind: 'douve', x, y, size: 0.088, rot: face(b) });
   }
   if (up.length >= 4) out.push({ kind: 'porte', x: 0, y: R * FLAT, size: 0.09, rot: 0 });
-  return out;
+  // Ce qui dépasse du mur s'arrête aussi au bord de l'eau.
+  return out.filter((o) => plan.dry(o.x, o.y, o.size * 0.35));
 }
 
 /** De la terre battue aux pavés, puis à l'asphalte (au-delà de 1). */

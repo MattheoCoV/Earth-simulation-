@@ -1,4 +1,4 @@
-import { EDIFICES } from '../modern/edifices';
+import { EDIFICES, yardOf } from '../modern/edifices';
 import type { EdificeId } from '../modern/ids';
 import { LATER, isLater, type LaterForm } from '../modern/later';
 import type { Works } from '../modern/state';
@@ -364,6 +364,20 @@ export function ground(p: People, world: World, t: Tribe, wide = false, gap = 0.
   return null;
 }
 
+/** Un quai, un derrick ou un barrage ont le droit d'avoir les pieds dans l'eau. */
+const atWater = (m: Monument) => !!m.works && (!!EDIFICES[m.works.id].coast || !!EDIFICES[m.works.id].river || EDIFICES[m.works.id].district === 'port');
+
+/** Autrefois, on bâtissait parfois au milieu du port : ce qui a les pieds dans l'eau revient au sec. */
+export function bringAshore(p: People, world: World, t: Tribe): void {
+  const waters = waterways(world);
+  for (const m of p.monuments) {
+    if (m.tribe !== t.id || m.ruin || atWater(m) || !waters.afloat(m.x, m.y, 0.6 * yardOf(m))) continue;
+    // La côte est pleine ? On se serre, ou l'on bâtit plus loin.
+    const dry = ground(p, world, t, true, 0.42) ?? ground(p, world, t, true, 0.3);
+    if (dry) [m.x, m.y] = dry;
+  }
+}
+
 /** Une fois par jour : commencer, profiter de ce qui est bâti, et laisser des ruines. */
 export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   for (const m of p.monuments) {
@@ -383,12 +397,7 @@ export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chr
   for (const t of p.tribes) {
     if (t.population <= 0 || !isVillage(t) || (day + t.id * 19) % 30) continue;
     benefits(p, t, rng);
-    // (Autrefois, on bâtissait parfois au milieu du port : ce qui a les pieds dans l'eau revient au sec.)
-    for (const m of p.monuments) {
-      if (m.tribe !== t.id || m.ruin || !waterways(world).inSea(m.x, m.y)) continue;
-      const dry = ground(p, world, t, true, 0.42);
-      if (dry) [m.x, m.y] = dry;
-    }
+    bringAshore(p, world, t);
     if (t.work >= 0) {
       // Porter des pierres pour un autre finit par lasser.
       if (t.rule === 'chef' && building(t)) t.grudge = Math.min(1, t.grudge + 0.006);
