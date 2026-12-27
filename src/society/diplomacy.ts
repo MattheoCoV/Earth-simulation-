@@ -26,6 +26,7 @@ import { honor } from './prestige';
 import { Job, countJob } from './trades';
 import { callRealm, conquers, demandSubmission, followersRest, hegemony, realmDistance, sameRealm, submit, vassalHelp } from './realm';
 import { goesBySea, wayTo } from './seafaring';
+import { tellOnce } from '../veins/state';
 import { aiCouncil, askCouncil, type CouncilKind } from './council-ai';
 import { describeTraits } from '../mind/personality';
 import { away, campaigns, equipment, fighter, musters, price } from './war';
@@ -359,7 +360,8 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
         remember(B, A, 'aide', 0.7, struck ? 'ils nous ont nourris pendant nos malheurs' : 'ils nous ont nourris pendant la famine', tick, 1.2);
         remember(A, B, 'donne', 0.15, 'nous les avons aidés', tick, 0.4);
         honor(p, chief, 0.2, p.sex[chief] ? 'généreux envers les voisins' : 'généreuse envers les voisins');
-        chronicle.add(tick, `${cap(chiefWords(p, chief, trait(p, chief, 'generosity')))} fait porter des vivres à la tribu ${B.name}, qui a faim.`, A.id);
+        // (Les mêmes à la même table, deux fois par mois : la chronique le dit une fois tous les deux ans.)
+        if (tellOnce(A, `vivres-${B.id}`, tick, 2)) chronicle.add(tick, `${cap(chiefWords(p, chief, trait(p, chief, 'generosity')))} fait porter des vivres à la tribu ${B.name}, qui a faim.`, A.id);
       }
     }
 

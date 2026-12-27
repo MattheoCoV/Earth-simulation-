@@ -49,8 +49,9 @@ export function powersPage(l: Lore): string {
   const dreams = tribes.filter((t) => t.population > 0 && t.realm.overlord >= 0 && t.modern.flag > 0.15).sort((a, b) => b.modern.flag - a.modern.flag).slice(0, 8);
   return `<h4>Celles qui comptent <small>avec tous ceux qui leur obéissent</small></h4>
     <ul class="goods powers">${powers.map((o) => {
-      const t = tribes[o.id], regime = t.modern.regime ? REGIMES[t.modern.regime][0] : '';
-      return `<li>${swatch(t)}<span class="two-bars"><span class="bar" title="${plural(o.folk, 'habitant')}"><i style="width:${width(o.folk / most)}"></i></span><span class="bar army" title="Force de combat : ${num(o.might)}"><i style="width:${width(o.might / strong)}"></i></span></span><span class="n">${o.folk.toLocaleString('fr-FR')}</span><span class="flow">${[o.villages ? plural(o.villages, 'village') : 'seule', regime].filter(Boolean).join(', ')}</span></li>`;
+      const t = tribes[o.id], regime = t.modern.regime ? REGIMES[t.modern.regime][0] : '', { iron, decks, subs, by } = t.modern.navy;
+      const fleet = by >= 0 && tribes[by] ? `port fermé par ${placeName(tribes[by])}` : iron + decks ? plural(iron + decks, 'grand navire', 'grands navires') : subs ? plural(subs, 'sous-marin') : '';
+      return `<li>${swatch(t)}<span class="two-bars"><span class="bar" title="${plural(o.folk, 'habitant')}"><i style="width:${width(o.folk / most)}"></i></span><span class="bar army" title="Force de combat : ${num(o.might)}"><i style="width:${width(o.might / strong)}"></i></span></span><span class="n">${o.folk.toLocaleString('fr-FR')}</span><span class="flow">${[o.villages ? plural(o.villages, 'village') : 'seule', regime, fleet].filter(Boolean).join(', ')}</span></li>`;
     }).join('')}</ul>
     <p class="key"><span class="folk">habitants</span><span class="army">force de combat</span></p>
     ${pairs.length ? `<h4>Entre elles</h4><ol class="rivals">${[...pairs].sort((a, b) => Number(b.war >= 0) - Number(a.war >= 0) || Number(!!b.crisis) - Number(!!a.crisis) || b.heat - a.heat).map((r) => rivals(l, r)).join('')}</ol>` : '<p class="sub">Elle est seule de sa taille : personne n’ose lui dire non.</p>'}

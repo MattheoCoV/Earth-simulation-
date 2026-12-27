@@ -17,6 +17,7 @@ import { title, will } from './polity';
 import { sameRealm } from './realm';
 import { holdLand } from './territory';
 import { wayTo } from './seafaring';
+import { bygone } from '../modern/state';
 import { ORE_NAMES, findLodes, metalOf, missingOre, oreAt, recipeOf, type Ore } from './ores';
 import { needsArms } from './war';
 import { pipedWater } from './water';
@@ -123,6 +124,9 @@ const lacksMetal = (t: Tribe) => (isVillage(t) && missingOre(t) && needsArms(t) 
 /** Plus un arbre à portée, et le tas du village est bas. Un hameau se débrouille avec des branches ; une ville, non. */
 const lacksWood = (t: Tribe) => (isVillage(t) && t.nearWood >= 0 ? 0.65 * clamp01((0.32 - t.nearWood) / 0.22) * clamp01((t.population - 40) / 80) * clamp01(1.3 - t.wood / (WOOD_GOAL * Math.max(1, t.population))) : 0);
 
+/** Un village plein craint toujours l'hiver prochain. Une ville moderne qui a deux ans de grain dans ses silos pense à autre chose. */
+const fearsHunger = (t: Tribe) => (bygone(t) ? clamp01(2 - t.grain / Math.max(1, 360 * RATION * t.population)) : 1);
+
 /** Force de chaque manque aujourd'hui. */
 export function lacks(p: People, t: Tribe, world: World, climate: Climate): Record<Need, number> {
   const m = (p.members[t.id] ?? []).filter((i) => p.alive[i]);
@@ -140,7 +144,7 @@ export function lacks(p: People, t: Tribe, world: World, climate: Climate): Reco
   const builds = knowsRoofs(t);
   return {
     // La faim d'aujourd'hui, ou celle qu'on voit venir quand la terre porte déjà trop de monde.
-    nourriture: Math.max(clamp01((avgHunger(p, t) - 0.3) / 0.35), 0.7 * clamp01((t.population / Math.max(1, t.capacity) - 0.85) / 0.4) * (t.capacity > 0 ? 1 : 0)),
+    nourriture: Math.max(clamp01((avgHunger(p, t) - 0.3) / 0.35), 0.7 * clamp01((t.population / Math.max(1, t.capacity) - 0.85) / 0.4) * (t.capacity > 0 ? 1 : 0) * fearsHunger(t)),
     eau: Math.max(clamp01((thirst - 0.35) / 0.3), climate.water[here] < WATER_MIN && !t.well && !pipedWater(t) ? (t.carried ? 0.2 : 0.6) : 0),
     // Le manque suit le nombre de gens sans toit. Là où le bois ne manque pas, il suffit de bâtir (voir decide.ts).
     // Qui ne sait pas bâtir regarde comment font les voisins, surtout s'il ne bouge plus.

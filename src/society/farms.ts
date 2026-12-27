@@ -125,8 +125,8 @@ function keep(p: People, t: Tribe, world: World, chronicle: Chronicle, tick: num
   });
   // Moins de monde, ou des maisons tombées : on se regroupe au village, en quittant d'abord la dernière ferme.
   while (t.farms.length && farmHomes(t) > Math.max(1, (0.62 * exodus(t) * Math.min(t.population, t.homes * PER_HOME)) / PER_HOME)) {
-    // Les fermes isolées se vident avant les villages.
-    const last = t.farms.filter((f) => !f.name).at(-1) ?? t.farms[t.farms.length - 1];
+    // Les fermes isolées se vident avant les villages, et l'avant-port en dernier.
+    const quays = t.modern.outport.tile, last = t.farms.filter((f) => !f.name).at(-1) ?? t.farms.filter((f) => f.tile !== quays).at(-1) ?? t.farms[t.farms.length - 1];
     if (--last.homes <= 0) t.farms.splice(t.farms.indexOf(last), 1);
   }
 }

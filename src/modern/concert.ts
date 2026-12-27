@@ -112,7 +112,7 @@ export function anew(p: People, key: string, ways: string[]): string {
 const placeOf = (t: Tribe) => t.city || `la tribu ${t.name}`;
 const Place = (t: Tribe) => capital(placeOf(t));
 /** « à Tartur », « chez la tribu Vewe ». */
-const at = (t: Tribe) => (t.city ? `à ${t.city}` : `chez la tribu ${t.name}`);
+export const at = (t: Tribe) => (t.city ? `à ${t.city}` : `chez la tribu ${t.name}`);
 const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const domain = (p: People, t: Tribe) => realmOf(p, t).reduce((s, o) => s + o.population, 0);
 
@@ -523,7 +523,8 @@ export function scored(p: People, X: Tribe, Y: Tribe, v: number): void {
 /** Une affaire entre deux villes, puis tout le monde y est. */
 function spreads(p: People, r: Rivalry, chronicle: Chronicle, tick: number): void {
   const C = p.concert, A = p.tribes[r.a], B = p.tribes[r.b];
-  if (tick - r.war < 20 * DAY || C.wars.some((w) => w.end < 0) || C.wars.length >= NTH.length) return;
+  // (Il faut le temps d'oublier : deux guerres mondiales en deux ans, c'est la même.)
+  if (tick - r.war < 20 * DAY || C.wars.some((w) => w.end < 0 || tick - w.end < 7 * YEAR) || C.wars.length >= NTH.length) return;
   const camp = (X: Tribe, Y: Tribe) => p.tribes.filter((t) => t.population >= 120 && t.modern.open && (t === X || atWar(t, Y)));
   const one = camp(A, B), two = camp(B, A), n = one.length + two.length;
   if (n < 5) return;

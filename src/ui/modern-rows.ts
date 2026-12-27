@@ -45,6 +45,6 @@ export function modernRows(t: TribeView, v: PeopleView, worldW: number): [string
   if (m.families.length) rows.push(['Ses familles', `${listFr(m.families.slice(0, 5).map(([n, k]) => `${escapeHtml(n)} (${k})`))} sont les noms les plus portés. Ils viennent ${m.mothers ? 'de la mère' : 'du père'}`]);
   if (m.guests >= 5) rows.push(['Ses visiteurs', `Chaque mois, ${m.guests} personnes viennent de loin voir ses vieilles pierres, et y laissent de l’argent`]);
   const lines = v.lines.filter((l) => (l.a === t.id || l.b === t.id) && l.built >= 1);
-  if (lines.length) rows.push(['Ses lignes', `<ul class="laws">${lines.map((l) => `<li>${cap(LINES[l.kind].name)} vers ${name(l.a === t.id ? l.b : l.a)}${l.cut ? ' <span class="sub">(coupée)</span>' : ''}</li>`).join('')}</ul>`]);
+  if (lines.length) rows.push(['Ses lignes', `<ul class="laws">${lines.map((l) => `<li>${cap(LINES[l.kind].name)} vers ${l.a === l.b ? `ses quais de ${escapeHtml(t.sea.out?.name ?? '')}` : name(l.a === t.id ? l.b : l.a)}${l.cut ? ' <span class="sub">(coupée)</span>' : ''}</li>`).join('')}</ul>`]);
   return rows;
 }

@@ -1,6 +1,7 @@
 import { CRAFT_IDS, EDIFICE_IDS, FX_IDS, STUFF_IDS, TECH_IDS, type Craft, type EdificeId, type Fx, type Stuff, type TechId } from './ids';
 import type { Grip, Mission } from './abroad';
 import type { Block } from './blocks';
+import type { Outport } from './outport';
 import type { Program } from './programs';
 import type { Load } from './recipes';
 import type { Registry } from './registry';
@@ -81,8 +82,23 @@ export interface Modern {
   /** Quand elle a signé son dernier pacte contre une rivale. */
   wooed: number;
   freed: number;
+  /** Sa marine d'acier, et qui ferme son port (voir navy.ts). */
+  navy: Navy;
+  /** Le port qu'une ville de l'intérieur est allée bâtir sur la côte (voir outport.ts). */
+  outport: Outport;
   /** Les bâtiments que ses maisons contournent (voir blocks.ts). */
   blocks: Block[];
+}
+/** Les cuirassés et les porte-avions sont comptés ensemble dans `tribe.galleys`, avec les navires de guerre d'autrefois. */
+export interface Navy {
+  subs: number;
+  decks: number;
+  /** Qui bloque son port (-1 : personne), et depuis quand. */
+  by: number;
+  since: number;
+  /** Cargos perdus depuis le début de ses guerres en mer, et la dernière bataille. */
+  sunk: number;
+  fought: number;
 }
 
 const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.map((k) => [k, 0])) as Record<K, number>;
@@ -90,7 +106,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, lent: 0, registry: { since: -1, share: 0, top: [] }, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, alarm: 0, flag: 0, wooed: -1e9, freed: -1e9, blocks: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, lent: 0, registry: { since: -1, share: 0, top: [] }, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, alarm: 0, flag: 0, wooed: -1e9, freed: -1e9, navy: { subs: 0, decks: 0, by: -1, since: -1, sunk: 0, fought: -1e9 }, outport: { cell: -1, tile: -1, x: 0, y: 0, name: '', built: 0, since: 0 }, blocks: [],
   } as Modern,
 });
 
@@ -122,6 +138,10 @@ export const buildingsOf = (p: People, t: Tribe): Building[] => (t.modern.open ?
 
 export const knows = (t: Tribe, id: TechId) => t.modern.known[id] !== undefined;
 export const useOf = (t: Tribe, id: TechId) => t.modern.known[id] ?? 0;
+/** Ses navires de guerre sont en acier : les chantiers de navy.ts remplacent ceux de piracy.ts. */
+export const ironclad = (t: Tribe) => t.modern.open && useOf(t, 'cuirasse') > 0.25;
+/** Une flotte ennemie est devant son port : rien n'entre ni ne sort par la mer. */
+export const shutIn = (t: Tribe) => t.modern.navy.by >= 0;
 export const techCount = (t: Tribe) => Object.keys(t.modern.known).length;
 /** Les temps ont changé : plus de tournois, de fer rouge, de châteaux ni d'alchimistes (depuis les Lumières). */
 /** L'âge que l'on voit à ses maisons, à ses ponts et à ses champs : le sien, ou celui que la ville lui a apporté (0 : rien de moderne). */

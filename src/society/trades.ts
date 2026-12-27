@@ -163,7 +163,7 @@ export const TOLD_GRANARY = 1 << 16;
 export const TOLD_HALL = 1 << 17;
 const TOLD_LEVY = 1 << 18;
 const TOLD_WALL = 1 << 19;
-const TOLD_PORT = 1 << 20;
+export const TOLD_PORT = 1 << 20;
 
 /** Ceux que le grain prélevé nourrit : les métiers et le chef. */
 export const isFed = (p: People, t: Tribe, i: number) => p.job[i] !== Job.None || t.chief === i;

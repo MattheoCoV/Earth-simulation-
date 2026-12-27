@@ -2,6 +2,7 @@ import { NO_BLOCKS, type Block } from '../modern/blocks';
 import type { FeatDone } from '../modern/feats';
 import type { First } from '../events/ledger';
 import { dailyWarfare, type Blast, type Raid } from '../modern/warfare';
+import { dailyNavy } from '../modern/navy';
 import { type Concert, type ConcertView, concertView, dailyConcert, freshConcert } from '../modern/concert';
 import { MILLS, SCHOOL_AGE, millFor, benchOf, craftWords, schoolFor, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
@@ -1606,6 +1607,7 @@ export function updatePeople(
     dailyStature(people, chronicle, tick, Math.floor(day));
     dailyGenius(people, chronicle, tick, Math.floor(day));
     dailyWarfare(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyNavy(people, world, rng, chronicle, tick, Math.floor(day));
     dailyConcert(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }

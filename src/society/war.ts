@@ -1,6 +1,7 @@
 import { boost, corpsFought, picked, valour } from './genius';
 import { firepower, haste, parkOf, spendShells, steamed, uniformOf, winters, NO_PARK, type Park, type Uniform } from '../modern/army';
-import { bygone, openTown, over } from '../modern/state';
+import { quayOf, seaward } from '../modern/outport';
+import { bygone, openTown, over, shutIn } from '../modern/state';
 import { REACH } from '../modern/worldwide';
 import { bombard, digs } from '../modern/warfare';
 import { wreck } from '../modern/yards';
@@ -369,6 +370,19 @@ function landing(world: World, A: Tribe, B: Tribe): [number, number] {
   return [B.campX + Math.cos(side) * r, B.campY + Math.sin(side) * r];
 }
 
+/** Un rivage sec près d'une ville de la côte, du côté de son port. */
+function beach(world: World, B: Tribe): [number, number] {
+  const W = world.width, dx = (B.harbour % W) + 0.5 - B.campX, r = Math.max(RALLY + 0.3, B.reach + 0.5);
+  const side = dryShore(world, B, Math.atan2(Math.floor(B.harbour / W) + 0.5 - B.campY, dx - Math.round(dx / W) * W), r);
+  return [B.campX + Math.cos(side) * r, B.campY + Math.sin(side) * r];
+}
+
+/** De la ville à ses quais, quand ils ne sont pas devant ses portes. */
+function toQuays(world: World, t: Tribe): [number, number][] {
+  const { x, y } = t.modern.outport, path = seaward(t) ? landPath(world, t.campX, t.campY, x, y) : [];
+  return path.length ? path : [[t.campX, t.campY], ...(seaward(t) ? ([[x, y]] as [number, number][]) : [])];
+}
+
 /** Le chemin d'un village à l'autre, à pied, par la mer ou par les airs, et le temps qu'il demande (en jours). */
 export function routeTo(p: People, world: World, A: Tribe, B: Tribe): { path: Step[]; days: number } | null {
   const W = world.width;
@@ -385,14 +399,15 @@ export function routeTo(p: People, world: World, A: Tribe, B: Tribe): { path: St
   // S'il y a une route, elle la suit, et passe donc par ses ponts.
   const [lo, hi] = A.id < B.id ? [A, B] : [B, A], road = roadBetween(A, B) >= MARCHED ? roadPath(lo, hi, W, waterways(world)) : [];
   const near = road.length ? (lo === A ? road : [...road].reverse()) : landPath(world, A.campX, A.campY, B.campX, B.campY);
-  if (sails(A) && p.sea && B.harbour >= 0 && (goesBySea(p, A, B, W) || !near.length)) {
+  if (sails(A) && !shutIn(A) && p.sea && B.harbour >= 0 && (goesBySea(p, A, B, W) || !near.length)) {
     const lane = p.sea.path(A.harbour, B.harbour, rigOf(p, A, B));
     if (lane.length) {
-      const from = p.sea.quay(A.campX, A.campY, A.harbour), to = p.sea.quay(B.campX, B.campY, B.harbour);
-      push([[A.campX, A.campY], [from.x, from.y]], false);
+      const from = quayOf(p, A), to = quayOf(p, B, B.reach);
+      push([...toQuays(world, A), [from.x, from.y]], false);
       push(lane, true);
-      push([[to.x, to.y]], true);
-      push([[B.campX, B.campY]], false);
+      // On débarque sur une plage, à l'écart des quais : personne n'attend debout dans l'eau.
+      push(seaward(B) ? [[to.x, to.y]] : [beach(world, B)], true);
+      push(toQuays(world, B).reverse(), false);
     }
   }
   if (!steps.length) push(near, false);

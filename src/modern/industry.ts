@@ -14,7 +14,7 @@ import { EDIFICES } from './edifices';
 import { STUFF_IDS, type Craft, type Stuff } from './ids';
 import { linkedBy } from './lines';
 import { RECIPES, RECIPE_IDS, type Load, type Recipe } from './recipes';
-import { buildingsOf, craftCode, craftOf, useOf, type Building } from './state';
+import { buildingsOf, craftCode, craftOf, ironclad, shutIn, useOf, type Building } from './state';
 import { edge } from './renown';
 import { STUFF } from './stuff';
 import { lineSpeed } from '../veins/effects';
@@ -326,6 +326,8 @@ function wants(t: Tribe, list: Building[]): void {
     const f = STUFF[s];
     if (f.each && f.wants) m.want[s] += 4 * f.each * n * appetite(t, s);
   }
+  // De l'acier pour les cales, et de quoi chauffer la flotte (voir navy.ts).
+  if (ironclad(t) && t.harbour >= 0) (m.want.acier += 2 + 10 * m.alarm), (m.want[useOf(t, 'moteur') > 0.5 ? 'carburant' : 'charbon'] += 0.4 * (t.galleys + m.navy.subs));
   // Des fusils pour tous ceux que l'on habille, et de quoi tirer quand on se bat.
   if (uniformOf(t)) m.want.armes += n * (t.atWar.length ? 0.05 : 0.015 + 0.025 * t.modern.alarm);
   for (const [id, [s, each]] of Object.entries(RUNS)) m.want[s as Stuff] += 3 * each * n * useOf(t, id as 'usine');
@@ -393,7 +395,7 @@ export function dealings(p: People, t: Tribe): void {
     const sellers = links.map(([o, use]) => ({ o, use, extra: o.modern.stock[s] - 0.75 * o.modern.want[s], line: linkedBy(p, t, o, 'rail') || linkedBy(p, t, o, 'route') })).filter((k) => k.extra > 0.01).sort((a, b) => b.extra * b.use - a.extra * a.use);
     for (const { o, use, extra, line } of sellers) {
       // Le lourd reste où il est, sauf s'il y a de l'eau ou des rails.
-      const bySea = t.harbour >= 0 && o.harbour >= 0;
+      const bySea = t.harbour >= 0 && o.harbour >= 0 && !shutIn(t) && !shutIn(o);
       const road = use * (6 + 50 * m.fx.transport) * (line ? 5 : 1) + (bySea ? use * (10 + 90 * m.fx.mer) : 0);
       const room = (road * (f.heavy && !line && !bySea ? 0.25 : 1) * (0.5 + t.population / 600) * 2) / Math.max(1, f.price / 3);
       const price = f.price * (1 + 0.6 * Math.min(1, miss / Math.max(1, W[s])));

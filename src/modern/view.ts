@@ -3,6 +3,7 @@ import { Job } from '../society/trades';
 import { armed, firepower, NO_PARK, parkOf, supply, uniformOf, type Park, type Uniform } from './army';
 import { ERAS, FIRST_ERA } from './eras';
 import { CRAFT_IDS, STUFF_IDS, type Craft, type EdificeId, type Stuff, type TechId } from './ids';
+import { navyView, NO_NAVY, type NavyView } from './navy';
 import type { Program } from './programs';
 import type { Load } from './recipes';
 import type { Calling } from './renown';
@@ -46,6 +47,8 @@ export interface ModernView {
   minors: number;
   /** L'envie d'avoir son nom sur la carte (0..1). */
   flag: number;
+  /** Sa marine d'acier, et qui ferme son port. */
+  navy: NavyView;
   places: number;
   staff: number;
   trades: [Craft, number][];
@@ -93,7 +96,7 @@ export interface ModernView {
 }
 
 export const NO_MODERN: ModernView = {
-  open: false, era: 0, lent: 0, families: [], mothers: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, classes: 0, minors: 0, flag: 0, places: 0, staff: 0, trades: [],
+  open: false, era: 0, lent: 0, families: [], mothers: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, classes: 0, minors: 0, flag: 0, navy: NO_NAVY, places: 0, staff: 0, trades: [],
   level: 0, smog: 0, slump: false, fronts: 0, rows: 0, flats: 0, towers: 0, glass: 0, gardens: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, fire: 1, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, calling: '', renown: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
 };
 
@@ -145,6 +148,7 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     classes: 0,
     minors: round(m.minors),
     flag: round(m.flag),
+    navy: navyView(p, t, tick),
     places: m.places,
     staff: m.staff,
     trades: CRAFT_IDS.map((c, k): [Craft, number] => [c, count[k + 1]]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]),

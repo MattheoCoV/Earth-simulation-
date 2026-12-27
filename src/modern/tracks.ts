@@ -15,6 +15,7 @@ interface Town extends RoadEnd {
   population: number;
   farms: { x: number; y: number; homes: number }[];
   hamlets: { x: number; y: number }[];
+  sea?: { out?: { x: number; y: number; r: number } };
 }
 export interface Track {
   path: Pt[];
@@ -56,8 +57,14 @@ function endOf(t: Town, o: Town, kind: LineKind, monuments: Monument[], W: numbe
   return { x: t.campX + (dx / l) * r, y: t.campY + (dy / l) * r * 0.9, lead: [] };
 }
 
+/** Une ligne d'une ville à elle-même va jusqu'à son avant-port (voir outport.ts). */
+function quaysOf(t: Town): Town {
+  const o = t.sea?.out;
+  return o ? { ...t, id: -1, campX: o.x, campY: o.y, reach: o.r } : t;
+}
+
 export function trackOf(l: Pick<Line, 'kind' | 'a' | 'b'>, tribes: Town[], monuments: Monument[], W: number, waters: Waterways): Track {
-  const A = tribes[l.a], B = tribes[l.b], from = endOf(A, B, l.kind, monuments, W), to = endOf(B, A, l.kind, monuments, W);
+  const A = tribes[l.a], B = l.a === l.b ? quaysOf(A) : tribes[l.b], from = endOf(A, B, l.kind, monuments, W), to = endOf(B, A, l.kind, monuments, W);
   const turn = Math.round((to.x - from.x) / W) * W;
   to.x -= turn;
   to.lead = to.lead.map(([x, y]) => [x - turn, y]);
@@ -75,7 +82,7 @@ export function trackOf(l: Pick<Line, 'kind' | 'a' | 'b'>, tribes: Town[], monum
   for (const t of tribes) {
     if (t.population <= 0) continue;
     add(t.campX, t.campY, t.reach + 0.12);
-    for (const f of t.farms) add(f.x, f.y, farmRadius(f));
+    for (const f of t.farms) if (f.x !== B.campX || f.y !== B.campY) add(f.x, f.y, farmRadius(f));
     for (const h of t.hamlets) add(h.x, h.y, 0.24);
   }
   for (const m of monuments) if (!(m.ruin && m.works)) add(m.x, m.y, yardOf(m) + 0.04);

@@ -77,6 +77,18 @@ export function roadLook(a: TribeView, b: TribeView): 'terre' | 'gravier' | 'gou
   if (both((t) => t.modern.cars) > 0.3) return 'goudron';
   return both((t) => t.modern.known.diligences ?? (t.modern.era >= 12 ? 0.6 : 0)) > 0.3 ? 'gravier' : 'terre';
 }
+/** L'avant-port d'une ville de l'intérieur, comme un bourg au bout d'une route (voir modern/outport.ts). */
+export function quarterOf(t: TribeView): TribeView {
+  const o = t.sea.out!, f = t.farms.find((v) => v.x === o.x && v.y === o.y);
+  return { ...t, id: QUARTER + t.id, campX: o.x, campY: o.y, reach: o.r, population: Math.max(20, f?.people ?? 0) };
+}
+const QUARTER = 100_000;
+/** Où mènent ses routes, et à quel point elles servent : chez ses voisins, et jusqu'à ses quais. */
+export function roadsFrom(t: TribeView, tribes: TribeView[]): [TribeView, number][] {
+  const out = t.realm.roads.map(([id, use]): [TribeView, number] => [tribes[id], use]).filter(([o]) => o?.population > 0);
+  if (t.sea.out && t.sea.out.built > 0.2) out.push([quarterOf(t), 0.4 + 0.6 * t.sea.out.built]);
+  return out;
+}
 export const ROAD_COLORS = { terre: [176, 146, 106], gravier: [158, 149, 130], goudron: [84, 84, 88] } as const;
 
 /** Toujours le même tirage pour le même endroit. */

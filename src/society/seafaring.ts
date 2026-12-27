@@ -5,6 +5,8 @@ import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { worthTelling } from '../events/news';
 import { KNOWS } from '../mind/learning';
+import { inland, seaward } from '../modern/outport';
+import { shutIn } from '../modern/state';
 import { type Rig, SAIL_RANGE } from '../world/sea';
 import { waterways } from '../world/waterways';
 import { lighthouse } from './monuments';
@@ -14,6 +16,7 @@ import { isVillage } from './cohesion';
 import { shareSkills } from './contact';
 import { atWar, remember, traded } from './diplomacy';
 import { catchDisease } from './disease';
+import { farmRadius } from './homes';
 import { honor } from './prestige';
 import { swap, vassalsOf } from './realm';
 import { borrowWord, understanding } from './speech';
@@ -82,7 +85,7 @@ export function seaLeg(p: People, A: Tribe, B: Tribe): number {
   const rig = rigOf(p, A, B);
   const far = p.sea.distance(from.harbour, to.harbour, rig);
   // En haute mer, le vent pousse jour et nuit : loin sur la carte, mais pas si loin pour qui y va.
-  return Math.min(far, SAIL_RANGE) * SEA_EASE + Math.max(0, far - SAIL_RANGE) * OCEAN_EASE;
+  return Math.min(far, SAIL_RANGE) * SEA_EASE + Math.max(0, far - SAIL_RANGE) * OCEAN_EASE + inland(p, A, p.sea.width) + inland(p, B, p.sea.width);
 }
 
 /** Distance ressentie par la terre : à cheval, tout est plus près. */
@@ -109,7 +112,11 @@ export const coloniesOf = (p: People, t: Tribe) => p.tribes.filter((c) => c.metr
 export function dailySea(p: People, rng: Rng, chronicle: Chronicle, tick: number, day: number, W: number, H: number): void {
   if (!p.sea) return;
   const alive = p.tribes.filter((t) => t.population > 0);
-  for (const t of alive) t.harbour = p.sea.harbour(t.campX, t.campY);
+  for (const t of alive) {
+    t.harbour = p.sea.harbour(t.campX, t.campY);
+    // Une ville de l'intérieur peut avoir bâti son port ailleurs.
+    if (t.harbour < 0 && t.modern.outport.built >= 1) t.harbour = t.modern.outport.cell;
+  }
   for (const t of alive) {
     if (!t.port) continue;
     if (t.harbour < 0 || !isVillage(t)) {
@@ -121,7 +128,7 @@ export function dailySea(p: People, rng: Rng, chronicle: Chronicle, tick: number
     // On en construit tant qu'il y a des bras et du monde à embarquer ; un vieux navire finit par pourrir.
     const fleet = t.port >= 0.5 && t.found.includes('boat') ? boost(t, 'mer', 0.25) * Math.min(t.found.includes('caravel') ? 18 : 12, 1 + t.population / 25 + crew) : 0;
     t.ships = t.ships < fleet ? Math.min(fleet, t.ships + 0.006 * (0.5 + crew) * boost(t, 'mer', 0.6)) : Math.max(fleet, t.ships * 0.998);
-    if ((day + t.id) % VOYAGE_DAYS === 0 && sails(t)) voyages(p, t, alive, crew, rng, chronicle, tick, H);
+    if ((day + t.id) % VOYAGE_DAYS === 0 && sails(t) && !shutIn(t)) voyages(p, t, alive, crew, rng, chronicle, tick, H);
     if ((day + t.id) % 30 === 0) seaPower(p, t, chronicle, tick, W);
   }
   // Une ligne que personne ne prend plus s'oublie.
@@ -142,7 +149,7 @@ function voyages(p: People, A: Tribe, alive: Tribe[], crew: number, rng: Rng, ch
   if (storm && chief >= 0 && rng.chance(0.4 + 0.6 * p.caution[chief])) return;
   const zeal = 0.4 + 0.3 * Math.min(4, crew);
   for (const B of alive) {
-    if (B === A || atWar(A, B)) continue;
+    if (B === A || atWar(A, B) || shutIn(B)) continue;
     const far = seaLeg(p, A, B);
     if (far === Infinity) continue;
     const known = A.relations[B.id];
@@ -303,6 +310,13 @@ export interface SeaView {
   mother: number;
   colonies: number[];
   power: boolean;
+  /** L'avant-port d'une ville de l'intérieur : sa place, son rayon, son nom, et où en sont les quais (0..1). */
+  out?: { x: number; y: number; r: number; name: string; built: number };
+}
+
+function outView(t: Tribe): NonNullable<SeaView['out']> {
+  const { x, y, tile, name, built } = t.modern.outport, f = t.farms.find((o) => o.tile === tile);
+  return { x, y, name, built, r: farmRadius(f ?? { homes: 1 }) };
 }
 
 export function seaView(p: People, t: Tribe): SeaView {
@@ -317,5 +331,6 @@ export function seaView(p: People, t: Tribe): SeaView {
     mother: t.metropolis >= 0 && p.tribes[t.metropolis].population > 0 ? t.metropolis : -1,
     colonies: coloniesOf(p, t).map((c) => c.id),
     power: t.seaPower,
+    ...(t.modern.outport.cell >= 0 && (t.harbour < 0 || seaward(t)) && { out: outView(t) }),
   };
 }

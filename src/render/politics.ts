@@ -1,5 +1,5 @@
 import type { TribeView } from '../agents/people';
-import { ROAD_COLORS, roadLook } from './ages';
+import { ROAD_COLORS, roadLook, roadsFrom } from './ages';
 import { roadPath } from '../world/roads';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
@@ -116,9 +116,7 @@ export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: Tr
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const A of tribes) {
     if (!A.population) continue;
-    for (const [id, state] of A.realm.roads) {
-      const B = tribes[id];
-      if (!B?.population) continue;
+    for (const [B, state] of roadsFrom(A, tribes)) {
       const path = roadPath(A, B, W, water);
       const ox = screenX(cam, A.campX, W) - A.campX * z, oy = cam.viewH / 2 - cam.cy * z;
       const wide = roadWidths(A, B, state, path.length);

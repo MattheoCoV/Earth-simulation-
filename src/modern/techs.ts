@@ -283,6 +283,13 @@ export const TECHS: Record<TechId, Tech> = {
     why: 'On ne demande plus au vent la permission. Les navires arrivent le jour dit.',
     earth: 'Jouffroy d’Abbans (1783), Robert Fulton (1807)',
   },
+  cuirasse: {
+    name: 'le cuirassé', era: 12, field: 'armée', needs: ['bateauvapeur', 'acier'], coast: true, tries: { acier: 8 }, effort: 110, pull: { guerre: 1.2, mer: 0.7 },
+    gives: { armes: 0.05 },
+    tale: (w, c) => `${w} pose des plaques d’acier sur les flancs d’un vapeur, puis des canons qui tournent. Au large de ${c}, on lui tire dessus toute une matinée pour voir. Le soir, les boulets sont au fond, et tous les navires de guerre du monde sont devenus du bois de chauffage.`,
+    why: 'Qui tient la mer ferme les ports des autres. Sans un seul débarquement, leurs usines s’arrêtent.',
+    earth: 'La Gloire, Dupuy de Lôme (1859), puis le Dreadnought (1906)',
+  },
   pile: {
     name: 'la pile électrique', era: 12, field: 'énergie', needs: ['paratonnerre', 'chimie'], effort: 110, pull: { curiosite: 1 },
     gives: { savoir: 0.08 },
@@ -481,6 +488,13 @@ export const TECHS: Record<TechId, Tech> = {
     why: 'Il passe là où un homme meurt. La guerre se remet à bouger, et bientôt très vite.',
     earth: 'Swinton et la bataille de la Somme (1916)',
   },
+  sousmarin: {
+    name: 'le sous-marin', era: 13, field: 'armée', needs: ['cuirasse', 'moteur', 'pile'], coast: true, tries: { acier: 6 }, effort: 120, pull: { guerre: 1.3, mer: 0.6, curiosite: 0.2 },
+    gives: { armes: 0.05 },
+    tale: (w, c) => `Un moteur pour rouler sur les vagues, une batterie pour marcher dessous, et un tuyau avec deux miroirs pour voir sans être vu. ${w} descend à douze mètres dans la rade de ${c}, avec six volontaires et un canari. Tout le monde remonte. Le canari ne veut plus en entendre parler.`,
+    why: 'Le plus faible peut couler les cargos du plus fort. La mer n’appartient plus à celui que l’on voit.',
+    earth: 'Le Narval, Maxime Laubeuf (1899), et l’Atlantique (1917)',
+  },
   beton: {
     name: 'le béton armé', era: 13, field: 'bâtiment', needs: ['ciment', 'acier'], tries: { ciment: 10 }, effort: 80, pull: { place: 1.1, pouvoir: 0.3 },
     gives: { batir: 0.25, logis: 0.2 },
@@ -552,6 +566,13 @@ export const TECHS: Record<TechId, Tech> = {
     tale: (w, c) => `${w} cherche un rayon de la mort et ne trouve qu’un écho : un avion renvoie les ondes, comme un mur renvoie la voix. À ${c}, une jeune femme regarde un point vert, prend un téléphone, et vingt pilotes courent vers leurs machines.`,
     why: 'On voit dans la nuit et le brouillard. Et, en fondant une barre de chocolat dans sa poche, on invente le four à micro-ondes.',
     earth: 'Robert Watson-Watt (1935)',
+  },
+  porteavions: {
+    name: 'le porte-avions', era: 14, field: 'armée', needs: ['cuirasse', 'avion', 'radar'], coast: true, tries: { acier: 15 }, effort: 130, pull: { guerre: 1.2, mer: 0.6, distance: 0.3 },
+    gives: { armes: 0.05 },
+    tale: (w, c) => `On rase tout ce qui dépasse d’un navire, et l’on tend des câbles en travers. ${w} regarde le premier avion se poser au large de ${c}, sur une piste qui monte et qui descend. Le pilote coupe le moteur et demande à aller à terre, tout de suite, par n’importe quel moyen.`,
+    why: 'Un aérodrome qui se déplace. Deux flottes peuvent se battre tout un jour sans jamais se voir.',
+    earth: 'Eugene Ely (1911), le Hōshō (1922), Midway (1942)',
   },
   reaction: {
     name: 'l’avion à réaction', era: 14, field: 'transports', needs: ['avion', 'petrole', 'acier'], has: ['aerodrome'], effort: 150, pull: { distance: 1, guerre: 1 },

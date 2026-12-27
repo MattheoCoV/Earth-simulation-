@@ -301,9 +301,11 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (asphalt(t)) has.push('des rues goudronnées');
   if (t.modern.electric && !t.modern.open) has.push('le courant, qui vient de la ville');
   else if (t.better.paved >= 0.7) has.push('des rues pavées');
-  if (t.sea.port >= 0.7) has.push('un port');
+  if (t.sea.port >= 0.7) has.push(t.sea.out ? `un port à ${t.sea.out.name}, sur la côte` : 'un port');
   if (t.sea.ships) has.push(`${t.sea.ships} ${t.sea.sail ? (t.sea.galleon || t.sea.caravel ? `navire${t.sea.ships > 1 ? 's' : ''} de haute mer` : `navire${t.sea.ships > 1 ? 's' : ''} à voile`) : `grande${t.sea.ships > 1 ? 's' : ''} pirogue${t.sea.ships > 1 ? 's' : ''}`}`);
-  if (t.piracy.galleys) has.push(`${t.piracy.galleys} navire${t.piracy.galleys > 1 ? 's' : ''} de guerre`);
+  const navy = t.modern.navy, some = (n: number, one: string, many = `${one}s`) => (n ? [`${n} ${n > 1 ? many : one}`] : []);
+  if (navy.iron || navy.decks || navy.subs) has.push(...some(navy.iron, 'cuirassé'), ...some(navy.decks, 'porte-avions', 'porte-avions'), ...some(navy.subs, 'sous-marin', 'sous-marins'));
+  else if (t.piracy.galleys) has.push(`${t.piracy.galleys} navire${t.piracy.galleys > 1 ? 's' : ''} de guerre`);
   const trials: string[] = [];
   if (t.hardship.includes('secheresse')) trials.push(`<li>${icon('thermometer-sun', 18)}<span>Une grande sécheresse frappe sa région.</span></li>`);
   if (t.hardship.includes('froid')) trials.push(`<li>${icon('thermometer-snowflake', 18)}<span>Un hiver terrible s'est abattu sur elle.</span></li>`);
@@ -315,6 +317,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.blaze > 0) trials.push(`<li>${icon('flame', 18)}<span>Le feu court d’un toit à l’autre${t.blaze > 0.5 ? ', et rien ne l’arrête' : ''}.</span></li>`);
   if (t.factions.riot) trials.push(`<li>${icon('swords', 18)}<span>On se bat dans les rues : ${t.factions.riot[0]} pour ceux qui gouvernent, ${t.factions.riot[1]} pour ${escapeHtml(t.factions.rival) || 'l’autre camp'}.</span></li>`);
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
+  if (navy.by >= 0) trials.push(`<li>${icon('ship', 18)}<span>La flotte de ${escapeHtml(v.tribes[navy.by].city || `la tribu ${v.tribes[navy.by].name}`)} ferme son port depuis ${days(Math.max(1, navy.days))} : rien n’entre ni ne sort par la mer.</span></li>`);
   for (const w of t.pacts.wars) {
     const lead = w.score >= 0.75 ? 'Elle a l’avantage' : w.score <= -0.75 ? 'Elle est en train de perdre' : 'Personne n’a encore l’avantage';
     trials.push(`<li>${icon('swords', 18)}<span>En guerre contre la tribu ${v.tribes[w.id].name}, ${w.aim}. ${lead}.</span></li>`);

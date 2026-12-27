@@ -4,6 +4,7 @@ import type { Line } from '../modern/lines';
 import { carsOn, flights, poseAt, roadTrack, trackOf, trainsOn, type Flight, type Rolling, type Track } from '../modern/tracks';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
+import { roadsFrom } from './ages';
 import { sizeOfMonument } from './civic';
 import { YARD_TURN } from './mills';
 import { ventsOf } from './modern-shapes';
@@ -248,10 +249,9 @@ export function traffic(v: PeopleView, W: number, waters: Waterways, time: numbe
   // Sur les routes d'avant, à mesure que les gens ont des voitures.
   for (const t of v.tribes)
     if (t.population > 0 && t.modern.cars > 0.12)
-      for (const [id, use] of t.realm.roads) {
-        const o = v.tribes[id];
-        const track = o?.population > 0 && use > 0.15 ? roadTrack(t, o, W, waters) : null;
-        if (track) add(track, carsOn(track, t.id * 71 + id, time, 2.2 * t.modern.cars * use * (o.modern.open ? 1 : 0.5), 0.011, 0.38), true);
+      for (const [o, use] of roadsFrom(t, v.tribes)) {
+        const track = use > 0.15 ? roadTrack(t, o, W, waters) : null;
+        if (track) add(track, carsOn(track, t.id * 71 + o.id, time, 2.2 * t.modern.cars * use * (o.modern.open ? 1 : 0.5), 0.011, 0.38), true);
       }
   return out;
 }

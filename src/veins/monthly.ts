@@ -2,13 +2,13 @@ import { boost } from '../society/genius';
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
-import { bygone, eraSeen, useOf } from '../modern/state';
+import { bygone, eraSeen, shutIn, useOf } from '../modern/state';
 import { atWar, remember, traded } from '../society/diplomacy';
 import { metalOf } from '../society/ores';
 import { will } from '../society/polity';
 import { honor } from '../society/prestige';
 import { sameRealm } from '../society/realm';
-import { wayTo } from '../society/seafaring';
+import { goesBySea, wayTo } from '../society/seafaring';
 import { holdLand } from '../society/territory';
 import type { World } from '../world/world';
 import { advanceTreks, claims } from './claims';
@@ -272,7 +272,7 @@ function buy(p: People, world: World, t: Tribe, alive: Tribe[], rng: Rng, chroni
     if (want <= 0 || have > 5 * want) continue;
     let best: Tribe | null = null, top = 0;
     for (const S of alive) {
-      if (!sells(p, S, t, kind, tick) || wayTo(p, t, S, world.width) > far) continue;
+      if (!sells(p, S, t, kind, tick) || wayTo(p, t, S, world.width) > far || ((shutIn(t) || shutIn(S)) && goesBySea(p, t, S, world.width))) continue;
       const s = (1 + 0.5 * t.relations[S.id]! + (sameRealm(p, S, t) ? 0.5 : 0) + (tick < S.veins.fair ? 0.4 : 0)) * (1 + 0.1 * rng.next()) / (1 + 0.02 * wayTo(p, t, S, world.width));
       if (s > top) (top = s), (best = S);
     }

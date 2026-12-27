@@ -1,5 +1,5 @@
 import { boost } from './genius';
-import { bygone } from '../modern/state';
+import { bygone, shutIn } from '../modern/state';
 import { dist, tileAt, type People, type Tribe } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
@@ -7,7 +7,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { Status, isFree, isHired, moveTo } from './bondage';
-import { worldLink } from '../modern/worldwide';
+import { REACH, worldLink } from '../modern/worldwide';
 import { isVillage } from './cohesion';
 import { atWar, avgHunger, remember } from './diplomacy';
 import { hasLaw } from './laws';
@@ -108,7 +108,8 @@ export function markets(p: People, t: Tribe): [Tribe, number][] {
   if (t.shut) return out;
   for (const o of p.tribes) {
     if (o === t || o.shut || o.population <= 0 || !isVillage(o) || atWar(t, o)) continue;
-    const use = Math.max(roadBetween(t, o), laneBetween(t, o), worldLink(t, o));
+    // Un port fermé par une flotte ennemie : il reste la route, et ce que des avions peuvent porter.
+    const use = shutIn(t) || shutIn(o) ? Math.max(roadBetween(t, o), t.modern.reach >= REACH.avion && o.modern.reach >= REACH.avion ? 0.3 * worldLink(t, o) : 0) : Math.max(roadBetween(t, o), laneBetween(t, o), worldLink(t, o));
     if (use >= LINK) out.push([o, use]);
   }
   return out;

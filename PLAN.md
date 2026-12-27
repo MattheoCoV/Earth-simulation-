@@ -564,6 +564,14 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - Écran « Puissances » dans Savoirs : rivalités, raisons, pactes, bilan des guerres. Relation « rivale » sur la carte des alliances et dans la fiche, quatre exploits, cinq moments filmés.
     - La carte ne montre plus qu’un trait de guerre entre deux empires, au lieu d’un par paire de vassales. Trois paix signées le même matin font une seule phrase.
     - Une planète d’avant s’ouvre sans rien perdre : les tensions se comptent dès le premier mois.
+123. **La mer des grandes puissances** (`modern/navy.ts`, `modern/outport.ts`). Une guerre entre deux continents se jouait seulement par avion ; et les plus grandes villes, nées loin des côtes, n’avaient pas de port du tout.
+    - **L’avant-port** : une ville des Lumières ou d’après, à moins de huit cases de la mer, choisit une plage libre (ou chez une vassale), y bâtit des quais en dix mois, une route, puis une voie ferrée. Des familles s’y installent, les chantiers navals et les grues s’y regroupent. S’il est rasé, la ville perd la mer.
+    - **Trois technologies** (110 en tout) : le cuirassé, le sous-marin, le porte-avions. Chaque navire coûte de l’acier d’usine, demande un chantier et brûle du charbon ou du carburant. On n’en construit que si une rivale inquiète.
+    - **Le blocus** : une flotte assez forte s’assoit devant le port ennemi. Les marchés, les achats de minerai, les voyages et les débarquements par la mer s’arrêtent ; il reste la route et l’avion. Le port rouvre à la paix, ou quand la flotte n’est plus assez forte.
+    - **Les batailles** : deux flottes qui se valent se cherchent ; des navires coulent avec leurs marins. **Les sous-marins** coulent des cargos, torpillent ceux qui ferment leur port, et parfois le paquebot d’une ville qui ne se battait pas, qui peut alors entrer en guerre.
+    - À l’écran, en 2D et en 3D : cuirassés, porte-avions et sous-marins, cordon de navires gris devant un port fermé, ligne « port fermé par » dans l’écran Puissances et dans la fiche, un exploit, moments filmés.
+    - Une armée qui arrive par la mer débarque sur une plage ; avant, elle attendait ses alliés debout dans l’eau. Une ville moderne qui a deux ans de grain ne fait plus la guerre pour manger.
+    - Vu en partie libre (graine 77, an 284 à 291) : Tartur ouvre Vianvair, y mène le train, lance son premier cuirassé ; Vetchat ouvre Etchat ; Vetchat ferme le port de Chiate, et une bataille coule quatre navires au large.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

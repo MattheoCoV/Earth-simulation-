@@ -177,7 +177,7 @@ export const DEEDS: DeedDef[] = [
   { id: 'essayons', group: 'savoir', title: '« Essayons »', hint: 'Une ville vérifie ce que disent les anciens livres.', icon: 'atom', test: tech('methode') },
   { id: 'vapeur', group: 'savoir', title: 'Le feu qui pompe', hint: 'Une machine à vapeur se met en marche.', icon: 'flame', test: tech('vapeur') },
   { id: 'usine', group: 'batir', title: 'Le sifflet remplace la cloche', hint: 'Une ville a sa première usine.', icon: 'factory', test: built('usine') },
-  { id: 'train', group: 'batir', title: 'Un clou doré', hint: 'Un train relie deux villes.', icon: 'train', test: (s) => s.people.lines.find((l) => l.kind === 'rail' && l.built >= 1)?.a ?? null },
+  { id: 'train', group: 'batir', title: 'Un clou doré', hint: 'Un train relie deux villes.', icon: 'train', test: (s) => s.people.lines.find((l) => l.kind === 'rail' && l.a !== l.b && l.built >= 1)?.a ?? null },
   { id: 'depeche', group: 'monde', title: 'Au prix du mot', hint: 'Deux villes se parlent par un fil.', icon: 'link', test: (s) => s.people.lines.find((l) => l.kind === 'fil' && l.built >= 1)?.a ?? null },
   { id: 'vieille-prison', group: 'monde', title: 'Sept personnes dedans', hint: 'Un peuple renvoie son maître.', icon: 'flag', test: some((t) => t.modern.told.includes('revolution')) },
   { id: 'urne', group: 'monde', title: 'Une boîte avec une fente', hint: 'Un parlement siège.', icon: 'scale', test: built('parlement') },
@@ -206,6 +206,7 @@ export const DEEDS: DeedDef[] = [
   { id: 'mot-de-trop', group: 'monde', title: 'Un mot de trop', hint: 'Deux grandes puissances se fâchent pour un rien.', icon: 'triangle-alert', test: (s) => s.people.concert.pairs.find((r) => r.crisis || r.past.length)?.a ?? null },
   { id: 'a-temps', group: 'monde', title: 'Au dernier jour', hint: 'Deux grandes puissances au bord de la guerre s’arrêtent à temps.', icon: 'handshake', test: (s) => s.people.concert.pairs.find((r) => r.past.some((o) => o.how === 'accord'))?.a ?? null },
   { id: 'grande-guerre', group: 'monde', title: 'Rentrés pour les moissons', hint: 'Une guerre où presque tout le monde est entré.', icon: 'swords', test: (s) => s.people.concert.wars[0]?.a ?? null },
+  { id: 'port-ferme', group: 'monde', title: 'L’horizon gris', hint: 'Une flotte d’acier ferme le port d’une ville.', icon: 'ship', test: some((t) => t.modern.navy.by >= 0) },
   { id: 'un-pays', group: 'monde', title: 'Il manque un hymne', hint: 'Une ville soumise devient un pays.', icon: 'flag', test: some((t) => t.modern.freed > 0 && t.overlord < 0) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];

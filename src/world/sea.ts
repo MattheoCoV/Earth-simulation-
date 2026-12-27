@@ -199,6 +199,11 @@ export class Sea {
     return this.basin[i] > 0;
   }
 
+  /** Ces deux cases sont-elles dans la même mer ? */
+  sameSea(a: number, b: number): boolean {
+    return a >= 0 && b >= 0 && this.basin[a] > 0 && this.basin[a] === this.basin[b];
+  }
+
   /** Longueur du voyage entre deux ports, ou Infinity si ces bateaux n'y vont pas. */
   distance(a: number, b: number, sail: Rig): number {
     if (a < 0 || b < 0 || this.basin[a] !== this.basin[b]) return Infinity;

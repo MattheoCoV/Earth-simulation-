@@ -4,6 +4,7 @@ import type { Chronicle } from '../events/chronicle';
 import { remember } from '../society/diplomacy';
 import { markets } from '../society/money';
 import type { World } from '../world/world';
+import { seaward } from './outport';
 import { REACH } from './worldwide';
 import { buildingsOf, eraSeen, useOf } from './state';
 import { have, take } from './yards';
@@ -98,7 +99,7 @@ function vaccine(p: People, rng: Rng, chronicle: Chronicle, tick: number): void 
 /** Une ville des temps modernes, une fois par mois. */
 export function monthlyCity(p: People, world: World, t: Tribe, heat: number, rng: Rng, chronicle: Chronicle, tick: number): void {
   if (heat > 0.6) summer(p, world, t, heat, rng, chronicle, tick);
-  if (heat > 1 && t.harbour >= 0) surge(p, t, heat, rng, chronicle, tick);
+  if (heat > 1 && t.harbour >= 0 && !seaward(t)) surge(p, t, heat, rng, chronicle, tick);
   visitors(p, t, chronicle, tick);
 }
 

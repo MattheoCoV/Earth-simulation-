@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
-import { roadLook } from '../render/ages';
+import { roadLook, roadsFrom } from '../render/ages';
 import { roadWidths } from '../render/politics';
 import { roadPath } from '../world/roads';
 import type { Waterways } from '../world/waterways';
@@ -27,17 +27,16 @@ export class Roads3D {
     let key = '';
     // La route change quand le village grandit nettement.
     const size = (t: TribeView) => `${t.reach.toFixed(2)}/${Math.round(Math.sqrt(t.population) / 2)}`;
-    for (const t of tribes) if (t.population) for (const [id, s] of t.realm.roads) if (tribes[id]?.population) key += `${t.id}-${id}-${Math.round(s * 12)}-${t.campX}-${t.campY}-${tribes[id].campX}-${tribes[id].campY}-${size(t)}-${size(tribes[id])}-${roadLook(t, tribes[id])};`;
+    for (const t of tribes) if (t.population) for (const [o, s] of roadsFrom(t, tribes)) key += `${t.id}-${o.id}-${Math.round(s * 12)}-${t.campX}-${t.campY}-${o.campX}-${o.campY}-${size(t)}-${size(o)}-${roadLook(t, o)};`;
     if (key !== this.key) {
       this.key = key;
       this.clear();
       changed = [];
       for (const t of tribes) {
         if (!t.population) continue;
-        for (const [id, s] of t.realm.roads) {
-          if (!tribes[id]?.population) continue;
-          const path = roadPath(t, tribes[id], W, this.water);
-          this.group.add(new THREE.Mesh(this.ribbon(path, roadWidths(t, tribes[id], s, path.length)), this.mats[roadLook(t, tribes[id])]));
+        for (const [o, s] of roadsFrom(t, tribes)) {
+          const path = roadPath(t, o, W, this.water);
+          this.group.add(new THREE.Mesh(this.ribbon(path, roadWidths(t, o, s, path.length)), this.mats[roadLook(t, o)]));
           if (s > 0.3) changed.push(...path);
         }
       }

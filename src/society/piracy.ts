@@ -3,6 +3,7 @@ import type { Rng } from '../core/rng';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS } from '../mind/learning';
+import { ironclad } from '../modern/state';
 import type { World } from '../world/world';
 import { kitPower } from './arms';
 import { enslave, isCaptive, isFree, moveTo } from './bondage';
@@ -97,9 +98,9 @@ const KEEL = 14;
 const CREW = 9;
 const MAX_GALLEYS = 8;
 /** On se bat sur l'eau pendant une demi-journée ; un abordage est plus court. */
-const FIGHT_HOURS = 9;
+export const FIGHT_HOURS = 9;
 /** Avant le choc, les deux flottes se rangent. */
-const FORM = 3;
+export const FORM = 3;
 const BOARD_HOURS = 5;
 /** Un combat reste dans les mémoires (et sur la carte) quarante jours. */
 const KEEP = 40 * TICKS_PER_DAY;
@@ -293,6 +294,7 @@ function fleetWanted(p: People, t: Tribe, alive: Tribe[], world: World): number 
 }
 
 function shipyard(p: People, t: Tribe, alive: Tribe[], world: World, chronicle: Chronicle, tick: number): void {
+  if (ironclad(t)) return;
   const want = fleetWanted(p, t, alive, world);
   if (t.galleys >= want) return void (t.galleys = Math.max(want, t.galleys * 0.9985));
   const before = Math.floor(t.galleys), step = 0.012 * (1 + Math.min(4, countJob(p, t, Job.Sailor) + countJob(p, t, Job.Smith) / 2));
@@ -350,7 +352,7 @@ function calmSea(p: People, t: Tribe, chronicle: Chronicle, tick: number): void 
 // --- La bataille sur l'eau ---
 
 /** Ceux qui montent sur les navires pour défendre la côte. */
-function boarders(p: People, t: Tribe, places: number): number[] {
+export function boarders(p: People, t: Tribe, places: number): number[] {
   const able = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.army[i] < 0 && !isCaptive(p, i) && p.age[i] >= 15 && p.age[i] <= 52 && p.health[i] > 0.5 && (p.sex[i] === 1 || p.job[i] === Job.Sailor));
   const ready = (i: number) => (p.job[i] === Job.Soldier ? 2 : p.job[i] === Job.Sailor ? 1.5 : 0) - p.caution[i];
   return able.sort((a, b) => ready(b) - ready(a)).slice(0, Math.min(places, Math.ceil(able.length * 0.7)));
@@ -375,6 +377,21 @@ export interface Landing {
 /** Une bordée de canons par les sabords : on ne s'approche plus pour sauter à bord. */
 const broadside = (t: Tribe) => (t.found.includes('gunport') ? 1 + 0.25 * Math.min(4, t.kit.cannons) : 1);
 
+/** Une part des navires d'un camp coule, à des heures différentes, avec une part de ceux qui sont à bord. */
+export function sink(f: SeaFight, side: 0 | 1, men: number[], part: number, rng: Rng): number {
+  const n = side ? f.shipsB : f.shipsA, down = Math.min(n, Math.max(0, Math.round(n * part))), left = [...men];
+  for (let k = 0; k < down; k++) {
+    const aboard = Math.ceil(men.length / n);
+    const lost = pick(left, Math.round(aboard * (0.35 + 0.35 * rng.next())), rng);
+    for (const i of lost) left.splice(left.indexOf(i), 1);
+    f.sunk.push({ side, at: f.start + 2 + Math.floor(((FIGHT_HOURS - 3) * (k + 0.6 * rng.next())) / Math.max(1, down)), men: lost });
+  }
+  return down;
+}
+export const drowned = (f: SeaFight, side: 0 | 1) => f.sunk.filter((s) => s.side === side).reduce((n, s) => n + s.men.length, 0);
+/** « La tribu X perd deux navires et onze noyés ». */
+export const toll = (n: number, d: number, who: string) => (n ? `${who} perd ${n > 1 ? `${n} navires` : 'un navire'}${d ? ` et ${d > 1 ? `${d} noyés` : 'un noyé'}` : ''}` : `${who} ne perd aucun navire`);
+
 export function meetAtSea(p: People, A: Tribe, T: Tribe, a: Landing, rng: Rng, tick: number): SeaFight | null {
   if (!sails(T) || T.besieged >= 0) return null;
   const war = Math.floor(T.galleys), crew = boarders(p, T, CREW * (war + Math.floor(T.ships)));
@@ -392,21 +409,10 @@ export function meetAtSea(p: People, A: Tribe, T: Tribe, a: Landing, rng: Rng, t
     id: p.nextArmy++, kind: 'bataille', x: a.x, y: a.y, dx: a.dx, dy: a.dy, a: A.id, b: T.id, shipsA: a.ships, shipsB: ships,
     sailA: A.found.includes('sail'), sailB: T.found.includes('sail'), start: tick + FORM, end: tick + FORM + FIGHT_HOURS, sunk: [], won, army: a.id,
   };
-  const lose = (side: 0 | 1, n: number, men: number[], part: number) => {
-    const down = Math.min(n, Math.max(0, Math.round(n * part))), left = [...men];
-    for (let k = 0; k < down; k++) {
-      const aboard = Math.ceil(men.length / n);
-      const lost = pick(left, Math.round(aboard * (0.35 + 0.35 * rng.next())), rng);
-      for (const i of lost) left.splice(left.indexOf(i), 1);
-      f.sunk.push({ side, at: f.start + 2 + Math.floor(((FIGHT_HOURS - 3) * (k + 0.6 * rng.next())) / Math.max(1, down)), men: lost });
-    }
-    return down;
-  };
-  const lostA = lose(0, a.ships, a.men, won ? 0.1 + 0.15 * rng.next() : 0.35 + 0.3 * rng.next());
-  const lostB = lose(1, ships, crew, won ? 0.35 + 0.35 * rng.next() : 0.1 + 0.15 * rng.next());
+  const lostA = sink(f, 0, a.men, won ? 0.1 + 0.15 * rng.next() : 0.35 + 0.3 * rng.next(), rng);
+  const lostB = sink(f, 1, crew, won ? 0.35 + 0.35 * rng.next() : 0.1 + 0.15 * rng.next(), rng);
   p.seaFights.push(f);
-  const drowned = (side: 0 | 1) => f.sunk.filter((s) => s.side === side).reduce((n, s) => n + s.men.length, 0);
-  const da = drowned(0), db = drowned(1);
+  const da = drowned(f, 0), db = drowned(f, 1);
   const captain = crew.reduce((x, y) => (p.prestige[y] > p.prestige[x] ? y : x));
   if (!won) {
     gain(p, T, A, 1.2);
@@ -414,9 +420,8 @@ export function meetAtSea(p: People, A: Tribe, T: Tribe, a: Landing, rng: Rng, t
   } else gain(p, A, T, 0.5);
   if (da) remember(A, T, 'noyés', -0.35, 'ils ont coulé nos navires', tick, 1);
   if (db) remember(T, A, 'noyés', -0.35, 'ils ont coulé nos navires', tick, 1);
-  const count = (n: number, d: number, who: string) => (n ? `${who} perd ${n > 1 ? `${n} navires` : 'un navire'}${d ? ` et ${d > 1 ? `${d} noyés` : 'un noyé'}` : ''}` : `${who} ne perd aucun navire`);
   f.tale =
-    `Bataille en mer devant ${place(T)}. ${a.ships > 1 ? `Les ${a.ships} navires` : 'Le navire'} de la tribu ${A.name} ${a.ships > 1 ? 'arrivent chargés' : 'arrive chargé'} de soldats ; ${p.names[captain]} mène ${ships > 1 ? `${ships} navires` : 'un navire'} à leur rencontre${T.age >= 10 && T.found.includes('powder') ? ', et les canons du port tirent par-dessus leurs têtes' : T.kit.bows >= 6 ? ', et des archers tirent depuis la rive' : ''}. ${count(lostA, da, `La tribu ${A.name}`)}, ${count(lostB, db, `la tribu ${T.name}`)}. ${won ? 'Les autres débarquent' : 'Ceux qui restent font demi-tour'}.`;
+    `Bataille en mer devant ${place(T)}. ${a.ships > 1 ? `Les ${a.ships} navires` : 'Le navire'} de la tribu ${A.name} ${a.ships > 1 ? 'arrivent chargés' : 'arrive chargé'} de soldats ; ${p.names[captain]} mène ${ships > 1 ? `${ships} navires` : 'un navire'} à leur rencontre${T.age >= 10 && T.found.includes('powder') ? ', et les canons du port tirent par-dessus leurs têtes' : T.kit.bows >= 6 ? ', et des archers tirent depuis la rive' : ''}. ${toll(lostA, da, `La tribu ${A.name}`)}, ${toll(lostB, db, `la tribu ${T.name}`)}. ${won ? 'Les autres débarquent' : 'Ceux qui restent font demi-tour'}.`;
   return f;
 }
 

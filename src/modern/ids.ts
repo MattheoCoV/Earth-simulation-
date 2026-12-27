@@ -8,11 +8,11 @@ export const TECH_IDS = [
   // XVIIIe siècle
   'pompe', 'coke', 'vapeur', 'filature', 'encyclopedie', 'chimie', 'vaccin', 'selection', 'artillerie', 'chronometre', 'diligences', 'montgolfiere', 'droits', 'paratonnerre', 'marche',
   // XIXe siècle
-  'usine', 'machinesoutils', 'acier', 'locomotive', 'bateauvapeur', 'pile', 'telegraphe', 'gaz', 'moissonneuse', 'engrais', 'conserves', 'photographie', 'anesthesie', 'microbes', 'egouts', 'ciment', 'charpentes', 'fusilraye', 'ecole', 'syndicats', 'dynamo', 'telephone', 'evolution',
+  'usine', 'machinesoutils', 'acier', 'locomotive', 'bateauvapeur', 'cuirasse', 'pile', 'telegraphe', 'gaz', 'moissonneuse', 'engrais', 'conserves', 'photographie', 'anesthesie', 'microbes', 'egouts', 'ciment', 'charpentes', 'fusilraye', 'ecole', 'syndicats', 'dynamo', 'telephone', 'evolution',
   // Début du XXe siècle
-  'petrole', 'moteur', 'automobile', 'chaine', 'avion', 'radio', 'tracteur', 'azote', 'mitrailleuse', 'char', 'beton', 'gratteciel', 'cinema', 'plastique', 'menager', 'rayonsx', 'atome', 'protection',
+  'petrole', 'moteur', 'automobile', 'chaine', 'avion', 'radio', 'tracteur', 'azote', 'mitrailleuse', 'char', 'sousmarin', 'beton', 'gratteciel', 'cinema', 'plastique', 'menager', 'rayonsx', 'atome', 'protection',
   // Milieu du XXe siècle
-  'antibiotiques', 'radar', 'reaction', 'ordinateur', 'fission', 'bombe', 'transistor', 'television', 'grainsnains', 'pilule', 'conteneurs', 'fusee', 'autoroutes', 'satellite', 'ecologie',
+  'antibiotiques', 'radar', 'porteavions', 'reaction', 'ordinateur', 'fission', 'bombe', 'transistor', 'television', 'grainsnains', 'pilule', 'conteneurs', 'fusee', 'autoroutes', 'satellite', 'ecologie',
   // Aujourd'hui
   'puce', 'internet', 'robots', 'solaire', 'eolien', 'genome', 'mobile', 'ia', 'batteries', 'tgv', 'drones', 'station', 'renaturation',
   // Demain

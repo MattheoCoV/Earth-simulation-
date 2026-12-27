@@ -65,12 +65,15 @@ export function nationsOf(tribes: readonly TribeView[]): Map<string, string> {
 export const shortName = (t: { name: string; city?: string; population: number } | undefined): string =>
   !t ? '' : t.population > 0 && t.city ? t.city : t.name;
 
+/** « À Tartur, on dort tout habillé », mais « Chez la tribu Vewe, on dort tout habillé » : on est à une ville, et chez des gens. */
+const athome = (text: string) => text.replace(/(^|[.!?»…] )À (?=la tribu \p{Lu}\p{L}*,)/gu, '$1Chez ');
+
 /** Ce que la chronique écrit vraiment. */
 export function retell(chronicle: Chronicle, text: string): string {
   const p = peoples.get(chronicle);
-  if (!p) return text;
+  if (!p) return athome(text);
   let nations: Map<string, string> | null = null;
   // (Une vieille planète peut avoir deux villes du même nom : seule la plus grande se passe de sa tribu.)
   for (const t of p.tribes) if (isNation(t) && !p.tribes.some((o) => o !== t && o.city === t.city && o.population > t.population)) (nations ??= new Map()).set(t.name, t.city);
-  return nations ? nationWords(text, nations) : text;
+  return athome(nations ? nationWords(text, nations) : text);
 }

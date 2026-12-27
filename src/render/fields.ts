@@ -11,6 +11,7 @@ import { yardOf } from '../modern/edifices';
 import { NO_MILL } from '../society/mills';
 import type { Monument } from '../society/monuments';
 import { NO_WATER } from '../society/water';
+import { quarterOf } from './ages';
 import { HAMLET_RADIUS, farmPlan } from './hamlets';
 import { FLAT, outerHomes, type Lane } from './village';
 
@@ -242,7 +243,7 @@ type Kept = Place & { r: number };
 type Standing = Pick<Monument, 'x' | 'y' | 'kind' | 'works'>;
 /** Les ateliers que l'on voit, et où en est leur chantier. */
 type Crafts = Map<Shop, number>;
-type Farmer = Pick<TribeView, 'id' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'homes' | 'farms' | 'hamlets' | 'shops' | 'mill' | 'table' | 'ageRank'>;
+type Farmer = Pick<TribeView, 'id' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'homes' | 'farms' | 'hamlets' | 'shops' | 'mill' | 'table' | 'ageRank'> & { sea?: TribeView['sea'] };
 /** Un voisin qui cultive aussi : sa place depuis ici, et jusqu'où va notre part du chemin qui nous sépare (1 : la moitié). */
 type Neighbour = Place & { k: number; r: number };
 
@@ -329,6 +330,8 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
     if (o.id === t.id) continue;
     if (o.realm.roads.some(([id]) => id === t.id) || t.realm.roads.some(([id]) => id === o.id)) linked.push(o);
   }
+  // La route de l'avant-port traverse aussi les champs.
+  if (t.id >= 0 && t.sea?.out && t.sea.out.built > 0.2 && tribes[t.id]) linked.push(quarterOf(tribes[t.id]));
   // On ne laboure pas au pied d'un monument, même en ruine.
   const kept: Kept[] = monuments.map((m) => ({ x: m.x - t.campX - Math.round((m.x - t.campX) / W) * W, y: m.y - t.campY, r: m.works ? yardOf(m) + 0.04 : Math.max(0.27, yardOf(m) + 0.05) })).filter((m) => Math.hypot(m.x, m.y) < 2 * N * G);
   if (mill) kept.push({ x: mill.x, y: mill.y, r: 0.27 });
