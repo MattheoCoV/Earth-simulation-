@@ -198,17 +198,19 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   }
 
   // Hostiles et affamés, deux téméraires peuvent en venir aux mains.
-  const bold = (1 - p.caution[i]) * (1 - p.caution[j]);
-  if (next < -0.25 && rng.chance(0.15 * bold * (0.3 + Math.max(p.hunger[i], p.hunger[j]) + intrusion))) {
+  // Entre deux pays qui ont des douaniers et des gendarmes, on se bat moins, et à coups de poing : on n'en meurt pas.
+  const bold = (1 - p.caution[i]) * (1 - p.caution[j]), policed = bygone(A) && bygone(B);
+  if (next < -0.25 && rng.chance((policed ? 0.045 : 0.15) * bold * (0.3 + Math.max(p.hunger[i], p.hunger[j]) + intrusion))) {
     const loser = rng.chance(0.5) ? i : j;
-    p.health[loser] -= 0.25 + rng.next() * 0.5;
+    if (policed) p.health[loser] = Math.max(Math.min(p.health[loser], 0.25), p.health[loser] - 0.05 - rng.next() * 0.15);
+    else p.health[loser] -= 0.25 + rng.next() * 0.5;
     p.woundedAt[loser] = tick;
     p.woundedBy[loser] = loser === i ? B.id : A.id;
     const hurtTribe = loser === i ? A : B;
-    rememberTribe(hurtTribe, hurtTribe === A ? B : A, 'coups', -0.25, `ils ont blessé ${p.names[loser]}`, tick, 1);
+    rememberTribe(hurtTribe, hurtTribe === A ? B : A, 'coups', policed ? -0.1 : -0.25, `ils ont blessé ${p.names[loser]}`, tick, 1);
     next -= 0.15;
     // Entre deux pays qui ont des gazettes, une bagarre de frontière ne fait plus une ligne de l'histoire.
-    if (!(bygone(A) && bygone(B)) && (A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
+    if (!policed && (A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
       A.fightTold[B.id] = tick;
       const why = home && intrusion > 0.2 ? ` La tribu ${home.name} défend son territoire.` : '';
       chronicle.add(tick, `Affrontement entre ${p.names[i]} (${A.name}) et ${p.names[j]} (${B.name}) : ${p.names[loser]} est blessé${p.sex[loser] ? '' : 'e'}.${why}`, A.id);
