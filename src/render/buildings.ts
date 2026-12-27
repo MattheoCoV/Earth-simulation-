@@ -4,6 +4,7 @@ import { hash } from '../core/hash';
 import { Mat, Tint } from './materials';
 import { MODERN_HEARTS, MODERN_HOMES, isModern, modernShape, type ModernHeart, type ModernHome } from './modern-shapes';
 import { MONUMENTS } from './monument-shapes';
+import { POST_FORMS, isPost, postShape, type PostForm } from './post-shapes';
 import { LATER_TRADES, isLaterShape, laterShape, type LaterTrade } from './later-shapes';
 import { LATER_IDS } from '../modern/later';
 import { EDIFICE_IDS } from '../modern/ids';
@@ -22,9 +23,9 @@ import { type Face, type V3, type Shape, B, C, D, G, O, P, R, S, T, W } from './
 /** Ce qu'on bâtit : abri d'un camp, maison d'un village, maison d'une cité, puis les bâtiments communs. */
 type Core = 'camp' | 'village' | 'cite' | 'grenier' | 'temple' | 'palais' | 'rempart';
 /** Puis ce qu'on bâtit hors les murs : la maison de chaque tradition, avec ce qu'il faut au métier de ses gens. */
-export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'marteaux' | 'mysteres' | 'vigne' | 'cuve' | TownKind | LaterTrade | ModernHome | ModernHeart | MonumentForm | CityKind;
+export type Kind = Core | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'marteaux' | 'mysteres' | 'vigne' | 'cuve' | TownKind | PostForm | LaterTrade | ModernHome | ModernHeart | MonumentForm | CityKind;
 /** Les formes que chaque tradition décline (celles des villes renouvelées, dans city-shapes.ts, n'y sont pas encore). */
-export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'tissage', 'brasserie', 'armurerie', 'fonderie', 'moulin', 'marteaux', 'mysteres', 'vigne', 'cuve', ...TOWN_KINDS, ...MODERN_HOMES, ...MODERN_HEARTS, ...EDIFICE_IDS, ...LATER_TRADES, ...LATER_IDS];
+export const KINDS: Kind[] = ['camp', 'village', 'cite', 'grenier', 'temple', 'palais', 'rempart', 'ferme', 'chasse', 'forge', 'potier', 'tannerie', 'tissage', 'brasserie', 'armurerie', 'fonderie', 'moulin', 'marteaux', 'mysteres', 'vigne', 'cuve', ...TOWN_KINDS, ...POST_FORMS, ...MODERN_HOMES, ...MODERN_HEARTS, ...EDIFICE_IDS, ...LATER_TRADES, ...LATER_IDS];
 
 /** Des cornes ou des perches croisées au bout d'un faîte. */
 const horns = (s: Shape, x: number, y: number, z: number, size: number, tint = B) =>
@@ -428,7 +429,7 @@ const hide = (s: Shape, x: number, z: number, turn = 0.1) => {
 /** Où brûle le feu d'un atelier (x, hauteur, z), et sa taille : la vue en relief y met une flamme et de la fumée. */
 export const HEARTHS: Partial<Record<Kind, [number, number, number, number]>> = { forge: [0.5, 0.3, -0.12, 0.16], potier: [0.5, 0.12, 0.27, 0.12], brasserie: [0.52, 0.06, 0.2, 0.1], fonderie: [0.42, 0.14, -0.06, 0.15] };
 
-const OUTER: Record<Exclude<Kind, Core | TownKind | ModernHome | ModernHeart | MonumentForm | LaterTrade | CityKind>, (t: Tradition) => Shape> = {
+const OUTER: Record<Exclude<Kind, Core | TownKind | PostForm | ModernHome | ModernHeart | MonumentForm | LaterTrade | CityKind>, (t: Tradition) => Shape> = {
   // La meule de paille, l'appentis des bêtes et des outils, la clôture de la cour.
   ferme: (t) => {
     const s = lean(homestead(t), t, 0.5, -0.36, 0.5, 0.4, 0.42);
@@ -573,7 +574,7 @@ const cache = new Map<string, Face[]>();
 export function building(tradition: Tradition, kind: Kind, tiled = false): Face[] {
   const key = `${tradition}/${kind}${tiled ? '/tuiles' : ''}`;
   let f = cache.get(key);
-  if (!f) cache.set(key, (f = tiled ? retiled(building(tradition, kind)) : (isModern(kind) ? modernShape(tradition, kind) : isLaterShape(kind) ? laterShape(tradition, kind) : isCity(kind) ? cityShape(tradition, kind) : kind in SUBURB ? SUBURB[kind]() : kind in TOWN ? TOWN[kind as TownKind](tradition) : kind in MONUMENTS ? MONUMENTS[kind as MonumentForm]!() : kind in OUTER ? OUTER[kind as keyof typeof OUTER](tradition) : SETS[tradition][kind as Core]()).faces));
+  if (!f) cache.set(key, (f = tiled ? retiled(building(tradition, kind)) : (isModern(kind) ? modernShape(tradition, kind) : isLaterShape(kind) ? laterShape(tradition, kind) : isPost(kind) ? postShape(tradition, kind) : isCity(kind) ? cityShape(tradition, kind) : kind in SUBURB ? SUBURB[kind]() : kind in TOWN ? TOWN[kind as TownKind](tradition) : kind in MONUMENTS ? MONUMENTS[kind as MonumentForm]!() : kind in OUTER ? OUTER[kind as keyof typeof OUTER](tradition) : SETS[tradition][kind as Core]()).faces));
   return f;
 }
 

@@ -1,3 +1,4 @@
+import { lookout } from '../borders/state';
 import { noteDeed } from '../society/annals';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
@@ -112,7 +113,7 @@ function raid(p: People, A: Tribe, W: number, rng: Rng, chronicle: Chronicle, ti
   else s.carburant = Math.max(0, s.carburant - load);
   p.raids.push({ from: A.id, to: B.id, kind: by.kind, tick, planes: Math.max(1, load) });
   // Un écran rond qui les voit venir, et des avions en face.
-  const seen = Math.min(0.75, 0.5 * useOf(B, 'radar') + 0.08 * their.planes) * (by.kind === 'fusées' ? 0.3 : 1);
+  const seen = Math.min(0.75, 0.5 * useOf(B, 'radar') + (lookout(p, B, A, W)?.rank === 4 ? 0.15 : 0) + 0.08 * their.planes) * (by.kind === 'fusées' ? 0.3 : 1);
   let lost = 0;
   for (let k = 0; k < load; k++) if (rng.chance(0.08 + 0.35 * seen)) lost++;
   if (by.kind === 'bombes') s.avions = Math.max(0, s.avions - lost);

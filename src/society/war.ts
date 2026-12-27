@@ -36,6 +36,7 @@ import { stoppedAtRiver } from './bridges';
 import { opensGate, putBack } from './factions';
 import { burnLair, heldAtSea, meetAtSea, navalBattles, sinkShips } from './piracy';
 import { itsLeader, shake, will } from './polity';
+import { faced, standingAs } from './figures';
 import { honor } from './prestige';
 import { canRule, conquers, conquestFor, followers, netOf, roadBetween, submit } from './realm';
 import { goesBySea, sails, rigOf } from './seafaring';
@@ -46,10 +47,12 @@ import { STEPS, burnBooks, knowsArt } from './scholars';
 import { Job } from './trades';
 import { inHunt } from './court';
 import { isOutlaw } from './outlaws';
+import { sailing } from './daughters';
+import { crossing } from '../borders/road';
 import { isApart } from './roamers';
 import { SERVICE_DUE, holdsOut, keepWorth, mounted, paysToStay, sackCastle, takeKnights } from './castles';
 import { cutAqueduct, pipedWater } from './water';
-import { troops } from '../events/news';
+import { anew, troops } from '../events/news';
 
 /**
  * Le fer, les chevaux et les armées.
@@ -118,6 +121,10 @@ export interface Army {
   /** Elle cherche un gué jusqu'à cette heure ; les ponts qu'elle a déjà passés (voir bridges.ts). */
   wading?: number;
   passed?: number[];
+  /** La tour qui l'a vue la première, celle qui l'arrête, et celles qu'elle a déjà passées (voir borders/road.ts). */
+  seen?: number;
+  stall?: { post: number; until: number; since: number };
+  barred?: number[];
   /** Un vassal venu servir son suzerain : le jour où il est parti de chez lui (voir castles.ts). */
   called?: number;
   /** Le jour où son trébuchet a été monté, devant le rempart. */
@@ -280,7 +287,11 @@ export function dailyWar(p: People, world: World, climate: Climate, rng: Rng, ch
     dailyHorses(t, world, rng, chronicle, tick);
     if (metalOf(t) === 'iron' && !(t.warTold & TOLD_IRON) && t.arms >= 10 && !bygone(t)) {
       t.warTold |= TOLD_IRON;
-      chronicle.add(tick, `Il y a du minerai de fer au bord de chaque marais : les forges de la tribu ${t.name} n'attendent plus l'étain de personne pour armer les siens.`, t.id);
+      chronicle.add(tick, anew(p, 'fer', [
+        `Il y a du minerai de fer au bord de chaque marais : la tribu ${t.name} n'attend plus l'étain de personne pour armer les siens.`,
+        `Une épée de bronze coûtait un voyage, deux marchands et leurs mensonges. Celle-ci vient du marais d'à côté : la tribu ${t.name} se bat maintenant avec du fer.`,
+        `Le fer est laid, il rouille, et il y en a partout. Chez la tribu ${t.name}, même les cadets ont une lance avec une vraie pointe.`,
+      ]), t.id);
     }
   }
   for (const A of alive) if (A.atWar.length) maybeCampaign(p, A, world, climate, rng, chronicle, tick);
@@ -489,7 +500,10 @@ function levy(p: People, world: World, A: Tribe, target: Tribe, share: number, l
   // Un chef hardi marche devant ; un prudent confie l'armée à quelqu'un que l'on respecte.
   const leads = chief >= 0 && able.includes(chief) && p.caution[chief] < 0.45;
   if (leads && !men.includes(chief)) men[men.length - 1] = chief;
-  const captain = leads ? chief : men.reduce((a, b) => (p.prestige[b] + fighter(p, b) > p.prestige[a] + fighter(p, a) ? b : a));
+  // (Quand on a une grande figure de la guerre, on ne se demande pas longtemps à qui confier l'armée.)
+  const great = able.find((i) => standingAs(p, i, 'capitaine') > 0);
+  if (great !== undefined && !men.includes(great)) men[men.length - 2] = great;
+  const captain = great ?? (leads ? chief : men.reduce((a, b) => (p.prestige[b] + fighter(p, b) > p.prestige[a] + fighter(p, a) ? b : a)));
   const route = routeTo(p, world, A, target);
   if (!route) return null;
   const sea = route.path.some((s) => s.sea), air = route.path.some((s) => s.air);
@@ -563,7 +577,7 @@ function garrison(p: People, B: Tribe, enemy: Tribe, tick: number, W: number): A
   const armed = Math.min(men.length, B.arms), mounted = uniformOf(B) === 'treillis' ? 0 : Math.min(men.length, B.horses), kit = takeKit(B, men.length, true);
   B.arms -= armed;
   B.horses -= mounted;
-  const a: Army = { id, tribe: B.id, enemy: enemy.id, target: B.id, aid: false, lead: id, men, size: men.length, captain: men.includes(chief) ? chief : men.reduce((x, y) => (p.prestige[y] > p.prestige[x] ? y : x)), armed, mounted, kit, path: [], gone: 0, x: B.campX, y: B.campY, side: 0, state: 'garnison', since: tick, food: 0, loot: noLoot(), captives: [], patience: 0, routed: -1 };
+  const a: Army = { id, tribe: B.id, enemy: enemy.id, target: B.id, aid: false, lead: id, men, size: men.length, captain: men.find((i) => standingAs(p, i, 'capitaine') > 0) ?? (men.includes(chief) ? chief : men.reduce((x, y) => (p.prestige[y] > p.prestige[x] ? y : x))), armed, mounted, kit, path: [], gone: 0, x: B.campX, y: B.campY, side: 0, state: 'garnison', since: tick, food: 0, loot: noLoot(), captives: [], patience: 0, routed: -1 };
   enlist(p, a);
   return a;
 }
@@ -688,7 +702,13 @@ function step(p: People, a: Army, world: World, climate: Climate, rng: Rng, chro
   }
   if (a.state === 'marche') {
     if (stoppedAtSea(p, a, A, T, rng, tick) || (!a.aid && !a.air && stoppedAtRiver(p, a, T, world.width, rng, chronicle, tick))) return;
-    if (!a.aid && a.lead === a.id && remaining(a) < 2.2) alarm(p, T, A, world, chronicle, tick);
+    if (!a.aid) {
+      // Au bout des terres, une tour l'a vue venir : on n'attend pas qu'elle soit là pour appeler à l'aide.
+      const news = crossing(p, a, A, T, world.width, rng, chronicle, tick);
+      if (news === 'vue') callForHelp(p, T, A, world, chronicle, tick);
+      if (news === 'arretee') return;
+    }
+    if (!a.aid && a.lead === a.id && remaining(a) < 2.2) alarm(p, T, A, world, chronicle, tick, a.seen === undefined);
     if (!advance(a, A, E, hour, world.width)) return;
     setState(a, 'attente', tick);
     let dx = a.x - T.campX;
@@ -779,10 +799,13 @@ function along(a: Army, at: number): [number, number, boolean] {
 }
 
 /** On voit la poussière de l'armée de loin : chacun prend ce qu'il a pour se battre, et l'on envoie chercher de l'aide. */
-function alarm(p: People, B: Tribe, A: Tribe, world: World, chronicle: Chronicle, tick: number): void {
+function alarm(p: People, B: Tribe, A: Tribe, world: World, chronicle: Chronicle, tick: number, surprise: boolean): void {
   if (garrisonOf(p, B)) return;
   if (!garrison(p, B, A, tick, world.width)) return;
   B.attackedAt = tick;
+  if (surprise) callForHelp(p, B, A, world, chronicle, tick);
+}
+function callForHelp(p: People, B: Tribe, A: Tribe, world: World, chronicle: Chronicle, tick: number): void {
   const coming = supporters(p, B, A).filter(([t, share]) => levy(p, world, t, B, share, -1, tick, A));
   if (coming.length) chronicle.add(tick, `La tribu ${B.name} voit venir l'armée de la tribu ${A.name} et appelle à l'aide : ${coming.length > 1 ? 'les tribus' : 'la tribu'} ${list(coming.map(([t]) => t.name))} se ${coming.length > 1 ? 'mettent' : 'met'} en marche.`, B.id);
 }
@@ -803,7 +826,7 @@ function might(p: People, armies: Army[], foes?: Army[]): number {
     let own = 0, n = 0;
     // Un chevalier arrêté devant les piques n'est plus qu'un homme à pied, lourd et bien armé.
     for (const i of a.men) if (fit(p, i)) (own += fighter(p, i) * (pikes > 1 && p.job[i] === Job.Knight ? 0.6 : 1) * (1 - 0.4 * p.hunger[i])), n++;
-    const lead = p.alive[a.captain] ? 1 + 0.05 * Math.min(3, p.prestige[a.captain]) : 1;
+    const lead = p.alive[a.captain] ? (1 + 0.05 * Math.min(3, p.prestige[a.captain])) * (1 + 0.16 * standingAs(p, a.captain, 'capitaine')) : 1;
     s += own * equipment(p.tribes[a.tribe], n, a.armed, a.mounted * (1 - 0.5 * pikes)) * kitPower(loaded(p.tribes[a.tribe], a.kit), n, pikes) * firepower(p.tribes[a.tribe]) * steel(p.tribes[a.tribe]) * valour(p.tribes[a.tribe]) * lead;
   }
   return s;
@@ -819,7 +842,8 @@ function confront(p: People, a: Army, B: Tribe, world: World, rng: Rng, chronicl
   const A = p.tribes[a.tribe];
   const host = party(p, a.id).filter((o) => o.state === 'attente');
   const home = garrison(p, B, A, tick, world.width);
-  const sa = might(p, host), sb = home ? might(p, [home]) * 1.1 : 0;
+  // (Qui a eu le temps de se préparer se bat mieux.)
+  const sa = might(p, host), sb = home ? might(p, [home]) * (a.seen === undefined ? 1.1 : 1.22) : 0;
   // Un contre quinze, on ouvre. Un contre dix, il y a toujours quelqu'un pour monter sur la barricade.
   if (!home || sb < (proud(B) ? 0.04 : 0.07) * sa) return capture(p, a, B, sa, sb, 'sans combat', rng, chronicle, tick);
   const dug = digs(B, A), wall = Math.max(B.wall >= 0.3 ? B.wall : 0, keepWorth(B), dug);
@@ -1054,7 +1078,7 @@ function fight(p: People, b: Battle, world: World, rng: Rng, chronicle: Chronicl
     const fell = captain >= 0 && (!p.alive[captain] || p.health[captain] <= 0);
     // Qui a voté la guerre, ou défend une cité qui est la sienne, tient plus longtemps.
     const free = armies[0] && p.tribes[armies[0].tribe].rule === 'citoyens';
-    return 0.24 + (c >= 0 ? 0.2 * (1 - p.caution[c]) : 0) + (home ? 0.08 : 0) + (free ? 0.05 : 0) - (fell ? 0.12 : 0);
+    return 0.24 + (c >= 0 ? 0.2 * (1 - p.caution[c]) : 0) + (home ? 0.08 : 0) + (free ? 0.05 : 0) + 0.08 * (fell ? 0 : standingAs(p, c, 'capitaine')) - (fell ? 0.12 : 0);
   };
   const lostA = 1 - muster(p, sideA) / Math.max(1, b.startA), lostB = 1 - muster(p, sideB) / Math.max(1, b.startB);
   const brokenA = lostA >= nerve(sideA, false, before.a), brokenB = lostB >= nerve(sideB, true, before.b);
@@ -1148,6 +1172,7 @@ function settle(p: People, b: Battle, A: Tribe, B: Tribe, sideA: Army[], sideB: 
   ransomed(p, winners, b.won ? sideB : sideA, b.won ? A : B, chronicle, tick);
   const hero = winners[0]?.captain ?? -1;
   if (hero >= 0 && p.health[hero] > 0) honor(p, hero, 0.5, b.won ? 'a gagné une bataille' : 'a repoussé une armée');
+  faced(p, b.won ? was.a : was.b, b.won ? was.b : was.a, chronicle, tick);
   // Les premiers rangs aussi se font un nom.
   for (const o of winners) for (const i of o.men) if (fit(p, i)) honor(p, i, 0.03);
   const fallen = (c: number) => (c >= 0 && p.health[c] <= 0 ? ` ${p.names[c]} ${p.sex[c] ? 'est tombé' : 'est tombée'} à la tête des siens.` : '');
@@ -1641,6 +1666,8 @@ export function gearOf(p: People, tick: number): Map<number, number> {
   }
   // Ceux qui sont en mer : on voit le navire, pas eux.
   for (const t of p.tribes) for (const e of t.expeditions) if (e.state === 'mer') for (const i of e.crew) out.set(i, Gear.Aboard);
+  for (const t of p.tribes) for (const c of t.convoys) if (sailing(c, tick)) for (const i of c.folk) out.set(i, Gear.Aboard);
+  for (const t of p.tribes) for (const i of t.modern.aloft) out.set(i, Gear.Aboard);
   for (const t of p.tribes) {
     if (t.population <= 0) continue;
     // En temps de paix, un chevalier s'exerce autour du village, et la troupe dont on est fier fait briller ses armes.

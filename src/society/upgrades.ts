@@ -2,6 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { anew } from '../events/news';
 import { flatRooms, openTown, bygone } from '../modern/state';
 import { isVillage } from './cohesion';
 import { countRoofs, farmHomes } from './homes';
@@ -137,12 +138,19 @@ function rebuildHome(p: People, t: Tribe, chronicle: Chronicle, tick: number): v
     if (Math.floor(t.mansions + 1e-9) > before && say(t, TOLD.mansion)) {
       const owner = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.job[i] === Job.Merchant).sort((a, b) => p.prestige[b] - p.prestige[a])[0];
       if (owner !== undefined) honor(p, owner, 0.3, 'a le premier hôtel de la ville');
-      chronicle.add(tick, owner === undefined ? `Un premier hôtel s’élève ${t.city ? `à ${t.city}` : 'au village'}, plus haut que le toit des voisins.` : `${p.names[owner]} vend du drap et du sel, et n’a ni terre ni titre. ${p.sex[owner] ? 'Il' : 'Elle'} se fait pourtant bâtir ${t.city ? `à ${t.city}` : 'au village'} une maison plus belle que celle de bien des seigneurs.`, t.id);
+      chronicle.add(tick, owner === undefined ? `Un premier hôtel s’élève ${t.city ? `à ${t.city}` : 'au village'}, plus haut que le toit des voisins.` : anew(p, 'hôtel', [
+      `${p.names[owner]} vend du drap et du sel, et n’a ni terre ni titre. ${p.sex[owner] ? 'Il' : 'Elle'} se fait pourtant bâtir ${t.city ? `à ${t.city}` : 'au village'} une maison plus belle que celle de bien des seigneurs.`,
+      `Douze fenêtres sur la rue, et du verre à toutes. ${p.names[owner]}, qui vendait des épingles, a maintenant la plus belle maison ${t.city ? `de ${t.city}` : 'du village'}. On passe devant en baissant la voix, puis on compte les fenêtres.`,
+    ]), t.id);
     }
   } else if (t.storeys < g.storeys) {
     const before = t.storeys;
     t.storeys += 1 / STOREY;
-    if (before < 1 && t.storeys >= 1 && say(t, TOLD.storey)) chronicle.add(tick, `La place manque ${t.city ? `à ${t.city}` : 'au village'} : une famille refait sa maison en hauteur, et loge son atelier en bas, ses enfants au-dessus et son grain sous le toit.`, t.id);
+    if (before < 1 && t.storeys >= 1 && say(t, TOLD.storey)) chronicle.add(tick, anew(p, 'étage', [
+      `La place manque ${t.city ? `à ${t.city}` : 'au village'} : une famille refait sa maison en hauteur, et loge son atelier en bas, ses enfants au-dessus et son grain sous le toit.`,
+      `Le voisin de gauche ne veut pas vendre, celui de droite non plus. ${t.city ? `À ${t.city}` : 'Au village'}, une famille refait sa maison en hauteur : personne n’avait pensé à demander au ciel.`,
+      `Les enfants dorment maintenant au-dessus de leurs parents, et cela s’entend. ${t.city ? `À ${t.city}` : 'Au village'}, une famille refait sa maison en hauteur, et la moitié de la rue vient essayer l’escalier.`,
+    ]), t.id);
     if (t.storeys >= 0.5 * town(t) && say(t, TOLD.tall)) chronicle.add(tick, `Une maison sur deux a maintenant des étages à ${place}. D’une fenêtre à l’autre, au-dessus de la rue, on pourrait se serrer la main.`, t.id);
   } else {
     t.better = '';

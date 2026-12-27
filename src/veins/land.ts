@@ -44,13 +44,13 @@ export function settleCountries(p: People, world: World, rng: Rng): void {
   }
 }
 
-function nameFor(p: People, rng: Rng, kind: VeinKind): string {
+const ENDS = ['d’en haut', 'd’en bas', 'du bout', 'du levant', 'du couchant', 'des Loups', 'des Brumes', 'de l’Ours', 'aux Corbeaux', 'du Vieux', 'du Passeur'];
+export function nameFor(p: People, rng: Rng, kind: VeinKind): string {
   const used = new Set(p.lodes.list.map((v) => v.name)), free = PLACES[kind].filter((n) => !used.has(n));
   if (free.length) return free[rng.int(free.length)];
-  for (const end of [' d’en haut', ' du bout', ' d’en bas', ' du levant', ' du couchant']) {
-    const name = PLACES[kind].map((n) => n + end).find((n) => !used.has(n));
-    if (name) return name;
-  }
+  // Tous pris : un deuxième Ravin rouge, mais celui des Loups. (Seulement les noms courts : « le Trou du blaireau du couchant » ne se dit pas.)
+  const more = PLACES[kind].filter((n) => !/ (de|du|des|au|aux|qui|sans) | d’| qu’/.test(n)).flatMap((n) => ENDS.map((end) => `${n} ${end}`)).filter((n) => !used.has(n));
+  if (more.length) return more[rng.int(more.length)];
   return `${PLACES[kind][0]} ${p.lodes.list.length}`;
 }
 

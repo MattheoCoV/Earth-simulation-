@@ -41,10 +41,14 @@ import { LAWS, type Law, type LawKind, lawText } from '../society/laws';
 import { rankTitle } from '../society/crown';
 import { leaderTitle, modernTitle } from '../society/polity';
 import { geniusRows } from './genius-rows';
+import { figureLines, figureRow, medal } from './figures';
 import { modernRows } from './modern-rows';
 import { inTown } from '../render/quarters';
 import { elide, listFr } from '../core/french';
+import { convoyLines } from './convoys';
 import { designLine } from './designs';
+import { postBlock } from './posts';
+import { rivalBlock, rivalTrial } from './rivals';
 import { tickToDate } from '../core/time';
 
 /** Comment une tribu moud son grain, pour sa fiche. */
@@ -127,26 +131,31 @@ const PLAIN: ReadonlySet<number> = new Set([Action.Idle, Action.Wander, Action.W
 export function renderPerson(el: HTMLElement, v: PeopleView, k: number, following = -1, kin = false): void {
   const t = v.tribes[v.tribe[k]];
   const male = v.sex[k] === 1;
-  const leader = v.leaders[v.tribe[k]] === v.id[k];
+  const leader = v.leaders[v.tribe[k]] === v.id[k], figure = v.figures.find((f) => f.who === v.id[k] && f.died < 0);
   // Un besoin pressant (faim, soif…) vire au rouge ; une réserve qui s'épuise aussi.
   const bar = (label: string, value: number, bad = true) =>
     `<li><span>${label}</span>${meter(value, bad ? (value > 0.7 ? 'bad' : '') : value < 0.3 ? 'bad' : 'good')}</li>`;
-  const late = modern(t), doing = labelOf(v.action[k] as Action, late), why = v.reasons[k];
+  const late = modern(t), doing = labelOf(v.action[k] as Action, late);
+  // (La fiche vient de s'ouvrir : ses textes arrivent avec le prochain instantané.)
+  const why = v.reasons[k] ?? '', traits = v.traits[k] ?? [], byname = v.byname[k] ?? '';
   const reason = why ? ` <span class="why">(${why})</span>` : '';
-  const does = late && why && PLAIN.has(v.action[k]) && !/^(a |est épuisé|la nuit|le grain|sociable|se sent|veut |s’ennuie|curieu|très curieu|prudent|le feu)/.test(why) ? why : `${doing}${reason}`;
+  // Quelqu'un qui vit sur la Lune (voir moon/).
+  const home = v.moon?.bases.find((b) => b.crew.some((c) => c.who === v.id[k]));
+  const does = home && why ? why : late && why && PLAIN.has(v.action[k]) && !/^(a |est épuisé|la nuit|le grain|sociable|se sent|veut |s’ennuie|curieu|très curieu|prudent|le feu)/.test(why) ? why : `${doing}${reason}`;
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
-    <div class="id">${portrait({ id: v.id[k], tribe: t.id, color: t.color, male, age: v.age[k], leader, era: eraOf(t) }, 64)}<div>
+    <div class="id">${figure ? medal(figure, t, 64, leader) : portrait({ id: v.id[k], tribe: t.id, color: t.color, male, age: v.age[k], leader, era: eraOf(t) }, 64)}<div>
     <h2>${v.names[k]}</h2>
     <p class="sub">${v.age[k] < 14 ? (male ? 'Garçon' : 'Fille') : male ? 'Homme' : 'Femme'}, ${v.age[k] < 1 ? 'nouveau-né' + (male ? '' : 'e') : Math.floor(v.age[k]) + ' ans'} · ${shortName(t) === t.city ? 'de ' : 'tribu '}<button class="person-link" data-goto="${t.id}">${shortName(t)}</button>${v.generation[k] ? ` · ${v.generation[k] + 1}<sup>e</sup> génération` : ''}${leader ? ` · ${titleOf(t, male)}` : ''}${v.job[k] ? ` · ${v.job[k]}` : ''}</p>
     </div></div>
     ${v.status[k] ? `<p class="sub">${cap(v.status[k])}.</p>` : ''}
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
-    <p class="traits">${v.traits[k].length ? `${cap(v.traits[k].join(', '))}.` : ''}${v.fame[k] ? ` <span class="fame">${/^(a|protège) /.test(v.fame[k]) ? `C’est ${male ? 'lui' : 'elle'} qui ${v.fame[k]}` : `Connu${male ? '' : 'e'} : ${v.fame[k]}`}.</span>` : ''}${isFamilyName(v.byname[k]) ? ` <span class="fame">${cap(v.byname[k])}.</span>` : v.byname[k] ? ` <span class="fame">Surnommé${male ? '' : 'e'} « ${v.names[k].slice(v.names[k].indexOf(' ') + 1)} » : ${v.byname[k]}.</span>` : ''}</p>
-    <button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>
+    <p class="traits">${traits.length ? `${cap(traits.join(', '))}.` : ''}${v.fame[k] ? ` <span class="fame">${/^(a|protège) /.test(v.fame[k]) ? `C’est ${male ? 'lui' : 'elle'} qui ${v.fame[k]}` : `Connu${male ? '' : 'e'} : ${v.fame[k]}`}.</span>` : ''}${isFamilyName(byname) ? ` <span class="fame">${cap(byname)}.</span>` : byname ? ` <span class="fame">Surnommé${male ? '' : 'e'} « ${v.names[k].slice(v.names[k].indexOf(' ') + 1)} » : ${v.byname[k]}.</span>` : ''}</p>
+    ${home ? `<button class="follow" data-moon="${home.id}" data-who="${v.id[k]}">${icon('moon', 16)}Voir « ${escapeHtml(home.name)} »</button>` : `<button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>`}
     <button class="follow kin-btn" data-house="${v.id[k]}" aria-pressed="${kin}">${icon('heart', 16)}${kin ? 'Voir sa famille' : 'Suivre sa famille'}</button>
     <p class="doing">${male ? 'Il' : 'Elle'} ${does}.</p>
-    ${facts(v.knows[k], t.words, t.beliefs, modern(t))}
+    ${figure ? figureLines(figure, v.tribes) : ''}
+    ${facts(v.knows[k] ?? '', t.words, t.beliefs, modern(t))}
     <ul class="res">
       ${bar('Faim', v.hunger[k])}
       ${bar('Soif', v.thirst[k])}
@@ -251,7 +260,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 /** Où va chaque ligne de la fiche ; celles qui ne sont pas nommées ici parlent des autres tribus. */
 const LINES: Partial<Record<Tab, RegExp>> = {
-  apercu: /^(Ses couronnes|Sa couronne|Son génie|On commence à dire|Sa troupe|Son régime|Ses savants cherchent|Ses ateliers attendent|La crise|Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
+  apercu: /^(Sa grande figure|Ses grandes figures|Ses couronnes|Sa couronne|Son génie|On commence à dire|Sa troupe|Son régime|Ses savants cherchent|Ses ateliers attendent|La crise|Elle refait|Pour produire, il lui faut|Ce qui lui manque|Chantier|Monument|Vivre ensemble)$/,
   village: /^(On la connaît pour|Ses quartiers|Ses grands bâtiments|Ses ouvriers|Son courant|Son air|Ses immeubles|Ses lignes|Ses terres|Logement|Ses fermes|Ses villages|Son village|Ses maisons|Elle s’embellit|Ses ateliers|Ses hameaux|Son hameau|Possède|Métiers|Son château|Ses ouvrages|Son ouvrage|Sa charte|Ses guildes|Sa guilde|Sa foire|Ses moines|Son moine|Sa relique|Un tournoi|Son blason|La forêt du seigneur|Son guet|Son carnaval|Dans ses bois|Son seigneur est un brigand|Sa ligue de villes|Ses frères mendiants|Les mystères|Ses vignes|Son poisson gardé|Le grand compte|Secrets rapportés|Ses lépreux|Sa banque|Ce que doit la couronne|Sa relique volée|Les bras manquent|L’assemblée du royaume|Son armée|Ses monuments|Sa merveille|Son monument|Ses forêts|Elle replante|Ses toits|Ses canaux|Ses rues|Pour moudre|Pour porter|Le grain|Sa monnaie|Pour payer|Son marché|Ses bêtes de compagnie|Ses? ponts?|Son pont)$/,
   gens: /^(À sa tête|Ses familles|Ses enfants|Guidée par|Son troubadour|Son ambassade|Son espion|On complote|Goûte avant|Sur les routes|Son livre de voyage|Son alchimiste|L’enfant roi|Comment on juge|Son bouffon|Seigneur|Dame|Comte|Comtesse|Duc|Duchesse|Roi|Reine|Premi.re? du conseil|Magistrate? .lue?|Qui décide|Ses lois|Sa loi|Sans liberté|Son école|Ses savants|Un savant|Ses livres|Ses jeux|Ce qu’on y chante|Son chant|Ses champions|Venus vivre ici|Ses portes|Partis vivre ailleurs|Deux camps|On murmure|Ses bannis|Banni|Sa langue|Aussi|Sa religion|Son université|Les trois ordres|Exclue|La paix jurée|Croyances|Un seul peuple \?)$/,
 };
@@ -325,6 +334,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
   if (navy.by >= 0) trials.push(`<li>${icon('ship', 18)}<span>La flotte de ${escapeHtml(v.tribes[navy.by].city || `la tribu ${v.tribes[navy.by].name}`)} ferme son port depuis ${days(Math.max(1, navy.days))} : rien n’entre ni ne sort par la mer.</span></li>`);
   if (t.design) trials.push(`<li>${icon(t.design.kind === 'couronne' ? 'crown' : 'map', 18)}<span>${designLine(v, t)}</span></li>`);
+  const sour = rivalTrial(v, t);
+  if (sour) trials.push(`<li>${icon('eye', 18)}<span>${sour}</span></li>`);
+  for (const l of convoyLines(v, t)) trials.push(`<li>${icon(l.icon, 18)}<span>${l.text}</span></li>`);
   for (const w of t.pacts.wars) {
     const lead = w.score >= 0.75 ? 'Elle a l’avantage' : w.score <= -0.75 ? 'Elle est en train de perdre' : 'Personne n’a encore l’avantage';
     trials.push(`<li>${icon('swords', 18)}<span>En guerre contre la tribu ${v.tribes[w.id].name}, ${w.aim}. ${lead}.</span></li>`);
@@ -536,7 +548,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     rows.push([spans.length > 1 ? 'Ses ponts' : 'Son pont', text[0].toUpperCase() + text.slice(1)]);
   }
   if (t.sea.mother >= 0) rows.push(['Sa cité mère', `${short(t.sea.mother)}, d’où ses fondateurs ont apporté le feu`]);
-  if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses colonies' : 'Sa colonie', listFr(t.sea.colonies.map(short))]);
+  if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses cités filles' : 'Sa cité fille', listFr(t.sea.colonies.map(short))]);
   // La haute mer (voir society/voyages.ts et exchange.ts).
   const vy = t.voyages, ex = t.exchange, pa = t.patrons, rf = t.reform;
   for (const e of v.voyages.filter((o) => o.tribe === id)) {
@@ -598,7 +610,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     .join('');
 
   // Chaque ligne va dans son onglet : on ne lit que ce qu'on est venu chercher.
-  const late = modernRows(t, v, world?.width ?? WORLD_WIDTH), known = geniusRows(t, (tick) => tickToDate(tick).year), shownRows = modern(t) ? [...known, ...late, ...rows.filter(([k]) => !BYGONE.test(k))] : [...known, ...rows, ...late];
+  const late = modernRows(t, v, world?.width ?? WORLD_WIDTH), figures = figureRow(v.figures, t, v.tribes), known = [...(figures ? [figures] : []), ...geniusRows(t, (tick) => tickToDate(tick).year)], shownRows = modern(t) ? [...known, ...late, ...rows.filter(([k]) => !BYGONE.test(k))] : [...known, ...rows, ...late];
   const list = (tab: Tab) => {
     const own = shownRows.filter(([k]) => tabOf(k) === tab);
     return own.length ? `<dl class="facts">${own.map(([k, val]) => `<dt>${elide(k)}</dt><dd>${elide(val)}</dd>`).join('')}</dl>` : '';
@@ -635,7 +647,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
       </ul>`
         : ''
     }${list('gens')}${skills ? `<h3>${modern(t) ? 'Ce qui entre dans la vie' : 'Ce qu’elle sait faire'}</h3><ul class="skills">${skills}</ul>` : ''}`,
-    monde: `<h3>Ses voisines</h3>
+    monde: `${rivalBlock(v, t)}${postBlock(v, t)}<h3>Ses voisines</h3>
     ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}${list('monde')}`,
     histoire: `${
       saga.ai
@@ -743,6 +755,7 @@ export function renderLegend(): string {
       ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
       ${row(line('rgb(222,178,92)', false), 'Une vassale et sa suzeraine (la flèche va vers celle qui reçoit le tribut).')}
       ${row(icon('crown', 16), 'Une grande flèche entre deux villes : ce que l’on prépare. Une couronne, c’est un seigneur qui ne veut plus obéir ; des épées, une ville qui en veut une autre. Elle est pleine le jour où l’on se bat.')}
+      ${row(icon('footprints', 16), 'Une charrette bâchée, ou une voile, et un chemin en pointillé : des familles parties fonder une ville. Le petit drapeau dit où.')}
       ${row(line('rgb(176,146,106)', false), 'Un chemin, ou une route s’il est large.')}
       ${row(line('rgb(150,116,74)', false), 'Sur une rivière, un pont de planches ou une arche de pierre. On le coupe quand une armée arrive.')}
       ${row(icon('paw-print', 16), 'Un chien qui suit les chasseurs, un chat près du grenier.')}
@@ -757,6 +770,7 @@ export function renderLegend(): string {
       ${row(icon('shield', 16), 'À l’écart d’un village : le château de son seigneur. D’abord une butte et une tour de bois, puis des murs qui durent, à la façon du pays : donjon de pierre, brique, tours de terre, coupoles, toits relevés. Si le village tombe, le seigneur peut encore y tenir.')}
       ${row(icon('swords', 16), 'Un cavalier casqué, sur un cheval couvert d’une housse aux couleurs de sa tribu : un chevalier. Il s’exerce autour du village, et part en tête à la guerre.')}
       ${row(icon('flag', 16), 'Une cape et un panache à bout blanc, plus tard un plumet, une écharpe ou un béret : la troupe d’un peuple connu pour son talent. Les siens la montrent du doigt, et ceux d’en face aussi.')}
+      ${row('<span class="medal r1 tiny"></span>', 'Un médaillon au-dessus de quelqu’un : une grande figure, avec le signe de ce qu’elle fait. Un second filet quand on la connaît partout, du laurier pour une légende. Touchez-le pour lire sa vie.')}
       ${row(icon('landmark', 16), 'Près d’une grande cité : un monument, bâti en plusieurs années. Tombeau, maison d’un dieu, phare, lieu d’assemblée ou gardien, selon ce qui compte pour elle ; sa forme vient du pays : pyramides et sphinx au désert, kourganes dans la steppe, temples de bois au nord… Il reste en ruine quand elle disparaît.')}
       ${row(line('rgb(158,138,84)', false), 'Autour d’une grande ville, une clairière et des souches : on a coupé plus vite que la forêt ne repousse. Elle revient si on la laisse tranquille, et plus vite si l’on replante.')}
       ${row(icon('house', 16), 'Des toits rouges parmi les toits de paille : des tuiles, que l’on apprend à cuire après un grand incendie.')}

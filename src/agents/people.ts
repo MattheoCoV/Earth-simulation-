@@ -2,7 +2,7 @@ import { NO_BLOCKS, type Block } from '../modern/blocks';
 import type { FeatDone } from '../modern/feats';
 import type { First } from '../events/ledger';
 import { dailyWarfare, type Blast, type Raid } from '../modern/warfare';
-import { dailyNavy } from '../modern/navy';
+import { dailyNavy, navyView } from '../modern/navy';
 import { type Marvel, type MarvelView, marvelViews } from '../modern/wonders';
 import { type Concert, type ConcertView, concertView, dailyConcert, freshConcert } from '../modern/concert';
 import { MILLS, SCHOOL_AGE, millFor, benchOf, craftWords, schoolFor, shiftWords, workShift } from '../modern/industry';
@@ -27,11 +27,12 @@ import { Sun, localHour } from '../climate/sun';
 import { waterways } from '../world/waterways';
 import type { Fire } from '../climate/fire';
 import type { Rng } from '../core/rng';
+import { roomy } from '../core/roomy';
 import { TICKS_PER_DAY, TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { type Choice, type DecideContext, decide } from '../mind/decide';
 import { describeTraits, rollTrait } from '../mind/personality';
-import { KNOWS, QUARTERS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, tellStories, updateCampFire } from '../mind/learning';
+import { KNOWS, QUARTERS, campHeat, dailyFire, knowledgeLine, learn, performFireAction, storyteller, updateCampFire } from '../mind/learning';
 import { updateFamilies } from '../society/family';
 import { type Culture, dailyCulture, firstCulture } from '../society/culture';
 import { dailyDisease, feverRisk } from '../society/disease';
@@ -39,6 +40,7 @@ import { chewHerbs, dailyMedicine } from '../mind/medicine';
 import { INVENTION_IDS, type Invention } from '../mind/invention-ids';
 import { AGES, dailyInventions, foundLine, inventHour, inventionVerbs, mourn, nextAge, tribeHas, tribeSkills } from '../mind/inventions';
 import { dailyPrestige, honor, mostRespected } from '../society/prestige';
+import { dailyFigures, type Figures, figuresView, type FigureView, freshFigures, gift } from '../society/figures';
 import { dailyNicknames } from '../society/nicknames';
 import { hash } from '../core/hash';
 import { encounters, hostileNear } from '../society/contact';
@@ -71,13 +73,21 @@ import { type Union, dailyLords, freshLords } from '../society/lords';
 import { dailyPlough, freshPlough } from '../society/plough';
 import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
 import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
-import { type FarLand, type VoyageState, type VoyageView, type VoyagesView, NO_VOYAGES, dailyVoyages, freshVoyages, voyageViews, voyagesView } from '../society/voyages';
+import { type FarLand, type VoyageState, type VoyageView, type VoyagesView, NO_VOYAGES, dailyVoyages, freshVoyages, isAboard, voyageViews, voyagesView } from '../society/voyages';
 import { type ExchangeState, type ExchangeView, NO_EXCHANGE, dailyExchange, exchangeView, freshExchange } from '../society/exchange';
 import { type PatronState, type PatronView, NO_PATRONS, dailyPatrons, freshPatrons, patronView } from '../society/patrons';
 import { type ReformState, type ReformView, NO_REFORM, dailyReform, freshReform, reformView } from '../society/reform';
 import { type FirearmState, dailyFirearms, freshFirearms } from '../society/firearms';
 import { type RoamView, type Roamer, NO_ROAM, apartHour, dailyRoamers, freshRoamers, isApart, isLeper, roamView } from '../society/roamers';
+import { type Convoy, type ConvoyView, convoyViews, dailyDaughters, freshDaughters, inConvoy } from '../society/daughters';
 import { type Design, type DesignView, dailyDesigns, designView, freshDesigns } from '../society/designs';
+import { dailyBorders, postHour } from '../borders/daily';
+import { freshBorders, freshPosted, type Borders } from '../borders/state';
+import { bordersView, type PostView } from '../borders/view';
+import { moonJob } from '../moon/life';
+import { freshMoon, isAloft, type Moon } from '../moon/state';
+import { moonView, type MoonView } from '../moon/view';
+import { dailyRivals, freshRivals, type Rivals, rivalsView, type RivalsView } from '../society/rivals';
 import { type IntrigueView, NO_INTRIGUE, type Plot, dailyIntrigue, freshIntrigue, intrigueView } from '../society/intrigue';
 import { NO_TABLE, type Survey, type TableView, dailyTable, freshTable, tableView } from '../society/table';
 import { NO_THRONE, type ThroneView, dailyThrone, freshThrone, throneView } from '../society/throne';
@@ -243,7 +253,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Birth]: 'en donnant la vie',
   [Cause.Fire]: 'dans un incendie',
   [Cause.Fight]: 'de ses blessures après un affrontement',
-  [Cause.Fever]: "de la fièvre qui frappe la tribu",
+  [Cause.Fever]: 'de la fièvre',
   [Cause.Sea]: 'en mer',
   [Cause.Pest]: 'de la peste',
   [Cause.Far]: 'd’un mal venu de loin',
@@ -525,6 +535,8 @@ export interface Tribe extends ModernState, StatureState, GeniusState, VoyageSta
   friars: boolean;
   // Voyageurs, troubadours, mystères, alchimiste et lépreux (voir society/roamers.ts, qui explique chaque valeur).
   roamers: Roamer[];
+  /** Ceux de ses gens qui gardent ses frontières en ce moment (voir borders/). */
+  posted: number[];
   travels: number;
   traveller: string;
   play: number;
@@ -554,6 +566,10 @@ export interface Tribe extends ModernState, StatureState, GeniusState, VoyageSta
   /** Ce que veut celui qui commande, et depuis quand il n'y pense plus (voir society/designs.ts). */
   design: Design | null;
   designedAt: number;
+  /** Ceux qui partent fonder une ville, et sa jeunesse à elle (voir society/daughters.ts). */
+  convoys: Convoy[];
+  daughterAt: number;
+  cradle: number;
   plots: number;
   plottedAt: number;
   taster: number;
@@ -734,6 +750,14 @@ export class People {
   laurels: Laurels = freshLaurels();
   /** Le livre des guerres (voir society/annals.ts). */
   annals: Annals = freshAnnals();
+  /** Les grandes figures, celles que l'on pleure et celles qui commencent (voir society/figures.ts). */
+  figures: Figures = freshFigures();
+  /** Les villes qui se comparent (voir society/rivals.ts). */
+  rivals: Rivals = freshRivals();
+  /** Les tours au bout des terres, et ceux qui y vivent (voir borders/). */
+  borders: Borders = freshBorders();
+  /** Les maisons bâties sur la Lune, et les fusées en route (voir moon/). */
+  moon: Moon = freshMoon();
   /** Le peuple que l'on a choisi, ses ambitions, et l'idée soufflée à celui qui le mène (voir society/chosen.ts). */
   chosen: Chosen = freshChosen();
   carbon = 0;
@@ -1084,7 +1108,7 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
     const id = people.tribes.length;
     const [campX, campY] = water.campSpot(tile)!;
     const language = new Language(rng);
-    const tribe: Tribe = {
+    const tribe: Tribe = roomy({
       id,
       name: language.word(rng, 2, 2),
       color: TRIBE_COLORS[id % TRIBE_COLORS.length],
@@ -1123,7 +1147,7 @@ export function spawnTribes(people: People, world: World, rng: Rng, chronicle: C
       awe: noAwe(),
       riteTold: false,
       ...freshTribeState(),
-    };
+    });
     tribe.words = initialWords(tribe, rng);
     people.tribes.push(tribe);
     const size = 15 + rng.int(8);
@@ -1275,7 +1299,7 @@ export function updatePeople(
   for (const m of people.members) folk += m.length;
   const stride = strideFor(people, folk);
   const calls = !people.closeUp && folk >= CROWD ? morningCalls(people, world, climate, tick, W, attacked) : null;
-  const alight = fire.active.length > 0, living = livingOf(people), modern = people.tribes.map(bygone);
+  const alight = fire.active.length > 0, living = livingOf(people), town = people.tribes.map((t) => t.city !== '' || bygone(t));
   // Ceux qui vivaient en début d'heure, puis ceux qui naissent pendant qu'on fait le tour.
   for (let at = 0; ; at++) {
     const i = at < living.n ? living.ids[at] : living.next + at - living.n;
@@ -1285,13 +1309,13 @@ export function updatePeople(
     let wholeDay = false;
     const of = people.tribe[i], call = calls ? calls[of] : HOURLY;
     const turn = (i + tick) % stride === 0, wakes = i % (LAST_UP - FIRST_UP) === call;
-    // (Une ville moderne sait vivre à côté de braises froides : elle ne s'arrête que devant de vraies flammes.)
-    const safe = stride > 1 && !(alight && fire.maybeNear(people.x[i], people.y[i], modern[of]));
+    const safe = stride > 1 && !(alight && fire.inSight(people.x[i], people.y[i], true));
     if (safe && !turn && !wakes) continue;
     const tribe = people.tribes[of];
     if (stride > 1) {
       if (safe) {
-        wholeDay = call !== HOURLY && quietAtHome(people, i, tribe, W);
+        // Des braises à côté, la journée n'est plus tout à fait comme les autres : on ira voir. (Une ville, elle, sait vivre à côté.)
+        wholeDay = call !== HOURLY && !(alight && !town[of] && fire.inSight(people.x[i], people.y[i])) && quietAtHome(people, i, tribe, W);
         if (wholeDay ? !wakes : !turn) continue;
       }
     }
@@ -1319,6 +1343,7 @@ export function updatePeople(
     else people.fatigue[i] = Math.min(1, people.fatigue[i] + FATIGUE_PER_HOUR * hours * (act === Action.Idle ? 0.4 : 1));
 
     // Envie de compagnie : monte quand on est seul, d'autant plus qu'on est sociable.
+    const aloft = isAloft(tribe, i);
     const company = wholeDay ? 4 : countNear(people, i, NEAR, 4);
     if (company === 0) people.loneliness[i] = Math.min(1, people.loneliness[i] + (0.01 + 0.04 * people.sociability[i]) * hours);
     else people.loneliness[i] = Math.max(0, people.loneliness[i] - 0.08 * hours * company * (tribeHas(tribe, 'music') ? 1.5 : 1)); // les chants rapprochent
@@ -1336,6 +1361,9 @@ export function updatePeople(
     const wildHeat = fire.active.length && fire.maybeNear(people.x[i], people.y[i]) ? fire.heatAt(tile) : 0;
     const heat = Math.max(wildHeat, campHeat(people, i, tribe, W));
     felt += heat * 18;
+    // En route pour longtemps, on emporte de quoi ne pas geler : un poêle dans l'entrepont, des couvertures et un feu au milieu des charrettes.
+    if ((tribe.expeditions.length && isAboard(tribe, i)) || (tribe.convoys.length && inConvoy(tribe, i))) felt = Math.max(felt, bygone(tribe) ? 5 : 1);
+    if (aloft) felt = 19;
     // Avoir chaud près du feu, c'est une expérience qu'on retient.
     if (heat > 0.2 && (night || people.cold[i] > 0.05)) learn(people, i, 'warm', 0.02 * hours);
     // Une grosse branche enflammée se consume en un jour et demi, la pluie l'éteint ; on peut la raviver avec du bois.
@@ -1349,7 +1377,7 @@ export function updatePeople(
     const bed = wholeDay ? felt - 2 * daily + 6 + shelterWarmth(people, i, tribe, W) : felt;
     people.cold[i] = clamp01((12 - (felt + bed) / 2) / 30);
     // Là où l'on chasse et cueille, on se sent chez soi.
-    if (people.age[i] >= 12 && !night && people.army[i] < 0) passBy(people, land, tribe, tile, worked);
+    if (people.age[i] >= 12 && !night && people.army[i] < 0 && !aloft) passBy(people, land, tribe, tile, worked);
     hourlyClothes(people, i, tribe, rng, chronicle, tick, hours);
 
     let h = people.health[i];
@@ -1409,7 +1437,7 @@ export function updatePeople(
       // Ceux de la peste aussi : il y en a trop (voir society/plague.ts). Ni celles que l'on vient de raconter autrement (voir events/telling.ts).
       if ((cause !== Cause.Fight && cause !== Cause.Told && cause !== Cause.Pest && cause !== Cause.Far && cause !== Cause.Smoke && cause !== Cause.Virus && cause !== Cause.Heat && ((cause !== Cause.Work && cause !== Cause.Road) || people.prestige[i] > 1)) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
         tick,
-        `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} à ${Math.floor(people.age[i])} ans.`,
+        `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} ${people.age[i] < 1 ? 'avant d’avoir un an' : people.age[i] < 2 ? 'à 1 an' : `à ${Math.floor(people.age[i])} ans`}.`,
         tribe.id,
       );
       if (tribe.population === 0) chronicle.add(tick, `La tribu ${tribe.name} a disparu.`, tribe.id);
@@ -1449,6 +1477,11 @@ export function updatePeople(
     // Au tournoi, les chevaliers vivent dans leurs tentes au bord du pré.
     if (people.joust[i]) {
       joustHour(people, i, world, tick);
+      continue;
+    }
+
+    if (tribe.posted.length && tribe.posted.includes(i)) {
+      postHour(people, i, tribe, W, tick, hours);
       continue;
     }
 
@@ -1634,7 +1667,11 @@ export function updatePeople(
     dailyNavy(people, world, rng, chronicle, tick, Math.floor(day));
     dailyConcert(people, world, rng, chronicle, tick, Math.floor(day));
     dailyDesigns(people, W, rng, chronicle, tick, Math.floor(day));
+    dailyRivals(people, W, rng, chronicle, tick, Math.floor(day));
+    dailyBorders(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyDaughters(people, world, rng, chronicle, tick, Math.floor(day));
     dailyAnnals(people, chronicle, tick);
+    dailyFigures(people, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
 
@@ -1838,7 +1875,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       // Un épieu durci au feu, puis l'arc, qui tue de loin ; encore faut-il avoir le sien (voir society/arms.ts).
       const band = people.tribes[people.tribe[i]];
       const weapon = (people.know.spear[i] >= KNOWS ? 1 + 0.25 * band.speared : 1) * (people.know.bow[i] >= KNOWS ? 1 + 0.4 * band.bowed : 1) * (people.know.bronze[i] >= KNOWS ? 1.25 : people.know.copper[i] >= KNOWS ? 1.1 : 1);
-      const chance = climate.game[tile] * 0.25 * (1 + 0.5 * (hunters - 1)) * (0.7 + 0.6 * (1 - people.caution[i])) * (1 + 0.5 * tool) * weapon * (1 + 0.25 * pack(band));
+      const chance = climate.game[tile] * 0.25 * (1 + 0.5 * (hunters - 1)) * (0.7 + 0.6 * (1 - people.caution[i])) * (1 + 0.5 * tool) * weapon * (1 + 0.25 * pack(band)) * gift(people, band, 'chasseur', 0.15);
       if (rng.chance(chance)) {
         let food = 1.2 * (1 + 0.3 * tool);
         // La pierre polie s'émousse moins, le métal encore moins.
@@ -1973,11 +2010,12 @@ function shareKnowledge(people: People, rng: Rng, tribeId: number) {
     if (!people.alive[i] || !rng.chance((people.sociability[i] * 0.5) / rare)) continue;
     // Autour d'un feu on n'est qu'une quarantaine : dans un grand village, chaque conteur a son cercle.
     const start = n > CIRCLE ? rng.int(n) : 0;
+    let tell: ReturnType<typeof storyteller> | null = null;
     for (let k = 0; k < Math.min(n, CIRCLE); k++) {
       const j = members[(start + k) % n];
       if (j === i || !people.alive[j]) continue;
       if (Math.abs(people.x[j] - people.x[i]) > NEAR || Math.abs(people.y[j] - people.y[i]) > NEAR) continue;
-      tellStories(people, i, j, told, quarter ? rng.int(QUARTERS) : -1);
+      (tell ??= storyteller(people, i, told))(j, quarter ? rng.int(QUARTERS) : -1);
       if (people.foodValue[i] > people.foodValue[j] * 1.2 && people.foodDay[i] >= people.foodDay[j] - 10) {
         people.foodX[j] = people.foodX[i];
         people.foodY[j] = people.foodY[i];
@@ -2134,6 +2172,7 @@ export function freshTribeState() {
     ...freshHansa(),
     ...freshFriars(),
     ...freshRoamers(),
+    ...freshPosted(),
     ...freshVoyages(),
     ...freshExchange(),
     ...freshFirearms(),
@@ -2142,6 +2181,7 @@ export function freshTribeState() {
     ...freshThrone(),
     ...freshIntrigue(),
     ...freshDesigns(),
+    ...freshDaughters(),
     ...freshTable(),
     ...freshPlague(),
     ...freshDiet(),
@@ -2326,6 +2366,7 @@ export interface PeopleView {
   boredom: Float32Array;
   provisions: Float32Array;
   names: string[];
+  /** De reasons à status : les textes de la fiche. La page ne reçoit que ceux de l'habitant dont la fiche est ouverte ; pour les autres, la case est vide. */
   reasons: string[];
   traits: string[][];
   /** Une ligne sur la famille (partenaire, parents, enfants, grossesse). */
@@ -2359,6 +2400,13 @@ export interface PeopleView {
   concert: ConcertView;
   /** Le livre des guerres, de la plus vieille à la plus récente. */
   wars: War[];
+  /** Les grandes figures, en vie ou non. */
+  figures: FigureView[];
+  rivals: RivalsView;
+  /** Les tours au bout des terres (voir borders/). */
+  posts: PostView[];
+  /** Les bases de la Lune (rien tant que personne n'y vit, voir moon/). */
+  moon: MoonView | null;
   marvels: MarvelView[];
   laurels: LaurelsView;
   torch: Uint8Array;
@@ -2377,6 +2425,8 @@ export interface PeopleView {
   /** Les expéditions en mer, et les terres qu'elles ont nommées. */
   voyages: VoyageView[];
   lands: FarLand[];
+  /** Ceux qui sont partis fonder une ville, ou en rejoindre une jeune. */
+  convoys: ConvoyView[];
 }
 
 const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, lord: '', lineage: 0, kin: 0, franchise: false, lords: false, unions: [], vassals: [], kingdom: false, rank: '', custom: 'partage', league: '', roads: [] };
@@ -2508,6 +2558,8 @@ export interface TribeView {
   throne: ThroneView;
   /** Ce qu'elle prépare (voir society/designs.ts). */
   design: DesignView | null;
+  /** Fille d'une autre ville : années pendant lesquelles on y donne encore de la terre (0 : elle est grande). */
+  young: number;
   intrigue: IntrigueView;
   table: TableView;
   rooms: number;
@@ -2546,7 +2598,6 @@ export interface TribeView {
   festival: FestivalView;
 }
 
-const NO_TRAITS: string[] = [];
 
 /** Le foyer de chacun : le couple, et les enfants avec leur mère. */
 function hearthOf(p: People, i: number): number {
@@ -2554,8 +2605,53 @@ function hearthOf(p: People, i: number): number {
   return (with_ >= 0 && p.alive[with_] ? Math.min(who, with_) : who) & 0xffff;
 }
 
-/** @param detail la seule personne dont on veut les textes de la fiche (caractère, famille, savoirs…) ; sans elle, tout le monde. */
-export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
+/** Ce que l'affichage garde d'un instantané au suivant (voir pageOf). */
+export interface Kept {
+  turn: number;
+  pages: Map<number, ReturnType<typeof pageOf>>;
+}
+/** Une page de peuple se relit un instantané sur six : une seconde de retard au plus, pour des chiffres qui changent en mois. */
+const PAGE_ROUND = 6;
+
+/** Ce qu'on lit dans la page d'un peuple et qui demande de compter tout le monde : ses savoirs, ses métiers, ses liens. */
+function pageOf(p: People, t: Tribe, tick: number) {
+  return {
+    ties: ties(p, t),
+    realm: realmView(p, t),
+    laurels: laurelsOf(p, t),
+    polity: polityView(p, t),
+    money: moneyView(p, t),
+    stock: stockView(p, t),
+    faiths: faithView(p, t),
+    better: betterView(t),
+    reform: reformView(p, t),
+    patrons: patronView(p, t),
+    needs: needsView(p, t),
+    town: townView(p, t),
+    estates: estatesView(p, t),
+    learning: scholarView(p, t),
+    songs: songsView(p, t),
+    pets: petsView(t),
+    factions: factionView(p, t),
+    found: foundLine(t),
+    skills: tribeSkills(p, t),
+    next: nextAge(t),
+    jobs: jobsLine(p, t),
+    cloister: cloisterView(p, t),
+    voyages: voyagesView(p, t),
+    moving: movingView(p, t, tick),
+    pacts: pactView(p, t),
+    modern: modernView(p, t, tick),
+    ...cohesion(p, t),
+  };
+}
+
+/**
+ * Tout ce que l'affichage voit des habitants, à un instant.
+ * @param detail la seule personne dont on veut les textes de la fiche (caractère, famille, savoirs…), -1 pour personne ; sans elle, tout le monde.
+ * @param kept ce que l'on garde de l'instantané d'avant, pour ne pas relire toutes les pages à chaque fois
+ */
+export function packPeople(p: People, detail?: number, tick = 0, kept?: Kept): PeopleView {
   const n = p.population;
   const gear = gearOf(p, tick);
   const f = () => new Float32Array(n);
@@ -2592,6 +2688,10 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     nations: p.nations,
     concert: concertView(p, tick),
     wars: p.annals.wars,
+    figures: figuresView(p),
+    rivals: rivalsView(p),
+    posts: bordersView(p, tick),
+    moon: moonView(p, tick),
     marvels: marvelViews(p),
     laurels: laurelsView(p),
     family: [],
@@ -2610,6 +2710,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     seaFights: seaFightViews(p),
     bridges: bridgeViews(p),
     voyages: voyageViews(p, tick),
+    convoys: convoyViews(p, tick),
     lands: p.lands,
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
@@ -2705,6 +2806,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       reform: NO_REFORM,
       throne: NO_THRONE,
       design: null,
+      young: 0,
       intrigue: NO_INTRIGUE,
       table: NO_TABLE,
       rooms: 0,
@@ -2727,18 +2829,13 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
   for (const v2 of v.tribes) {
     const t = p.tribes[v2.id];
     if (t.population <= 0) continue;
+    const page = (kept && (kept.turn + t.id) % PAGE_ROUND && kept.pages.get(t.id)) || pageOf(p, t, tick);
+    kept?.pages.set(t.id, page);
+    Object.assign(v2, page);
     v2.allies = t.allies.filter((id) => p.tribes[id].population > 0);
     v2.atWar = t.atWar.filter((id) => p.tribes[id].population > 0);
-    v2.ties = ties(p, t);
-    v2.realm = realmView(p, t);
     v2.sea = seaView(p, t);
     v2.genius = geniusView(t, tick);
-    v2.laurels = laurelsOf(p, t);
-    v2.pacts = pactView(p, t);
-    v2.polity = polityView(p, t);
-    v2.money = moneyView(p, t);
-    v2.stock = stockView(p, t);
-    v2.faiths = faithView(p, t);
     const c = v.leaders[t.id];
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
@@ -2750,54 +2847,40 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.hanse = hansaView(p, t);
     v2.friars = t.friars;
     v2.roam = roamView(p, t);
-    v2.voyages = voyagesView(p, t);
     v2.exchange = exchangeView(t);
-    v2.patrons = patronView(p, t);
-    v2.reform = reformView(p, t);
     v2.throne = throneView(p, t);
     v2.intrigue = intrigueView(p, t);
     v2.design = designView(t);
+    v2.young = t.cradle > tick ? Math.max(1, Math.round((t.cradle - tick) / TICKS_PER_YEAR)) : 0;
     v2.table = tableView(t);
     v2.rooms = t.rooms;
     v2.hardship = t.hardship.map((h) => h.kind);
-    v2.needs = needsView(p, t);
     v2.veins = veinsView(p, t, tick);
     v2.mill = millView(t);
-    v2.town = townView(p, t);
-    v2.modern = modernView(p, t, tick);
+    // (Les bancs de l'école se comptent plus bas, et les navires bougent.)
+    v2.modern = page.modern.open ? { ...page.modern, classes: 0, navy: navyView(p, t, tick) } : page.modern;
     v2.stature = t.stature < 0 ? statureOf(p, t) : t.stature;
     v2.statureAt = t.statureAt;
     v2.blocks = t.modern.blocks;
-    v2.cloister = cloisterView(p, t);
-    v2.estates = estatesView(p, t);
     v2.plague = plagueView(p, t);
     v2.diet = dietView(t);
     v2.water = waterView(t);
     v2.goods = goodsView(p, t);
-    v2.moving = movingView(p, t, tick);
-    v2.learning = scholarView(p, t);
     v2.festival = festivalView(p, t);
-    v2.songs = songsView(p, t);
-    v2.pets = petsView(t);
     v2.piracy = piracyView(p, t);
-    v2.factions = factionView(p, t);
     v2.planting = t.planting;
     v2.grove = groveView(t);
     v2.hamlets = t.hamlets.map(({ x, y, need, ore }) => ({ x, y, need, ore }));
     v2.farms = t.farms.map(({ x, y, homes, people, name, was }) => ({ x, y, homes, people, name, was }));
-    v2.found = foundLine(t);
     v2.age = AGES[t.age];
     v2.ageRank = t.age;
-    v2.skills = tribeSkills(p, t);
-    v2.next = nextAge(t);
     v2.capacity = Math.round(t.capacity);
     v2.land = t.land;
-    v2.jobs = jobsLine(p, t);
-    ({ limit: v2.limit, bonds: v2.bonds } = cohesion(p, t));
   }
-  // Nombre d'enfants vivants de chaque personne.
+  if (kept) kept.turn++;
+  // Nombre d'enfants vivants de chaque personne : pour les fiches, donc pour rien si aucune n'est ouverte.
   const children = new Map<number, number>();
-  for (let i = 0; i < p.count; i++) {
+  for (let i = 0; i < p.count && detail !== -1; i++) {
     if (!p.alive[i]) continue;
     for (const parent of [p.mother[i], p.father[i]]) if (parent >= 0) children.set(parent, (children.get(parent) ?? 0) + 1);
   }
@@ -2821,19 +2904,10 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v.boredom[k] = p.boredom[i];
     v.provisions[k] = p.provisions[i];
     v.names.push(p.names[i]);
-    // Ces textes sont longs à écrire et à envoyer : seule la fiche ouverte en a besoin.
-    const full = detail === undefined || detail === i;
-    v.reasons.push(!full ? '' : p.army[i] >= 0 ? soldierReason(p, i, tick) : bygone(p.tribes[p.tribe[i]]) ? modernReason(p.reason[i], (id) => useOf(p.tribes[p.tribe[i]], id)) : p.reason[i]);
-    v.traits.push(full ? describeTraits(p.traitsOf(i), p.sex[i] === 1) : NO_TRAITS);
     v.generation[k] = p.generation[i];
-    v.family.push(full ? familyLine(p, i, children) : '');
-    const home = p.tribes[p.tribe[i]], late = bygone(home);
-    if (p.reason[i] === AT_SCHOOL) v.tribes[home.id].modern.classes++;
-    v.knows.push(!full ? '' : late ? modernSkills(p.age[i], p.know.writing[i] >= KNOWS, p.kSow[i] >= KNOWS && hash(i, 311) < 0.4, (id) => useOf(home, id), (k) => hash(i, 313 + k)) : knowledgeLine(p, i, inventionVerbs(p, i)));
-    v.fame.push(full ? p.fame[i] ?? '' : '');
-    v.byname.push(full ? p.byname[i] ?? '' : '');
-    v.job.push(!full ? '' : squireOf(p, i) >= 0 ? `${p.sex[i] ? 'écuyer' : 'écuyère'} de ${p.names[squireOf(p, i)]}` : apprenticeWords(p, i) || craftWords(p, i) || (jobNames(p.job[i], p.tribes[p.tribe[i]].modern.open ? p.tribes[p.tribe[i]].age : 0) ?? JOB_NAMES[p.job[i] as Job])[p.sex[i] ? 0 : 1]);
-    v.status.push(!full ? '' : heldForRansom(p, i) ? `${p.sex[i] ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i));
+    if (p.reason[i] === AT_SCHOOL) v.tribes[p.tribe[i]].modern.classes++;
+    // Ces textes sont longs à écrire et à envoyer : seule la fiche ouverte en a besoin.
+    if (detail === undefined || detail === i) writeSheet(p, v, i, k, tick, children);
     v.bound[k] = p.job[i] === Job.Monk && !p.status[i] ? MONK_LOOK : !p.status[i] && (isPenitent(p, p.tribes[p.tribe[i]], i) || isLeper(p.tribes[p.tribe[i]], i)) ? PENITENT_LOOK : p.status[i];
     v.torch[k] = p.torch[i] > 0 || (p.action[i] === Action.Assemble && p.reason[i] === WATCHING) ? 1 : 0;
     v.clothes[k] = p.clothes[i] > 0.05 ? 1 : 0;
@@ -2842,6 +2916,20 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     k++;
   }
   return v;
+}
+
+/** Les textes de la fiche d'un habitant : ce qu'il fait et pourquoi, son caractère, les siens, ce qu'il sait, son métier. */
+function writeSheet(p: People, v: PeopleView, i: number, k: number, tick: number, children: Map<number, number>): void {
+  const home = p.tribes[p.tribe[i]], late = bygone(home), male = p.sex[i] === 1, use = (id: Parameters<typeof useOf>[1]) => useOf(home, id);
+  v.reasons[k] = p.army[i] >= 0 ? soldierReason(p, i, tick) : late && !isAloft(home, i) ? modernReason(p.reason[i], use) : p.reason[i];
+  v.traits[k] = describeTraits(p.traitsOf(i), male);
+  v.family[k] = familyLine(p, i, children);
+  v.knows[k] = late ? modernSkills(p.age[i], p.know.writing[i] >= KNOWS, p.kSow[i] >= KNOWS && hash(i, 311) < 0.4, use, (n) => hash(i, 313 + n)) : knowledgeLine(p, i, inventionVerbs(p, i));
+  v.fame[k] = p.fame[i] ?? '';
+  v.byname[k] = p.byname[i] ?? '';
+  const knight = squireOf(p, i);
+  v.job[k] = isAloft(home, i) ? moonJob(p, i) : knight >= 0 ? `${male ? 'écuyer' : 'écuyère'} de ${p.names[knight]}` : apprenticeWords(p, i) || craftWords(p, i) || (jobNames(p.job[i], home.modern.open ? home.age : 0) ?? JOB_NAMES[p.job[i] as Job])[male ? 0 : 1];
+  v.status[k] = heldForRansom(p, i) ? `${male ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i);
 }
 
 /** La famille, avec les vivants cliquables dans la fiche (data-person = identifiant). */

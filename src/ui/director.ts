@@ -4,7 +4,7 @@ import { rungOf } from '../society/stature';
 import type { ChronicleEvent } from '../events/chronicle';
 import { ACTION_LABELS, Action, type PeopleView } from '../agents/people';
 import { localHour } from '../climate/sun';
-import { momentKind } from './moments';
+import { kindOf } from './moments';
 
 /** Un plan : où regarder, qui suivre, quoi écrire, et si le temps ralentit. */
 export interface Shot {
@@ -56,9 +56,9 @@ export class Director {
   hear(events: ChronicleEvent[], v: PeopleView): void {
     if (!this.on) return;
     for (const e of events) {
-      const w = momentKind(e.text).weight;
+      const w = kindOf(e).weight;
       if (e.tribe < 0 || !v.tribes[e.tribe]?.population || w < 4 || e.text === this.last) continue;
-      if (!this.news || w >= momentKind(this.news.text).weight) this.news = e;
+      if (!this.news || w >= kindOf(this.news).weight) this.news = e;
     }
   }
 

@@ -37,6 +37,23 @@ let cache = new Map<string, Sprite>(), older = new Map<string, Sprite>(), kept =
 const paletteIds = new WeakMap<Palette, number>();
 let nextId = 1;
 
+/** Le temps que l'on s'accorde pour préparer de nouvelles images de bâtiments (ms), et s'il en a manqué une. */
+const allowed = { left: Infinity, late: false };
+/**
+ * Dessine sans jamais arrêter le jeu : une ville que l'on découvre demande des dizaines d'images d'un coup.
+ * Celles qui n'ont pas eu le temps d'être prêtes attendent le passage suivant ; renvoie vrai quand il n'en manque aucune.
+ */
+export function unhurried(ms: number, paint: () => void): boolean {
+  allowed.left = ms;
+  allowed.late = false;
+  try {
+    paint();
+  } finally {
+    allowed.left = Infinity;
+  }
+  return !allowed.late;
+}
+
 /** Une image plus fine reste à faire : à la carte de se redessiner (voir main.ts). */
 export const sharper = { ask: () => {} };
 /** On n'affine que quelques images à la fois, pour ne pas figer l'écran en zoomant. */
@@ -54,7 +71,7 @@ function keep(key: string, s: Sprite): Sprite {
   return s;
 }
 
-function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, size: number): Sprite {
+function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, size: number): Sprite | null {
   const own = bareOf(palette), snow = snowOf(palette);
   let id = paletteIds.get(own);
   if (!id) paletteIds.set(own, (id = nextId++));
@@ -67,22 +84,25 @@ function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, si
   const now = performance.now();
   // (Sur un appareil lent, où une image dure plus longtemps, on en prépare davantage à chaque fois.)
   if (now - started > 14) (budget = now - started < 500 ? Math.max(9, Math.min(30, (now - started) * 0.2)) : 9), (started = now), (spent = 0);
-  if (spent > budget) {
+  if (spent > budget || allowed.left <= 0) {
     // Le temps manque : une autre finesse en attendant, ou la neige d'avant (elle tombe et fond toit après toit).
     for (let far = 1; far < units.length; far++)
       for (const other of [level + far, level - far]) {
         const near = other >= 0 && other < units.length && have(name(other, snow));
-        if (near) return sharper.ask(), near;
+        if (near) return sharper.ask(), (allowed.late = true), near;
       }
     for (const other of [0, 1, 2]) {
       const near = other !== snow && have(name(level, other));
-      if (near) return sharper.ask(), near;
+      if (near) return sharper.ask(), (allowed.late = true), near;
     }
+    if (allowed.left <= 0) return (allowed.late = true), null;
     // Rien encore : l'image la plus simple, qui se dessine en un instant.
     if (level) sharper.ask(), (level = 0);
   }
   const out = keep(name(level, snow), draw(culture, kind, palette, (turn / TURNS) * Math.PI * 2, units[level], city));
-  spent += performance.now() - now;
+  const took = performance.now() - now;
+  spent += took;
+  allowed.left -= took;
   return out;
 }
 
@@ -144,6 +164,8 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number, unit:
     }
   }
   ctx.putImageData(image, 0, 0);
+  // Ce qui est en l'air ne fait pas d'ombre ici.
+  if (kind === 'posteantenne') return { img: canvas, unit, footX, footY };
   // Son ombre au sol, vers le sud-est, sur la même image : une ville a mille maisons, et une ombre à part coûte plus cher que la maison.
   ctx.globalCompositeOperation = 'destination-over';
   if (city) return drawShade(ctx, faces.map((f) => f.v.map(spin)), footX, footY, unit, over), { img: canvas, unit, footX, footY };
@@ -183,7 +205,9 @@ function drawShade(ctx: CanvasRenderingContext2D, faces: V3[][], footX: number, 
 export function drawBuilding(ctx: CanvasRenderingContext2D, culture: Culture, kind: Kind, palette: Palette, x: number, y: number, size: number, rot: number, built = 1): void {
   const turn = ((Math.round((rot / (Math.PI * 2)) * TURNS) % TURNS) + TURNS) % TURNS;
   // Ce que la maison occupe vraiment sur l'écran, en pixels : c'est ce qui dit quelle finesse prendre.
-  const { img, unit, footX, footY } = sprite(culture, kind, palette, turn, size * ctx.getTransform().a), k = size / unit, w = img.width, h = img.height;
+  const made = sprite(culture, kind, palette, turn, size * ctx.getTransform().a);
+  if (!made) return;
+  const { img, unit, footX, footY } = made, k = size / unit, w = img.width, h = img.height;
   if (built >= 1) return void ctx.drawImage(img, x - footX * k, y - footY * k, w * k, h * k);
   // En chantier : on ne voit que ce qui est déjà monté, du pied vers le haut.
   const top = footY * (1 - built) * 0.75;

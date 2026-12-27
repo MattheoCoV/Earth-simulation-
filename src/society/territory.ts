@@ -65,6 +65,49 @@ const ROUND_DAYS = 10;
 /** Autour de ses maisons, un village est chez lui quoi qu'il arrive. */
 const HEART = 1.6;
 
+/** La lisière : des cases à prendre, d'où sort toujours la moins coûteuse (à égalité, la première trouvée). Un tas, pour ne pas tout relire à chaque case. */
+class Frontier {
+  /** Ce que coûtait la dernière case prise. */
+  least = 0;
+  private heap: { tile: number; cost: number; rank: number }[] = [];
+  private ranks = new Map<number, number>();
+  private taken = new Set<number>();
+  private before = (a: number, b: number) => {
+    const p = this.heap[a], q = this.heap[b];
+    return p.cost < q.cost || (p.cost === q.cost && p.rank < q.rank);
+  };
+  private swap(a: number, b: number) {
+    [this.heap[a], this.heap[b]] = [this.heap[b], this.heap[a]];
+  }
+
+  add(tile: number, cost: number): void {
+    const rank = this.ranks.get(tile) ?? this.ranks.size;
+    this.ranks.set(tile, rank);
+    let k = this.heap.push({ tile, cost, rank }) - 1;
+    for (; k > 0 && this.before(k, (k - 1) >> 1); k = (k - 1) >> 1) this.swap(k, (k - 1) >> 1);
+  }
+
+  /** La case suivante, ou -1 s'il n'y en a plus. */
+  take(): number {
+    while (this.heap.length) {
+      const { tile, cost } = this.heap[0], last = this.heap.pop()!, n = this.heap.length;
+      if (n) this.heap[0] = last;
+      for (let k = 0; ; ) {
+        let low = k;
+        for (const c of [2 * k + 1, 2 * k + 2]) if (c < n && this.before(c, low)) low = c;
+        if (low === k) break;
+        this.swap(k, low);
+        k = low;
+      }
+      if (this.taken.has(tile)) continue;
+      this.taken.add(tile);
+      this.least = cost;
+      return tile;
+    }
+    return -1;
+  }
+}
+
 /** Un étranger qui chasse sur les terres d'un village n'en devient pas le maître. */
 export function passBy(p: People, land: Territory, tribe: Tribe, tile: number, hours: number): void {
   const h = land.holder(tile);
@@ -90,13 +133,12 @@ export function growLand(p: People, land: Territory, world: World, day: number):
   for (const t of p.tribes) {
     if (t.population <= 0 || (day + t.id) % ROUND_DAYS) continue;
     const want = landWanted(t.population), home = tileAt(world, t.campX, t.campY), settled = isSettled(t);
-    const cost = new Map<number, number>([[home, 0]]), done = new Set<number>();
+    const cost = new Map<number, number>([[home, 0]]), next = new Frontier();
+    next.add(home, 0);
     // Les terres d'autrui ne comptent pas dans celles dont on a besoin : on en cherche d'autres ailleurs.
     for (let k = 0; k < want; ) {
-      let best = -1, least = Infinity;
-      for (const [i, c] of cost) if (c < least && !done.has(i)) (best = i), (least = c);
+      const best = next.take(), least = next.least;
       if (best < 0) break;
-      done.add(best);
       const x = best % W, y = (best / W) | 0, h = land.holder(best);
       const other = h >= 0 && h !== t.id && p.tribes[h].population > 0 ? p.tribes[h] : null;
       // Bien tenu près du village, plus lâche au loin.
@@ -114,7 +156,7 @@ export function growLand(p: People, land: Territory, world: World, day: number):
         if (ny < 0 || ny >= H || elevation[i] < 0) continue;
         const climb = Math.abs(elevation[i] - elevation[best]) / 400;
         const c = least + 1 + climb + 1.5 * (1 - plants[i] / 255);
-        if (c < (cost.get(i) ?? Infinity)) cost.set(i, c);
+        if (c < (cost.get(i) ?? Infinity)) cost.set(i, c), next.add(i, c);
       }
     }
   }

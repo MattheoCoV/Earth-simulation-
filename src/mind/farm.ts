@@ -15,7 +15,7 @@ import { isBound } from '../society/bondage';
 import { haul } from '../society/mills';
 import { ploughing } from '../society/plough';
 import { grainLoss, takeLevy } from '../society/trades';
-import { villagePlan } from '../render/village';
+import { villageRadius } from '../render/village';
 import { waterways } from '../world/waterways';
 import { soilLoss } from '../society/forest';
 import { saltLoss, watered } from '../society/water';
@@ -136,7 +136,7 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
     if (tribe.population < 200 || (day + tribe.id) % 5 === 0) {
       const { id, homes, farms, culture, campX, campY } = tribe;
       if (tribe.modern.open) tribe.modern.blocks = blocksFor(p.monuments, campX, campY, tribe.reach, world.width);
-      tribe.reach = villagePlan({ id, homes, farms, culture, campX, campY, blocks: tribe.modern.blocks, village: (tribe.fireFirsts & FireFirst.Village) !== 0 }, waterways(world)).radius;
+      tribe.reach = villageRadius({ id, homes, farms, culture, campX, campY, blocks: tribe.modern.blocks, village: (tribe.fireFirsts & FireFirst.Village) !== 0 }, waterways(world));
     }
     tribe.grain *= 1 - grainLoss(p, tribe);
     const members = p.members[tribe.id] ?? [];

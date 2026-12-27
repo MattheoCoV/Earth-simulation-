@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { packPeople } from '../agents/people';
+import { type Kept, packPeople } from '../agents/people';
 import { atlases } from '../society/voyages';
 import { packClimate } from '../climate/climate';
 import { packLand, packRange } from '../society/territory';
@@ -113,15 +113,19 @@ function chosenNow(s: Simulation) {
   return { chosen: chosenView(s) };
 }
 
+/** Les pages des peuples, d'un instantané au suivant : on n'en relit qu'une sur six à chaque fois, et toutes quand on vient d'agir. */
+const kept: Kept = { turn: 0, pages: new Map() };
+
 function snapshot() {
   if (!sim) return;
   snapshotTick = sim.tick;
+  if (snapshotForced) kept.pages.clear();
   snapshotForced = false;
   const events = sim.chronicle.since(lastEventId);
   if (events.length) lastEventId = events[events.length - 1].id;
   const fire = packFire(sim.fire);
   post(
-    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath, chill: sim.climate.chill, trial: viewTrial(sim), ...houseNow(sim), ...chosenNow(sim) },
+    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick, kept), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath, chill: sim.climate.chill, trial: viewTrial(sim), ...houseNow(sim), ...chosenNow(sim) },
     [fire.tiles.buffer, fire.flame.buffer, fire.ember.buffer],
   );
 }
@@ -199,6 +203,7 @@ function begin(s: Simulation, page?: Page) {
   lastEventId = page?.told ?? -1;
   houseDay = -1;
   chosenDay = -1;
+  kept.pages.clear();
   // Réglé ici et non par la page : le temps qu'elle réponde, la planète aurait déjà avancé.
   if (page) {
     paused = page.paused === true;

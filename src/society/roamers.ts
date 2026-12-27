@@ -14,7 +14,10 @@ import { markets } from './money';
 import { title, will } from './polity';
 import { honor } from './prestige';
 import { Job } from './trades';
+import { convoyHour, inConvoy } from './daughters';
 import { aboardHour, isAboard } from './voyages';
+import { moonHour } from '../moon/life';
+import { isAloft } from '../moon/state';
 import { hasWork, worksOf } from './works';
 import { bygone, over } from '../modern/state';
 
@@ -76,8 +79,9 @@ const him = (p: People, i: number, m: string, f: string) => (p.sex[i] ? m : f);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const isRoamer = (t: Tribe, i: number) => t.roamers.some((r) => r.who === i);
 export const isLeper = (t: Tribe, i: number) => t.lepers.includes(i);
-/** Celles et ceux que l'on ne compte ni au travail, ni à l'armée. */
-export const isApart = (t: Tribe, i: number) => (t.expeditions.length > 0 && isAboard(t, i)) || (t.roamers.length > 0 && isRoamer(t, i)) || (t.lepers.length > 0 && isLeper(t, i));
+/** Celles et ceux que l'on ne compte ni au travail, ni à l'armée ; et parmi eux, tous sauf les gardes des frontières. */
+export const isApart = (t: Tribe, i: number) => (t.posted.length > 0 && t.posted.includes(i)) || isAway(t, i);
+export const isAway = (t: Tribe, i: number) => (t.expeditions.length > 0 && isAboard(t, i)) || (t.convoys.length > 0 && inConvoy(t, i)) || (t.roamers.length > 0 && isRoamer(t, i)) || (t.lepers.length > 0 && isLeper(t, i)) || isAloft(t, i);
 
 export function dailyRoamers(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   const W = world.width;
@@ -201,7 +205,7 @@ function arrive(p: People, t: Tribe, T: Tribe, r: Roamer, rng: Rng, chronicle: C
   remember(T, t, 'voyageur', 0.06, 'un des leurs a vécu chez nous', tick, 0.3);
   remember(t, T, 'voyageur', 0.06, 'on nous a raconté leur ville', tick, 0.3);
   for (const s of T.found) if (r.learned.length < 4 && !t.found.includes(s) && !r.learned.includes(s) && rng.chance(0.35)) r.learned.push(s);
-  if (r.seen.length === 5) chronicle.add(tick, `Quatre villes, trois langues, une fièvre et deux voleurs plus tard, ${p.names[i]} arrive à ${nameOf(T)}. On ${him(p, i, 'le', 'la')} croyait mor${him(p, i, 't', 'te')} depuis longtemps à ${nameOf(t)}.`, t.id);
+  if (r.seen.length === 5) chronicle.add(tick, `Quatre villes, trois langues, une fièvre et deux voleurs plus tard, ${p.names[i]} arrive chez la tribu ${T.name}. On ${him(p, i, 'le', 'la')} croyait mor${him(p, i, 't', 'te')} depuis longtemps à ${nameOf(t)}.`, t.id);
 }
 
 function comeHome(p: People, t: Tribe, r: Roamer, chronicle: Chronicle, tick: number, rng: Rng): boolean {
@@ -345,6 +349,8 @@ function walk(p: People, i: number, gx: number, gy: number, far: number, W: numb
 
 export function apartHour(p: People, i: number, t: Tribe, W: number, tick: number, hours: number): void {
   if (t.expeditions.length && isAboard(t, i)) return aboardHour(p, i, t, W, tick);
+  if (t.convoys.length && inConvoy(t, i)) return convoyHour(p, i, t, W, tick);
+  if (isAloft(t, i)) return moonHour(p, i, W, tick, hours);
   const r = t.roamers.find((o) => o.who === i), hour = localHour(tick, p.x[i], W), day = hour >= 6 && hour < 20;
   care(p, i, hours, !day);
   if (!r) {

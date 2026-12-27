@@ -1,3 +1,4 @@
+import { namedAbove } from '../render/figures';
 import { drawTribeMarks, type TribeMark } from '../render/tribeMarks';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -12,13 +13,14 @@ import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
-import { farmstead, fieldPlan, type FieldPlan } from '../render/fields';
+import { farmstead, fieldPlan, type FieldPlan, keepBare } from '../render/fields';
 import { avenues, type Avenues } from '../render/avenues';
 import { gardens, type Gardens } from '../render/pavement';
 import { villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
 import { HAMLET_RADIUS, farmPlan } from '../render/hamlets';
 import { POST_RADIUS } from '../render/veins';
+import { POST_YARD, bareGround } from '../render/posts';
 import { Bridges3D } from './bridges3d';
 import { Roads3D } from './roads3d';
 import { Canals3D } from './canals3d';
@@ -26,6 +28,7 @@ import { Mills3D } from './mills3d';
 import { Modern3D } from './modern3d';
 import { Market3D } from './market3d';
 import { voyageShips } from '../render/chart';
+import { convoyFires, convoyPacks, convoyShips } from '../render/convoys';
 import { fleets } from '../render/seafight';
 import { Ships3D } from './ships3d';
 import { Armies3D } from './armies3d';
@@ -48,7 +51,7 @@ export type Quality = 'low' | 'high';
 export type Look = '16' | '32' | '64' | 'real';
 
 /** Réglages des styles isométriques. */
-const ISO = {
+export const ISO = {
   /** Lignes visées sur le petit côté de l'écran, niveaux par couleur, tramage, force et noirceur des contours, arêtes claires des bâtiments, saturation. */
   '16': { lines: 260, levels: 14, dither: 0.55, edge: 0.85, ink: 0.22, ridge: 0, sat: 1.18 },
   '32': { lines: 440, levels: 31, dither: 0.5, edge: 0.7, ink: 0.36, ridge: 0.45, sat: 1.14 },
@@ -115,7 +118,7 @@ export class View3D {
   /** Haute qualité : rendu en plusieurs passes, pour le halo des feux et du soleil. */
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
-  private canvas!: HTMLCanvasElement;
+  canvas!: HTMLCanvasElement;
   private readonly scene = new THREE.Scene();
   private readonly persp = new THREE.PerspectiveCamera(FOV, 1, 0.1, 1000);
   /** Vue isométrique : vue sans perspective (les lignes parallèles restent parallèles). */
@@ -386,6 +389,12 @@ export class View3D {
     return Math.max(10, Math.min(88, auto + this.tilt / DEG)) * DEG;
   }
 
+  /** Le point du sol qui paraît à tant de pixels sous le centre de l'écran, une fois arrivé à ce zoom : de combien il est à côté. */
+  below(zoom: number, px: number): [number, number] {
+    const at = { zoom } as Camera, far = px / (zoom * Math.sin(this.pitchOf(at))), yaw = this.yawGoal(at);
+    return [Math.sin(yaw) * far, Math.cos(yaw) * far];
+  }
+
   private placeCamera(cam: Camera): number {
     const heights = this.terrain!.heights;
     const dist = this.distOf(cam);
@@ -476,6 +485,7 @@ export class View3D {
     const tribes = f.people?.tribes ?? [];
     const clearings: [number, number, number][] = [], waters = waterways(this.world!);
     const farmed: [TribeView, FieldPlan][] = [], paved: { t: TribeView; plan: Avenues }[] = [], green: { t: TribeView; g: Gardens }[] = [];
+    if (f.people) keepBare(bareGround(f.people));
     /** Le village sous la caméra : son centre, et jusqu'où l'on efface les arbres devant lui. */
     let around: [number, number, number] | null = null;
     const camped = (f.people?.armies ?? []).filter((a) => a.state === 'siège' || (a.state === 'bataille' && a.target !== a.tribe));
@@ -507,6 +517,8 @@ export class View3D {
     }
     // Autour d'une mine, tout le bois est parti en étais.
     for (const v of f.people?.lodes.veins ?? []) if (v.owner >= 0) clearings.push([v.x, v.y, POST_RADIUS + 0.03]);
+    // On coupe les arbres autour d'une tour : sinon, on ne voit rien, et l'on est vu.
+    for (const o of f.people?.posts ?? []) if (o.built > 0.02 && o.ruin < 20) clearings.push([o.x, o.y, POST_YARD[o.rank] + (o.rank > 1 ? 0.12 : 0.06)]);
     // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
     for (const a of camped) clearings.push([a.x, a.y, a.engine ? 0.55 : 0.36]);
     for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
@@ -518,8 +530,8 @@ export class View3D {
     if (cleared) flora.setRoads(cleared);
     flora.setGroves(tribes, paved.filter(({ t }) => t.modern.era >= 11), green);
     this.bridges?.update(f.people?.bridges ?? [], world.width, cam.cx, cam.cy, dist);
-    this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, [...voyageShips(f.people?.voyages ?? [], tribes, f.herdTime, f.lag), ...(f.war?.ships(tribes, f.herdTime) ?? []), ...(f.people ? fleets(f.people.seaFights, tribes, f.tick, f.herdTime) : [])]);
-    this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime);
+    this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, [...voyageShips(f.people?.voyages ?? [], tribes, f.herdTime, f.lag), ...convoyShips(f.people?.convoys ?? [], tribes, f.herdTime, f.lag), ...(f.war?.ships(tribes, f.herdTime) ?? []), ...(f.people ? fleets(f.people.seaFights, tribes, f.tick, f.herdTime) : [])]);
+    this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, convoyPacks(f.people?.convoys ?? [], tribes, f.lag));
     this.mills?.update(tribes, f.people?.monuments ?? [], cam.cx, cam.cy, dist, f.time);
     if (f.people) this.modern?.update({ v: f.people, waters, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, tick: f.tick, night, facing: this.camera.quaternion });
     this.canals?.update(farmed, tribes, cam.cx, cam.cy, dist);
@@ -536,12 +548,12 @@ export class View3D {
     if (f.people && f.x.length === f.people.id.length) {
       people.group.visible = true;
       people.update({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, cx: cam.cx, cy: cam.cy, zoom: cam.zoom, dist, time: f.time, selectedId: f.selectedPerson, pixelRatio: this.renderer.getPixelRatio() });
-      this.armies?.camps(f.war?.camps(tribes, (x, y) => waters.inSea(x, y)) ?? [], tribes, cam.cx, cam.cy, dist, f.time, people.torches);
+      this.armies?.camps([...(f.war?.camps(tribes, (x, y) => waters.inSea(x, y)) ?? []), ...convoyFires(f.people?.convoys ?? [])], tribes, cam.cx, cam.cy, dist, f.time, people.torches);
     } else people.group.visible = false;
     this.armies?.end();
     const seen = (x: number, y: number) => Math.abs(y - cam.cy) < 3 && Math.abs(x - cam.cx - Math.round((x - cam.cx) / world.width) * world.width) < 3;
     const beasts = f.people && f.x.length === f.people.id.length && cam.zoom >= PET_ZOOM ? pets({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, waters, time: f.time, tick: f.tick, worldW: world.width }, seen) : [];
-    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], climate: f.climate, tick: f.tick, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
+    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], posts: f.people?.posts ?? [], climate: f.climate, tick: f.tick, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
     terrain.setFireGlow(camp.groundGlow);
     this.updateSelection(f.selected, cam.cx);
     if (this.pixel) {
@@ -762,7 +774,7 @@ export class View3D {
         marks.push({ x: pt.x, y: pt.y, text: tag(t), color: t.color, weight: t.population, first: t.id === focus });
       }
     drawTribeMarks(ctx, marks);
-    if (f.selectedPerson >= 0 && z >= PEOPLE_ZOOM) {
+    if (f.selectedPerson >= 0 && z >= PEOPLE_ZOOM && !namedAbove(v.figures, z).has(f.selectedPerson)) {
       const k = v.id.indexOf(f.selectedPerson);
       if (k >= 0 && k < f.x.length) {
         const x = this.wrapX(f.x[k], f.cam.cx);
@@ -892,7 +904,7 @@ export class View3D {
  * puis recopiée à l'écran avec la palette du style (et un tramage régulier, comme sur les consoles),
  * un contour autour de ce qui se détache devant le fond et, en 32 et 64 bits, un filet de lumière sur les arêtes.
  */
-function makePixelPass(style: (typeof ISO)[keyof typeof ISO], samples: number) {
+export function makePixelPass(style: (typeof ISO)[keyof typeof ISO], samples: number) {
   const depth = new THREE.DepthTexture(1, 1);
   // En simple précision, les arêtes du 32 et du 64 bits seraient noyées dans les arrondis.
   depth.type = THREE.FloatType;

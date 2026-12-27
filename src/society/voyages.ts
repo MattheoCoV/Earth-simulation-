@@ -14,6 +14,7 @@ import { foundAcross } from './family';
 import { silverAt } from './money';
 import { ORE_NAMES, findLodes, missingOre, type Ore } from './ores';
 import { title } from './polity';
+import { gift } from './figures';
 import { honor } from './prestige';
 import { knowsArt } from './scholars';
 import { foundColony } from './seafaring';
@@ -36,8 +37,10 @@ import { Job } from './trades';
  * - derrière les curieux viennent les marchands (la **compagnie** et ses comptoirs), puis des familles entières avec leurs poules.
  */
 const YEAR = 360 * TICKS_PER_DAY;
-/** Ce qu'une expédition couvre en un jour et une nuit, en cases. */
+/** Ce qu'une expédition couvre en un jour et une nuit, en cases, à la voile. */
 export const SPEED = 1.3;
+/** Des machines dans la cale : on n'attend plus le vent, et l'on passe là où une voile se serait couchée (1 : à la voile, 2,5 : à la vapeur). */
+const engines = (t: Tribe) => 1 + 1.5 * useOf(t, 'bateauvapeur');
 /** Jours de vivres au départ, et ce que les cales peuvent porter. */
 const HOLD = 210;
 /** Au-delà de tant de jours sans rien de frais, le scorbut commence. */
@@ -58,6 +61,8 @@ export interface Expedition {
   path: [number, number][];
   gone: number;
   moved: number;
+  /** De combien ses machines la font aller plus vite que le vent (absent : à la voile). */
+  pace?: number;
   state: 'mer' | 'escale';
   until: number;
   /** Où est l'expédition : la case de mer du départ de l'étape, puis celle de l'arrivée ; et le port. */
@@ -177,7 +182,7 @@ function pointAt(e: Expedition, d: number): [number, number, number, number] {
   return [ax + (bx - ax) * f, ay + (by - ay) * f, (bx - ax) / len, (by - ay) / len];
 }
 const totalOf = (e: Expedition) => alongOf(e.path)[e.path.length - 1] ?? 0;
-const goneAt = (e: Expedition, tick: number) => Math.min(totalOf(e), e.gone + (e.state === 'mer' ? SPEED * Math.min(1, (tick - e.moved) / TICKS_PER_DAY) : 0));
+const goneAt = (e: Expedition, tick: number) => Math.min(totalOf(e), e.gone + (e.state === 'mer' ? SPEED * (e.pace ?? 1) * Math.min(1, (tick - e.moved) / TICKS_PER_DAY) : 0));
 
 // --- Une fois par jour ---
 
@@ -231,7 +236,7 @@ function volunteers(p: People, t: Tribe, n: number, W: number): number[] {
 }
 
 /** Des familles, avec leurs enfants : ceux-là ne comptent pas revenir. */
-function families(p: People, t: Tribe, n: number): number[] {
+export function families(p: People, t: Tribe, n: number): number[] {
   const out = new Set<number>(), folk = p.members[t.id] ?? [];
   const ok = (i: number) => p.alive[i] && isFree(p, i) && p.army[i] < 0 && i !== t.chief && i !== t.ruler && p.health[i] > 0.6 && p.sick[i] <= 0 && !p.joust[i] && !isAboard(t, i) && !t.roamers.some((r) => r.who === i) && !t.lepers.includes(i) && !t.outlaws.includes(i);
   const heads = folk.filter((i) => ok(i) && p.age[i] >= 18 && p.age[i] < 42 && (!p.job[i] || p.job[i] === Job.Sailor)).sort((a, b) => p.curiosity[b] - p.caution[b] - p.curiosity[a] + p.caution[a]);
@@ -339,7 +344,7 @@ function campNear(world: World, h: Haven): [number, number, number] | null {
 /** Le prochain cap : là où la carte est vide, plutôt devant que derrière, sans aller plus loin que la moitié des vivres. */
 function chooseLeg(p: People, e: Expedition, world: World, rng: Rng): boolean {
   const W = world.width, H = world.height, sea = p.sea!, { cost } = sea.ocean(e.to), x0 = (e.to % W) + 0.5, y0 = Math.floor(e.to / W) + 0.5, round = e.goal === 'tour';
-  const max = Math.min(round ? 150 : 110, e.food * SPEED * (round ? 0.8 : 0.5));
+  const max = Math.min(round ? 150 : 110, e.food * SPEED * (e.pace ?? 1) * (round ? 0.8 : 0.5));
   // Des fumées, des oiseaux qui ne vont pas si loin, du bois taillé qui flotte : quelqu'un vit par là.
   const smoke = p.tribes.filter((o) => o.population > 0 && !e.met.includes(o.id) && !charted(e.log, world, o.campX, o.campY));
   let best = -1, top = round ? -Infinity : 0.22;
@@ -387,7 +392,10 @@ function sail(p: People, t: Tribe, e: Expedition, world: World, rng: Rng, chroni
     return onward(p, t, e, world, rng, chronicle, tick);
   }
   const [x0] = pointAt(e, e.gone);
-  e.gone = Math.min(totalOf(e), e.gone + SPEED);
+  e.gone = Math.min(totalOf(e), e.gone + SPEED * (e.pace ?? 1));
+  // (On change d'allure le matin, jamais au milieu d'une journée déjà dessinée.)
+  const pace = engines(t);
+  if (pace > 1) e.pace = pace;
   e.moved = tick;
   const [x, y] = pointAt(e, e.gone);
   e.turned += x - x0;
@@ -438,16 +446,16 @@ function lose(p: People, e: Expedition, who: number[]): void {
 
 function perils(p: People, t: Tribe, e: Expedition, rng: Rng, chronicle: Chronicle, tick: number): void {
   // La tempête prend un navire, et ceux qui sont dessus.
-  if (rng.chance(0.0006 * (t.found.includes('compass') ? 1 : 1.8) * (knowsArt(t, 'ciel', 2) ? 0.7 : 1) * Math.min(3, e.ships))) {
+  if (rng.chance(0.0006 * (t.found.includes('compass') ? 1 : 1.8) * (knowsArt(t, 'ciel', 2) ? 0.7 : 1) * Math.min(3, e.ships) * (1 - 0.75 * useOf(t, 'bateauvapeur')) * (1 - 0.6 * useOf(t, 'radio')) * gift(p, t, 'voyageur', -0.35))) {
     const n = Math.ceil(e.crew.length / e.ships), aboard = e.crew.filter((i) => i !== e.lead).slice(0, e.ships === 1 ? e.crew.length : n);
     e.ships--;
     lose(p, e, e.ships ? aboard : [...e.crew]);
-    if (e.ships) chronicle.add(tick, `Au large, une vague plus haute que les mâts. L’un des navires partis de ${nameOf(t)} n’est plus là quand elle retombe. Il reste ${e.ships} voile${e.ships > 1 ? 's' : ''}, et ${p.names[e.lead]} fait l’appel deux fois.`, t.id);
+    if (e.ships) chronicle.add(tick, `Au large, une vague plus haute que les mâts. L’un des navires partis de ${nameOf(t)} n’est plus là quand elle retombe. Il reste ${e.ships} ${e.pace ? 'fumée' : 'voile'}${e.ships > 1 ? 's' : ''}, et ${p.names[e.lead]} fait l’appel deux fois.`, t.id);
     if (!e.crew.length) return;
   }
   // Le scorbut, puis la faim.
-  if (e.stale > FRESH && !t.lemons) {
-    const bad = 0.0021 * Math.min(3, (e.stale - FRESH) / 25), gone = e.crew.filter((i) => i !== e.lead && rng.chance(bad));
+  if (e.stale > FRESH && !t.lemons && useOf(t, 'conserves') < 0.3) {
+    const bad = 0.0021 * gift(p, t, 'voyageur', -0.35) * Math.min(3, (e.stale - FRESH) / 25), gone = e.crew.filter((i) => i !== e.lead && rng.chance(bad));
     for (const i of e.crew) p.health[i] = Math.max(0.35, p.health[i] - 0.004);
     if (gone.length) {
       e.scurvy += gone.length;
@@ -590,7 +598,8 @@ function comeHome(p: People, t: Tribe, e: Expedition, world: World, rng: Rng, ch
     [p.targetX[i], p.targetY[i]] = [t.campX, t.campY];
     p.health[i] = Math.min(1, p.health[i] + 0.2);
     p.boredom[i] = p.loneliness[i] = 0;
-    honor(p, i, 0.2, 'est allé au bout de la mer'.replace('allé', p.sex[i] ? 'allé' : 'allée'));
+    // (Qui commandait a droit à mieux, plus bas.)
+    if (i !== L) honor(p, i, 0.2, 'est allé au bout de la mer'.replace('allé', p.sex[i] ? 'allé' : 'allée'));
   }
   const atlas = atlasOf(p, world, t);
   for (let i = 0; i < atlas.length; i++) atlas[i] |= e.log[i];
@@ -698,6 +707,8 @@ function settleDown(p: People, t: Tribe, e: Expedition, world: World, x: number,
 // --- Leurs heures ---
 
 const LIFE = ['frotte le pont au vinaigre', 'recoud une voile, les pieds dans le vide', 'pêche derrière le navire, sans y croire', 'compte les biscuits et les charançons', 'écoute quelqu’un jurer qu’il a vu une sirène', 'monte au mât regarder encore', 'pompe l’eau de la cale', 'joue sa part du butin aux dés'];
+/** Sur un navire à machines, personne ne monte plus au mât. */
+const STEAM = ['graisse un palier, et chante avec la machine', 'fait le tour du pont, toujours dans le même sens', 'écrit une lettre à poster on ne sait où', 'compte les caisses de la cale, encore une fois', 'regarde la fumée partir en arrière', 'joue aux dominos dans la salle des machines', 'repeint une rambarde que la mer a déjà repeinte', 'prend le quart, avec un café et rien à voir'];
 export function aboardHour(p: People, i: number, t: Tribe, W: number, tick: number): void {
   const e = t.expeditions.find((o) => o.crew.includes(i))!, night = tick % 24 < 5;
   p.hunger[i] = e.food > 0 ? Math.min(p.hunger[i], 0.4) : Math.min(p.hunger[i], 0.9);
@@ -710,7 +721,7 @@ export function aboardHour(p: People, i: number, t: Tribe, W: number, tick: numb
     p.x[i] = p.targetX[i] = ((x % W) + W) % W;
     p.y[i] = p.targetY[i] = y;
     p.action[i] = night ? Action.Sleep : Action.Explore;
-    p.reason[i] = night ? 'dort dans un hamac, bercé par la houle'.replace('bercé', him(p, i, 'bercé', 'bercée')) : i === e.lead ? (e.back ? `cherche sur la carte le chemin de ${nameOf(t)}` : e.stale > 38 ? 'promet la terre pour demain, comme hier' : 'mesure la hauteur du soleil, et note tout') : e.stale > FRESH && !t.lemons ? 'n’arrive plus à mâcher son biscuit' : LIFE[Math.floor(hash(i, Math.floor(tick / 6)) * LIFE.length)];
+    p.reason[i] = night ? `dort dans ${e.pace ? 'sa couchette' : 'un hamac'}, ${him(p, i, 'bercé', 'bercée')} par ${e.pace ? 'les machines' : 'la houle'}` : i === e.lead ? (e.back ? `cherche sur la carte le chemin de ${nameOf(t)}` : e.stale > 38 ? 'promet la terre pour demain, comme hier' : 'mesure la hauteur du soleil, et note tout') : e.stale > FRESH && !t.lemons ? 'n’arrive plus à mâcher son biscuit' : (e.pace ? STEAM : LIFE)[Math.floor(hash(i, Math.floor(tick / 6)) * LIFE.length)];
     return;
   }
   // À l'escale, sur la plage, autour des tonneaux.

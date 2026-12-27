@@ -48,7 +48,7 @@ function trail(A: RoadEnd, B: RoadEnd, W: number): Path {
   const len = Math.max(0.01, Math.hypot(dx, dy));
   const n = Math.max(2, Math.ceil(len * 12));
   const toward = Math.atan2(dy, dx);
-  const start = leave(A, toward, len), end = leave({ ...B, campX: A.campX + dx }, toward + Math.PI, len).reverse();
+  const start = leave(A, toward, len), end = leave({ id: B.id, campX: A.campX + dx, campY: B.campY, reach: B.reach }, toward + Math.PI, len).reverse();
   const [ax, ay] = start[start.length - 1], [bx, by] = end[0];
   const out = start;
   for (let k = 1; k < n; k++) {

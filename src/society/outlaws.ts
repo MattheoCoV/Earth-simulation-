@@ -1,3 +1,4 @@
+import { awake } from '../borders/state';
 import { bygone } from '../modern/state';
 import { Action, dist, leaderOf, type People, type Tribe } from '../agents/people';
 import { localHour } from '../climate/sun';
@@ -15,6 +16,7 @@ import type { MonumentForm } from './monuments';
 import { title, will } from './polity';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
+import { anew } from '../events/news';
 import { toldDeath } from '../events/telling';
 
 /**
@@ -110,7 +112,7 @@ function flee(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle,
   for (const i of band) p.post[i] = -1;
   camp(p, t, world, tick);
   const first = !p.tribes.some((o) => o !== t && o.outlawAt > 0);
-  const why = unpaid ? 'n’a pas touché sa solde depuis des mois, et a pris ce qu’on lui devait' : t.chase >= 0 && hunger > 0.3 ? 'a tué un cerf dans la forêt du seigneur' : hunger > 0.4 ? 'a vidé une grange, l’hiver, pour nourrir les siens' : t.grudge > 0.3 ? 'a frappé un collecteur, et le collecteur est mort' : CAUSES[(lead + Math.floor(tick / 24)) % CAUSES.length];
+  const why = unpaid ? 'n’a pas touché sa solde depuis des mois, et a pris ce qu’on lui devait' : t.chase >= 0 && hunger > 0.3 ? 'a tué un cerf dans la forêt du seigneur' : hunger > 0.4 ? 'a vidé une grange, l’hiver, pour nourrir les siens' : t.grudge > 0.3 ? 'a frappé un collecteur, et le collecteur est mort' : anew(p, 'hors-la-loi', CAUSES);
   chronicle.add(tick, `${p.names[lead]} ${why}. ${him(p, lead, 'Il', 'Elle')} n’attend pas le juge : au matin, ${band.length} personnes manquent à ${nameOf(t)}${first ? '. On crie leurs noms trois fois sur la place, et personne ne répond. Les voilà hors la loi : n’importe qui peut les tuer, s’il ose entrer dans la forêt' : ' et une fumée monte de la forêt'}.`, t.id);
 }
 
@@ -141,7 +143,9 @@ function month(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   }
   // Les marchands passent, et ils n'ont pas le choix du chemin.
   const links = markets(p, t);
-  if (links.length && rng.chance(0.6)) {
+  // (Une tour à la lisière : il faut s'y prendre à plusieurs fois, et l'on se fait prendre plus souvent.)
+  const post = p.borders.list.find((o) => o.tribe === t.id && o.why === 'route' && awake(o));
+  if (links.length && rng.chance(post ? 0.25 : 0.6)) {
     const [o] = links[rng.int(links.length)], take = Math.min(0.05 * o.silver + 0.02 * t.silver, 0.12 * (o.population + t.population));
     o.silver = Math.max(0, o.silver - 0.7 * take);
     t.silver = Math.max(0, t.silver - 0.3 * take);
@@ -165,7 +169,7 @@ function month(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
     if (one !== undefined) t.outlaws.push(one), (p.post[one] = -1);
   }
   if (L < 0 || t.besieged >= 0) return;
-  const force = countJob(p, t, Job.Knight) + countJob(p, t, Job.Guard) + 0.7 * countJob(p, t, Job.Soldier) + (t.watch ? 2 : 0);
+  const force = countJob(p, t, Job.Knight) + countJob(p, t, Job.Guard) + 0.7 * countJob(p, t, Job.Soldier) + (t.watch ? 2 : 0) + (post ? 5 : 0);
   if (rng.chance(Math.min(0.2, 0.012 * force) * (t.kindly ? 0.45 : 1))) return beat(p, t, lead, rng, chronicle, tick);
   // Vieillir dans la boue, cela lasse.
   if (tick - t.outlawAt > 5 * YEAR && rng.chance(0.04 + 0.08 * will(p, t).generosity)) {

@@ -110,7 +110,7 @@ export const holdsHostage = (A: Tribe, from: Tribe) => A.hostages.some((h) => h.
 // --- La paix, et ce qu'elle coûte ---
 
 /** Les terres de L les plus proches de W changent de mains, sauf celles qui touchent son village. Renvoie combien. */
-function cedeLand(p: People, W: Tribe, L: Tribe, part: number, width: number): number {
+export function cedeLand(p: People, W: Tribe, L: Tribe, part: number, width: number): number {
   const land = p.land;
   if (!land) return 0;
   const mine: [number, number][] = [];

@@ -31,6 +31,8 @@ export function modernRows(t: TribeView, v: PeopleView, worldW: number): [string
   if (m.calling && m.renown >= 0.25) rows.push(['On la connaît pour', `${cap(CALLINGS[m.calling].city)}${m.renown < 0.5 ? ', disent déjà quelques marchands' : ''}. ${CALLINGS[m.calling].what}`]);
   const count = (Object.entries(m.has) as [EdificeId, number][]).sort((a, b) => b[1] - a[1] || EDIFICES[b[0]].era - EDIFICES[a[0]].era);
   if (count.length) rows.push(['Ses grands bâtiments', cap(listFr([...count.slice(0, 7).map(([id, n]) => (n > 1 ? `${n} ${EDIFICES[id].names[2]}` : EDIFICES[id].names[1])), ...(count.length > 7 ? [`${count.length - 7} autres sortes`] : [])]))]);
+  const up = (v.moon?.bases ?? []).filter((b) => b.tribe === t.id && b.closed < 0);
+  if (up.length) rows.push(['Sur la Lune', up.map((b) => `<button class="vein-link" data-moon="${b.id}"><span>« ${escapeHtml(b.name)} »</span><i>${b.crew.length} personne${b.crew.length > 1 ? 's' : ''}</i></button>`).join('')]);
   const quarters = quartersOf(t, v.monuments, worldW);
   // Ceux qui furent un petit peuple, et que ses rues ont rejoints (voir modern/boroughs.ts).
   const once = t.farms.filter((f) => f.was !== undefined && inTown(t, f, worldW)).map((f) => `<li>${escapeHtml(f.name)}, ${sideOf(f, t, worldW)} <span class="sub">(${f.people > 1 ? `${f.people} habitants, ` : ''}autrefois un peuple à part)</span></li>`);

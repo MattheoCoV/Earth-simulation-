@@ -508,7 +508,9 @@ function proxies(p: People, r: Rivalry, rng: Rng, chronicle: Chronicle, tick: nu
 
 /** Un rien. Le monde fournit toujours de quoi. */
 function ignite(p: People, world: World, r: Rivalry, rng: Rng, chronicle: Chronicle, tick: number): void {
-  const recent = r.past.slice(-3).map((o) => o.what), list: { kind: CrisisId; c: Ctx; stake: Stake; w: number }[] = [];
+  // Ni celles que ces deux-là ont déjà eues, ni celle que tout le monde vient de lire dans les gazettes à propos de deux autres.
+  const recent = [...r.past.slice(-3).map((o) => o.what), ...p.concert.pairs.filter((o) => o !== r).flatMap((o) => [o.crisis?.kind, ...o.past.filter((q) => tick - q.tick < 4 * YEAR).map((q) => q.what)])];
+  const list: { kind: CrisisId; c: Ctx; stake: Stake; w: number }[] = [];
   for (const [a, b] of [[r.a, r.b], [r.b, r.a]]) {
     const c: Ctx = { p, world, A: p.tribes[a], B: p.tribes[b], tick, rng };
     for (const kind of CRISIS_IDS) {

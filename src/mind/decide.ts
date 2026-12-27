@@ -59,7 +59,13 @@ interface Option {
   reason: string;
   /** Cible, ou fonction qui la calcule (seulement si l'option est choisie). */
   target: [number, number] | null | (() => [number, number]);
+  /** Une note qui dépend de qui est autour : sa plus haute valeur possible, et le vrai compte, qui coûte cher. On ne le fait que s'il peut changer le choix. */
+  atMost?: number;
+  weigh?: () => [score: number, reason: string];
 }
+
+/** Au-delà de quatre chasseurs, un de plus ne change rien. */
+const PARTY = 4;
 
 /**
  * Le cœur des décisions (« utility AI ») : chaque action possible reçoit une note
@@ -194,12 +200,19 @@ export function decide(i: number, ctx: DecideContext): Choice {
     if (plantsHere > 0.08 * (1 - 0.6 * starving))
       add((hungry * 1.1 + stock + starving * 0.6) * (0.5 + 0.5 * Math.min(1, plantsHere * 1.5)) * nightFactor, Action.Gather, hungry > 0.3 ? 'a faim, il y a de quoi manger ici' : `travailleu${male ? 'r' : 'se'}, fait des provisions`);
     if (gameHere > 0.08 && !child && !elder) {
-      const hunters = countNear(p, i, NEAR, 4, Action.Hunt);
       const boldness = 0.6 + 0.6 * (1 - ca);
-      const why = hunters > 0 ? `chasse avec ${hunters} autre${hunters > 1 ? 's' : ''}` : (1 - ca) > 0.65 ? `téméraire, chasse seul${e}` : 'a faim, du gibier passe par ici';
       // Les hardis aiment la chasse pour elle-même, surtout avec une bonne pierre en main ; pas s'ils ont déjà les bras pleins.
       const taste = p.provisions[i] < 0.5 ? 0.22 * (1 - ca) + (p.tool[i] > 0.05 ? 0.1 : 0) : 0;
-      add((hungry * 0.9 + stock + taste + 0.15 * hunters + starving * 0.5) * Math.min(1, gameHere * 2) * boldness * nightFactor, Action.Hunt, why);
+      const worth = (hunters: number) => (hungry * 0.9 + stock + taste + 0.15 * hunters + starving * 0.5) * Math.min(1, gameHere * 2) * boldness * nightFactor;
+      const weigh = (): [number, string] => {
+        const hunters = countNear(p, i, NEAR, PARTY, Action.Hunt);
+        return [worth(hunters), hunters > 0 ? `chasse avec ${hunters} autre${hunters > 1 ? 's' : ''}` : (1 - ca) > 0.65 ? `téméraire, chasse seul${e}` : 'a faim, du gibier passe par ici'];
+      };
+      if (worth(0) > 0) options.push({ score: 0, action: Action.Hunt, reason: '', target: null, atMost: worth(PARTY), weigh });
+      else {
+        const [score, why] = weigh();
+        add(score, Action.Hunt, why);
+      }
     }
     if (hungry > 0.2 && plantsHere + gameHere < 0.25) {
       // Un souvenir n'est utile que s'il n'est ni trop vieux ni trop loin (aller-retour dans la journée).
@@ -479,13 +492,23 @@ function pick(options: Option[], rng: Rng, current: Action, arrived: boolean): C
   const moving = current === Action.GoDrink || current === Action.GoEat || current === Action.GoCamp || current === Action.Socialize || current === Action.Wander || current === Action.WatchFire;
   let best: Option | null = null;
   let bestScore = -Infinity;
+  let late: Option | null = null, luck = 0;
   for (const o of options) {
-    let s = o.score + rng.next() * 0.08;
+    const chance = rng.next() * 0.08;
+    if (o.weigh) {
+      (late = o), (luck = chance);
+      continue;
+    }
+    let s = o.score + chance;
     if (moving && !arrived && o.action === current) {
       s += 0.15;
       o.target = null; // on garde la cible actuelle
     }
     if (s > bestScore) (bestScore = s), (best = o);
+  }
+  if (late && late.atMost! + luck > bestScore) {
+    const [score, reason] = late.weigh!();
+    if (score + luck > bestScore) (best = late), (late.reason = reason);
   }
   if (!best) return { action: Action.Idle, target: null, reason: '' };
   const target = typeof best.target === 'function' ? best.target() : best.target;

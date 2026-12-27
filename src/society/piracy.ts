@@ -2,6 +2,7 @@ import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { awake } from '../borders/state';
 import { KNOWS } from '../mind/learning';
 import { ironclad } from '../modern/state';
 import type { World } from '../world/world';
@@ -199,8 +200,10 @@ function prowl(p: People, t: Tribe, alive: Tribe[], world: World, rng: Rng, chro
   const crew = sailorsOf(p, V), band = sailorsOf(p, t);
   if (!crew.length || !band.length) return;
   const guarded = V.galleys >= 1 && rng.chance(Math.min(0.75, 0.3 * Math.floor(V.galleys)));
+  // Du haut des rochers, on allume un feu, et le marchand a le temps de rentrer.
+  const warned = p.borders.list.some((o) => o.tribe === V.id && o.why === 'cote' && awake(o) && dist(o.x, o.y, l.x, l.y, world.width) < 5) ? 0.25 : 0;
   const edge = 0.15 * (clamp01(t.arms / Math.max(1, 0.2 * t.population)) - clamp01(V.arms / Math.max(1, 0.2 * V.population)));
-  const won = rng.chance((guarded ? 0.28 : 0.82) + edge);
+  const won = rng.chance((guarded ? 0.28 : 0.82) + edge - warned);
   const old = (V.memory[t.id] ?? []).some((m) => m.key === 'pirates' && m.w < -0.15);
   const angle = rng.next() * Math.PI * 2;
   const f: SeaFight = {

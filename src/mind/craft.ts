@@ -52,7 +52,8 @@ export function hourlyClothes(p: People, i: number, tribe: Tribe, rng: Rng, chro
     teach(p, i, 'wear', rng);
     if (!(tribe.fireFirsts & FireFirst.Clothes)) {
       tribe.fireFirsts |= FireFirst.Clothes;
-      chronicle.add(tick, `${who(p, i)}, transi${p.sex[i] ? '' : 'e'} de froid, s'enroule dans la peau d'une bête : la tribu ${tribe.name} découvre le vêtement.`, tribe.id);
+      // (Un bourg où l'on tisse depuis cent ans a beau compter un marmot de plus dans une peau de mouton, ce n'est plus une découverte.)
+      if (tribe.age < 4) chronicle.add(tick, `${who(p, i)}, transi${p.sex[i] ? '' : 'e'} de froid, s'enroule dans la peau d'une bête : la tribu ${tribe.name} découvre le vêtement.`, tribe.id);
     }
   }
 }

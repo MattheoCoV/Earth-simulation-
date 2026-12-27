@@ -88,6 +88,9 @@ export interface Modern {
   outport: Outport;
   /** Les bâtiments que ses maisons contournent (voir blocks.ts). */
   blocks: Block[];
+  /** Ceux de ses gens qui sont sur la Lune, ou en route, et le dernier départ (voir moon/). */
+  aloft: number[];
+  launched: number;
 }
 /** Les cuirassés et les porte-avions sont comptés ensemble dans `tribe.galleys`, avec les navires de guerre d'autrefois. */
 export interface Navy {
@@ -106,7 +109,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, lent: 0, registry: { since: -1, share: 0, top: [] }, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, alarm: 0, flag: 0, wooed: -1e9, freed: -1e9, navy: { subs: 0, decks: 0, by: -1, since: -1, sunk: 0, fought: -1e9 }, outport: { cell: -1, tile: -1, x: 0, y: 0, name: '', built: 0, since: 0 }, blocks: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, lent: 0, registry: { since: -1, share: 0, top: [] }, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, alarm: 0, flag: 0, wooed: -1e9, freed: -1e9, navy: { subs: 0, decks: 0, by: -1, since: -1, sunk: 0, fought: -1e9 }, outport: { cell: -1, tile: -1, x: 0, y: 0, name: '', built: 0, since: 0 }, blocks: [], aloft: [], launched: -1e6,
   } as Modern,
 });
 

@@ -1,4 +1,5 @@
 import { leaderOf, type People, type Tribe } from '../agents/people';
+import { elide } from '../core/french';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
@@ -170,7 +171,7 @@ function subject(p: People, t: Tribe, rng: Rng, tick: number): { title: string; 
   if (god >= 0 && hasWork(p, t, 'sanctuaire')) ways.push({ title: `Le plafond de ${p.faiths[god].name}`, craft: 'plafond', said: 'quatre ans sur le dos, de la couleur dans les yeux, et tout le monde en sort le cou tordu' });
   const hero = p.epics.find((e) => e.tribe === t.id)?.hero ?? t.heroes[0];
   if (hero) ways.push({ title: `La statue de ${hero.name}`, craft: 'statue', said: 'le marbre a l’air d’avoir retenu son souffle' });
-  const place = t.city || t.name, daily: [string, string][] = SCENES.map(([title, said]) => [title.replace('$', place), said]);
+  const place = t.city || t.name, daily: [string, string][] = SCENES.map(([title, said]) => [elide(title.replace('$', place)), said]);
   const free = (w: { title: string }) => !t.masterpieces.some((m) => m.title === w.title);
   // Les petites gens d'abord en passant ; quand il n'y a plus de grand sujet, c'est elles que l'on regarde.
   const fresh = ways.filter(free), from = fresh.length && rng.chance(0.7) ? fresh : daily.map(([title, said]) => ({ title, craft: 'fresque' as Craft, said })).filter(free);

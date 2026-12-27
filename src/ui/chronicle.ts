@@ -1,10 +1,10 @@
 import { tickToDate } from '../core/time';
 import type { ChronicleEvent } from '../events/chronicle';
 import { icon } from './icons';
-import { momentKind } from './moments';
+import { kindOf } from './moments';
 
 /** Les petits faits de tous les jours (naissances, morts d'une seule personne, surnoms, couples, bagarres, allées et venues des armées) : à part des grands moments. */
-const EVERYDAY = /^Naissance d|^[^.:]+ \([^)]+\) est morte? .+ à \d+ ans\.$|^On appelle désormais |n’appelle plus .+ que «|forme un couple|pour vivre avec|^Affrontement entre|fait demi-tour|^L'armée d(e la tribu |e |')\S+ rentre avec|et appelle à l'aide|s'échappe de nuit|rend sa liberté à|, perd sa liberté pour|a fini de rendre le grain|^La récolte manque : .+ achète|: ses éclaireurs cherchent |^Les citoyens de .+ élisent|^Le conseil de .+ choisit|et les siens quittent |quitte (?!les cendres).+ et s'installe|^(La tribu )?\S+ a son école|: .+ y apprend à écrire|des tablettes que l'on recopie|^Pour la première fois, .+ fête|^(\S+ièmes|\d+es) jeux d|^La rivière déborde encore|^(En plein midi, il fait nuit|Une ombre arrive par|Quelque chose mord)(?!.*on murmure)/;
+const EVERYDAY = /^Naissance d|^[^.:]+ \([^)]+\) est morte? .+ (?:à \d+ ans?|avant d’avoir un an)\.$|^On appelle désormais |n’appelle plus .+ que «|forme un couple|pour vivre avec|^Affrontement entre|fait demi-tour|^L'armée d(e la tribu |e |')\S+ rentre avec|et appelle à l'aide|s'échappe de nuit|rend sa liberté à|, perd sa liberté pour|a fini de rendre le grain|^La récolte manque : .+ achète|: ses éclaireurs cherchent |^Les citoyens de .+ élisent|^Le conseil de .+ choisit|et les siens quittent |quitte (?!les cendres).+ et s'installe|^(La tribu )?\S+ a son école|: .+ y apprend à écrire|des tablettes que l'on recopie|^Pour la première fois, .+ fête|^(\S+ièmes|\d+es) jeux d|^La rivière déborde encore|^(En plein midi, il fait nuit|Une ombre arrive par|Quelque chose mord)(?!.*on murmure)/;
 
 export const isMajor = (text: string) => !EVERYDAY.test(text);
 
@@ -17,6 +17,10 @@ export class ChronicleView {
   private everything = false;
   /** Toucher un événement : aller voir la tribu concernée. */
   onPick: ((tribe: number) => void) | null = null;
+  /** Toucher une ligne qui parle d'une grande figure : lire sa vie. */
+  onFigure: ((who: number) => void) | null = null;
+  /** Une ligne qui vient de la Lune : on y va. */
+  onMoon: ((base: number, who: number) => void) | null = null;
 
   constructor(
     private readonly panel: HTMLElement,
@@ -28,13 +32,15 @@ export class ChronicleView {
     });
     panel.addEventListener('keydown', (e) => {
       const item = (e.target as HTMLElement).closest<HTMLElement>('li[data-tribe]');
-      if (item && e.key === 'Enter' && this.onPick) this.onPick(Number(item.dataset.tribe));
+      if (item && e.key === 'Enter') item.click();
     });
     panel.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       if (target.closest('.close')) this.panel.hidden = true;
       const item = target.closest<HTMLElement>('li[data-tribe]');
-      if (item && this.onPick) this.onPick(Number(item.dataset.tribe));
+      if (item?.dataset.moon) this.onMoon?.(Number(item.dataset.moon), Number(item.dataset.who));
+      else if (item?.dataset.figure) this.onFigure?.(Number(item.dataset.figure));
+      else if (item && this.onPick) this.onPick(Number(item.dataset.tribe));
       const f = target.closest<HTMLElement>('[data-filter]');
       if (f) {
         this.everything = f.dataset.filter === 'tout';
@@ -92,9 +98,9 @@ export class ChronicleView {
       .reverse()
       .slice(0, 400)
       .map((e) => {
-        const d = tickToDate(e.tick), kind = momentKind(e.text);
+        const d = tickToDate(e.tick), kind = kindOf(e);
         const head = d.year !== year ? `<li class="year">An ${(year = d.year)}</li>` : '';
-        const row = e.tribe >= 0 ? `<li class="${kind.tone}" data-tribe="${e.tribe}" tabindex="0" title="Aller voir cette tribu">` : `<li class="${kind.tone}">`;
+        const row = e.tribe >= 0 ? `<li class="${kind.tone}" data-tribe="${e.tribe}"${e.about ? (e.about.base === undefined ? ` data-figure="${e.about.who}"` : ` data-moon="${e.about.base}" data-who="${e.about.who}"`) : ''} tabindex="0" title="${e.about ? (e.about.base === undefined ? 'Lire sa vie' : 'Voir la Lune') : 'Aller voir cette tribu'}">` : `<li class="${kind.tone}">`;
         return `${head}${row}${icon(kind.icon, 17)}<div><time>${d.season}</time>${escapeHtml(e.text)}</div></li>`;
       })
       .join('');

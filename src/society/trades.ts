@@ -159,6 +159,8 @@ export function freshTrades() {
 }
 
 // Les premiers bits de `told` sont ceux des métiers.
+/** Les seize premiers bits : le premier de chaque métier. */
+export const JOBS_TOLD = (1 << 16) - 1;
 export const TOLD_GRANARY = 1 << 16;
 export const TOLD_HALL = 1 << 17;
 const TOLD_LEVY = 1 << 18;
@@ -465,7 +467,7 @@ const FIRST: Record<Job, (n: string, t: Tribe, male: boolean) => string> = {
   [Job.Sailor]: (n, t, m) => `${n} passe désormais ses journées sur l'eau, et la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est son premier marin.`,
   [Job.Soldier]: (n, t, m) => `${n} n'aura plus d'autre métier que la guerre : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit et ${m ? 'le' : 'la'} fait s'exercer, en temps de paix aussi.`,
   [Job.Merchant]: (n, t) => `${n} ne cultive ni ne fabrique rien : acheter ici ce qui manque ailleurs suffit à vivre. La tribu ${t.name} découvre le métier de marchand.`,
-  [Job.Weaver]: (n, t, m) => `Du matin au soir, ${n} croise des fils sur un cadre de bois : la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est ${m ? 'son premier tisserand' : 'sa première tisserande'}.`,
+  [Job.Weaver]: (n, t, m) => `Du matin au soir, ${n} croise des fils sur un cadre de bois, et la tribu ${t.name} ${m ? 'le' : 'la'} nourrit : c'est ${m ? 'son premier tisserand' : 'sa première tisserande'}.`,
   [Job.Knight]: (n, t, m) => `${n} reçoit ${mounted(t) ? 'un cheval, une épée et une terre pour les nourrir' : 'une épée, une armure de fer et une terre pour vivre'}, et jure de venir chaque fois qu’on l’appellera : la tribu ${t.name} a ${m ? 'son premier chevalier' : 'sa première chevalière'}.${mounted(t) ? '' : ' Il n’y a pas de chevaux ici : on se battra à pied.'}`,
   [Job.Worker]: () => '',
   [Job.Monk]: (n, t, m) => `${n} se rase la tête, donne ce qu’${m ? 'il' : 'elle'} a, et entre au monastère de ${t.city || `la tribu ${t.name}`} pour ne plus en sortir.`,

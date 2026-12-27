@@ -2,7 +2,7 @@ import { leaderOf, type People, type Tribe } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
-import { eraSeen, useOf } from '../modern/state';
+import { bygone, eraSeen, useOf } from '../modern/state';
 import { allied, atWar, balance, declareWar, remember, strength } from '../society/diplomacy';
 import { gain } from '../society/pacts';
 import { title, will } from '../society/polity';
@@ -10,9 +10,10 @@ import { guardian, sameRealm } from '../society/realm';
 import type { World } from '../world/world';
 import { atPlace, capital, many, ofPlace, VEINS, VEIN_KINDS, wordsAt, type VeinKind } from './kinds';
 import { reachOf, wayToVein, worldOf } from './land';
+import { nearPost } from '../borders/state';
 import { hunger, open, priceOf } from './monthly';
 import { holdings, record, tellOnce, type Quest, type Trek, type Vein } from './state';
-import { troops } from '../events/news';
+import { anew, troops } from '../events/news';
 
 /**
  * Ce qui manque ici est là-bas : que fait-on ?
@@ -66,12 +67,21 @@ function settle(p: People, world: World, t: Tribe, v: Vein, k: Trek, chronicle: 
     v.told |= 2;
     return;
   }
-  const f = VEINS[v.kind], again = v.past.some((n) => n.what === 'poste');
+  const f = VEINS[v.kind], again = v.past.some((n) => n.what === 'poste'), home = t.city ? 'la ville' : 'le village';
   open(p, world, v, t, tick);
   t.veins.quest = null;
   chronicle.add(tick, again
     ? `${Name(t)} rallume les lampes ${atPlace(v.name)}. Il reste ${f.some} au fond, et plus personne pour dire que c’est à lui.`
-    : `${Name(t)} plante son signe ${atPlace(v.name)} : des tentes, un trou, une palissade. Au printemps, les premiers paniers ${f.of} descendent vers ${t.city ? 'la ville' : 'le village'}.`, t.id);
+    : anew(p, bygone(t) ? 'poste-moderne' : 'poste', bygone(t) ? [
+      `${Name(t)} plante son signe ${atPlace(v.name)} : une clôture, trois hangars, un groupe qui tousse toute la nuit. Au printemps, les ${f.load} ${f.of} descendent vers ${home}.`,
+      `Un ingénieur, un topographe et un cuisinier. C’est le cuisinier qui choisit l’endroit, parce qu’il y a de l’eau. ${Name(t)} plante un drapeau ${atPlace(v.name)}, et les ${f.load} ${f.of} partent avant la fin de l’année.`,
+      `On coupe un ruban, on photographie un trou. ${Name(t)} plante son signe ${atPlace(v.name)}, et ${home} attend ses ${f.load} ${f.of}.`,
+    ] : [
+      `${Name(t)} plante son signe ${atPlace(v.name)} : des tentes, un trou, une palissade. Au printemps, les ${f.load} ${f.of} descendent vers ${home}.`,
+      `Quinze jours de pioche pour rien, puis un cri. ${Name(t)} plante un drapeau ${atPlace(v.name)}, et les ${f.load} ${f.of} arrivent à l’automne, avec plus de gardes que de mineurs.`,
+      `On y monte avec des pioches, un chien et du pain pour un mois. ${Name(t)} plante son signe ${atPlace(v.name)}. Les ${f.load} ${f.of} redescendent avant la fin du pain.`,
+      `${Name(t)} plante un drapeau ${atPlace(v.name)}. Le vent l’emporte la première nuit ; les mineurs, eux, restent. Bientôt, les ${f.load} ${f.of} descendent vers ${home}.`,
+    ]), t.id);
 }
 
 /** Des adultes qui peuvent se battre et qui sont à la maison. */
@@ -98,7 +108,7 @@ function storm(p: People, world: World, A: Tribe, v: Vein, k: Trek, rng: Rng, ch
   const B = p.tribes[v.owner];
   if (!B || B === A || !atWar(A, B)) return;
   const guards = Math.round(guardsOf(B, v));
-  const a = k.men * worth(p, A) * (0.7 + 0.6 * rng.next()), d = guards * worth(p, B) * (1 + 0.7 * v.wall) * (0.7 + 0.6 * rng.next());
+  const a = k.men * worth(p, A) * (0.7 + 0.6 * rng.next()), d = guards * worth(p, B) * (1 + 0.7 * v.wall) * (nearPost(p, B, v, world.width) ? 1.35 : 1) * (0.7 + 0.6 * rng.next());
   const won = a > d;
   v.fought = tick;
   const deadA = lose(p, A, B, Math.round(k.men * (won ? 0.12 : 0.3)), rng, tick), deadB = lose(p, B, A, Math.round(guards * (won ? 0.45 : 0.15)), rng, tick);

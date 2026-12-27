@@ -9,6 +9,8 @@ import { TECHS, type Field } from '../modern/techs';
 import { GENII } from '../society/genius';
 import { CENTURY, LAURELS } from '../society/laurels';
 import type { MomentKind } from './moments';
+import { borderKind } from './border-moments';
+import { rivalKind } from './rival-moments';
 
 /**
  * Reconnaître une nouvelle des temps modernes sans écrire une règle par technologie : chaque ligne des tableaux porte déjà son récit.
@@ -42,6 +44,11 @@ const MORE: [RegExp, MomentKind][] = [
   [/On l’appelle la Grande Guerre|Il a fallu mettre un numéro/, { icon: 'swords', tone: 'rude', weight: 12 }],
   [/dans une salle toute en miroirs|les canons s’arrêtent, et l’on entend les oiseaux/, { icon: 'handshake', tone: 'doux', weight: 11 }],
   [/Sur la septième|on arrache les piquets des autres|machines à coudre ont un canon|Une lettre sans signature arrive|posait beaucoup de questions et ne savait pas compter|Deux coups de feu\.|et il n’y a pas un nuage dessus|six fusées debout|et l’arbitre dit non|Les trois touchent\.|dans un tas de fumier, et se relèvent|La dot, c’était .+ n’a toujours pas envoyé les clefs|Dedans, il y a son oreille|demande un couloir : une route/, { icon: 'triangle-alert', tone: 'rude', weight: 9 }],
+  [/personne ne donne de conseils|Il n’y a qu’une chaise, et elle|n’y a qu’une chaise|attellent les leurs|qui pensaient la même chose tout bas|mains se lèvent\.|et sa mère sur un chariot|dont on ne voit pas le bout|une maquette sous le bras|heure de sommeil en plus|personnes y vont\.|trouvent l’argument suffisant/, { icon: 'footprints', tone: '', weight: 9 }],
+  [/ce sera la grande rue|Cette fois, \d+ personnes déchargent|dix ans sans impôt pour qui bâtira|ses planches font la première maison|un pot de braises prises|coupe le ruban devant un champ vide|« Ici, bientôt, tout »/, { icon: 'flag', tone: 'doux', weight: 10 }],
+  [/descendent de leurs charrettes chez|on a compté les bols pour l’hiver|C’est plus petit que dans la lettre|y a planté ses choux|arrivent .+ un jour de pluie|, et chacune connaît quelqu’un/, { icon: 'users', tone: 'doux', weight: 5 }],
+  [/^Un an a passé|\. Un an a passé, |^Premier anniversaire d/, { icon: 'users', tone: 'doux', weight: 6 }],
+  [/, sa cité (?:fille|mère)[.,]|Une mère est fière de cela, en public/, { icon: 'users', tone: 'doux', weight: 6 }],
   [/ garde sa couronne[,. ]/, { icon: 'crown', tone: 'doux', weight: 9 }],
   [/ reprend sa parole à /, { icon: 'crown', tone: 'rude', weight: 9 }],
   [/ rend sa couronne à /, { icon: 'crown', tone: 'rude', weight: 8 }],
@@ -86,5 +93,5 @@ export function modernKind(text: string): MomentKind | null {
   if (has && Object.values(EDIFICES).some((e) => e.names[1] === has)) return { icon: 'factory', tone: '', weight: 5 };
   const learnt = / connaît maintenant ([^.]+)\.$/.exec(text)?.[1];
   if (learnt && Object.values(TECHS).some((d) => learnt.startsWith(d.name))) return { icon: 'book-open', tone: '', weight: 5 };
-  return known.find(([w]) => w.length > 14 && text.includes(w))?.[1] ?? MORE.find(([re]) => re.test(text))?.[1] ?? null;
+  return rivalKind(text) ?? borderKind(text) ?? known.find(([w]) => w.length > 14 && text.includes(w))?.[1] ?? MORE.find(([re]) => re.test(text))?.[1] ?? null;
 }

@@ -1,8 +1,11 @@
 import type { ChronicleEvent } from '../events/chronicle';
 import type { TribeView } from '../agents/people';
 import { dateLabel, escapeHtml } from './chronicle';
+import { STYLES, type StyleId } from './album/styles';
 import { icon } from './icons';
 import { modernKind } from './modern-moments';
+import type { FigureView } from '../society/figures';
+import { medal } from './figures';
 
 /** Ce qu'un événement raconte : son icône, son ton, et combien il compte (pour choisir quand il en arrive dix à la fois). */
 export interface MomentKind {
@@ -13,13 +16,13 @@ export interface MomentKind {
 const KINDS: [RegExp, MomentKind][] = [
   // Ce qui revient sans cesse : dans la chronique, jamais sur une carte.
   [/^Menée par .+ part vers|a maintenant un mot pour|quitte les cendres|considère désormais le pays|envoie du grain à son alliée/, { icon: 'book-open', tone: '', weight: 1 }],
-  [/ se tourne vers .+ devient (son|sa) chef|est désormais plus écoutée? |\) apprend d(e |')| ne se voient plus guère/, { icon: 'users', tone: '', weight: 2 }],
+  [/ se tourne vers .+ devient (son|sa) chef|^On pose le bâton de |^Trois veillées, deux disputes|est désormais plus écoutée? |\) apprend d(e |')| ne se voient plus guère/, { icon: 'users', tone: '', weight: 2 }],
   [/C’est la ruée|la ruée commence/, { icon: 'pickaxe', tone: 'doux', weight: 9 }],
   [/pose une pioche brisée|apporte trois mots à|avant le jour et emportent/, { icon: 'swords', tone: 'rude', weight: 9 }],
   [/est épuisé\. Le dernier mineur|le gisement s’épuise|les canons .+ muets/, { icon: 'pickaxe', tone: 'rude', weight: 8 }],
   [/on dit « la couronne|ne vendra plus|jure de ne plus rien lui acheter|une erreur de calcul/, { icon: 'coins', tone: '', weight: 8 }],
   [/attaquent .+ à l’aube|reprend .+, que creusaient|ferment .+ et rendent leurs pioches|Le convoi qui descendait|des chariots .+ n’arrivent pas/, { icon: 'swords', tone: 'rude', weight: 7 }],
-  [/part pour .+ en espérant être la première|plante son signe|avec leurs pioches|creuser .+, contre|rallume les lampes|l’on se promet de n’en parler|plus vieux mineurs/, { icon: 'pickaxe', tone: '', weight: 6 }],
+  [/part pour .+ en espérant être la première|plante (?:son signe|un drapeau)|avec leurs pioches|creuser .+, contre|rallume les lampes|l’on se promet de n’en parler|Le gisement est |plus vieux mineurs/, { icon: 'pickaxe', tone: '', weight: 6 }],
   [/âge de glace|La mer a gelé/, { icon: 'mountain-snow', tone: 'rude', weight: 9 }],
   [/par l’(est|ouest) après en être|La Terre est ronde : on ne le calcule plus|« Terre ! »|Sur la carte d|toutes seules, ou presque/, { icon: 'sailboat', tone: 'doux', weight: 9 }],
   [/venu de la mer|jamais vu ces taches/, { icon: 'biohazard', tone: 'rude', weight: 9 }],
@@ -83,6 +86,8 @@ const PLAIN: MomentKind = { icon: 'book-open', tone: '', weight: 3 };
 export const WORTH_A_CARD = 3;
 
 export const momentKind = (text: string): MomentKind => modernKind(text) ?? KINDS.find(([re]) => re.test(text))?.[1] ?? PLAIN;
+/** Une phrase sur une grande figure porte le signe de ce qu'elle fait ; les autres se devinent à leurs mots. */
+export const kindOf = (e: Pick<ChronicleEvent, 'text' | 'about'>): MomentKind => (e.about ? { icon: e.about.sign, tone: e.about.sign === 'triangle-alert' ? 'rude' : 'doux', weight: e.about.weight ?? 6 } : momentKind(e.text));
 
 interface Card {
   icon: string;
@@ -91,6 +96,11 @@ interface Card {
   text: string;
   tribe: number;
   weight: number;
+  /** Où mène la carte, quand ce n'est ni à une tribu ni au carnet ; et ce que dit alors son bouton. */
+  go?: () => void;
+  see?: string;
+  /** Un visage, à la place du signe. */
+  face?: string;
 }
 
 const SHOWN_MS = 8000;
@@ -105,6 +115,10 @@ export class Moments {
   /** Aller voir la tribu concernée. */
   onSee: ((tribe: number) => void) | null = null;
   onCarnet: (() => void) | null = null;
+  /** Lire la vie d'une grande figure. */
+  onFigure: ((who: number) => void) | null = null;
+  /** Aller voir une base de la Lune, et cette personne. */
+  onMoon: ((base: number, who: number) => void) | null = null;
   /** Une carte arrive : de quoi l'accompagner d'un son. */
   onShow: ((icon: string, tone: string) => void) | null = null;
   private next: Card | null = null;
@@ -116,9 +130,10 @@ export class Moments {
     el.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('.shut')) return this.hide();
       if (!this.current) return;
-      const { tribe } = this.current;
+      const { tribe, go } = this.current;
       this.hide();
-      if (tribe >= 0) this.onSee?.(tribe);
+      if (go) go();
+      else if (tribe >= 0) this.onSee?.(tribe);
       else this.onCarnet?.();
     });
     el.addEventListener('pointerenter', () => (this.held = true));
@@ -127,18 +142,20 @@ export class Moments {
   }
 
   /** (Les nouvelles du peuple que l'on a choisi, `own`, passent devant les autres.) */
-  add(events: ChronicleEvent[], tribes: TribeView[], own = -1): void {
+  add(events: ChronicleEvent[], tribes: TribeView[], own = -1, figures: FigureView[] = []): void {
     for (const e of events) {
-      const kind = momentKind(e.text);
+      const kind = kindOf(e), who = e.about ? figures.find((f) => f.who === e.about!.who) : undefined;
       if (kind.weight < WORTH_A_CARD) continue;
-      const t = tribes[e.tribe];
+      const t = tribes[e.tribe], base = e.about?.base;
       this.offer({
         icon: kind.icon,
         tone: kind.tone,
         head: `${dateLabel(e.tick)}${t ? ` · <span class="mark" style="background:rgb(${t.color.join(',')})"></span>${escapeHtml(t.city || t.name)}` : ''}`,
         text: escapeHtml(e.text),
         tribe: t && t.population > 0 ? e.tribe : -1,
-        weight: kind.weight + (own >= 0 && e.tribe === own ? 2.5 : 0),
+        weight: kind.weight + (own >= 0 && e.tribe === own ? 2.5 : 0) + (who ? who.rank - 1 : 0),
+        ...(who ? { face: medal(who, tribes[who.tribe], 44), go: () => this.onFigure?.(who.who), see: who.died < 0 ? 'Qui est-ce ?' : 'Sa vie' } : {}),
+        ...(base !== undefined ? { go: () => this.onMoon?.(base, e.about!.who), see: 'Voir la Lune' } : {}),
       });
     }
   }
@@ -153,6 +170,11 @@ export class Moments {
     this.offer({ icon: n.icon, tone: n.icon === 'skull' ? 'rude' : 'doux', head: `${dateLabel(n.tick)} · Votre famille`, text: escapeHtml(n.text), tribe: -1, weight: n.weight });
   }
 
+  /** La première image d'une nouvelle sorte entre dans l'album. */
+  print(l: { tick: number; place: string; style: StyleId }, go: () => void): void {
+    this.offer({ icon: 'image-plus', tone: 'page', head: `Une image pour l’album · ${escapeHtml(l.place)}`, text: `${STYLES[l.style].how}`, tribe: -1, weight: 6, go });
+  }
+
   private offer(c: Card): void {
     if (!this.next || c.weight >= this.next.weight) this.next = c;
   }
@@ -165,7 +187,7 @@ export class Moments {
       this.next = null;
       this.shownAt = now;
       this.el.className = `moment ${c.tone}`;
-      this.el.innerHTML = `<span class="sign">${icon(c.icon, 20)}</span><div><p class="head">${c.head}</p><p>${c.text.replace(/ ([:;!?»])/g, '\u00a0$1')}</p>${c.tribe >= 0 || c.tone === 'page' ? `<button class="see">${c.tribe >= 0 ? 'Aller voir' : 'Ouvrir le carnet'}</button>` : ''}</div><button class="shut" aria-label="Fermer">${icon('x', 16)}</button>`;
+      this.el.innerHTML = `${c.face ?? `<span class="sign">${icon(c.icon, 20)}</span>`}<div><p class="head">${c.head}</p><p>${c.text.replace(/ ([:;!?»])/g, '\u00a0$1')}</p>${c.see || c.tribe >= 0 || c.tone === 'page' ? `<button class="see">${c.see ?? (c.tribe >= 0 ? 'Aller voir' : 'Ouvrir le carnet')}</button>` : ''}</div><button class="shut" aria-label="Fermer">${icon('x', 16)}</button>`;
       this.el.hidden = false;
       this.onShow?.(c.icon, c.tone);
       // Redémarre l'entrée en scène.

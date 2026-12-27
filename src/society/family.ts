@@ -1,3 +1,4 @@
+import { bornAloft, maySettle } from '../moon/life';
 import { heeded } from './wishes';
 import { isCaptive, isHired } from './bondage';
 import { pickColor } from './colors';
@@ -5,6 +6,7 @@ import { waterways } from '../world/waterways';
 import { noAwe } from './beliefs';
 import { FireFirst, NEAR, type People, type Tribe, freshTribeState } from '../agents/people';
 import type { Rng } from '../core/rng';
+import { roomy } from '../core/roomy';
 import { DAYS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { describeTraits } from '../mind/personality';
@@ -70,7 +72,7 @@ export function updateFamilies(people: People, world: World, climate: Climate, r
     if (tribe.population < BAND_SIZE) continue;
     if (tribe.population >= BIG_VILLAGE && isVillage(tribe) && !(tribe.fireFirsts & FireFirst.BigVillage)) {
       tribe.fireFirsts |= FireFirst.BigVillage;
-      chronicle.add(tick, `Plus de ${BIG_VILLAGE} personnes vivent ensemble chez la tribu ${tribe.name} : son village est devenu un grand village.`, tribe.id);
+      chronicle.add(tick, `Plus de ${BIG_VILLAGE} personnes vivent ensemble chez la tribu ${tribe.name}. On ne connaît plus tout le monde par son nom : c'est maintenant un grand village.`, tribe.id);
     }
     const why = splitReason(people, tribe);
     if (why) splitTribe(people, tribe, world, rng, chronicle, tick, day, why);
@@ -191,6 +193,7 @@ function canConceive(people: People, i: number, day: number): boolean {
     people.age[i] >= 16 &&
     people.age[i] <= 42 &&
     people.partner[i] >= 0 &&
+    maySettle(people, i) &&
     day - people.lastBirth[i] >= (isVillage(tribe) && tribe.grain > tribe.population ? VILLAGE_SPACING_DAYS : BIRTH_SPACING_DAYS) &&
     people.hunger[i] < 0.6 &&
     people.health[i] > 0.6
@@ -235,6 +238,7 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
   people.waterY[k] = people.waterY[mother];
   void world;
   if (rng.chance(childbedRisk(tribe))) people.lostInBirth.add(mother);
+  if (bornAloft(people, mother, k, chronicle, tick)) return;
   const parents = father >= 0 ? `${people.names[mother]} et ${people.names[father]}` : people.names[mother];
   chronicle.add(tick, `Naissance de ${people.names[k]} (${tribe.name}), ${people.sex[k] ? 'fils' : 'fille'} de ${parents}.`, tribe.id);
 }
@@ -319,7 +323,7 @@ function branchOff(people: People, parent: Tribe, language: Tribe['language'], c
   let name = language.word(rng, 2, 2);
   // Deux tribus du même nom : on ne saurait plus de laquelle on parle.
   for (let k = 0; k < 20 && people.tribes.some((t) => t.name === name); k++) name = language.word(rng, 2, 2);
-  const tribe: Tribe = {
+  const tribe: Tribe = roomy({
     id,
     name,
     color: pickColor(people.tribes),
@@ -364,7 +368,7 @@ function branchOff(people: People, parent: Tribe, language: Tribe['language'], c
     found: [...parent.found],
     age: parent.age,
     stem: parent.id,
-  };
+  }, parent);
   tribe.memory[parent.id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
   parent.memory[id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
   parent.relations[id] = 0.6;

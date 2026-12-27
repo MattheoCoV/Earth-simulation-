@@ -6,6 +6,7 @@ import type { EdificeId, TechId } from '../modern/ids';
 import { warmth } from '../modern/life';
 import { ART_LIST, artSteps } from './scholars';
 import { isGrand } from './monuments';
+import type { Figure } from './figures';
 import { LAUREL_IDS } from './laurels';
 
 /**
@@ -37,6 +38,8 @@ const some = (ok: (t: Tribe, p: People) => boolean) => (s: Simulation) => alive(
 const first = (f: keyof typeof FireFirst) => some((t) => (t.fireFirsts & FireFirst[f]) !== 0);
 const found = (...ids: Invention[]) => some((t) => ids.some((i) => t.found.includes(i)));
 const tech = (id: TechId) => some((t) => (t.modern.known[id] ?? 0) > 0.1);
+/** Une grande figure comme celle-là. */
+const figure = (ok: (f: Figure) => boolean) => (s: Simulation) => s.people.figures.list.find(ok)?.tribe ?? null;
 const built = (id: EdificeId) => (s: Simulation) => s.people.monuments.find((m) => m.works?.id === id && m.built >= 1)?.tribe ?? null;
 const people = (n: number) => (s: Simulation) => (alive(s.people).reduce((sum, t) => sum + t.population, 0) >= n ? -1 : null);
 const person = (ok: (p: People, i: number) => boolean) => (s: Simulation) => {
@@ -211,6 +214,18 @@ export const DEEDS: DeedDef[] = [
   { id: 'un-pays', group: 'monde', title: 'Il manque un hymne', hint: 'Une ville soumise devient un pays.', icon: 'flag', test: some((t) => t.modern.freed > 0 && t.overlord < 0) },
   { id: 'page-sept', group: 'monde', title: 'En page sept', hint: 'La ville la plus riche, la plus forte ou la plus savante du monde cède sa place.', icon: 'coins', test: (s) => LAUREL_IDS.map((id) => s.people.laurels.crowns[id]).find((c) => c.past.length && c.by >= 0)?.by ?? null },
   { id: 'siecle', group: 'monde', title: 'Jusqu’à ses chapeaux', hint: 'Une seule ville est la première en tout, et donne son nom à son siècle.', icon: 'crown', test: (s) => s.people.laurels.centuries.at(-1)?.by ?? null },
+  { id: 'un-nom', group: 'monde', title: 'Un nom dans la foule', hint: 'Quelqu’un se fait connaître pour ce qu’il a fait.', icon: 'users', test: figure((f) => f.rank >= 1 && f.since > 0 && f.deeds.some((d) => d.tick >= 0)) },
+  { id: 'eleve', group: 'savoir', title: 'Ce que l’on transmet', hint: 'L’élève d’une grande figure en devient une à son tour.', icon: 'book-open', test: figure((f) => f.rank >= 1 && f.master >= 0) },
+  { id: 'salut', group: 'monde', title: 'Ils se sont salués', hint: 'Deux capitaines se retrouvent sur un champ de bataille.', icon: 'swords', test: (s) => { const k = Object.entries(s.people.figures.duels).find(([, n]) => n >= 2)?.[0]; return k ? s.people.tribe[Number(k.split('-')[0])] : null; } },
+  { id: 'legende', group: 'monde', title: 'À trois portes de là', hint: 'Quelqu’un devient une légende, et l’on peut encore aller lui parler.', icon: 'trophy', test: figure((f) => f.rank >= 3) },
+  { id: 'fenetre', group: 'monde', title: 'Par la fenêtre', hint: 'Deux villes voisines se comparent, et n’aiment pas ce qu’elles voient.', icon: 'eye', test: (s) => s.people.rivals.list.find((r) => r.past.length)?.a ?? null },
+  { id: 'cloche', group: 'monde', title: 'Le vol dont on rit', hint: 'Une ville rentre chez elle avec ce dont sa rivale était le plus fière.', icon: 'moon', test: (s) => s.people.rivals.list.find((r) => r.trophy)?.trophy!.by ?? null },
+  { id: 'sans-rancune', group: 'monde', title: 'Sans rancune', hint: 'Deux villes rivales se réconcilient.', icon: 'handshake', test: (s) => s.people.rivals.ended.find((e) => e.how === 'amies')?.a ?? null },
+  { id: 'lune-maison', group: 'savoir', title: 'La porte se ferme de l’intérieur', hint: 'Quelqu’un dort sur la Lune, et compte y dormir demain.', icon: 'moon', test: (s) => s.people.moon.bases.find((b) => b.crew.length)?.tribe ?? null },
+  { id: 'lune-place', group: 'monde', title: 'Il reste une assiette', hint: 'Une base de la Lune n’a plus de courant, et des voisins viennent la chercher.', icon: 'users', test: (s) => s.people.moon.bases.find((b) => b.past.some((n) => n.what === 'secours'))?.tribe ?? null },
+  { id: 'lune-ne', group: 'vivre', title: 'Né loin de tout', hint: 'Un enfant vient au monde ailleurs que sur le monde.', icon: 'heart', test: (s) => s.people.moon.bases.find((b) => b.born > 0)?.tribe ?? null },
+  { id: 'lune-traite', group: 'monde', title: 'À personne', hint: 'Les villes qui vivent sur la Lune signent un papier qui dit à qui elle est.', icon: 'handshake', test: (s) => (s.people.moon.pact >= 0 ? -1 : null) },
+  { id: 'lune-ville', group: 'batir', title: 'Un maire et pas de rue', hint: 'Les bases de la Lune se donnent un seul nom.', icon: 'landmark', test: (s) => (s.people.moon.town ? -1 : null) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

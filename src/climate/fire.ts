@@ -240,6 +240,18 @@ export class Fire {
     return false;
   }
 
+  /** Du feu (ou seulement des flammes) à deux cases au plus, pour de bon : ce que l'on voit de chez soi. */
+  inSight(x: number, y: number, flamesOnly = false): boolean {
+    if (!this.maybeNear(x, y, flamesOnly)) return false;
+    const W = this.world.width, x0 = Math.floor(x), y0 = Math.floor(y);
+    for (let yy = Math.max(0, y0 - 2); yy <= Math.min(this.world.height - 1, y0 + 2); yy++)
+      for (let dx = -2; dx <= 2; dx++) {
+        const j = yy * W + ((x0 + dx + W) % W);
+        if (flamesOnly ? this.flame[j] > 0 : this.isActive[j]) return true;
+      }
+    return false;
+  }
+
   /** Y a-t-il des flammes ou des braises sur une case voisine ? */
   nearActive(i: number): boolean {
     const W = this.world.width;

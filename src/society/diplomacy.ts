@@ -1,3 +1,5 @@
+import { warned } from '../borders/road';
+import { guarded, lookout, type Post } from '../borders/state';
 import { valour } from './genius';
 import { firepower } from '../modern/army';
 import { dread, talksFirst } from '../modern/warfare';
@@ -21,7 +23,9 @@ import { type Aim, adopt, aimOf, breakWord, dailyPacts, distrust, gain, giants, 
 import { warOfNeed } from './needs';
 import { dailyFeuds } from './feuds';
 import { travelTales } from './contact';
+import { between, REASON_WORDS, SHOWN, sour } from './rivals';
 import { understanding } from './speech';
+import { gift } from './figures';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
 import { callRealm, conquers, demandSubmission, followersRest, guardian, hegemony, realmDistance, sameRealm, submit, vassalHelp } from './realm';
@@ -164,7 +168,7 @@ export function traded(A: Tribe, B: Tribe, what: string, chronicle: Chronicle, t
   remember(A, B, 'troc', 0.08, 'nous faisons du troc', tick, 0.8);
   remember(B, A, 'troc', 0.08, 'nous faisons du troc', tick, 0.8);
   if (quiet || A.trades[B.id] !== 1 || (bygone(A) && bygone(B))) return;
-  if (!bygone(A) && !bygone(B)) return void chronicle.add(tick, `Premier troc entre les tribus ${A.name} et ${B.name} : ${names[0]} et ${names[1]} échangent ${what}.`, A.id);
+  if (!bygone(A) && !bygone(B)) return void chronicle.add(tick, `Premier troc entre les tribus ${A.name} et ${B.name} : ${names[0] === `la tribu ${A.name}` ? 'elles' : `${names[0]} et ${names[1]}`} échangent ${what}.`, A.id);
   const between = `Premier échange entre la tribu ${A.name} et la tribu ${B.name}`, [a, b] = names;
   const ways = [
     `${between} : ${a} et ${b} troquent des allumettes et un miroir contre trois peaux. Chacun est sûr d’avoir roulé l’autre.`,
@@ -191,7 +195,7 @@ export function strength(p: People, t: Tribe): number {
     counted?.set(t.id, count);
   }
   const [s, n] = count;
-  return s * equipment(t, n) * kitPower(loaded(t, t.kit), n) * firepower(t) * steel(t) * valour(t) * heeded(p, t, 'armer', 0.1) * heeded(p, t, 'commercer', -0.05) * heeded(p, t, 'apaiser', -0.07);
+  return s * equipment(t, n) * kitPower(loaded(t, t.kit), n) * firepower(t) * steel(t) * valour(t) * heeded(p, t, 'armer', 0.1) * heeded(p, t, 'commercer', -0.05) * heeded(p, t, 'apaiser', -0.07) * gift(p, t, 'capitaine', 0.06);
 }
 
 /** Force avec les alliés (qui viendraient en partie aider). */
@@ -292,7 +296,7 @@ export function dailyDiplomacy(p: People, rng: Rng, chronicle: Chronicle, tick: 
       const B = p.tribes[Number(key)];
       if (!B || B.population <= 0) continue;
       const { grief, good } = ledger(A, B);
-      const target = Math.max(-1, Math.min(1, (good - grief) * 0.6)) + (allied(A, B) ? 0.3 : 0) - (atWar(A, B) ? 0.6 : 0);
+      const target = Math.max(-1, Math.min(1, (good - grief) * 0.6)) + (allied(A, B) ? 0.3 : 0) - (atWar(A, B) ? 0.6 : 0) - 0.9 * sour(p, A, B);
       A.relations[B.id] += (target - A.relations[B.id]) * 0.01;
     }
   }
@@ -330,7 +334,8 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     // Trop loin pour compter. Deux ennemies se parlent quand même : il faut bien finir les guerres.
     if (d > (A.empire || A.kingdom ? 32 : 25) && !atWar(A, B)) continue;
     const { grief, good } = ledger(A, B);
-    const sb = power(p, B);
+    // Une tour au bout du pays fait réfléchir : on ne surprendra personne.
+    const sb = power(p, B) * (1 + 0.2 * guarded(p, B, A, W));
     const r = A.relations[B.id];
 
     if (atWar(A, B)) {
@@ -453,6 +458,8 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     // --- Proposer une alliance ? Les bienfaits, un ennemi commun, une langue proche. ---
     if (heldBack(A, B, 'alliance', tick)) continue;
     const common = alive.some((C) => C !== A && C !== B && atWar(A, C) && atWar(B, C));
+    // On ne tend pas la main à sa rivale, sauf contre un ennemi commun.
+    if (!common && sour(p, A, B) > 0.4) continue;
     // Un voisin qui grandit trop fait oublier les vieilles querelles.
     const giant = sharedGiant(B, feared);
     const ally = good * (0.5 + soc) + (common ? 0.6 : 0) + (giant ? 0.55 : 0) - distrust(B) + Math.max(0, r) * 0.4 + understanding(A, B) * 0.2 - grief;
@@ -745,19 +752,19 @@ function maybeRaid(p: People, A: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
     if (realmDistance(p, A, B, W) > 10) continue;
     const sa = strength(p, A) + vassalHelp(p, A), sb = (strength(p, B) + vassalHelp(p, B)) * (1 + 0.8 * B.wall); // un rempart décourage et protège
     const want = (0.3 + hunger + covet(B, A)) * (0.3 + bold) * Math.min(1.5, sa / Math.max(1, sb));
-    if (!rng.chance(0.03 * want)) continue;
-    raid(p, A, B, sa, sb, rng, chronicle, tick, goesBySea(p, A, B, W) ? 'débarque de ses navires et ' : '');
+    if (!rng.chance(0.03 * want * (1 - 0.6 * guarded(p, B, A, W)))) continue;
+    raid(p, A, B, sa, sb, rng, chronicle, tick, goesBySea(p, A, B, W) ? 'débarque de ses navires et ' : '', lookout(p, B, A, W));
     return;
   }
 }
 
 /** @param landing « débarque de ses navires et », si l'on vient par la mer. */
-function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, chronicle: Chronicle, tick: number, landing: string) {
+function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, chronicle: Chronicle, tick: number, landing: string, seen: Post | null) {
   A.lastRaid = tick;
   B.attackedAt = tick;
   const place = isVillage(B) ? 'le village' : 'le camp';
   // Les défenseurs se battent chez eux : un léger avantage, et plus encore si des chiens les ont réveillés.
-  const win = rng.chance(sa / (sa + sb * (1.2 + 0.15 * pack(B))));
+  const win = rng.chance(sa / (sa + sb * (1.2 + 0.15 * pack(B) + (seen ? 0.35 : 0))));
   const [winner, loser] = win ? [A, B] : [B, A];
   const enemy = (t: Tribe) => (t === A ? B : A);
   // Des blessés des deux côtés, plus chez les perdants.
@@ -813,7 +820,7 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
     tick,
     win
       ? `La tribu ${A.name} ${landing}attaque ${place} de la tribu ${B.name}${spoils}. Blessés : ${hurt.join(', ')}.`
-      : `La tribu ${A.name} ${landing}attaque ${place} de la tribu ${B.name}, mais elle est repoussée. Blessés : ${hurt.join(', ')}.`,
+      : `La tribu ${A.name} ${landing}attaque ${place} de la tribu ${B.name}, mais elle est repoussée. Blessés : ${hurt.join(', ')}.${warned(seen, B, tick, A)}`,
     A.id,
   );
 }
@@ -831,12 +838,13 @@ export function ties(p: People, A: Tribe): TieView[] {
     const B = p.tribes[Number(key)];
     if (!B || B.population <= 0) continue;
     const r = A.relations[B.id];
+    const near = between(p, A, B);
     let rival;
-    const status = A.overlord === B.id ? 'suzeraine' : B.overlord === A.id ? 'vassale' : atWar(A, B) ? 'en guerre' : A.league && A.league === B.league ? 'liguée' : allied(A, B) ? 'alliée' : (rival = p.concert.pairs.find((o) => (o.a === A.id && o.b === B.id) || (o.a === B.id && o.b === A.id))) && rival.heat >= 0.5 ? 'rivale' : r > 0.3 ? 'amicale' : r < -0.3 ? 'méfiante' : 'neutre';
+    const status = A.overlord === B.id ? 'suzeraine' : B.overlord === A.id ? 'vassale' : atWar(A, B) ? 'en guerre' : A.league && A.league === B.league ? 'liguée' : allied(A, B) ? 'alliée' : ((rival = p.concert.pairs.find((o) => (o.a === A.id && o.b === B.id) || (o.a === B.id && o.b === A.id))) && rival.heat >= 0.5) || (near && near.heat >= SHOWN) ? 'rivale' : r > 0.3 ? 'amicale' : r < -0.3 ? 'méfiante' : 'neutre';
     const sign = status === 'en guerre' || status === 'méfiante' || status === 'rivale' ? -1 : status === 'neutre' ? (r < 0 ? -1 : 1) : 1;
     const lower = status === 'suzeraine' ? A : B;
     const bond = status === 'suzeraine' || status === 'vassale' ? `${lower.bond === 'serment' ? 'Par serment' : lower.bond === 'province' ? 'Province' : lower.bond === 'fief' ? 'Confiée à un seigneur de la famille' : lower.bond === 'alliance' ? 'Lui doit des soldats' : 'Soumise par la force'}${lower.tribute ? `, ${lower === A ? 'verse' : 'elle verse'} ${Math.round(lower.tribute * 100)} % de son grain chaque année` : ''}` : '';
-    out.push({ id: B.id, status, why: bond || (status === 'liguée' ? `Ligue de ${A.league}` : '') || (status === 'rivale' && rival?.why.length ? cap(rival.why.map((c) => CAUSE_WORDS[c]).join(', ')) : '') || cap(joinReasons(reasons(A, B, sign))) });
+    out.push({ id: B.id, status, why: bond || (status === 'liguée' ? `Ligue de ${A.league}` : '') || (status === 'rivale' && (rival?.why.length || near?.why.length) ? cap((rival?.why.map((c) => CAUSE_WORDS[c]) ?? near!.why.map((c) => REASON_WORDS[c])).join(', ')) : '') || cap(joinReasons(reasons(A, B, sign))) });
   }
   const order = { suzeraine: -2, vassale: -1, 'en guerre': 0, rivale: 0.2, liguée: 0.5, alliée: 1, méfiante: 2, amicale: 3, neutre: 4 };
   return out.sort((a, b) => order[a.status] - order[b.status]);

@@ -11,9 +11,10 @@ import { economyPage, legend, peoplesPage, PERIODS, SHELVES, shelfPage, timeline
 import { powersPage } from './powers';
 import { sheet, type Lore } from './sheets';
 import { warsPage } from './wars';
+import { figuresPage } from '../figures';
 
-type Tab = 'arbre' | 'fiches' | 'economie' | 'peuples' | 'puissances' | 'guerres' | 'frise';
-const TABS: [Tab, string][] = [['arbre', 'Arbre'], ['fiches', 'Encyclopédie'], ['economie', 'Économie'], ['peuples', 'Peuples'], ['puissances', 'Puissances'], ['guerres', 'Guerres'], ['frise', 'Frise']];
+type Tab = 'arbre' | 'fiches' | 'economie' | 'peuples' | 'puissances' | 'guerres' | 'figures' | 'frise';
+const TABS: [Tab, string][] = [['arbre', 'Arbre'], ['fiches', 'Encyclopédie'], ['economie', 'Économie'], ['peuples', 'Peuples'], ['puissances', 'Puissances'], ['guerres', 'Guerres'], ['figures', 'Figures'], ['frise', 'Frise']];
 
 /**
  * Le panneau « Savoirs » : ce que les peuples savent, fabriquent et bâtissent, et ce qui les distingue.
@@ -36,6 +37,10 @@ export class LorePanel {
   private homed = false;
   /** Aller voir une tribu sur la carte. */
   onPick: ((tribe: number) => void) | null = null;
+  /** Aller voir quelqu'un sur la carte. */
+  onPerson: ((who: number) => void) | null = null;
+  /** Le peuple que l'on a choisi (-1 : aucun) : ses figures passent devant. */
+  own = -1;
 
   constructor(private readonly panel: HTMLElement) {
     panel.innerHTML = '<div class="head"></div><div class="page"><div class="body" data-keep="body"></div><aside class="sheet" data-keep="sheet" hidden></aside></div>';
@@ -71,6 +76,14 @@ export class LorePanel {
     this.homed = false;
     this.panel.hidden = false;
     this.render();
+  }
+  /** La page des grandes figures, ouverte sur l'une d'elles. */
+  openFigure(who: number): void {
+    this.openOn(this.who, 'figures');
+    const li = this.panel.querySelector<HTMLElement>(`#figure-${who}`);
+    if (!li) return;
+    li.classList.add('found');
+    li.scrollIntoView({ block: 'center' });
   }
   clear(): void {
     this.v = null;
@@ -134,6 +147,11 @@ export class LorePanel {
     if (sort) return (this.sort = sort), this.render();
     const key = at('[data-open]')?.dataset.open;
     if (key) return this.show(key === this.open ? '' : key);
+    const person = at('[data-person]')?.dataset.person;
+    if (person) {
+      this.panel.hidden = true;
+      return this.onPerson?.(Number(person));
+    }
     const tribe = at('[data-tribe]')?.dataset.tribe;
     if (tribe) {
       this.panel.hidden = true;
@@ -182,7 +200,7 @@ export class LorePanel {
     const l = this.lore();
     const seg = (data: string, list: [string, string][], now: string, label: string) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, w]) => `<button data-${data}="${k}" aria-pressed="${k === now}">${w}</button>`).join('')}</div>`;
     const alive = this.v?.tribes.filter((t) => t.population > 0) ?? [];
-    const pick = l && this.tab !== 'peuples' && this.tab !== 'puissances' && this.tab !== 'guerres' && this.tab !== 'frise'
+    const pick = l && this.tab !== 'peuples' && this.tab !== 'puissances' && this.tab !== 'guerres' && this.tab !== 'figures' && this.tab !== 'frise'
       ? `<label class="who"><span class="sw" style="--c:rgb(${l.t.color.join(',')})"></span><select data-who aria-label="Quel peuple regarder">${[...alive].sort((a, b) => b.population - a.population).map((t) => `<option value="${t.id}"${t.id === l.t.id ? ' selected' : ''}>${escapeHtml(t.city || t.name)}, ${t.population} hab.</option>`).join('')}</select></label>` : '';
     const more = this.tab === 'fiches' ? seg('shelf', SHELVES, this.shelf, 'Rayon') : this.tab === 'frise' ? seg('period', PERIODS, this.period, 'Quoi montrer') : this.tab === 'arbre' ? legend : '';
     this.put('head', `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Savoirs</h2><div class="tools">${seg('tab', TABS, this.tab, 'Page')}${pick}${more}</div>`);
@@ -194,6 +212,7 @@ export class LorePanel {
       : this.tab === 'peuples' ? peoplesPage(l, this.sort)
       : this.tab === 'puissances' ? powersPage(l)
       : this.tab === 'guerres' ? warsPage(l)
+      : this.tab === 'figures' ? figuresPage(l.v.figures, l.v.tribes, this.own)
       : timelinePage(l, this.period);
     this.panel.querySelector('.body')!.classList.toggle('flat', this.tab === 'arbre');
     this.put('body', body);

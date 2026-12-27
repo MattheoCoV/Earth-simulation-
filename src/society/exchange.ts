@@ -3,6 +3,7 @@ import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { anew } from '../events/news';
 import type { World } from '../world/world';
 import { isVillage } from './cohesion';
 import { markets } from './money';
@@ -209,7 +210,11 @@ function spreadCrops(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: 
     const plant = q as Plant, age = tick - t.crops[plant]!;
     // Une dizaine d'années après : on ne s'en méfie plus.
     if (PLANTS[plant].food >= 0.1 && age > 9 * YEAR && age <= 9 * YEAR + 30 * TICKS_PER_DAY && !p.tribes.some((o) => o !== t && (o.crops[plant] ?? Infinity) < t.crops[plant]!))
-      chronicle.add(tick, `Au début, ${nameOf(t)} donnait ${PLANTS[plant].name} aux cochons. Puis un hiver a été long, et l’on a goûté. On en voit maintenant dans chaque champ, là même où le blé boude, et les enfants sont plus nombreux que les bancs de l’école.`, t.id);
+      chronicle.add(tick, anew(p, 'plante-adoptée', [
+        `Au début, ${nameOf(t)} donnait ${PLANTS[plant].name} aux cochons. Puis un hiver a été long, et l’on a goûté. On en voit maintenant dans chaque champ, là même où le blé boude, et les enfants sont plus nombreux que les bancs de l’école.`,
+        `Il y a dix ans, le prêtre disait que ${PLANTS[plant].name} donnait la fièvre, et le médecin aussi. Chez la tribu ${t.name}, on en mange aujourd’hui deux fois par jour, chez l’un comme chez l’autre.`,
+        `Un jardinier de la tribu ${t.name} a fait garder son carré par des hommes en armes, le jour seulement. La nuit, tout le voisinage est venu voler. C’était le but : ${PLANTS[plant].name}, on en trouve maintenant partout.`,
+      ]), t.id);
   }
   for (const [o, use] of markets(p, t))
     for (const q in o.crops) if (t.crops[q as Plant] === undefined && tick - o.crops[q as Plant]! > 3 * YEAR && rng.chance(0.012 * use)) t.crops[q as Plant] = tick;
