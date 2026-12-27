@@ -1195,3 +1195,41 @@ body.cinema #caption h2 { font-size: 26px; }
 #film .note { position: absolute; left: 50%; top: calc(var(--safe-top) + 2px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 130px); margin: 0; padding: 9px 14px; border-radius: 8px; background: var(--panel); font-size: 14px; }
 #film.recording .keys { visibility: hidden; }
 @media (min-width: 721px) { #film .keys { left: 32px; right: 32px; } }
+
+/* L'album : une image des grands moments, à la manière de son époque. */
+#carnet .go { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 42px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 14.5px; }
+#carnet .go:hover { border-color: var(--accent); color: var(--accent); }
+.album { display: grid; gap: 16px; }
+.album figure { margin: 0; }
+.album button { display: block; width: 100%; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--ground); }
+.album img { display: block; width: 100%; height: auto; }
+.album button:hover img { filter: brightness(1.08); }
+.album button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.album figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 6px 1px 0; font-size: 14px; }
+.album figcaption b { font-weight: 600; }
+.album figcaption i { color: var(--muted); font-style: normal; }
+#print { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: calc(var(--safe-top) + 8px) 76px calc(var(--safe-bottom) + 8px); overflow: auto; background: rgba(15, 12, 9, 0.97); touch-action: pan-y; }
+#print[hidden] { display: none; }
+#print figure { display: grid; gap: 18px; width: min(100%, 940px, calc((100dvh - 250px) * 1.5)); min-width: min(100%, 460px); margin: 0; }
+#print img { display: block; width: 100%; height: auto; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55); -webkit-user-drag: none; }
+#print .huile img { padding: 14px; background: linear-gradient(135deg, #b98a3c, #7c5721 45%, #c99b4a 60%, #6b4a1c); }
+#print .gravure img, #print .aquarelle img { padding: 18px; background: #ece2cc; }
+#print .argent img, #print .couleur img { padding: 12px; background: #f4f1ea; }
+#print figcaption p { margin: 0; font-size: 16px; line-height: 1.45; text-wrap: pretty; user-select: text; }
+#print .kicker { color: var(--muted); font-size: 14px; }
+#print h2 { margin: 1px 0 4px; color: var(--accent); font-size: 25px; line-height: 1.15; letter-spacing: -0.01em; }
+#print .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#print .row button { display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 15px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--ink); font: inherit; font-size: 14.5px; }
+#print .row .go { border: 0; background: var(--accent); color: #1d1408; font-weight: 600; }
+#print .close, #print .turn { position: fixed; display: grid; place-items: center; width: 46px; height: 46px; border: 0; border-radius: 50%; background: rgba(36, 31, 24, 0.86); color: var(--ink); }
+#print .close { top: calc(var(--safe-top) + 4px); right: 14px; }
+#print .turn { top: calc(50% - 23px); }
+#print .turn:disabled { opacity: 0.25; }
+#print .avant { left: 14px; }
+#print .apres { right: 14px; }
+@media (max-width: 720px) {
+  #print { padding: calc(var(--safe-top) + 58px) 14px calc(var(--safe-bottom) + 74px); }
+  #print figure { width: 100%; }
+  #print h2 { font-size: 22px; }
+  #print .turn { top: auto; bottom: calc(var(--safe-bottom) + 14px); }
+}

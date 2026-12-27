@@ -1,5 +1,6 @@
 /** Icônes Lucide (licence ISC, https://lucide.dev), une seule couleur : celle du texte. */
 const PATHS: Record<string, string> = {
+  'image-plus': '<path d="M16 5h6" /> <path d="M19 2v6" /> <path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /> <circle cx="9" cy="9" r="2" />',
   'arrow': '<path d="M5 12h14" /> <path d="m12 5 7 7-7 7" />',
   'arrow-down': '<path d="M12 5v14" /> <path d="m19 12-7 7-7-7" />',
   'arrow-left': '<path d="m12 19-7-7 7-7" /> <path d="M19 12H5" />',

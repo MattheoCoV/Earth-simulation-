@@ -49,6 +49,8 @@ import { WarEndPage, WarWatch, worthPage } from './ui/war-end';
 import type { War } from './society/annals';
 import { AgeParties } from './render/age-party';
 import { MiniMap, cornersOf } from './ui/minimap';
+import { unhurried } from './render/building-sprites';
+import { Album } from './ui/album/album';
 import { Spyglass, sightsOf, type Sight } from './ui/spyglass';
 import { Moments, momentKind } from './ui/moments';
 import { CarnetPanel } from './ui/carnet';
@@ -272,7 +274,7 @@ function updateViewButtons() {
 // --- Les réglages : la vue, son style, sa qualité, et les aides. ---
 const settingsEl = document.querySelector<HTMLElement>('#settings')!;
 function showSettings() {
-  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ volume: sound.level, webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, mini: minimap.on, spy: spyglass.on, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
+  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ volume: sound.level, webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, mini: minimap.on, spy: spyglass.on, album: album.on, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
 }
 // Le son : fabriqué sur place, à partir de ce que l'on regarde. Il attend le premier geste, comme l'exigent les navigateurs.
 const sound = new Soundscape(VOLUMES.find(([v]) => v === stored('son'))?.[0] ?? 'doux');
@@ -363,6 +365,9 @@ settingsEl.addEventListener('change', (e) => {
     spyglass.on = box.checked;
     store('lunette', box.checked ? 'oui' : 'non');
     dirty = true;
+  } else if (box.matches('[data-album]')) {
+    album.on = box.checked;
+    store('album', box.checked ? 'oui' : 'non');
   } else if (box.matches('[data-mini]')) {
     minimap.on = box.checked;
     store('petite-carte', box.checked ? 'oui' : 'non');
@@ -502,6 +507,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     for (const s of ageWatch.look(msg.people.tribes, first)) celebrate(s, msg.people.tribes[s.tribe], msg.tick, now);
     if (!first) for (const e of big) callOnMap(e, msg.people.tribes, now);
     if (!first) moments.add(big, msg.people.tribes, chosen.view?.tribe);
+    if (first) void album.open(planets.current, msg.tick, cards);
+    else album.hear(big, msg.people, chosen.view?.tribe ?? -1);
     director.hear(big, msg.people);
     for (const d of carnet.update(msg.deeds, first)) moments.deed(DEED.get(d.id)!.title, d.name, DEED.get(d.id)!.icon, BREATH_PER_PAGE);
     if (trials.update(msg.trial, first)) carnet.refreshTrial();
@@ -1757,6 +1764,11 @@ playBtn.addEventListener('click', () => {
   if (latest) send({ type: 'setPaused', paused: !latest.paused });
 });
 window.addEventListener('keydown', (e) => {
+  if (album.opened) {
+    if (e.key === 'Escape') album.close();
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') album.turn(e.key === 'ArrowLeft' ? -1 : 1);
+    return;
+  }
   if (film.open) {
     if (e.key === 'Escape') film.close();
     if (e.code === 'Space') (e.preventDefault(), film.toggle());
@@ -1955,7 +1967,9 @@ function drawPlanet(now: number) {
       drawCampGrounds(ctx, scene);
       drawAnimals(ctx, camera, world, climate, herdTime);
       if (map2d) drawTraffic(ctx, map2d);
-      torches = drawStanding(ctx, scene);
+      // (En arrivant sur une ville, ses bâtiments se préparent en quelques images, sans arrêter le mouvement.)
+      const place = scene;
+      if (!unhurried(24, () => (torches = drawStanding(ctx, place)))) dirty = true;
       drawSmoke(ctx, scene);
       if (map2d) drawWorksSmoke(ctx, map2d), drawFlights(ctx, map2d), drawWarSky(ctx, map2d, motion.tick);
     }
@@ -2005,20 +2019,23 @@ spyglass.onGo = (s) => {
   follow(-1);
   fly(s.x, s.y, closeUp(0.62 * s.span));
 };
-let spyCam: Camera | null = null, spyWorld: World | null = null;
-/** Une autre caméra, la même planète : ce que l'on voit dans la lunette (toujours la carte à plat). */
-spyglass.paint = (ctx, s, w, h) => {
-  if (!world || !latest || motion.x.length !== latest.people.id.length) return;
-  if (!spyCam || spyWorld !== world) (spyCam = new Camera(world.width, world.height)), (spyWorld = world);
-  const cam = spyCam, v = latest.people, W = world.width, waters = waterways(world);
-  // (Assez près, même sur un téléphone, pour voir des gens et non des points.)
-  cam.zoom = Math.max(FIGURE_ZOOM, Math.round(w / s.span));
+let sideCam: Camera | null = null, sideWorld: World | null = null;
+/**
+ * Une autre caméra, la même planète, toujours à plat : ce que montrent la lunette et l'album. Renvoie vrai quand le paysage est au complet.
+ * `dusk` : combien la nuit s'y voit (0 : toujours en plein jour) ; `lamps` : combien ses lumières brillent.
+ */
+function paintPlace(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, zoom: number, w: number, h: number, dpr: number, dusk: number, lamps: number): boolean {
+  if (!world || !latest || motion.x.length !== latest.people.id.length) return false;
+  if (!sideCam || sideWorld !== world) (sideCam = new Camera(world.width, world.height)), (sideWorld = world);
+  const cam = sideCam, v = latest.people, W = world.width, waters = waterways(world);
+  cam.zoom = zoom;
   cam.setViewport(w, h);
-  (cam.cx = s.x), (cam.cy = s.y), cam.panBy(0, 0);
-  // Le paysage de la lunette ne doit pas faire oublier celui que la grande carte n'a pas fini de préparer.
+  (cam.cx = at.x), (cam.cy = at.y), cam.panBy(0, 0);
+  // Ce paysage ne doit pas faire oublier celui que la grande carte n'a pas fini de préparer.
   const waiting = detail.pending;
   mapView.drawTerrain(ctx, cam);
-  detail.draw(ctx, cam, Math.min(2, globalThis.devicePixelRatio || 1));
+  detail.draw(ctx, cam, dpr);
+  const ready = !detail.pending;
   detail.pending ||= waiting;
   mapView.drawOverlay(ctx, cam);
   const map: Map2D = { cam, v, worldW: W, waters, time: visualTime };
@@ -2034,21 +2051,67 @@ spyglass.paint = (ctx, s, w, h) => {
   drawScars(ctx, map, motion.tick);
   drawCampGrounds(ctx, scene);
   drawTraffic(ctx, map);
-  const torches = drawStanding(ctx, scene);
+  let torches: ReturnType<typeof drawStanding> = [];
+  const built = unhurried(10, () => (torches = drawStanding(ctx, scene)));
   drawSmoke(ctx, scene);
   drawWorksSmoke(ctx, map);
   drawFlights(ctx, map);
   drawWarSky(ctx, map, motion.tick);
   mapView.drawFireSmoke(ctx, cam, performance.now());
   // La nuit y tombe aussi, en plus clair : on veut voir.
-  const dark = night.darknessAt(s.x, s.y);
+  const dark = dusk ? night.darknessAt(at.x, at.y) : 0;
   if (dark > 0.05) {
-    ctx.fillStyle = `rgba(14,18,46,${0.55 * dark})`;
+    ctx.fillStyle = `rgba(14,18,46,${dusk * dark})`;
     ctx.fillRect(0, 0, w, h);
-    drawCityLights(ctx, map, (x, y) => night.darknessAt(x, y));
+    drawCityLights(ctx, map, (x, y) => lamps * night.darknessAt(x, y));
   }
   mapView.drawFires(ctx, cam, latest.fire ?? null, performance.now());
-  drawGlows(ctx, scene, torches);
+  drawGlows(ctx, scene, lamps < 1 ? [] : torches);
+  return ready && built;
+}
+// (Assez près, même sur un téléphone, pour voir des gens et non des points.)
+spyglass.paint = (ctx, s, w, h) => void paintPlace(ctx, s, Math.max(FIGURE_ZOOM, Math.round(w / s.span)), w, h, Math.min(2, globalThis.devicePixelRatio || 1), 0.55, 1);
+
+const album = new Album(document.querySelector<HTMLElement>('#print')!);
+album.on = stored('album') !== 'non';
+carnet.album = album;
+album.paint = (ctx, s, w, h, night, anyway) => {
+  // Celle que l'on prend soi-même, en relief : exactement ce que l'on a sous les yeux.
+  const relief = s.mine && mode3d && seed3d === currentSeed && mapMode === 'normal' ? view3d?.canvas : null;
+  if (relief) {
+    draw(performance.now());
+    const k = Math.min(relief.width / w, relief.height / h);
+    ctx.drawImage(relief, (relief.width - w * k) / 2, (relief.height - h * k) / 2, w * k, h * k, 0, 0, w, h);
+    return true;
+  }
+  // De tout près, la carte ne grossit plus : c'est l'image que l'on agrandit.
+  const zoom = Math.min(480, w / s.span), k = w / s.span / zoom;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  return paintPlace(ctx, s, zoom, w / k, h / k, k, night ? 0.45 : 0, 0.3) || anyway;
+};
+album.view = () => {
+  if (!camera || !latest || !world) return null;
+  const W = world.width, { cx, cy } = camera, v = latest.people;
+  let near: TribeView | null = null, least = 4, age = 0;
+  for (const t of v.tribes) {
+    if (t.population <= 0) continue;
+    age = Math.max(age, t.ageRank);
+    const dx = Math.abs(t.campX - cx), d = Math.hypot(Math.min(dx, W - dx), t.campY - cy);
+    if (d < least) (least = d), (near = t);
+  }
+  // (Sur un téléphone tenu droit, l'image prend toute la largeur.)
+  const span = Math.max(1.2, Math.min(14, Math.min(canvas.clientWidth, 1.5 * canvas.clientHeight) / camera.zoom));
+  return { tick: latest.tick, tribe: near?.id ?? -1, x: cx, y: cy, span, place: near ? shortName(near) : 'Loin de tout', text: near ? 'Ce jour-là, vous passiez par ici, et vous avez voulu en garder une image.' : 'Personne ne vit ici. Vous avez trouvé l’endroit beau.', icon: 'telescope', weight: 0, age: near?.ageRank ?? age };
+};
+album.onGo = (l) => {
+  carnetEl.hidden = true;
+  follow(-1);
+  watching = -1;
+  fly(l.x, l.y, closeUp(0.62 * l.span));
+};
+album.onChange = () => carnet.refreshAlbum();
+album.onLeaf = (l, fresh) => {
+  if (fresh && !l.mine) moments.print(l, () => album.show(l.id));
 };
 let sights: Sight[] = [], sightsAt = -1;
 function drawSpy(now: number) {
@@ -2144,6 +2207,7 @@ function frame(now: number) {
     drewLast = false;
     if (minimap.busy) drawMini(now);
   }
+  if (latest && !film.open) album.step(now, latest.people);
 }
 requestAnimationFrame(render);
 void setMode(mode3d);

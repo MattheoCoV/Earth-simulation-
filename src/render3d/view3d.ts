@@ -115,7 +115,7 @@ export class View3D {
   /** Haute qualité : rendu en plusieurs passes, pour le halo des feux et du soleil. */
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
-  private canvas!: HTMLCanvasElement;
+  canvas!: HTMLCanvasElement;
   private readonly scene = new THREE.Scene();
   private readonly persp = new THREE.PerspectiveCamera(FOV, 1, 0.1, 1000);
   /** Vue isométrique : vue sans perspective (les lignes parallèles restent parallèles). */

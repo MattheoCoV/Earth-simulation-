@@ -1,6 +1,7 @@
 import type { ChronicleEvent } from '../events/chronicle';
 import type { TribeView } from '../agents/people';
 import { dateLabel, escapeHtml } from './chronicle';
+import { STYLES, type StyleId } from './album/styles';
 import { icon } from './icons';
 import { modernKind } from './modern-moments';
 
@@ -91,6 +92,8 @@ interface Card {
   text: string;
   tribe: number;
   weight: number;
+  /** Où mène la carte, quand ce n'est ni à une tribu ni au carnet. */
+  go?: () => void;
 }
 
 const SHOWN_MS = 8000;
@@ -116,9 +119,10 @@ export class Moments {
     el.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('.shut')) return this.hide();
       if (!this.current) return;
-      const { tribe } = this.current;
+      const { tribe, go } = this.current;
       this.hide();
-      if (tribe >= 0) this.onSee?.(tribe);
+      if (go) go();
+      else if (tribe >= 0) this.onSee?.(tribe);
       else this.onCarnet?.();
     });
     el.addEventListener('pointerenter', () => (this.held = true));
@@ -151,6 +155,11 @@ export class Moments {
   /** Une nouvelle de la famille que l'on suit. */
   kin(n: { tick: number; text: string; icon: string; weight: number }): void {
     this.offer({ icon: n.icon, tone: n.icon === 'skull' ? 'rude' : 'doux', head: `${dateLabel(n.tick)} · Votre famille`, text: escapeHtml(n.text), tribe: -1, weight: n.weight });
+  }
+
+  /** La première image d'une nouvelle sorte entre dans l'album. */
+  print(l: { tick: number; place: string; style: StyleId }, go: () => void): void {
+    this.offer({ icon: 'image-plus', tone: 'page', head: `Une image pour l’album · ${escapeHtml(l.place)}`, text: `${STYLES[l.style].how}`, tribe: -1, weight: 6, go });
   }
 
   private offer(c: Card): void {

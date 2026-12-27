@@ -19,20 +19,44 @@ const PITCH = 0.62;
 const LIGHT: V3 = [-0.52, 0.76, 0.39];
 /** Orientations dessinées (les portes regardent dans seize directions : chaque maison est tournée un peu à sa façon). */
 const TURNS = 16;
-const MAX = 500;
+/** Images gardées : celles qui servent, et celles d'avant, que l'on jette ensemble quand la place manque (une ville tient largement dans la moitié). */
+const MAX = 260;
 
-const cache = new Map<string, HTMLCanvasElement>();
+let cache = new Map<string, HTMLCanvasElement>(), older = new Map<string, HTMLCanvasElement>();
 const paletteIds = new WeakMap<Palette, number>();
 let nextId = 1;
 
-function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number): HTMLCanvasElement {
+/** Le temps que l'on s'accorde pour préparer de nouvelles images de bâtiments (ms), et s'il en a manqué une. */
+const bench = { left: Infinity, late: false };
+/**
+ * Dessine sans jamais arrêter le jeu : une ville que l'on découvre demande des dizaines d'images d'un coup.
+ * Celles qui n'ont pas eu le temps d'être prêtes attendent le passage suivant ; renvoie vrai quand il n'en manque aucune.
+ */
+export function unhurried(ms: number, paint: () => void): boolean {
+  bench.left = ms;
+  bench.late = false;
+  try {
+    paint();
+  } finally {
+    bench.left = Infinity;
+  }
+  return !bench.late;
+}
+
+function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number): HTMLCanvasElement | null {
   let id = paletteIds.get(palette);
   if (!id) paletteIds.set(palette, (id = nextId++));
   const key = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn}`;
   let img = cache.get(key);
   if (!img) {
-    if (cache.size >= MAX) cache.clear();
-    img = draw(culture, kind, palette, (turn / TURNS) * Math.PI * 2);
+    img = older.get(key);
+    if (!img) {
+      if (bench.left <= 0) return (bench.late = true), null;
+      const start = performance.now();
+      img = draw(culture, kind, palette, (turn / TURNS) * Math.PI * 2);
+      bench.left -= performance.now() - start;
+    }
+    if (cache.size >= MAX) (older = cache), (cache = new Map());
     cache.set(key, img);
   }
   return img;
@@ -98,6 +122,7 @@ export function drawBuilding(ctx: CanvasRenderingContext2D, culture: Culture, ki
   const turn = ((Math.round((rot / (Math.PI * 2)) * TURNS) % TURNS) + TURNS) % TURNS;
   const k = size / UNIT;
   const img = sprite(culture, kind, palette, turn);
+  if (!img) return;
   if (built >= 1) return void ctx.drawImage(img, x - FOOT_X * k, y - FOOT_Y * k, SIZE * k, SIZE * k);
   // En chantier : on ne voit que ce qui est déjà monté, du pied vers le haut.
   const top = FOOT_Y * (1 - built) * 0.75;
