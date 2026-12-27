@@ -45,6 +45,7 @@ const MORE: [RegExp, MomentKind][] = [
   [/personne ne donne de conseils|Il n’y a qu’une chaise, et elle|n’y a qu’une chaise|attellent les leurs|qui pensaient la même chose tout bas|mains se lèvent\.|et sa mère sur un chariot|dont on ne voit pas le bout|une maquette sous le bras|heure de sommeil en plus|personnes y vont\.|trouvent l’argument suffisant/, { icon: 'footprints', tone: '', weight: 9 }],
   [/ce sera la grande rue|Cette fois, \d+ personnes déchargent|dix ans sans impôt pour qui bâtira|ses planches font la première maison|un pot de braises prises|coupe le ruban devant un champ vide|« Ici, bientôt, tout »/, { icon: 'flag', tone: 'doux', weight: 10 }],
   [/descendent de leurs charrettes chez|on a compté les bols pour l’hiver|C’est plus petit que dans la lettre|y a planté ses choux/, { icon: 'users', tone: 'doux', weight: 5 }],
+  [/, sa cité (?:fille|mère)[.,]|Une mère est fière de cela, en public/, { icon: 'users', tone: 'doux', weight: 6 }],
   [/ garde sa couronne[,. ]/, { icon: 'crown', tone: 'doux', weight: 9 }],
   [/ reprend sa parole à /, { icon: 'crown', tone: 'rude', weight: 9 }],
   [/ rend sa couronne à /, { icon: 'crown', tone: 'rude', weight: 8 }],

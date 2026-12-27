@@ -3,6 +3,7 @@ import { dist, packPeople, type Tribe } from '../src/agents/people';
 import { loadSim, saveSim } from '../src/core/save';
 import { convoyPacks, convoyShips } from '../src/render/convoys';
 import { convoyHour, dailyDaughters, daysOf, inConvoy, pressure, siteFor, wayThere } from '../src/society/daughters';
+import { AMBITIONS } from '../src/society/ambitions';
 import { endWar } from '../src/society/diplomacy';
 import { isApart } from '../src/society/roamers';
 import { convoyLines } from '../src/ui/convoys';
@@ -148,6 +149,24 @@ describe('ce que l’on en voit', () => {
     expect(told.some((k) => k.icon === 'flag' && k.weight === 10)).toBe(true);
     void p;
   });
+});
+
+it('une fille plus grande que sa mère se remarque une fois, et l’on peut espérer en avoir une', () => {
+  const { p, sim, A, W, leaves, days } = town(), hope = AMBITIONS.fille, aimed = hope.offer(p, A, W, sim.tick)!;
+  expect(aimed).toEqual({ to: 1 });
+  expect(hope.value(p, A, { of: -1, from: 0, to: 1 }, sim.tick)).toBe(0);
+  leaves();
+  days(200, () => !A.convoys.length);
+  expect(hope.value(p, A, { of: -1, from: 0, to: 1 }, sim.tick)).toBe(1);
+  const d = p.tribes.find((o) => o.metropolis === A.id)!, tales = () => sim.chronicle.events.filter((e) => /cité fille|cité mère|en public/.test(e.text) && e.tribe === d.id && /plus grande|fière|grande ville/.test(e.text)).length;
+  days(60);
+  expect(tales()).toBe(0);
+  const love = A.relations[d.id];
+  d.population = 3 * A.population;
+  days(90);
+  expect(tales()).toBe(1);
+  expect(momentKind(sim.chronicle.events.at(-1)!.text).weight).toBe(6);
+  expect(A.relations[d.id]).toBeLessThan(love);
 });
 
 describe('les planètes gardées', () => {

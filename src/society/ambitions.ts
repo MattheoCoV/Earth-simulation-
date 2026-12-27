@@ -6,9 +6,11 @@ import { bygone, openTown, useOf } from '../modern/state';
 import { marvelsOf } from '../modern/wonders';
 import { atPlace } from '../veins/kinds';
 import { RATION } from './ration';
+import { isVillage } from './cohesion';
 import { LAUREL_IDS, LAURELS, holds } from './laurels';
 import { monumentsOf } from './monuments';
 import { vassalsOf } from './realm';
+import { coloniesOf } from './seafaring';
 
 /**
  * Les ambitions que l'on peut nourrir pour son peuple (voir chosen.ts).
@@ -68,7 +70,7 @@ const inEra = (k: number) => (era(k).startsWith('le ') ? `au ${era(k).slice(3)}`
 
 export const AMBITION_IDS = [
   'feu', 'village', 'bouches', 'nom', 'pain', 'rempart', 'amies', 'terres', 'bannieres', 'trouvailles', 'premiere', 'rattraper', 'couronne', 'siecle', 'gisement',
-  'mer', 'rails', 'pierres', 'merveille', 'paix', 'victoire', 'liberte', 'coffres', 'ciel', 'exploit', 'genie',
+  'mer', 'rails', 'pierres', 'merveille', 'paix', 'victoire', 'liberte', 'coffres', 'ciel', 'exploit', 'genie', 'fille',
 ] as const;
 export type AmbitionId = (typeof AMBITION_IDS)[number];
 
@@ -239,6 +241,12 @@ export const AMBITIONS: Record<AmbitionId, Ambition> = {
     title: () => 'Revoir les étoiles', about: () => 'Les cheminées ont fait la fortune de la ville, et le linge ne sèche plus blanc. Il faut des filtres, des arbres, et d’autres énergies.',
     offer: (_, t) => (t.modern.open && t.modern.smog > 0.3 ? { to: 90 } : null), value: (_, t) => Math.round(100 * (1 - t.modern.smog)),
     tales: [(c) => `Panne de courant à ${c}, une nuit d’été. Personne ne râle : tout le monde est dehors, la tête en l’air.`, (c) => `Une lessive blanche, à ${c}, est restée blanche. La voisine est venue vérifier.`],
+  },
+  fille: {
+    kind: 'monde', icon: 'footprints', years: 30, breath: 4,
+    title: () => 'Une ville qui parle notre langue', about: () => 'Quand les rues se serrent, des familles partent bâtir plus loin. Il faut une ville nombreuse, en paix, des greniers pleins, et une terre à personne.',
+    offer: (p, t) => (isVillage(t) && t.population >= 300 && t.age >= 6 && t.overlord < 0 && t.cradle < 0 ? { to: coloniesOf(p, t).length + 1 } : null), value: (p, t) => coloniesOf(p, t).length,
+    tales: [(c) => `Une lettre arrive à ${c}, écrite dans une ville qui n’existait pas l’an dernier. On y demande des graines, des clous, et des nouvelles du chat.`, (c) => `Loin de ${c}, des enfants jouent dans une rue qui porte le même nom que la nôtre. Ils croient que la leur est la vraie.`],
   },
   exploit: {
     kind: 'savoir', icon: 'rocket', years: 30, breath: 4, unit: 'exploits',

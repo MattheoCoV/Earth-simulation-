@@ -4,6 +4,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { anew } from '../events/news';
 import { bygone } from '../modern/state';
+import { tellOnce } from '../veins/state';
 import { landPath } from '../world/paths';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
@@ -212,7 +213,20 @@ export function dailyDaughters(p: People, world: World, rng: Rng, chronicle: Chr
     if ((day + t.id * 17) % 30) continue;
     if (t.cradle >= 0) welcome(p, t, world, rng, tick);
     leave(p, t, world, rng, chronicle, tick);
+    outgrow(p, t, chronicle, tick);
   }
+}
+
+/** Le jour où la fille est plus grande que sa mère, on ne la regarde plus de la même façon. */
+function outgrow(p: People, d: Tribe, chronicle: Chronicle, tick: number): void {
+  const t = d.metropolis >= 0 ? p.tribes[d.metropolis] : null;
+  if (!t || t.population <= 0 || d.population < 200 || d.population < 1.05 * t.population || !tellOnce(d, 'aînée', tick, 1000)) return;
+  if (t.relations[d.id] !== undefined) t.relations[d.id] = Math.max(-1, t.relations[d.id] - 0.15);
+  chronicle.add(tick, anew(p, 'fille-aînée', [
+    `La tribu ${d.name} compte ${d.population} habitants, ${the(t)} ${t.population}. Une mère est fière de cela, en public. La lettre de félicitations a mis trois mois à partir.`,
+    `On demande son chemin pour « la grande ville ». Il y a vingt ans, on indiquait ${the(t)} ; aujourd’hui, on indique la tribu ${d.name}, sa cité fille. Personne n’a rien annoncé, les voyageurs ont décidé seuls.`,
+    `La tribu ${d.name} invite ${the(t)}, sa cité mère, à la fête de sa fondation. On y offre des braises, comme autrefois, mais dans l’autre sens : la fille est maintenant la plus grande des deux.`,
+  ]), d.id);
 }
 
 /** Ce qui pèse à cette ville : la place, la colère, ou rien, et l'on part quand même. */
