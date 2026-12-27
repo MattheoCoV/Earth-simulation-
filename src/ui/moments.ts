@@ -87,7 +87,7 @@ export const WORTH_A_CARD = 3;
 
 export const momentKind = (text: string): MomentKind => modernKind(text) ?? KINDS.find(([re]) => re.test(text))?.[1] ?? PLAIN;
 /** Une phrase sur une grande figure porte le signe de ce qu'elle fait ; les autres se devinent à leurs mots. */
-export const kindOf = (e: Pick<ChronicleEvent, 'text' | 'about'>): MomentKind => (e.about ? { icon: e.about.sign, tone: 'doux', weight: 6 } : momentKind(e.text));
+export const kindOf = (e: Pick<ChronicleEvent, 'text' | 'about'>): MomentKind => (e.about ? { icon: e.about.sign, tone: e.about.sign === 'triangle-alert' ? 'rude' : 'doux', weight: e.about.weight ?? 6 } : momentKind(e.text));
 
 interface Card {
   icon: string;
@@ -117,6 +117,8 @@ export class Moments {
   onCarnet: (() => void) | null = null;
   /** Lire la vie d'une grande figure. */
   onFigure: ((who: number) => void) | null = null;
+  /** Aller voir une base de la Lune, et cette personne. */
+  onMoon: ((base: number, who: number) => void) | null = null;
   /** Une carte arrive : de quoi l'accompagner d'un son. */
   onShow: ((icon: string, tone: string) => void) | null = null;
   private next: Card | null = null;
@@ -144,7 +146,7 @@ export class Moments {
     for (const e of events) {
       const kind = kindOf(e), who = e.about ? figures.find((f) => f.who === e.about!.who) : undefined;
       if (kind.weight < WORTH_A_CARD) continue;
-      const t = tribes[e.tribe];
+      const t = tribes[e.tribe], base = e.about?.base;
       this.offer({
         icon: kind.icon,
         tone: kind.tone,
@@ -153,6 +155,7 @@ export class Moments {
         tribe: t && t.population > 0 ? e.tribe : -1,
         weight: kind.weight + (own >= 0 && e.tribe === own ? 2.5 : 0) + (who ? who.rank - 1 : 0),
         ...(who ? { face: medal(who, tribes[who.tribe], 44), go: () => this.onFigure?.(who.who), see: who.died < 0 ? 'Qui est-ce ?' : 'Sa vie' } : {}),
+        ...(base !== undefined ? { go: () => this.onMoon?.(base, e.about!.who), see: 'Voir la Lune' } : {}),
       });
     }
   }

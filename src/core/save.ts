@@ -308,6 +308,7 @@ export function complete(sim: Simulation): void {
   const know = p.know as Record<string, Float32Array>;
   for (const [id, like] of Object.entries(q.know)) know[id] ??= column(like) as Float32Array;
   addMissing(p, q);
+  addMissing(p.moon, q.moon);
 
   const newborn = q.tribes[0] as unknown as Record<string, unknown>;
   for (const t of p.tribes as (Tribe & Record<string, unknown>)[]) {

@@ -221,6 +221,11 @@ export const DEEDS: DeedDef[] = [
   { id: 'fenetre', group: 'monde', title: 'Par la fenêtre', hint: 'Deux villes voisines se comparent, et n’aiment pas ce qu’elles voient.', icon: 'eye', test: (s) => s.people.rivals.list.find((r) => r.past.length)?.a ?? null },
   { id: 'cloche', group: 'monde', title: 'Le vol dont on rit', hint: 'Une ville rentre chez elle avec ce dont sa rivale était le plus fière.', icon: 'moon', test: (s) => s.people.rivals.list.find((r) => r.trophy)?.trophy!.by ?? null },
   { id: 'sans-rancune', group: 'monde', title: 'Sans rancune', hint: 'Deux villes rivales se réconcilient.', icon: 'handshake', test: (s) => s.people.rivals.ended.find((e) => e.how === 'amies')?.a ?? null },
+  { id: 'lune-maison', group: 'savoir', title: 'La porte se ferme de l’intérieur', hint: 'Quelqu’un dort sur la Lune, et compte y dormir demain.', icon: 'moon', test: (s) => s.people.moon.bases.find((b) => b.crew.length)?.tribe ?? null },
+  { id: 'lune-place', group: 'monde', title: 'Il reste une assiette', hint: 'Une base de la Lune n’a plus de courant, et des voisins viennent la chercher.', icon: 'users', test: (s) => s.people.moon.bases.find((b) => b.past.some((n) => n.what === 'secours'))?.tribe ?? null },
+  { id: 'lune-ne', group: 'vivre', title: 'Né loin de tout', hint: 'Un enfant vient au monde ailleurs que sur le monde.', icon: 'heart', test: (s) => s.people.moon.bases.find((b) => b.born > 0)?.tribe ?? null },
+  { id: 'lune-traite', group: 'monde', title: 'À personne', hint: 'Les villes qui vivent sur la Lune signent un papier qui dit à qui elle est.', icon: 'handshake', test: (s) => (s.people.moon.pact >= 0 ? -1 : null) },
+  { id: 'lune-ville', group: 'batir', title: 'Un maire et pas de rue', hint: 'Les bases de la Lune se donnent un seul nom.', icon: 'landmark', test: (s) => (s.people.moon.town ? -1 : null) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

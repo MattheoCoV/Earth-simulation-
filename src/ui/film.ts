@@ -7,7 +7,7 @@ import { territoryOutlines } from '../render/territoryLayer';
 import { FOLK, type Frame, unpackRuns } from '../society/reel';
 import type { World } from '../world/world';
 import { iconPath, icon } from './icons';
-import { momentKind } from './moments';
+import { kindOf } from './moments';
 
 /** Le film de la planète : toute son histoire en une minute, vue du ciel, à partir de la pellicule (society/reel.ts). */
 
@@ -19,7 +19,7 @@ export interface Scene {
   tone: string;
   tribe: number;
 }
-export type News = Pick<ChronicleEvent, 'tick' | 'text' | 'tribe'> & { icon?: string; weight?: number };
+export type News = Pick<ChronicleEvent, 'tick' | 'text' | 'tribe' | 'about'> & { icon?: string; weight?: number };
 
 const INTRO = 2.6, OUTRO = 5;
 /** Le temps de lire une phrase. */
@@ -34,7 +34,7 @@ export const lengthOf = (years: number) => Math.min(72, Math.max(20, years * 0.4
 export function storyboard(news: News[], t0: number, t1: number, seconds = lengthOf((t1 - t0) / TICKS_PER_YEAR)): Scene[] {
   const gap = (READ / seconds) * (t1 - t0);
   // Rien de neuf dans les dernières secondes : la caméra n'aurait pas le temps d'y aller.
-  const left = news.filter((n) => n.tick >= t0 && n.tick <= t1 - gap * 0.7).map((n) => ({ n, kind: momentKind(n.text), taken: false }));
+  const left = news.filter((n) => n.tick >= t0 && n.tick <= t1 - gap * 0.7).map((n) => ({ n, kind: kindOf(n), taken: false }));
   const seen = new Map<string, number>(), out: Scene[] = [];
   for (;;) {
     let best: (typeof left)[number] | null = null, top = 2.5;

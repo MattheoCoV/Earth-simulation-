@@ -33,7 +33,7 @@ export const MODULES: Record<ModuleId, Module> = {
     does: 'Quatre lits, une table, une bouilloire, et deux portes que l’on n’ouvre jamais ensemble.',
   },
   panneaux: {
-    names: ['le champ de miroirs', 'un champ de panneaux'], cost: { acier: 12, puces: 6 }, days: 60, power: -14, most: 4, staff: [], best: 'crete',
+    names: ['le champ de panneaux', 'un champ de panneaux'], cost: { acier: 12, puces: 6 }, days: 60, power: -14, most: 4, staff: [], best: 'crete',
     does: 'Du courant tant qu’il fait jour. Et le jour, ici, dure quatorze jours.',
   },
   glace: {
@@ -101,6 +101,6 @@ export const ROLES: Record<RoleId, { names: [string, string]; doing: string[] }>
   ancien: { names: ['ancien de la base', 'ancienne de la base'], doing: ['raconte les premières semaines, quand on dormait dans les bottes', 'joue aux dames sous le pommier', 'taille le pommier d’un demi-centimètre'] },
   enfant: { names: ['enfant de la Lune', 'enfant de la Lune'], doing: ['saute par-dessus trois camarades', 'demande ce que c’est, le vent', 'dessine la Terre, sans avoir besoin de modèle'] },
 };
-export const SPARE = ['regarde la Terre, qui ne bouge jamais de sa place, et cherche sa ville', 'joue aux cartes, et les regarde retomber', 'écrit à quelqu’un d’en bas', 'boit une soupe à la paille, près du hublot'];
+export const SPARE = ['regarde la Terre, qui ne bouge jamais de sa place, et cherche sa ville', 'joue aux cartes, et les regarde retomber', 'écrit à quelqu’un d’en bas', 'boit une soupe à la paille, près du hublot', 'fait une partie d’échecs par radio, un coup par jour', 'raccommode une chaussette pour la troisième fois', 'cherche le chat', 'regarde un film où il pleut', 'compte les jours sur le mur, et se trompe exprès'];
 export const ABED = ['dort, sanglé dans sa couchette', 'dort, sanglée dans sa couchette'];
 export const FLYING = ['voyage entre la Terre et la Lune, et ne sait plus où est le haut', 'regarde la Terre rapetisser dans le hublot, puis la Lune grandir', 'essaie de rattraper son crayon'];

@@ -94,3 +94,8 @@ export function sitesOf(seed: number): Site[] {
   return sites;
 }
 export const siteAway = (a: Site, b: Site): number => Math.hypot(a.u - b.u, a.v - b.v);
+
+/** « sur la mer du Retour », mais « près du Terrier ». */
+export const where = (ground: GroundId, place: string) => (ground === 'glace' || ground === 'tunnel' ? `près ${de(place)}` : `sur ${place}`);
+/** « le puits bleu » → « du puits bleu », « la mer » → « de la mer ». */
+export const de = (place: string) => (/^le /.test(place) ? `du ${place.slice(3)}` : /^les /.test(place) ? `des ${place.slice(4)}` : `de ${place}`);

@@ -50,12 +50,14 @@ import { LorePanel } from './ui/lore/panel';
 import { AgeWatch, NewAgePage, type Step } from './ui/new-age';
 import { WarEndPage, WarWatch, worthPage } from './ui/war-end';
 import type { War } from './society/annals';
+import { Liftoffs } from './render/liftoff';
 import { AgeParties } from './render/age-party';
 import { MiniMap, cornersOf } from './ui/minimap';
 import { unhurried } from './render/building-sprites';
 import { Album } from './ui/album/album';
 import { Spyglass, sightsOf, type Sight } from './ui/spyglass';
 import { kindOf, Moments } from './ui/moments';
+import { MoonScreen } from './ui/moon/screen';
 import { CarnetPanel } from './ui/carnet';
 import { PowersBar } from './ui/powers-bar';
 import { Director, type Shot } from './ui/director';
@@ -434,6 +436,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     minimap.clear();
     spyglass.lookout.clear();
     parties.clear();
+    liftoffs.clear();
     newAge.close();
     warEnd.close();
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
@@ -459,6 +462,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     loadingEl.hidden = true;
     chronicle.clear();
     moments.clear();
+    moonScreen.clear();
     family.tracking = false;
     family.update(null, []);
     houseRead = Infinity;
@@ -514,6 +518,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (first) void album.open(planets.current, msg.tick, cards);
     else album.hear(big, msg.people, chosen.view?.tribe ?? -1);
     director.hear(big, msg.people);
+    moonScreen.update(msg.people.moon, msg.people.tribes, msg.tick);
+    liftoffs.look(msg.people.moon, msg.people.monuments, (id) => msg.people.tribes[id].color, now);
     for (const d of carnet.update(msg.deeds, first)) moments.deed(DEED.get(d.id)!.title, d.name, DEED.get(d.id)!.icon, BREATH_PER_PAGE);
     if (trials.update(msg.trial, first)) carnet.refreshTrial();
     if (chosen.update(msg.chosen, msg.people.tribes, msg.tick, msg.breath, first)) carnet.refreshChosen();
@@ -672,6 +678,8 @@ function tapPost(sx: number, sy: number): boolean {
 
 const ageWatch = new AgeWatch();
 const parties = new AgeParties();
+/** Les fusées qui partent vers la Lune, et les capsules qui en reviennent. */
+const liftoffs = new Liftoffs();
 const newAge = new NewAgePage(document.querySelector<HTMLElement>('#new-age')!);
 let feast: Parameters<AgeParties['add']>[0] | null = null;
 // On y va pour voir la fête : elle recommence quand on arrive.
@@ -1224,6 +1232,8 @@ inspectorEl.addEventListener('click', (e) => {
   if (page && selectedTribe >= 0) return lore.openOn(selectedTribe, page as 'arbre' | 'economie');
   const lode = (e.target as HTMLElement).closest<HTMLElement>('[data-vein]');
   if (lode) return openVein(Number(lode.dataset.vein), true);
+  const above = (e.target as HTMLElement).closest<HTMLElement>('[data-moon]');
+  if (above) return moonScreen.open(Number(above.dataset.moon), Number(above.dataset.who ?? -1));
   const tower = (e.target as HTMLElement).closest<HTMLElement>('[data-post]');
   if (tower) return openPost(Number(tower.dataset.post), true);
   const home = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
@@ -1322,6 +1332,9 @@ function tapFigure(sx: number, sy: number): boolean {
 }
 /** S'approche assez d'une personne pour la suivre des yeux. */
 function comeClose(id: number) {
+  // Quelqu'un qui vit sur la Lune ne se cherche pas sur la planète.
+  const up = moonScreen.baseOf(id);
+  if (up >= 0) return moonScreen.open(up, id);
   const k = latest?.people.id.indexOf(id) ?? -1;
   if (camera && k >= 0 && k < motion.x.length) flyBeside(motion.x[k], motion.y[k], Math.max(camera.zoom, PEOPLE_ZOOM * 3));
 }
@@ -1526,6 +1539,44 @@ lore.onPick = (id) => {
 };
 lore.onPerson = (id) => seePerson(id);
 chronicle.onFigure = moments.onFigure = (who) => lore.openFigure(who);
+
+// --- La Lune : ceux qui vivent là-haut, avec notre planète dans leur ciel. ---
+const moonScreen = new MoonScreen(document.querySelector<HTMLElement>('#moon')!, document.querySelector<HTMLButtonElement>('#moon-btn')!, {
+  webgl: hasWebGL,
+  look: () => ({ look, quality }),
+  planet: () => ({
+    map: mapView.terrain,
+    cities: !world || !latest ? [] : latest.people.tribes.filter((t) => t.population > 0 && t.modern.open).map((t) => ({ u: t.campX / world!.width, v: t.campY / world!.height, size: Math.min(1, t.population / 2200) })),
+  }),
+});
+chronicle.onMoon = moments.onMoon = (base, who) => moonScreen.open(base, who);
+moonScreen.onPerson = (who) => {
+  const k = latest?.people.id.indexOf(who) ?? -1;
+  if (k < 0) return;
+  selectedTribe = selectedVein = selectedPost = -1;
+  selected = null;
+  selectedPerson = who;
+  showPerson(k);
+  inspectorEl.scrollTop = 0;
+};
+moonScreen.onTown = (id) => {
+  openTribe(id);
+  focusTribe(id, true);
+};
+moonScreen.onToggle = (open) => {
+  document.body.classList.toggle('on-moon', open);
+  if (open) {
+    for (const p of document.querySelectorAll<HTMLElement>('.panel:not([hidden]):not(#inspector)')) p.querySelector<HTMLButtonElement>('.close')?.click();
+    if (powers.open) powers.toggle(false);
+    captionEl.hidden = true;
+    if (selectedPerson < 0 || moonScreen.baseOf(selectedPerson) < 0) inspectorEl.hidden = true;
+  } else {
+    // On ne suit pas du regard quelqu'un que l'on ne voit plus.
+    if (selectedPerson >= 0 && (latest?.people.moon?.bases.some((b) => b.crew.some((c) => c.who === selectedPerson)))) (selectedPerson = following = -1), (inspectorEl.hidden = true);
+    resize();
+  }
+  dirty = true;
+};
 const historyBtn = document.querySelector<HTMLButtonElement>('#history-btn')!;
 historyBtn.innerHTML = `${icon('chart-line', 20)}<span class="label">Histoire</span>`;
 historyBtn.addEventListener('click', () => history.toggle());
@@ -1697,6 +1748,7 @@ document.addEventListener('click', (e) => {
       for (const [o, where] of side) if (o !== p && (narrow.matches || at === where || at === 'tout' || where === 'tout')) close(o);
     }).observe(p, { attributes: true, attributeFilter: ['hidden'] });
   powersBtn.addEventListener('click', () => {
+    moonScreen.close();
     if (powers.open) for (const [p, at] of side) if (tight.matches || at === 'tout') close(p);
     if (powers.open && mapMode !== 'normal') setMapMode('normal');
   });
@@ -1786,6 +1838,7 @@ function filmBattle(v: Snapshot) {
 }
 function startCinema() {
   if (!latest) return;
+  moonScreen.close();
   for (const p of document.querySelectorAll<HTMLElement>('.panel:not([hidden])')) p.querySelector<HTMLButtonElement>('.close')?.click();
   if (powers.open) powers.toggle(false);
   if (skipping) nextBtn.click();
@@ -1854,6 +1907,7 @@ window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).closest?.('input, select, textarea')) return;
   if (e.key === 'Escape') {
     if (director.on) stopCinema();
+    else if (moonScreen.isOpen) moonScreen.close();
     else if (powers.chosen) powers.choose(null);
     else if (powers.open) powers.toggle(false);
   }
@@ -1921,6 +1975,7 @@ function draw(now: number) {
   if (family.view && latest && mapMode === 'normal') drawKin(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, family.view, latest.people.id, motion.x, motion.y);
   gestures.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, now);
   parties.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world?.width ?? 1, now);
+  if (mapMode === 'normal') liftoffs.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world?.width ?? 1, now);
   if (powers.chosen && aim) drawAim(ctx, aim[0], aim[1], powers.chosen, camera.zoom);
 }
 
@@ -2251,7 +2306,12 @@ function frame(now: number) {
   if (camera && flight.step(camera, now)) dirty = true;
   else if (following >= 0 && camera && latest && world) {
     const k = latest.people.id.indexOf(following);
-    if (k >= 0 && k < motion.x.length) {
+    if (moonScreen.baseOf(following) >= 0) {
+      // Celui que l'on suivait est arrivé sur la Lune : on y va avec lui.
+      if (!moonScreen.isOpen) moonScreen.open(moonScreen.baseOf(following), following);
+    } else if (k >= 0 && k < motion.x.length && motion.y[k] < 0.8) {
+      // (Il est dans la fusée : la caméra attend sur la planète.)
+    } else if (k >= 0 && k < motion.x.length) {
       // Sans à-coup : elle rattrape la personne au lieu de coller à ses pas.
       const W = world.width, [lx, ly] = lean(camera.zoom), dx = motion.x[k] + lx - camera.cx, ease = 1 - Math.exp(-dt / 220);
       camera.cx += (dx - Math.round(dx / W) * W) * ease;
@@ -2278,7 +2338,8 @@ function frame(now: number) {
     }
   }
   // On ne redessine que si quelque chose bouge (économise la batterie).
-  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || parties.active || (mode3d && view3d?.animating))) {
+  if (moonScreen.isOpen) moonScreen.frame(now, motion.tick, paused);
+  else if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || parties.active || liftoffs.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
     drawMini(now);

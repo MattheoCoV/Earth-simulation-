@@ -50,7 +50,7 @@ export type Quality = 'low' | 'high';
 export type Look = '16' | '32' | '64' | 'real';
 
 /** Réglages des styles isométriques. */
-const ISO = {
+export const ISO = {
   /** Lignes visées sur le petit côté de l'écran, niveaux par couleur, tramage, force et noirceur des contours, arêtes claires des bâtiments, saturation. */
   '16': { lines: 260, levels: 14, dither: 0.55, edge: 0.85, ink: 0.22, ridge: 0, sat: 1.18 },
   '32': { lines: 440, levels: 31, dither: 0.5, edge: 0.7, ink: 0.36, ridge: 0.45, sat: 1.14 },
@@ -900,7 +900,7 @@ export class View3D {
  * puis recopiée à l'écran avec la palette du style (et un tramage régulier, comme sur les consoles),
  * un contour autour de ce qui se détache devant le fond et, en 32 et 64 bits, un filet de lumière sur les arêtes.
  */
-function makePixelPass(style: (typeof ISO)[keyof typeof ISO], samples: number) {
+export function makePixelPass(style: (typeof ISO)[keyof typeof ISO], samples: number) {
   const depth = new THREE.DepthTexture(1, 1);
   // En simple précision, les arêtes du 32 et du 64 bits seraient noyées dans les arrondis.
   depth.type = THREE.FloatType;

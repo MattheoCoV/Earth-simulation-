@@ -1,5 +1,5 @@
 import type { People, Tribe } from '../agents/people';
-import { GROUNDS, type GroundId } from './ground';
+import { GROUNDS, where, type GroundId } from './ground';
 import { MODULES, ROLES, type ModuleId, type RoleId } from './modules';
 import { basesOf, beds, siteOf, sitesNamed } from './state';
 
@@ -11,7 +11,7 @@ export interface MoonBaseView {
   ground: GroundId;
   u: number;
   v: number;
-  /** Le nom donné à l'endroit. */
+  /** « sur la mer du Retour ». */
   place: string;
   name: string;
   since: number;
@@ -51,7 +51,7 @@ export function moonView(p: People, tick: number): MoonView | null {
     bases: m.bases.map((b) => {
       const s = siteOf(p, b), n = Math.max(1, b.crew.length);
       return {
-        id: b.id, tribe: b.tribe, site: b.site, ground: s.ground, u: s.u, v: s.v, place: sitesNamed(p, b.site), name: b.name, since: b.since, closed: b.closed,
+        id: b.id, tribe: b.tribe, site: b.site, ground: s.ground, u: s.u, v: s.v, place: where(s.ground, sitesNamed(p, b.site)), name: b.name, since: b.since, closed: b.closed,
         parts: b.parts.map(({ id, built }) => ({ id, built })),
         crew: b.crew.map((h) => ({ who: h.who, name: p.names[h.who], role: h.role, male: p.sex[h.who] === 1, age: Math.floor(p.age[h.who]), since: h.since, stay: h.stay, doing: p.reason[h.who] ?? '' })),
         beds: beds(b), water: b.water / n, food: b.food / n, power: b.power, load: b.load, metal: b.metal, gas: b.gas, sentMetal: b.sent.metal, sentGas: b.sent.gas, dark: tick < b.dark, born: b.born, lost: b.lost, past: b.past,

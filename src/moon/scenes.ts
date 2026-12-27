@@ -7,9 +7,9 @@ import { atWar } from '../society/diplomacy';
 import { honor } from '../society/prestige';
 import { moveHome } from '../society/realm';
 import { between } from '../society/rivals';
-import { siteAway } from './ground';
+import { de, siteAway } from './ground';
 import { MODULES } from './modules';
-import { above, de, helped, him } from './life';
+import { above, helped, him } from './life';
 import { count, lift, note, openBases, siteOf, spell, yieldOf, type Base, type Hand } from './state';
 
 /**
@@ -89,7 +89,7 @@ export const MOON_SCENES: Record<MoonSceneId, Scene> = {
         `Les batteries de ${q(b)} lâchent au début de la nuit, qui dure quatorze jours. ${cap(the(T))} et ${the(O)} ne se parlent plus depuis longtemps. ${p.names[other]} roule quand même jusqu’au matin, tous phares allumés, avec des câbles, du chocolat, et aucune question.`,
         `Plus de courant à ${q(b)}, et treize nuits d’affilée devant soi. Le seul rover assez proche est celui de ${the(O)}. En bas, les ministres se demandent s’il faut demander. En haut, ${p.names[other]} est déjà parti${him(p, other, '', 'e')}.`,
       ] : [
-        `Le froid entre à ${q(b)} par les murs, et l’aiguille des batteries ne bouge plus. Vers minuit, si ce mot veut encore dire quelque chose, deux phares : ${p.names[other]}, de ${the(O)}, a traversé ${de(p.moon.names[o.site])} avec un groupe électrogène et une soupe.`,
+        `Le froid entre à ${q(b)} par les murs, et l’aiguille des batteries ne bouge plus. Vers minuit, si ce mot veut encore dire quelque chose, deux phares : ${p.names[other]}, de ${the(O)}, a traversé ${p.moon.names[o.site]} avec un groupe électrogène et une soupe.`,
         `« Vous avez du sucre ? » C’est par cette phrase que ${p.names[who]} a appelé la base de ${the(O)}, parce qu’il est difficile de dire que l’on a peur du noir. ${p.names[other]} a compris, et a pris les câbles.`,
       ];
     },
@@ -346,7 +346,7 @@ export function togetherness(p: People, rng: Rng, chronicle: Chronicle, tick: nu
   const name = TOWN[rng.int(TOWN.length)];
   m.town = { name, since: tick, mayor };
   for (const x of open) note(x, 'mairie', tick, `Toutes les bases ne font plus qu’une ville : ${name}`);
-  honor(p, mayor, 2, 'a été maire de la Lune');
-  chronicle.add(tick, `Cela a commencé par une question bête : qui appelle-t-on quand le toit d’un autre fuit ? Ils sont ${folk}, venus de ${towns.length} villes qui ne se sont pas toujours aimées, à voter à main levée sous la coupole de « ${heart.name} ». Il n’y a plus qu’une mairie sur la Lune, et une seule ville : ${name}. ${p.names[mayor]} en est maire, et demande d’abord que l’on mette toutes les montres à la même heure.`, heart.tribe, above(mayor, heart.id, 'landmark', 13));
+  honor(p, mayor, 2, 'a mis toute la Lune d’accord');
+  chronicle.add(tick, `Cela a commencé par une question bête : qui appelle-t-on quand le toit d’un autre fuit ? Ils sont ${folk}, venus de ${spell(towns.length)} villes qui ne se sont pas toujours aimées, à voter à main levée sous la coupole de « ${heart.name} ». Il n’y a plus qu’une mairie sur la Lune, et une seule ville : ${name}. ${p.names[mayor]} en est maire, et demande d’abord que l’on mette toutes les montres à la même heure.`, heart.tribe, above(mayor, heart.id, 'landmark', 13));
 }
 const TOWN = ['Claire-Terre', 'Port-Silence', 'La Commune du Clair', 'Bourg-la-Lune', 'Villeneuve-d’en-Haut'];

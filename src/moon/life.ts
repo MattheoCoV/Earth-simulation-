@@ -9,7 +9,7 @@ import { buildingsOf, craftOf, inSlump, useOf } from '../modern/state';
 import { between } from '../society/rivals';
 import { isOutlaw } from '../society/outlaws';
 import { honor } from '../society/prestige';
-import { GROUNDS, siteAway, sitesOf, type Site } from './ground';
+import { de, GROUNDS, siteAway, sitesOf, where, type Site } from './ground';
 import { ABED, FLYING, LAUNCH, MODULES, MODULE_IDS, ROLES, SPARE, type ModuleId, type RoleId } from './modules';
 import { moonScenes, togetherness } from './scenes';
 import { TRIP, baseOf, basesOf, beds, count, handOf, isAloft, land, lift, note, nowhere, openBases, owns, posts, siteOf, spell, yieldOf, type Base, type Rocket } from './state';
@@ -175,10 +175,12 @@ const fit = (p: People, t: Tribe, i: number) =>
   p.alive[i] === 1 && p.army[i] < 0 && i !== t.chief && i !== t.ruler && p.health[i] > 0.7 && p.sick[i] <= 0 && p.pregnantSince[i] < 0 && !isAloft(t, i) && !t.posted.includes(i) && !t.expeditions.some((e) => e.crew.includes(i))
   && !t.convoys.some((c) => c.folk.includes(i)) && !t.roamers.some((r) => r.who === i) && !isOutlaw(t, i) && p.post[i] < 0;
 
+/** Trois ans en bas avant de repartir. */
+const HOME = 3 * YEAR;
 /** Qui part : ceux dont c'est le métier, puis ceux qui n'ont jamais su rester en place. */
 function volunteers(p: People, t: Tribe, roles: RoleId[], tick: number): number[] {
   if (!roles.length) return [];
-  const folk = (p.members[t.id] ?? []).filter((i) => fit(p, t, i) && p.age[i] >= 23 && p.age[i] < 52 && p.know.writing[i] >= KNOWS), out: number[] = [];
+  const folk = (p.members[t.id] ?? []).filter((i) => fit(p, t, i) && tick - (p.moon.back[i] ?? -1e9) > HOME && p.age[i] >= 23 && p.age[i] < 52 && p.know.writing[i] >= KNOWS), out: number[] = [];
   const nursing = new Set((p.members[t.id] ?? []).filter((i) => p.alive[i] && p.age[i] < 6).map((i) => p.mother[i]));
   for (const role of roles) {
     let best = -1, top = -9;
@@ -302,8 +304,11 @@ function fly(p: People, r: Rocket, rng: Rng, chronicle: Chronicle, tick: number)
   for (const i of r.who) {
     if (p.tribe[i] !== t.id) continue;
     land(p, t, i);
-    if (p.alive[i]) honor(p, i, 0.3, 'a vécu un an sur la Lune');
+    if (!p.alive[i]) continue;
+    p.moon.back[i] = tick;
+    honor(p, i, 0.3, 'a vécu un an sur la Lune');
   }
+  for (const i in p.moon.back) if (tick - p.moon.back[i] > HOME) delete p.moon.back[i];
   return false;
 }
 const tired = (since: number, tick: number) => tick - since > 1.1 * YEAR;
@@ -327,8 +332,8 @@ function settle(p: People, r: Rocket, rng: Rng, chronicle: Chronicle, tick: numb
   };
   m.bases.push(b);
   m.last = tick;
-  const i = r.who[0], w = p.names[i], place = m.names[site.id];
-  note(b, 'pose', tick, `${w} et ${r.who.length - 1} autres se posent sur ${place}`);
+  const i = r.who[0], w = p.names[i], place = m.names[site.id], spot = where(site.ground, place);
+  note(b, 'pose', tick, `${w} et ${r.who.length - 1} autres se posent ${spot}`);
   if (i !== undefined) honor(p, i, others.length ? 0.6 : 1.4, others.length ? 'a ouvert une maison sur la Lune' : 'a ouvert la première porte sur la Lune');
   const near = others.map((o) => [siteAway(site, siteOf(p, o)), o] as const).sort((x, y) => x[0] - y[0])[0], O = near && p.tribes[near[1].tribe];
   const sour = O && O !== t && near[0] < 0.55 && ((t.relations[O.id] ?? 0) < -0.05 || (between(p, t, O)?.heat ?? 0) > 0.35 || (rivalry(p, t, O)?.heat ?? 0) > 0.35);
@@ -336,20 +341,17 @@ function settle(p: People, r: Rocket, rng: Rng, chronicle: Chronicle, tick: numb
     chronicle.add(tick, `Trois jours de voyage, puis un nuage de poussière qui retombe tout droit, faute de vent. ${w} pose une caisse, une lampe et une bouilloire. On n’est plus en visite : ${the(t)} a une maison sur la Lune, au bord ${de(place)}. On l’appelle « ${b.name} », parce qu’il fallait bien écrire quelque chose sur la porte.`, t.id, above(i, b.id, 'moon', 12));
   else if (sour)
     chronicle.add(tick, anew(p, 'lune-face', [
-      `${cap(the(t))} se pose sur ${place}, en face de « ${near[1].name} », la base de ${the(O)}. « Pure coïncidence », dit ${w}, qui a fait quatre cent mille kilomètres pour être là. En face, on éteint les lumières, et l’on regarde.`,
+      `${cap(the(t))} se pose ${spot}, en face de « ${near[1].name} », la base de ${the(O)}. « Pure coïncidence », dit ${w}, qui a fait quatre cent mille kilomètres pour être là. En face, on éteint les lumières, et l’on regarde.`,
       `Il y avait toute la Lune. ${cap(the(t))} a choisi ${place}, juste sous les hublots de ${the(O)}. ${w} fait un signe de la main. On lui répond, au bout d’une heure, avec un projecteur.`,
     ]), t.id, above(i, b.id));
   else
     chronicle.add(tick, anew(p, 'lune-pose', [
-      `Une lumière de plus sur la Lune : « ${b.name} », la base de ${the(t)}, sur ${place}. Sur Terre, des enfants la cherchent aux jumelles, et la trouvent.`,
-      `${w} descend l’échelle, vérifie que l’air ne siffle pas, et écrit « ${b.name} » au marqueur sur la porte. ${cap(the(t))} a sa maison sur la Lune, elle aussi, sur ${place}.`,
-      `Le premier message de « ${b.name} » arrive chez ${the(t)} : « Tout va bien. On a oublié le sel. » La base est posée sur ${place}, et la prochaine fusée est dans un mois.`,
+      `Une lumière de plus sur la Lune : « ${b.name} », la base de ${the(t)}, ${spot}. Sur Terre, des enfants la cherchent aux jumelles, et la trouvent.`,
+      `${w} descend l’échelle, vérifie que l’air ne siffle pas, et écrit « ${b.name} » au marqueur sur la porte. ${cap(the(t))} a sa maison sur la Lune, elle aussi, ${spot}.`,
+      `Le premier message de « ${b.name} » arrive chez ${the(t)} : « Tout va bien. On a oublié le sel. » La base est posée ${spot}, et la prochaine fusée est dans un mois.`,
     ]), t.id, above(i, b.id));
   return b;
 }
-/** « le puits bleu » → « du puits bleu », « la mer » → « de la mer ». */
-export const de = (place: string) => (/^le /.test(place) ? `du ${place.slice(3)}` : /^les /.test(place) ? `des ${place.slice(4)}` : `de ${place}`);
-
 function reopen(p: People, b: Base, r: Rocket, chronicle: Chronicle, tick: number): void {
   const t = p.tribes[r.tribe], was = p.tribes[b.tribe], w = p.names[r.who[0]], years = Math.max(1, Math.round((tick - b.closed) / YEAR));
   b.closed = -1;

@@ -76,6 +76,8 @@ export const freshMoon = () => ({
   /** Les noms donnés par les premiers arrivés, endroit par endroit. */
   names: {} as Record<number, string>,
   told: {} as Record<string, number>,
+  /** Depuis quand ils sont redescendus : on laisse la place aux autres, et l'on réapprend à monter un escalier. */
+  back: {} as Record<number, number>,
   /** Depuis quand la Lune n'est à personne, d'après un traité (-1 : on n'a rien signé). */
   pact: -1,
   town: null as MoonTown | null,

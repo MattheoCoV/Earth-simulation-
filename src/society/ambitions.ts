@@ -3,6 +3,7 @@ import { TICKS_PER_YEAR } from '../core/time';
 import { AGES } from '../mind/inventions';
 import { FEATS } from '../modern/feats';
 import { bygone, openTown, useOf } from '../modern/state';
+import { basesOf, spell } from '../moon/state';
 import { marvelsOf } from '../modern/wonders';
 import { atPlace } from '../veins/kinds';
 import { RATION } from './ration';
@@ -58,6 +59,8 @@ const met = (p: People, t: Tribe) => alive(p).filter((o) => o !== t && t.relatio
 const known = (t: Tribe) => (bygone(t) ? Object.keys(t.modern.known).length : t.found.length);
 const rails = (p: People, t: Tribe) => p.lines.filter((l) => l.kind === 'rail' && l.built >= 1 && !l.cut && (l.a === t.id || l.b === t.id)).length;
 const feats = (p: People, t: Tribe) => p.feats.filter((f) => f.tribe === t.id).length;
+/** Ceux qui vivent dans ses bases de la Lune. */
+const upThere = (p: People, t: Tribe) => basesOf(p, t).reduce((n, b) => n + b.crew.length, 0);
 const sights = (p: People, t: Tribe) => monumentsOf(p, t).filter((m) => m.built >= 1).length;
 const oldest = (p: People, but: Tribe) => Math.max(0, ...alive(p).filter((o) => o !== but).map((o) => o.age));
 const nameOf = (o: Tribe | undefined) => (o ? o.city || `la tribu ${o.name}` : '');
@@ -72,7 +75,7 @@ const inEra = (k: number) => (era(k).startsWith('le ') ? `au ${era(k).slice(3)}`
 
 export const AMBITION_IDS = [
   'feu', 'village', 'bouches', 'nom', 'pain', 'rempart', 'amies', 'terres', 'bannieres', 'trouvailles', 'premiere', 'rattraper', 'couronne', 'siecle', 'gisement',
-  'mer', 'rails', 'pierres', 'merveille', 'paix', 'victoire', 'liberte', 'coffres', 'ciel', 'exploit', 'genie', 'fille', 'figure', 'rivale',
+  'mer', 'rails', 'pierres', 'merveille', 'paix', 'victoire', 'liberte', 'coffres', 'ciel', 'exploit', 'genie', 'fille', 'figure', 'rivale', 'lune',
 ] as const;
 export type AmbitionId = (typeof AMBITION_IDS)[number];
 
@@ -274,6 +277,15 @@ export const AMBITIONS: Record<AmbitionId, Ambition> = {
     title: () => 'Ce que personne n’a fait', about: () => 'Voler, plonger, faire le tour du monde ou en sortir. Il faut les machines, et quelqu’un d’assez fou.',
     offer: (p, t) => (openTown(t) && t.population >= 200 && p.feats.length < FEATS.length ? { to: feats(p, t) + 1 } : null), value: feats,
     tales: [(c) => `Il y a maintenant à ${c} une rue, une école et un fromage qui portent le même nom. La famille trouve que le fromage est de trop.`, (c) => `Tout ${c} dira qu’il y était. Il aurait fallu une place vingt fois plus grande.`],
+  },
+  lune: {
+    kind: 'monde', icon: 'moon', years: 20, breath: 4, unit: 'personnes là-haut',
+    title: (_, __, a) => `Être ${spell(a.to)} sur la Lune`, about: () => 'Il faut des fusées, des chambres, de l’eau, et des gens qui acceptent de ne plus entendre la pluie pendant deux ans.',
+    offer: (p, t) => (basesOf(p, t).length ? { to: Math.min(20, 6 + 4 * Math.floor(upThere(p, t) / 4)) } : null), value: upThere, lost: (_, t) => !openTown(t),
+    tales: [
+      (c) => `Le soir, à ${c}, on éteint les lampes de la place et l’on compte : tant là-haut, tant ici. Il y a maintenant assez de monde sur la Lune pour y perdre une clé, et pour accuser quelqu’un.`,
+      (c) => `La Lune a désormais son quartier de ${c}, avec ses habitudes et ses fâchés. On a même envoyé un deuxième ouvre-boîte.`,
+    ],
   },
   genie: {
     kind: 'monde', icon: 'gem', years: 40, breath: 3,

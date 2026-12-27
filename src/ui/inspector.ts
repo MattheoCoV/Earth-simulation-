@@ -139,7 +139,9 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
   // (La fiche vient de s'ouvrir : ses textes arrivent avec le prochain instantané.)
   const why = v.reasons[k] ?? '', traits = v.traits[k] ?? [], byname = v.byname[k] ?? '';
   const reason = why ? ` <span class="why">(${why})</span>` : '';
-  const does = late && why && PLAIN.has(v.action[k]) && !/^(a |est épuisé|la nuit|le grain|sociable|se sent|veut |s’ennuie|curieu|très curieu|prudent|le feu)/.test(why) ? why : `${doing}${reason}`;
+  // Quelqu'un qui vit sur la Lune (voir moon/).
+  const home = v.moon?.bases.find((b) => b.crew.some((c) => c.who === v.id[k]));
+  const does = home && why ? why : late && why && PLAIN.has(v.action[k]) && !/^(a |est épuisé|la nuit|le grain|sociable|se sent|veut |s’ennuie|curieu|très curieu|prudent|le feu)/.test(why) ? why : `${doing}${reason}`;
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <div class="id">${figure ? medal(figure, t, 64, leader) : portrait({ id: v.id[k], tribe: t.id, color: t.color, male, age: v.age[k], leader, era: eraOf(t) }, 64)}<div>
@@ -149,7 +151,7 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
     ${v.status[k] ? `<p class="sub">${cap(v.status[k])}.</p>` : ''}
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
     <p class="traits">${traits.length ? `${cap(traits.join(', '))}.` : ''}${v.fame[k] ? ` <span class="fame">${/^(a|protège) /.test(v.fame[k]) ? `C’est ${male ? 'lui' : 'elle'} qui ${v.fame[k]}` : `Connu${male ? '' : 'e'} : ${v.fame[k]}`}.</span>` : ''}${isFamilyName(byname) ? ` <span class="fame">${cap(byname)}.</span>` : byname ? ` <span class="fame">Surnommé${male ? '' : 'e'} « ${v.names[k].slice(v.names[k].indexOf(' ') + 1)} » : ${v.byname[k]}.</span>` : ''}</p>
-    <button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>
+    ${home ? `<button class="follow" data-moon="${home.id}" data-who="${v.id[k]}">${icon('moon', 16)}Voir « ${escapeHtml(home.name)} »</button>` : `<button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>`}
     <button class="follow kin-btn" data-house="${v.id[k]}" aria-pressed="${kin}">${icon('heart', 16)}${kin ? 'Voir sa famille' : 'Suivre sa famille'}</button>
     <p class="doing">${male ? 'Il' : 'Elle'} ${does}.</p>
     ${figure ? figureLines(figure, v.tribes) : ''}

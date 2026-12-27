@@ -78,6 +78,8 @@ export class Album {
   hear(events: readonly ChronicleEvent[], v: PeopleView, own: number): void {
     if (!this.on) return;
     for (const e of events) {
+      // (Une image se peint sur la planète : la Lune a sa propre vue.)
+      if (e.about?.base !== undefined) continue;
       const s = shotOf(e, momentKind(e.text), v, own);
       if (!s || !wanted(this.leaves, s) || this.queue.some((q) => q.tribe === s.tribe)) continue;
       this.queue.push(s);

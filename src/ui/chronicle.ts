@@ -19,6 +19,8 @@ export class ChronicleView {
   onPick: ((tribe: number) => void) | null = null;
   /** Toucher une ligne qui parle d'une grande figure : lire sa vie. */
   onFigure: ((who: number) => void) | null = null;
+  /** Une ligne qui vient de la Lune : on y va. */
+  onMoon: ((base: number, who: number) => void) | null = null;
 
   constructor(
     private readonly panel: HTMLElement,
@@ -36,7 +38,8 @@ export class ChronicleView {
       const target = e.target as HTMLElement;
       if (target.closest('.close')) this.panel.hidden = true;
       const item = target.closest<HTMLElement>('li[data-tribe]');
-      if (item?.dataset.figure) this.onFigure?.(Number(item.dataset.figure));
+      if (item?.dataset.moon) this.onMoon?.(Number(item.dataset.moon), Number(item.dataset.who));
+      else if (item?.dataset.figure) this.onFigure?.(Number(item.dataset.figure));
       else if (item && this.onPick) this.onPick(Number(item.dataset.tribe));
       const f = target.closest<HTMLElement>('[data-filter]');
       if (f) {
@@ -97,7 +100,7 @@ export class ChronicleView {
       .map((e) => {
         const d = tickToDate(e.tick), kind = kindOf(e);
         const head = d.year !== year ? `<li class="year">An ${(year = d.year)}</li>` : '';
-        const row = e.tribe >= 0 ? `<li class="${kind.tone}" data-tribe="${e.tribe}"${e.about ? ` data-figure="${e.about.who}"` : ''} tabindex="0" title="${e.about ? 'Lire sa vie' : 'Aller voir cette tribu'}">` : `<li class="${kind.tone}">`;
+        const row = e.tribe >= 0 ? `<li class="${kind.tone}" data-tribe="${e.tribe}"${e.about ? (e.about.base === undefined ? ` data-figure="${e.about.who}"` : ` data-moon="${e.about.base}" data-who="${e.about.who}"`) : ''} tabindex="0" title="${e.about ? (e.about.base === undefined ? 'Lire sa vie' : 'Voir la Lune') : 'Aller voir cette tribu'}">` : `<li class="${kind.tone}">`;
         return `${head}${row}${icon(kind.icon, 17)}<div><time>${d.season}</time>${escapeHtml(e.text)}</div></li>`;
       })
       .join('');
