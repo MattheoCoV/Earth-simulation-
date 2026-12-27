@@ -250,6 +250,13 @@ function lanes(p: People, world: World, t: Tribe): [number, number][] {
     for (const q of roadPath(...((t.id < o.id ? [t, o] : [o, t]) as [Tribe, Tribe]), W, waterways(world))) if (dist(q[0], q[1], t.campX, t.campY, W) < 6) out.push(q);
   return out;
 }
+/** L'aqueduc, à peu près : il serpente un peu autour de cette ligne (voir render/canals.ts). */
+function underArches(t: Tribe, x: number, y: number, W: number): boolean {
+  const s = t.springAt;
+  if (!s || t.aqueduct <= 0) return false;
+  const dx = x - t.campX - Math.round((x - t.campX) / W) * W, dy = y - t.campY, long = Math.hypot(s.x, s.y) || 1, along = (dx * s.x + dy * s.y) / long;
+  return along > 0 && along < long + 0.3 && Math.abs(dy * s.x - dx * s.y) / long < 0.42;
+}
 /** Rien d'autre n'est bâti là, et l'on n'est pas dans la cour de quelqu'un. */
 function clear(p: People, x: number, y: number, W: number, self: Post | null = null): boolean {
   const far = (o: { x: number; y: number }, r: number) => dist(o.x, o.y, x, y, W) >= r;
@@ -293,7 +300,7 @@ export function site(p: People, world: World, t: Tribe, w: Worry, rng: Rng): [nu
     const c = pts[rng.int(pts.length)], a = rng.next() * Math.PI * 2, r = 0.15 + 0.6 * rng.next(), x = (((c.x + Math.cos(a) * r) % W) + W) % W, y = c.y + Math.sin(a) * r;
     if (y < 2 || y > world.height - 2) continue;
     const i = tileAt(world, x, y), h = held(x, y);
-    if (world.elevation[i] < 0 || (h >= 0 && h !== t.id) || [0.17, 0.27, 0.36].some((r) => waters.afloat(x, y, r)) || !clear(p, x, y, W) || roads.some(([a2, b2]) => dist(a2, b2, x, y, W) < 0.24)) continue;
+    if (world.elevation[i] < 0 || (h >= 0 && h !== t.id) || [0.17, 0.27, 0.36].some((r) => waters.afloat(x, y, r)) || !clear(p, x, y, W) || underArches(t, x, y, W) || roads.some(([a2, b2]) => dist(a2, b2, x, y, W) < 0.24)) continue;
     let s = clamp((world.elevation[i] - world.elevation[tileAt(world, c.x, c.y)]) / 500, -0.4, 0.4) - 0.5 * r;
     if (w.why === 'cote') for (let q = 0; q < 12; q++) s += waters.inSea(x + 0.55 * Math.cos(q * 0.5236), y + 0.55 * Math.sin(q * 0.5236)) ? 0.09 : 0;
     else s -= 0.5 * (w.why === 'route' ? Math.abs(c.d - least - 0.4) : away - c.d);
