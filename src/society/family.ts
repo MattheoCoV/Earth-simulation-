@@ -5,6 +5,7 @@ import { waterways } from '../world/waterways';
 import { noAwe } from './beliefs';
 import { FireFirst, NEAR, type People, type Tribe, freshTribeState } from '../agents/people';
 import type { Rng } from '../core/rng';
+import { roomy } from '../core/roomy';
 import { DAYS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { describeTraits } from '../mind/personality';
@@ -319,7 +320,7 @@ function branchOff(people: People, parent: Tribe, language: Tribe['language'], c
   let name = language.word(rng, 2, 2);
   // Deux tribus du même nom : on ne saurait plus de laquelle on parle.
   for (let k = 0; k < 20 && people.tribes.some((t) => t.name === name); k++) name = language.word(rng, 2, 2);
-  const tribe: Tribe = {
+  const tribe: Tribe = roomy({
     id,
     name,
     color: pickColor(people.tribes),
@@ -364,7 +365,7 @@ function branchOff(people: People, parent: Tribe, language: Tribe['language'], c
     found: [...parent.found],
     age: parent.age,
     stem: parent.id,
-  };
+  }, parent);
   tribe.memory[parent.id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
   parent.memory[id] = [{ key: 'sang', tick, w: 0.4, why: 'nous sommes du même sang' }];
   parent.relations[id] = 0.6;

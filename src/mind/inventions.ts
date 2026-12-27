@@ -858,19 +858,21 @@ function discover(p: People, i: number, tribe: Tribe, d: Def, chronicle: Chronic
 export function inventHour(p: People, i: number, act: Action, tribe: Tribe, world: World, climate: Climate, tile: number, rng: Rng, chronicle: Chronicle, tick: number, hours = 1): void {
   const defs = ready(p)[act];
   if (!defs || p.age[i] < 10) return;
-  let c: Ctx | null = null;
-  for (const { d, k, needs, shown } of defs) {
+  let c: Ctx | null = null, few = 0;
+  all: for (let n = 0; n < defs.length; n++) {
+    const { d, k, needs, shown } = defs[n];
     if (k[i] >= KNOWS) {
       // On pratique : on garde la main, et ceux qui regardent apprennent.
       k[i] = Math.min(1, k[i] + 0.002 * hours);
       // (Une fois sur cent, trois leçons d'un coup : on apprend aussi vite, et le jeu cherche trois fois moins souvent qui regarde.
       // Dans une grande ville, le même geste se montre à chaque coin de rue : personne n'attend, même si l'on compte encore moins souvent.)
       // Au temps des usines et des écoles, on regarde encore moins par-dessus l'épaule du voisin.
-      const few = bygone(tribe) ? 24 : tribe.population > 900 ? 6 : tribe.population > 400 ? 3 : 1;
+      few ||= bygone(tribe) ? 24 : tribe.population > 900 ? 6 : tribe.population > 400 ? 3 : 1;
       if (shown && rng.chance((0.01 * hours) / few)) teach(p, i, d.id as Skill, rng, few > 1 ? 6 : 3);
       continue;
     }
-    if (!d.rate || !needs.every((n) => n[i] >= KNOWS)) continue;
+    if (!d.rate) continue;
+    for (let m = 0; m < needs.length; m++) if (needs[m][i] < KNOWS) continue all;
     c ??= { p, i, tribe, world, climate, tile, tick, W: world.width };
     const w = d.where(c);
     if (w <= 0) continue;
@@ -1088,9 +1090,12 @@ export function foundLine(t: { found: string[] }): string {
 export function tribeSkills(p: People, t: Tribe): { thing: string; share: number }[] {
   const members = (p.members[t.id] ?? []).filter((i) => p.alive[i]);
   if (!members.length) return [];
-  return INVENTIONS.filter((d) => t.found.includes(d.id)).map((d) => {
+  const found = new Set<string>(t.found);
+  return INVENTIONS.filter((d) => found.has(d.id)).map((d) => {
     const k = skill(p, d.id as Skill);
-    return { thing: d.thing, share: members.filter((i) => k[i] >= KNOWS).length / members.length };
+    let n = 0;
+    for (let m = 0; m < members.length; m++) if (k[members[m]] >= KNOWS) n++;
+    return { thing: d.thing, share: n / members.length };
   });
 }
 

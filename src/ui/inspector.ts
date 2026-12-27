@@ -132,7 +132,9 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
   // Un besoin pressant (faim, soif…) vire au rouge ; une réserve qui s'épuise aussi.
   const bar = (label: string, value: number, bad = true) =>
     `<li><span>${label}</span>${meter(value, bad ? (value > 0.7 ? 'bad' : '') : value < 0.3 ? 'bad' : 'good')}</li>`;
-  const late = modern(t), doing = labelOf(v.action[k] as Action, late), why = v.reasons[k];
+  const late = modern(t), doing = labelOf(v.action[k] as Action, late);
+  // (La fiche vient de s'ouvrir : ses textes arrivent avec le prochain instantané.)
+  const why = v.reasons[k] ?? '', traits = v.traits[k] ?? [], byname = v.byname[k] ?? '';
   const reason = why ? ` <span class="why">(${why})</span>` : '';
   const does = late && why && PLAIN.has(v.action[k]) && !/^(a |est épuisé|la nuit|le grain|sociable|se sent|veut |s’ennuie|curieu|très curieu|prudent|le feu)/.test(why) ? why : `${doing}${reason}`;
   el.innerHTML = `
@@ -143,11 +145,11 @@ export function renderPerson(el: HTMLElement, v: PeopleView, k: number, followin
     </div></div>
     ${v.status[k] ? `<p class="sub">${cap(v.status[k])}.</p>` : ''}
     ${v.family[k] ? `<p class="sub">${v.family[k]}</p>` : ''}
-    <p class="traits">${v.traits[k].length ? `${cap(v.traits[k].join(', '))}.` : ''}${v.fame[k] ? ` <span class="fame">${/^(a|protège) /.test(v.fame[k]) ? `C’est ${male ? 'lui' : 'elle'} qui ${v.fame[k]}` : `Connu${male ? '' : 'e'} : ${v.fame[k]}`}.</span>` : ''}${isFamilyName(v.byname[k]) ? ` <span class="fame">${cap(v.byname[k])}.</span>` : v.byname[k] ? ` <span class="fame">Surnommé${male ? '' : 'e'} « ${v.names[k].slice(v.names[k].indexOf(' ') + 1)} » : ${v.byname[k]}.</span>` : ''}</p>
+    <p class="traits">${traits.length ? `${cap(traits.join(', '))}.` : ''}${v.fame[k] ? ` <span class="fame">${/^(a|protège) /.test(v.fame[k]) ? `C’est ${male ? 'lui' : 'elle'} qui ${v.fame[k]}` : `Connu${male ? '' : 'e'} : ${v.fame[k]}`}.</span>` : ''}${isFamilyName(byname) ? ` <span class="fame">${cap(byname)}.</span>` : byname ? ` <span class="fame">Surnommé${male ? '' : 'e'} « ${v.names[k].slice(v.names[k].indexOf(' ') + 1)} » : ${v.byname[k]}.</span>` : ''}</p>
     <button class="follow" data-follow="${v.id[k]}" aria-pressed="${following === v.id[k]}">${icon('locate', 16)}${following === v.id[k] ? 'Suivi par la caméra' : 'Suivre'}</button>
     <button class="follow kin-btn" data-house="${v.id[k]}" aria-pressed="${kin}">${icon('heart', 16)}${kin ? 'Voir sa famille' : 'Suivre sa famille'}</button>
     <p class="doing">${male ? 'Il' : 'Elle'} ${does}.</p>
-    ${facts(v.knows[k], t.words, t.beliefs, modern(t))}
+    ${facts(v.knows[k] ?? '', t.words, t.beliefs, modern(t))}
     <ul class="res">
       ${bar('Faim', v.hunger[k])}
       ${bar('Soif', v.thirst[k])}

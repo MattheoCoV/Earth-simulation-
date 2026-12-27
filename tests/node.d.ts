@@ -6,3 +6,6 @@ declare module 'node:fs' {
 declare module 'node:zlib' {
   export function gunzipSync(bytes: Uint8Array): Uint8Array<ArrayBuffer>;
 }
+declare module 'node:v8' {
+  export function setFlagsFromString(flags: string): void;
+}

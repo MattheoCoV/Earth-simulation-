@@ -218,24 +218,37 @@ type Plannable = Pick<TribeView, 'id' | 'homes' | 'farms' | 'village' | 'culture
 export type Dry = (x: number, y: number, margin: number) => boolean;
 
 const plans = new WeakMap<Waterways, Map<string, VillagePlan>>();
-export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
-  const n = homesOf(t) - outerHomes(t);
-  const blocks = t.blocks ?? NO_BLOCKS;
-  const key = `${t.village ? t.culture.tradition : ''}/${t.id}/${n}/${t.campX},${t.campY}${blocks.length ? `/${blocks.map((b) => `${b[0]},${b[1]}`).join()}` : ''}`;
-  let known = plans.get(waters);
-  if (!known || known.size > 400) plans.set(waters, (known = new Map()));
-  let plan = known.get(key);
-  if (!plan) {
-    // Ni dans la mer, ni dans la rivière, ni dans la cour d'une usine.
-    const dry: Dry = (x, y, margin) => !waters.afloat(t.campX + x, t.campY + y, margin) && !blocks.some(([bx, by, r]) => Math.hypot(x - bx, y - by) < r + margin * 0.8);
-    const all = t.village ? village(t.culture.tradition, t.id, n + 1, dry) : camp(t.id, n, dry);
-    const homes = all.slice(0, n), next = (t.village && all[n]) || null;
-    const reach = t.village ? homes.reduce((m, h) => Math.max(m, Math.hypot(h.x, h.y / FLAT)), 0) : 0;
-    const radius = Math.max(RADIUS, reach + 0.075);
-    known.set(key, (plan = { homes, next, radius, wall: wallSpots(1, radius, t.id + 1).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius, FOOTPRINT[t.culture.tradition][1]) : [], ...court(homes, dry), dry }));
-  }
-  return plan;
+/** Le rayon des villages déjà mesurés (voir villageRadius). */
+const rings = new WeakMap<Waterways, Map<string, number>>();
+const planKey = (t: Plannable) => `${t.village ? t.culture.tradition : ''}/${t.id}/${homesOf(t) - outerHomes(t)}/${t.campX},${t.campY}${t.blocks?.length ? `/${t.blocks.map((b) => `${b[0]},${b[1]}`).join()}` : ''}`;
+function memo<T>(cache: WeakMap<Waterways, Map<string, T>>, waters: Waterways, t: Plannable, make: () => T): T {
+  const key = planKey(t);
+  let known = cache.get(waters);
+  if (!known || known.size > 400) cache.set(waters, (known = new Map()));
+  let found = known.get(key);
+  if (found === undefined) known.set(key, (found = make()));
+  return found;
 }
+
+/** Les maisons du village, sa prochaine place à bâtir, et le rayon qu'il occupe. */
+function seated(t: Plannable, waters: Waterways) {
+  const n = homesOf(t) - outerHomes(t), blocks = t.blocks ?? NO_BLOCKS;
+  // Ni dans la mer, ni dans la rivière, ni dans la cour d'une usine.
+  const dry: Dry = (x, y, margin) => !waters.afloat(t.campX + x, t.campY + y, margin) && !blocks.some(([bx, by, r]) => Math.hypot(x - bx, y - by) < r + margin * 0.8);
+  const all = t.village ? village(t.culture.tradition, t.id, n + 1, dry) : camp(t.id, n, dry);
+  const homes = all.slice(0, n), next = (t.village && all[n]) || null;
+  const reach = t.village ? homes.reduce((m, h) => Math.max(m, Math.hypot(h.x, h.y / FLAT)), 0) : 0;
+  return { homes, next, radius: Math.max(RADIUS, reach + 0.075), dry };
+}
+
+export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
+  return memo(plans, waters, t, () => {
+    const { homes, next, radius, dry } = seated(t, waters);
+    return { homes, next, radius, wall: wallSpots(1, radius, t.id + 1).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius, FOOTPRINT[t.culture.tradition][1]) : [], ...court(homes, dry), dry };
+  });
+}
+/** Seulement le rayon : la simulation n'a besoin que de lui, et tracer les rues d'une ville prend cent fois plus de temps. */
+export const villageRadius = (t: Plannable, waters: Waterways): number => memo(rings, waters, t, () => seated(t, waters).radius);
 
 /** Chaque bâtiment de la cour à sa place, ou à la plus proche qui soit au sec et libre. */
 function court(homes: Home[], dry: Dry): Pick<VillagePlan, 'granary' | 'well' | 'hall'> {

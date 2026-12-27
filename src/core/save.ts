@@ -12,6 +12,7 @@ import { Territory } from '../society/territory';
 import { noKit } from '../society/arms';
 import { bringAshore } from '../society/monuments';
 import { Rng } from './rng';
+import { LARGE, blankWith } from './roomy';
 import { Simulation } from './simulation';
 
 /**
@@ -177,7 +178,7 @@ export function decode(bytes: Uint8Array, foreign = false): unknown {
   const utf8 = new TextDecoder();
   let at = 0;
   const texts: string[] = [];
-  const shapes: { proto: object | null; keys: string[]; blank: string }[] = [];
+  const shapes: { proto: object | null; keys: string[]; blank: string; large: string[] | null }[] = [];
   const seen: object[] = [];
 
   const uint = () => {
@@ -259,12 +260,14 @@ export function decode(bytes: Uint8Array, foreign = false): unknown {
           if (name && !CLASSES[name]) throw new Error(`Sauvegarde illisible : ${name}`);
           const keys: string[] = [];
           for (let n = uint(); n > 0; n--) keys.push(text());
-          shapes.push({ proto: name ? CLASSES[name].prototype : null, keys, blank: `{${keys.map((k) => `${JSON.stringify(k)}:0`).join()}}` });
+          // Les tribus d'une planète n'ont pas toutes été rangées dans le même ordre : ici, si (voir roomy.ts).
+          const alike = shapes.find((s) => s.large && !s.proto && !name && s.keys.length === keys.length && keys.every((k) => s.keys.includes(k)));
+          shapes.push({ proto: name ? CLASSES[name].prototype : null, keys, blank: `{${keys.map((k) => `${JSON.stringify(k)}:0`).join()}}`, large: keys.length > LARGE ? alike?.large ?? keys : null });
         }
         const shape = shapes[known ? known - 1 : shapes.length - 1];
         // Né avec toutes ses propriétés : un objet qu'on remplit une par une devient bien plus lent à lire.
-        const out = JSON.parse(shape.blank) as Record<string, unknown>;
-        if (shape.proto) Object.setPrototypeOf(out, shape.proto);
+        const out = shape.large ? blankWith(shape.large, shape.proto ?? undefined) : (JSON.parse(shape.blank) as Record<string, unknown>);
+        if (shape.proto && !shape.large) Object.setPrototypeOf(out, shape.proto);
         seen.push(out);
         for (const k of shape.keys) out[k] = read();
         return out;

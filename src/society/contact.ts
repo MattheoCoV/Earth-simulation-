@@ -77,66 +77,91 @@ export function travelTales(p: People, alive: Tribe[], rng: Rng, chronicle: Chro
   }
 }
 
-/** Un carreau où passent des gens de plusieurs tribus. */
-const MIXED = -1;
+/** Un carreau vide, ou un carreau où passent des gens de plusieurs tribus. Sinon, on y lit le rang de la tribu qui y passe. */
+const EMPTY = -1, MIXED = -2;
+/** Des carreaux de plus tout autour de la carte : on regarde toujours les voisins d'un carreau sans se demander s'il est au bord. */
+const EDGE = 6;
+/** La grille des carreaux, gardée d'une fois sur l'autre pour ne pas la refaire huit fois par jour. Elle est vide entre deux appels. */
+const grid = { owner: new Int32Array(0), wide: 0, high: 0, at: new Int32Array(0) };
 
 /** Toutes les trois heures : qui croise qui, entre tribus voisines ? */
 export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
   const tribes = p.tribes.filter((t) => t.population > 0);
-  // Une grille large comme la vue : chaque carreau dit de quelle tribu on y trouve du monde (MIXED : de plusieurs).
+  // Une grille large comme la vue : chaque carreau dit de quelle tribu on y trouve du monde.
   // Presque tout le monde n'a autour de soi que les siens : on écarte d'un coup des carreaux entiers.
-  const cells = new Map<number, number>();
-  const out = tribes.map((t) => {
-    const folk: number[] = [], at: number[] = [], mine = new Set<number>();
+  const wide = Math.ceil(W / SIGHT) + 2 * EDGE, high = wide;
+  if (grid.wide !== wide) (grid.wide = wide), (grid.high = high), (grid.owner = new Int32Array(wide * high).fill(EMPTY));
+  if (grid.at.length < p.capacity) grid.at = new Int32Array(p.capacity);
+  const { owner, at } = grid, used: number[] = [], busy = new Uint8Array(tribes.length);
+  const inside = (v: number, n: number) => (v < 1 ? 1 : v > n - 2 ? n - 2 : v);
+  tribes.forEach((t, a) => {
     // Un luth ou un bâton de marche : on laisse passer ceux qui voyagent (voir roamers.ts).
     // Des soldats en campagne ne se promènent pas : leurs rencontres sont dans war.ts.
+    const some = t.expeditions.length + t.convoys.length + t.roamers.length + t.lepers.length > 0;
     for (const k of p.members[t.id] ?? []) {
-      if (p.age[k] < 8 || p.army[k] >= 0 || isApart(t, k)) continue;
-      const c = Math.floor(p.x[k] / SIGHT + 4) * 65536 + Math.floor(p.y[k] / SIGHT + 4);
-      folk.push(k);
-      if (at[at.length - 1] !== c) mine.add(c);
-      at.push(c);
-    }
-    for (const c of mine) cells.set(c, cells.has(c) ? MIXED : t.id);
-    return { folk, at, mine };
-  });
-  const crossed = (c: number, id: number) => {
-    for (let dx = -65536; dx <= 65536; dx += 65536)
-      for (let dy = -1; dy <= 1; dy++) {
-        const o = cells.get(c + dx + dy);
-        if (o !== undefined && o !== id) return true;
+      at[k] = -1;
+      if (p.age[k] < 8 || p.army[k] >= 0 || (some && isApart(t, k))) continue;
+      const c = inside(Math.floor(p.y[k] / SIGHT) + EDGE, high) * wide + inside(Math.floor(p.x[k] / SIGHT) + EDGE, wide), was = owner[c];
+      at[k] = c;
+      if (was === a) continue;
+      if (was === EMPTY) used.push(c), (owner[c] = a);
+      else {
+        if (was !== MIXED) (busy[was] = 1), (owner[c] = MIXED);
+        busy[a] = 1;
       }
-    return false;
+    }
+  });
+  const around9 = [-wide - 1, -wide, -wide + 1, -1, 0, 1, wide - 1, wide, wide + 1];
+  /** Voit-on, de ce carreau, des gens d'une autre tribu ? */
+  const crossed = (c: number) => {
+    const mine = owner[c];
+    return mine === MIXED || around9.some((d) => owner[c + d] !== EMPTY && owner[c + d] !== mine);
   };
-  const near = out.map(({ folk, at, mine }, a) => {
-    const busy = new Set([...mine].filter((c) => crossed(c, tribes[a].id)));
-    const some = { folk: [] as number[], at: [] as number[], cells: new Map<number, number[]>() };
-    if (busy.size)
-      for (let n = 0; n < folk.length; n++) {
-        if (!busy.has(at[n])) continue;
-        some.folk.push(folk[n]);
-        some.at.push(at[n]);
-        const same = some.cells.get(at[n]);
-        if (same) same.push(folk[n]);
-        else some.cells.set(at[n], [folk[n]]);
+  const open = new Set<number>();
+  for (const c of used)
+    if (crossed(c)) {
+      open.add(c);
+      if (owner[c] !== MIXED) busy[owner[c]] = 1;
+    }
+  for (const c of used) owner[c] = EMPTY;
+  if (!open.size) return;
+  const near = tribes.map((t, a) => {
+    const some = { folk: [] as number[], at: [] as number[], cells: new Map<number, number[]>(), x0: wide, x1: 0, y0: high, y1: 0 };
+    if (busy[a])
+      for (const k of p.members[t.id] ?? []) {
+        const c = at[k];
+        if (c < 0 || !open.has(c)) continue;
+        some.folk.push(k);
+        some.at.push(c);
+        const same = some.cells.get(c);
+        if (same) same.push(k);
+        else {
+          some.cells.set(c, [k]);
+          const x = c % wide, y = (c / wide) | 0;
+          if (x < some.x0) some.x0 = x;
+          if (x > some.x1) some.x1 = x;
+          if (y < some.y0) some.y0 = y;
+          if (y > some.y1) some.y1 = y;
+        }
       }
     return some;
   });
   /** Ceux de l'autre tribu qui sont dans ce carreau ou juste à côté, dans l'ordre où on les a comptés. */
   const around = (there: Map<number, number[]>, c: number): number[] => {
     const out: number[] = [];
-    for (let dx = -65536; dx <= 65536; dx += 65536)
-      for (let dy = -1; dy <= 1; dy++) {
-        const some = there.get(c + dx + dy);
-        if (some) out.push(...some);
-      }
+    for (const d of around9) {
+      const some = there.get(c + d);
+      if (some) out.push(...some);
+    }
     return out.sort((a, b) => a - b);
   };
   for (let a = 0; a < tribes.length; a++) {
     if (!near[a].folk.length) continue;
     for (let b = a + 1; b < tribes.length; b++) {
       if (!near[b].folk.length) continue;
-      const A = tribes[a], B = tribes[b];
+      const A = tribes[a], B = tribes[b], here = near[a], there = near[b];
+      // Leurs gens ne se touchent nulle part : inutile de regarder carreau par carreau.
+      if (here.x0 > there.x1 + 1 || there.x0 > here.x1 + 1 || here.y0 > there.y1 + 1 || there.y0 > here.y1 + 1) continue;
       if (dist(A.campX, A.campY, B.campX, B.campY, W) > 9) continue;
       // Les carreaux de A d'où l'on aperçoit des gens de B : le plus souvent aucun, et l'on passe au peuple suivant sans compter les habitants.
       const facing = new Map<number, number[]>();
@@ -243,9 +268,10 @@ export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tr
   if (bygone(From) && bygone(To)) return;
   const all = skillTables(p).all, learnt: string[] = [];
   let theirs = '';
-  for (let n = 0; n < SKILLS.length; n++) {
-    const s = SKILLS[n], k = all[n];
-    if (k[i] < KNOWS || k[j] >= k[i]) continue;
+  for (let n = 0; n < all.length; n++) {
+    const k = all[n], known = k[i];
+    if (known < KNOWS || k[j] >= known) continue;
+    const s = SKILLS[n];
     // Un savoir de métier ne passe qu'entre villages qui en ont l'usage.
     if (GUILD.has(s) && !(isVillage(From) && isVillage(To) && To.found.includes(s === 'seal' ? 'pottery' : 'seal'))) continue;
     const before = k[j];

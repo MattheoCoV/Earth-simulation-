@@ -127,12 +127,14 @@ export function teach(p: People, i: number, s: Skill, rng: Rng, lessons = 1): nu
   // Dans une ville, on ne montre pas son geste à mille personnes : seulement au quartier.
   const all = p.members[p.tribe[i]] ?? [], seen = all.length > 2 * QUARTER ? QUARTER : all.length;
   const from = seen < all.length ? rng.int(all.length) : 0;
-  for (let q = 0; q < seen; q++) {
-    const j = all[(from + q) % all.length];
+  const { x, y, alive, age } = p, xi = x[i], yi = y[i], patient = age[i] >= ELDER ? 0.2 : 0;
+  for (let q = 0, at = from; q < seen; q++, at++) {
+    if (at === all.length) at = 0;
+    const j = all[at];
     // Les tout-petits regardent, mais ne retiennent pas encore les gestes.
-    if (k[j] >= own || j === i || !p.alive[j] || p.age[j] < 4) continue;
-    if (Math.abs(p.x[j] - p.x[i]) > NEAR || Math.abs(p.y[j] - p.y[i]) > NEAR) continue;
-    const attention = 0.2 + 0.35 * p.sociability[j] + 0.2 * p.curiosity[j] + (p.age[j] < 14 ? 0.3 : 0) + (p.age[i] >= ELDER ? 0.2 : 0);
+    if (k[j] >= own || j === i || !alive[j] || age[j] < 4) continue;
+    if (Math.abs(x[j] - xi) > NEAR || Math.abs(y[j] - yi) > NEAR) continue;
+    const attention = 0.2 + 0.35 * p.sociability[j] + 0.2 * p.curiosity[j] + (age[j] < 14 ? 0.3 : 0) + patient;
     if (!rng.chance(attention)) continue;
     k[j] += (own - k[j]) * gain;
     learners++;
@@ -142,42 +144,56 @@ export function teach(p: People, i: number, s: Skill, rng: Rng, lessons = 1): nu
 
 /** Le soir, autour du camp, on raconte ce qu'on sait du feu (moins efficace que de le voir faire). */
 export const QUARTERS = 4;
-/** `part` : on ne parle que d'un sujet sur quatre (lequel, de 0 à 3), quatre fois mieux ; -1 : de tout. */
-export function tellStories(p: People, i: number, j: number, eloquence = 1, part = -1): void {
-  if (p.age[j] < 4) return;
+/** En dessous, on n'a rien à raconter que l'autre ne sache déjà. */
+const WORTH_TELLING = 0.1;
+/**
+ * Celui qui raconte : on cherche une seule fois ce qu'il sait, puis il parle à chacun de ceux qui l'écoutent.
+ * `part` : on ne parle que d'un sujet sur quatre (lequel, de 0 à 3), quatre fois mieux ; -1 : de tout.
+ */
+export function storyteller(p: People, i: number, eloquence = 1): (j: number, part?: number) => void {
   // Un ancien a tout vu, et on l'écoute jusqu'au bout.
   if (p.age[i] >= ELDER) eloquence *= 1.5;
-  const { told } = skillTables(p), gain = 0.08 * (0.5 + p.sociability[i]) * eloquence * (part < 0 ? 1 : QUARTERS);
-  for (let n = Math.max(0, part); n < told.length; n += part < 0 ? 1 : QUARTERS) {
-    const k = told[n], gap = k[i] - k[j];
-    if (gap > 0.1) k[j] += gap * Math.min(0.9, gain);
-  }
+  const { told } = skillTables(p), gain = 0.08 * (0.5 + p.sociability[i]) * eloquence;
+  const topics: { k: Float32Array; own: number }[][] = Array.from({ length: QUARTERS }, () => []);
+  for (let n = 0; n < told.length; n++) if (told[n][i] > WORTH_TELLING) topics[n % QUARTERS].push({ k: told[n], own: told[n][i] });
+  const tell = (j: number, about: { k: Float32Array; own: number }[], much: number) => {
+    for (const { k, own } of about) {
+      const gap = own - k[j];
+      if (gap > WORTH_TELLING) k[j] += gap * much;
+    }
+  };
+  return (j, part = -1) => {
+    if (p.age[j] < 4) return;
+    if (part >= 0) tell(j, topics[part], Math.min(0.9, gain * QUARTERS));
+    else for (const about of topics) tell(j, about, Math.min(0.9, gain));
+  };
 }
+export const tellStories = (p: People, i: number, j: number, eloquence = 1): void => storyteller(p, i, eloquence)(j);
 
 const CUSTOMS = new Set<string>(['burial', 'music', 'ochre', 'jewel', 'count']);
 const FADE = INVENTION_IDS.map((s) => (CUSTOMS.has(s) ? 0.00004 : 0.0001));
 
-/** Oubli : ce qu'on ne pratique pas s'efface peu à peu (une fois par jour). */
-export function forget(p: People, i: number): void {
+const WHOLE_TRIBE = 60, FORGET_ROUND = 10;
+
+/** Ce qui s'oublie chaque jour des premiers savoirs. */
+const FADING: [keyof People & `k${string}`, number][] = [
+  ['kCarry', 0.00015], ['kFeed', 0.00015], ['kMake', 0.00008], ['kKnap', 0.0001], ['kWear', 0.0001], ['kBuild', 0.0001], ['kDry', 0.0001],
+  ['kSow', 0.00008], ['kHerd', 0.00008], ['kHeal', 0.00008], ['kWarm', 0.00008], ['kFood', 0.00008], ['kBurn', 0.0001],
+];
+
+/**
+ * Oubli : ce qu'on ne pratique pas s'efface peu à peu. `days` : plusieurs jours d'un coup.
+ * On prend les savoirs un par un, et pour chacun toute la tribu : dans une grande ville, c'est trois fois plus rapide que de prendre les gens un par un.
+ */
+export function forget(p: People, members: number[], days = 1): void {
   // Environ 3 à 5 % par an, car on n'oublie guère un geste appris jeune : un savoir se perd surtout quand ceux qui le portent meurent sans l'avoir transmis.
-  p.kCarry[i] = Math.max(0, p.kCarry[i] - 0.00015);
-  p.kFeed[i] = Math.max(0, p.kFeed[i] - 0.00015);
-  p.kMake[i] = Math.max(0, p.kMake[i] - 0.00008);
-  p.kKnap[i] = Math.max(0, p.kKnap[i] - 0.0001);
-  p.kWear[i] = Math.max(0, p.kWear[i] - 0.0001);
-  p.kBuild[i] = Math.max(0, p.kBuild[i] - 0.0001);
-  p.kDry[i] = Math.max(0, p.kDry[i] - 0.0001);
-  p.kSow[i] = Math.max(0, p.kSow[i] - 0.00008);
-  p.kHerd[i] = Math.max(0, p.kHerd[i] - 0.00008);
-  p.kHeal[i] = Math.max(0, p.kHeal[i] - 0.00008);
-  p.kWarm[i] = Math.max(0, p.kWarm[i] - 0.00008);
-  p.kFood[i] = Math.max(0, p.kFood[i] - 0.00008);
-  p.kBurn[i] = Math.max(0, p.kBurn[i] - 0.0001);
-  const known = skillTables(p).inventions;
-  for (let s = 0; s < known.length; s++) {
-    // Les coutumes (tombes, chants, peintures, parures, calendrier) s'oublient bien moins que les gestes.
-    if (known[s][i] > 0) known[s][i] = Math.max(0, known[s][i] - FADE[s]);
-  }
+  const fade = (k: Float32Array, perDay: number) => {
+    const less = days * perDay;
+    for (const i of members) if (k[i] > 0) k[i] = Math.max(0, k[i] - less);
+  };
+  for (const [name, less] of FADING) fade(p[name] as Float32Array, less);
+  // Les coutumes (tombes, chants, peintures, parures, calendrier) s'oublient bien moins que les gestes.
+  skillTables(p).inventions.forEach((k, s) => fade(k, FADE[s]));
 }
 
 /** Le feu de camp : il consomme son bois heure après heure, et la pluie le noie. */
@@ -316,8 +332,10 @@ export function dailyFire(p: People, chronicle: Chronicle, tick: number): void {
     }
     const members = p.members[tribe.id] ?? [];
     let feed = 0, make = 0;
+    // Une grande tribu oublie tous les dix jours, dix fois plus : c'est pareil, et cent savoirs à relire chez chacun prenaient un trentième du calcul.
+    if (members.length < WHOLE_TRIBE) forget(p, members);
+    else if ((Math.floor(tick / TICKS_PER_DAY) + tribe.id) % FORGET_ROUND === 0) forget(p, members, FORGET_ROUND);
     for (const i of members) {
-      forget(p, i);
       if (p.kFeed[i] >= KNOWS) feed++;
       if (p.kMake[i] >= KNOWS) make++;
     }
