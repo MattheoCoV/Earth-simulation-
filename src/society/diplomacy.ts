@@ -174,14 +174,22 @@ export function traded(A: Tribe, B: Tribe, what: string, chronicle: Chronicle, t
   chronicle.add(tick, ways[Math.floor(hash(A.id * 97 + B.id, 163) * ways.length)], A.id);
 }
 
+/** Pendant un conseil, chaque tribu n'est comptée qu'une fois : on y compare tout le monde à tout le monde. */
+let counted: Map<number, [number, number]> | null = null;
+
 /** Force de combat : les adultes en bonne santé et présents, mieux armés, à cheval, plus hardis (voir war.ts). */
 export function strength(p: People, t: Tribe): number {
-  let s = 0, n = 0;
-  for (const i of p.members[t.id] ?? []) {
-    if (p.age[i] < 15 || p.age[i] > 50 || p.health[i] < 0.4 || isCaptive(p, i) || away(p, i)) continue;
-    s += fighter(p, i);
-    n++;
+  let count = counted?.get(t.id);
+  if (!count) {
+    count = [0, 0];
+    for (const i of p.members[t.id] ?? []) {
+      if (p.age[i] < 15 || p.age[i] > 50 || p.health[i] < 0.4 || isCaptive(p, i) || away(p, i)) continue;
+      count[0] += fighter(p, i);
+      count[1]++;
+    }
+    counted?.set(t.id, count);
   }
+  const [s, n] = count;
   return s * equipment(t, n) * kitPower(loaded(t, t.kit), n) * firepower(t) * steel(t) * valour(t);
 }
 
@@ -293,7 +301,11 @@ export function dailyDiplomacy(p: People, rng: Rng, chronicle: Chronicle, tick: 
   dailyFeuds(p, alive, rng, chronicle, tick, W);
   travelTales(p, alive, rng, chronicle, tick, W);
   for (const A of alive) {
-    if ((day + A.id * 3) % COUNCIL_DAYS === 0) council(p, A, alive, rng, chronicle, tick, W);
+    if ((day + A.id * 3) % COUNCIL_DAYS === 0) {
+      counted = new Map();
+      council(p, A, alive, rng, chronicle, tick, W);
+      counted = null;
+    }
     maybeRaid(p, A, rng, chronicle, tick, W);
   }
 }

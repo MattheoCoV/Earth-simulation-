@@ -598,6 +598,10 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - Les maisons des faubourgs se rangent le long des rues et les regardent, avec des arbres. Les champs commencent après elles.
     - Les voitures roulent dans ces rues le jour, les réverbères les éclairent la nuit, à plat et en relief.
     - Ce n’est que de l’affichage : rien n’est ajouté aux planètes gardées. Le tracé n’est refait que si la ville change, et l’ancien reste un instant quand plusieurs villes changent à la fois. Mesuré à 9 500 habitants : même cadence d’affichage qu’avant, et 0,7 s de plus, une seule fois, à l’ouverture de la planète.
+130. **Moins de comptages refaits pour rien** (`society/upgrades.ts`, `society/diplomacy.ts`). À chaque heure de chantier, la ville recomptait tous ses marchands ; à chaque conseil, chaque chef recomptait les guerriers de tout le monde, plusieurs fois.
+    - On ne compte plus les marchands que si leur nombre peut changer quelque chose, et les guerriers qu’une fois par conseil.
+    - Mesuré à 9 500 habitants : 8 % de calcul en moins par jour simulé. Trois planètes rejouées 24 à 60 jours donnent exactement la même sauvegarde qu’avant.
+    - Essayé et retiré, car sans gain mesurable : l’oubli rangé par savoir, et les rencontres limitées aux tribus proches.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

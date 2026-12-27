@@ -79,8 +79,10 @@ function goals(p: People, t: Tribe): { solid: number; storeys: number; mansions:
   const solid = t.city ? n : t.found.includes('iron') ? Math.floor(0.3 * n) : 0;
   if (!t.city || !later(t)) return { solid, storeys: 0, mansions: 0 };
   const storeys = Math.floor(n * (0.12 + 0.68 * clamp01((n - 10) / 45)) * (t.wall >= 0.7 ? 1 : 0.6));
-  const rich = t.market >= 0.25 ? countJob(p, t, Job.Merchant) + t.guilds.length + (t.fairs > 0 ? 1 : 0) : 0;
-  return { solid, storeys, mansions: Math.min(Math.floor(0.16 * n), rich) };
+  // On ne compte les marchands que si leur nombre peut changer quelque chose : cette question revient à chaque heure de chantier.
+  const room = Math.floor(0.16 * n), asks = t.market >= 0.25 && t.mansions < room && t.mansions * 5 < t.storeys && t.solid + 1e-6 >= solid;
+  const rich = asks ? countJob(p, t, Job.Merchant) + t.guilds.length + (t.fairs > 0 ? 1 : 0) : 0;
+  return { solid, storeys, mansions: Math.min(room, rich) };
 }
 
 /** Un chantier attend-il des bras ? */
