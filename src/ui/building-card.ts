@@ -43,6 +43,12 @@ export const STORES: Record<Store, { name: string; role: string; one: string; ma
   hides: { name: 'Peaux', role: 'Pour les vêtements, les boucliers et les cuirasses.', one: 'peau', many: 'peaux', none: 'de peaux' },
   tools: { name: 'Outils', role: 'Des outils d’avance, pour remplacer ceux qui cassent.', one: 'outil', none: 'd’outils' },
   arms: { name: 'Armes', role: 'Les armes de métal gardées en ville, pour le jour où l’on en a besoin.', one: 'arme', none: 'd’armes' },
+  charbon: { name: 'Charbon', role: 'Il chauffe les maisons et fait tourner les usines.', one: 'charge', none: 'de charbon' },
+  fonte: { name: 'Fonte', role: 'Sortie des hauts fourneaux, elle devient de l’acier et des machines.', one: 'charge', none: 'de fonte' },
+  acier: { name: 'Acier', role: 'Pour les rails, les ponts, les machines et les immeubles.', one: 'charge', none: 'd’acier' },
+  ciment: { name: 'Ciment', role: 'Pour les immeubles, les barrages et les grands chantiers.', one: 'charge', none: 'de ciment' },
+  petrole: { name: 'Pétrole', role: 'On en tire l’essence et le plastique.', one: 'charge', none: 'de pétrole' },
+  machines: { name: 'Machines', role: 'Sans elles, pas de nouvelle usine.', one: 'machine', none: 'de machines' },
 };
 const LACKS: Record<string, string> = { wood: 'du bois', clay: 'de l’argile', stone: 'de la pierre', laine: 'de la laine ou du lin', grain: 'du grain', tin: 'de l’étain', copper: 'du cuivre', iron: 'du fer', salt: 'du sel' };
 const amount = (r: Reserve) => (r.have < 1 ? `aucune réserve ${STORES[r.store].none}` : some(r.have, STORES[r.store].one, STORES[r.store].many));

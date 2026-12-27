@@ -78,6 +78,7 @@ import { STARTS, type Start, Welcome, fetchStart } from './ui/starts';
 import { cards } from './worker/shelf';
 import type { ClimateView } from './climate/climate';
 import { type World, tileIndex } from './world/world';
+import { apart } from './render/apart';
 import { waterways } from './world/waterways';
 import type { Biome } from './world/biomes';
 import type { FromWorker, Page, Snapshot, ToWorker } from './worker/protocol';
@@ -493,6 +494,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (msg.seed !== currentSeed || !world) return;
     const first = !latest || latest.seed !== msg.seed;
     const prevTick = first ? msg.tick : latest!.tick;
+    if (world) apart(msg.people, waterways(world));
     latest = msg;
     // Les habitants glissent jusqu'à leur nouvelle place pendant le temps qui sépare deux états.
     const tps = msg.measuredTps > 0 ? Math.max(Math.min(msg.pace, msg.measuredTps), msg.pace * 0.25) : msg.pace;

@@ -66,7 +66,7 @@ export interface VillagePlan {
  * Une ville ou un village dessiné selon un vrai plan : une place, des rues, des quartiers. Un camp de passage garde ses huttes autour du feu.
  * Ne regarde que l'affichage : pour la simulation, qui passe la tribu elle-même (sans `ageRank`), rien ne change.
  */
-export const renewed = (t: { village: boolean; ageRank?: number }): boolean => t.village && t.ageRank !== undefined && t.ageRank < 11;
+export const renewed = (t: { village: boolean; ageRank?: number }): boolean => t.village && t.ageRank !== undefined;
 
 /** Un chemin : ses points (en cases, par rapport au centre du camp) et sa largeur en chacun d'eux. */
 export interface Lane {
@@ -228,14 +228,15 @@ export type Dry = (x: number, y: number, margin: number) => boolean;
 
 const plans = new WeakMap<Waterways, Map<string, VillagePlan>>();
 /** Les plans des villes renouvelées, gardés tant que l'ancien plan, le port et le terrain n'ont pas changé. */
-const renewals = new WeakMap<VillagePlan, { port: boolean; city: boolean; plan: VillagePlan }>();
-export function villagePlan(t: Plannable & { ageRank?: number; city?: string; reach?: number; sea?: { port: number; harbour: number } }, waters: Waterways): VillagePlan {
+const renewals = new WeakMap<VillagePlan, { port: boolean; city: boolean; open: boolean; plan: VillagePlan }>();
+export function villagePlan(t: Plannable & { ageRank?: number; city?: string; reach?: number; sea?: { port: number; harbour: number }; modern?: { era: number }; wall?: number }, waters: Waterways): VillagePlan {
   const old = seatPlan(t, waters);
   if (!renewed(t) || t.reach === undefined) return old;
-  const port = (t.sea?.port ?? 0) >= 0.1, city = !!t.city, known = renewals.get(old);
-  if (known && known.port === port && known.city === city) return known.plan;
-  const plan = townPlan({ ...t, reach: t.reach }, old, waters);
-  renewals.set(old, { port, city, plan });
+  // `open` : plus de rempart, les rues vont jusqu'au boulevard.
+  const port = (t.sea?.port ?? 0) >= 0.1, city = !!t.city, open = (t.modern?.era ?? 0) >= 11 && (t.wall ?? 0) < 0.1, known = renewals.get(old);
+  if (known && known.port === port && known.city === city && known.open === open) return known.plan;
+  const plan = townPlan({ ...t, reach: t.reach, open }, old, waters);
+  renewals.set(old, { port, city, open, plan });
   return plan;
 }
 
@@ -418,8 +419,8 @@ export const MOAT = 0.3;
  * Le tracé en étoile : des bastions en pointe tous les demi-quartiers, des murs bas entre eux, une demi-lune devant chaque mur,
  * et un fossé qui suit le tout. D'une pointe à l'autre, chacun couvre son voisin : aucun recoin n'est à l'abri des tirs.
  */
-function starParts(up: [number, number, number][], plan: VillagePlan): ReturnType<typeof wallParts> {
-  const out: ReturnType<typeof wallParts> = [], R = plan.radius, tau = Math.PI * 2, turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+function starOf(up: [number, number, number][], plan: VillagePlan) {
+  const R = plan.radius, tau = Math.PI * 2, turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   const at = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r * FLAT];
   // Là où le rempart n'est pas levé, ou s'interrompt pour une rivière, il n'y a ni bastion ni fossé.
   const stands = (a: number) => up.some(([x, y]) => Math.hypot(x - Math.cos(a) * R, y - Math.sin(a) * R * FLAT) < 0.09);
@@ -436,6 +437,25 @@ function starParts(up: [number, number, number][], plan: VillagePlan): ReturnTyp
     }
   });
   const points = tips.filter((p) => stands(p.a)), byDoor = (b: number, room: number) => doors.some((d) => Math.abs(turn(b - d)) * R < room);
+  return { R, at, stands, face, tips, mids, points, byDoor, turn };
+}
+/**
+ * Le fossé d'une ville renouvelée, peint avec le sol (voir townground.ts) : une étoile d'eau, coupée devant chaque porte et là où le mur manque.
+ * Une pointe devant chaque bastion, une autre devant chaque demi-lune.
+ */
+export function moat(t: Pick<TribeView, 'wall' | 'better'>, plan: VillagePlan): [number, number][][] {
+  if (!plan.town || !t.better.bastions || t.wall <= 0.02) return [];
+  const { R, at, stands, tips, byDoor, turn } = starOf(plan.wall.slice(0, Math.round(t.wall * plan.wall.length)), plan), runs: [number, number][][] = [], N = Math.ceil(R * 150);
+  let run: [number, number][] = [];
+  for (let k = 0; k <= 2 * N; k++) {
+    const b = Math.PI / 2 + (k * Math.PI) / N, tip = tips.reduce((m, p) => Math.min(m, Math.abs(turn(b - p.a)) / p.half), 1), [x, y] = at(b, R + 0.185 + 0.085 * Math.abs(1 - 2 * Math.min(1, tip)));
+    if (k < 2 * N && !byDoor(b, 0.07) && stands(b) && plan.dry(x, y, 0.045)) run.push([x, y]);
+    else run.length > 5 && runs.push(run), (run = []);
+  }
+  return runs;
+}
+function starParts(up: [number, number, number][], plan: VillagePlan): ReturnType<typeof wallParts> {
+  const out: ReturnType<typeof wallParts> = [], { R, at, stands, face, tips, mids, points, byDoor, turn } = starOf(up, plan), tau = Math.PI * 2;
   for (const w of up) {
     const a = Math.atan2(w[1] / FLAT, w[0]);
     if (points.some((p) => Math.abs(turn(a - p.a)) * R < BASTION * 0.62) || (plan.town && byDoor(a, 0.055))) continue;
@@ -450,7 +470,7 @@ function starParts(up: [number, number, number][], plan: VillagePlan): ReturnTyp
     if (stands(b)) out.push({ kind: 'ravelin', x, y, size: 0.085, rot: face(b) });
   }
   const steps = Math.round((R + MOAT) * 6.28 / 0.1);
-  for (let k = 0; k < steps; k++) {
+  for (let k = 0; k < (plan.town ? 0 : steps); k++) {
     // On laisse le passage des portes. Le fossé s'écarte devant chaque pointe.
     const b = Math.PI / 2 + ((k + 0.5) * tau) / steps, tip = tips.reduce((m, p) => Math.min(m, Math.abs(turn(b - p.a)) / p.half), 1);
     if (byDoor(b, 0.07) || !stands(b)) continue;

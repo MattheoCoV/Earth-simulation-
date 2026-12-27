@@ -2,6 +2,7 @@ import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
 import { awning, barrel, body, bush, chimney, crate, ember, entry, fence, hip, jar, kit, lean, log, lump, pane, pinnacle, rail, raised, roof, sack, shut, shutters, spurs, steps, teeth, wall, wheel, within } from './city-parts';
 import { faneOf, homeOf, palaceOf, sanctuaryOf, type HomeKind } from './city-homes';
+import { barrier, beams, bench, cement, coal, depot, drums, elevator, engines, flowerbed, gantry, gaslight, hangar, streetlight } from './city-modern';
 import { Mat, Tint } from './materials';
 import { B, C, D, E, F, G, H, K, M, O, P, R, S, T, V, W, Y, type Shape, type V3 } from './shape';
 
@@ -570,7 +571,9 @@ const home = <N extends HomeKind>(name: N, stilts?: () => Shape) => ({ [name]: (
 const CITY = {
   ...home('hutte'), ...home('abri'), ...home('enclos'), ...home('petite', plain), ...home('jumelle', twin), ...home('galerie', gallery), ...home('etagee', tall), ...home('equerre', corner), ...home('haute'), ...home('cour'), ...home('comptoir'), ...home('tourelle'),
   sanctuaire: () => sanctuaryOf(false) ?? sanctuary(false), sanctuaireUse: () => sanctuaryOf(true) ?? sanctuary(true), autel: () => faneOf(false), autelUse: () => faneOf(true), palaisroyal: palaceOf, entrepot: warehouse,
-  ...byLevel('silo', silo),
+  ...byLevel('silo', silo), ...byLevel('elevateur', elevator),
+  ...byLevel('tascharbon', coal), ...byLevel('tasfonte', beams(D)), ...byLevel('tasacier', beams(M)), ...byLevel('tasciment', cement), ...byLevel('futs', drums), ...byLevel('machines', engines),
+  magasin: depot, hangar, grueacier: gantry, reverbere: gaslight, lampadaire: streetlight, barriere: barrier, banc: bench, massifA: flowerbed(0), massifB: flowerbed(1),
   ...byLevel('tasbois', wood), ...byLevel('taspierre', stone), ...byLevel('tasargile', clay),
   ...byLevel('tascuivre', ore(V, K)), ...byLevel('tasetain', ore(M, O)), ...byLevel('tasfer', ore(K, D)), ...byLevel('tassel', ore(H, O)),
   ...byLevel('jarres', jars), ...byLevel('peaux', hides), ...byLevel('outils', tools), ...byLevel('armes', arms),

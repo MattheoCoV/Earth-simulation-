@@ -5,7 +5,10 @@ import type { CityKind, Level } from './city-shapes';
  * Les réserves d'une ville renouvelée, telles qu'on les voit dans sa cour : chaque matière a ses places, et chaque place se remplit par quarts.
  * Ce que l'on montre suit les vrais chiffres à un huitième de place près (voir tests/renewed-town.test.ts).
  */
-export type Store = 'wood' | 'stone' | 'clay' | 'copper' | 'tin' | 'iron' | 'salt' | 'jars' | 'hides' | 'tools' | 'arms';
+/** Les matières de l'industrie qui s'entassent dehors ; le reste (drap, remèdes, puces…) est sous clef. */
+export const HEAVY = ['charbon', 'fonte', 'acier', 'ciment', 'petrole', 'machines'] as const;
+export type Heavy = (typeof HEAVY)[number];
+export type Store = 'wood' | 'stone' | 'clay' | 'copper' | 'tin' | 'iron' | 'salt' | 'jars' | 'hides' | 'tools' | 'arms' | Heavy;
 export interface Bay {
   store: Store;
   kind: CityKind;
@@ -19,7 +22,7 @@ export interface Reserve {
   bays: Bay[];
 }
 
-const PILES: Record<Store, string> = { wood: 'tasbois', stone: 'taspierre', clay: 'tasargile', copper: 'tascuivre', tin: 'tasetain', iron: 'tasfer', salt: 'tassel', jars: 'jarres', hides: 'peaux', tools: 'outils', arms: 'armes' };
+const PILES: Record<Store, string> = { wood: 'tasbois', stone: 'taspierre', clay: 'tasargile', copper: 'tascuivre', tin: 'tasetain', iron: 'tasfer', salt: 'tassel', jars: 'jarres', hides: 'peaux', tools: 'outils', arms: 'armes', charbon: 'tascharbon', fonte: 'tasfonte', acier: 'tasacier', ciment: 'tasciment', petrole: 'futs', machines: 'machines' };
 
 /** Une matière dans `bays` places qui tiennent chacune `unit` : pleines d'abord, puis une entamée, puis des vides. */
 export function fill(store: Store, have: number, bays: number, unit: number): Reserve {
@@ -45,7 +48,7 @@ function unitFor(have: number, least: number, most: number): number {
 const placesFor = (goal: number) => Math.max(1, Math.min(3, Math.ceil(goal / 120)));
 
 /** Tout ce que la ville garde dans sa cour, dans l'ordre où on le range. */
-export function reserves(t: Pick<TribeView, 'stock' | 'population'>): Reserve[] {
+export function reserves(t: Pick<TribeView, 'stock' | 'population' | 'modern'>): Reserve[] {
   const s = t.stock, out: Reserve[] = [];
   for (const k of ['wood', 'stone', 'clay'] as const) {
     const { have, goal } = s.materials[k], room = Math.max(goal, have, 1), n = placesFor(goal);
@@ -62,6 +65,13 @@ export function reserves(t: Pick<TribeView, 'stock' | 'population'>): Reserve[] 
     const room = Math.max(1, each * t.population);
     if (have >= 1) out.push(fill(k, have, 1, Math.max(room, have)));
   };
+  // Depuis les machines, le charbon, l'acier et le pétrole passent devant ; une pénurie se voit à sa place vide.
+  for (const k of HEAVY) {
+    const have = t.modern.stock[k] ?? 0, short = t.modern.lack.includes(k);
+    if (have < 1 && !short) continue;
+    const unit = unitFor(have, k === 'machines' ? 10 : 50, 2);
+    out.push(fill(k, have, have > unit ? 2 : 1, unit));
+  }
   own('jars', s.jars, 5), own('hides', s.hides, 1), own('tools', s.spareTools, 0.5), own('arms', s.armsHome, 0.4);
   return out;
 }

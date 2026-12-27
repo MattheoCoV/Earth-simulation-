@@ -455,8 +455,8 @@ export class Camp3D {
       if (painted) this.floor(t.id, pos, x, y, painted);
       else this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)},${groundOf(t)[0]}`, () => drape(heights, x, y, ground, ground, true, groundOf(t), true));
       const green = gardens(t, plan);
-      if (green.floor.length && urban(t) > 0) this.decal(`p${t.id}`, `${pos},${green.key},${slabOf(t)[0]},${urban(t)}`, () => drapeSoil(heights, x, y, green.floor.map(([a, b, r]): [number, number, number] => [a, b, 1.5 * r]), slabOf(t), 1.7 * urban(t)));
-      if (green.parks.length) this.decal(`k${t.id}`, `${pos},${green.key}`, () => drapeParks(heights, x, y, green.parks));
+      if (!painted && green.floor.length && urban(t) > 0) this.decal(`p${t.id}`, `${pos},${green.key},${slabOf(t)[0]},${urban(t)}`, () => drapeSoil(heights, x, y, green.floor.map(([a, b, r]): [number, number, number] => [a, b, 1.5 * r]), slabOf(t), 1.7 * urban(t)));
+      if (!painted && green.parks.length) this.decal(`k${t.id}`, `${pos},${green.key}`, () => drapeParks(heights, x, y, green.parks));
       if (plan.lanes.length && !painted) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)},${asphalt(t) ? 'a' : Math.round(t.better.paved * 6)}`, () => drapeLanes(heights, x, y, plan.lanes, streetColor(STREET, asphalt(t) ? 2 : Math.round(t.better.paved * 6) / 6)));
       farmland(t);
       // Les rues hors du bourg, et le sol foulé autour d'elles (voir render/avenues.ts).

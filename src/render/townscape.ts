@@ -2,11 +2,14 @@ import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import { raising } from '../society/homes';
 import { SHOPS, type Shop } from '../society/workshops';
+import { FLUES, lookNow, spotSeed } from './ages';
+import { gardens } from './pavement';
 import type { Kind } from './buildings';
 import { hasTiles } from './cityfire';
 import { FIRES, type CityKind } from './city-shapes';
 import { TONES, glazed, shade, type Palette } from './materials';
 import { grainLevel, reserves, type Store } from './reserves';
+import { isModern } from './modern-shapes';
 import { homeKind } from './town-shapes';
 import type { TownPlan } from './townplan';
 import { FLAT, STATUES, hallLook, type Home, type VillagePlan } from './village';
@@ -92,7 +95,7 @@ export function townscape(t: TribeView, plan: VillagePlan, land: Biome, colors: 
   const stocks = reserves(t), comfort = Math.round(Math.min(1, t.goods.comfort) * 5) / 5, rise = plan.next && raising(t) ? 1 + Math.floor((t.homes % 1) * 4) : 0;
   const key = [
     stocks.map((r) => r.bays.map((b) => b.kind).join()).join(), grainLevel(t), Math.round(t.hall * 20), Math.round(t.granary * 20), t.hallKind, t.site, comfort, rise, Math.round(t.tiles * 50), t.better.storeys, t.better.solid, t.better.mansions,
-    SHOPS.map((s) => t.shops.state[s].why + Math.round(t.shops.built[s] * 5)).join(), Math.round(t.sea.port * 10), Math.round(t.money.market * 8), t.town.fair, t.well, t.patrons.statues, t.besieged >= 0, t.ageRank, t.better.manor,
+    SHOPS.map((s) => t.shops.state[s].why + Math.round(t.shops.built[s] * 5)).join(), Math.round(t.sea.port * 10), Math.round(t.money.market * 8), t.town.fair, t.well, t.patrons.statues, t.besieged >= 0, t.ageRank, t.better.manor, t.modern.era, ...['fronts', 'rows', 'flats', 'towers', 'glass', 'gardens'].map((k) => t.modern[k as 'fronts']), Object.keys(t.modern.known).length, gardens(t, plan).key,
   ].join('/');
   const old = known.get(plan);
   if (old && old.key === key && old.colors === colors) return old.scape;
@@ -113,12 +116,20 @@ function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, color
   /** Un point donné dans le repère d'un bâtiment (x à droite de la porte, z devant). */
   const local = (o: { x: number; y: number; rot: number }, x: number, z: number): [number, number] => [o.x + x * Math.cos(o.rot) + z * Math.sin(o.rot), o.y + z * Math.cos(o.rot) - x * Math.sin(o.rot)];
   const roofed = t.tiles > 0 ? tiles : colors, k0 = town.scale, small = k0 < 1, stuff = small ? RUSTIC : 1, grove = WOODS[land] ?? KNOWN[t.culture.tradition];
-  const tree = (v: number) => grove[Math.floor(v * grove.length) % grove.length];
+  const tree = (v: number) => grove[Math.floor(v * grove.length) % grove.length], { era } = t.modern, green = gardens(t, plan), lampKind: CityKind = era >= 14 ? 'lampadaire' : era >= 11 ? 'reverbere' : 'lanterne';
 
   // --- Les maisons ---
   const kinds: CityKind[] = [], street = STREETS.find(([age]) => t.ageRank <= age)![1];
   plan.homes.forEach((h, n) => {
-    const rank = homeKind(t, n), rich = rank === 'etage' || rank === 'hotel', choice = rank === 'hotel' ? street.grand : rank === 'etage' ? street.rich : rank === 'village' ? street.plain : street.solid;
+    const rank = homeKind(t, n);
+    if (isModern(rank)) {
+      // Rangées, immeubles, tours : chacun à sa hauteur et de sa couleur.
+      const high = rank === 'residence' || rank === 'verre';
+      kinds.push('petite');
+      put(rank, h.x, h.y, HOUSE * h.size, h.rot, 'maison', { look: shade(tiles, Math.floor(u(n, 64) * TONES)), tall: high ? 0.72 + 0.5 * u(n, 65) : 0.92 + 0.2 * u(n, 65), light: 0.94 + 0.14 * u(n, 66), home: h });
+      return;
+    }
+    const rich = rank === 'etage' || rank === 'hotel', choice = rank === 'hotel' ? street.grand : rank === 'etage' ? street.rich : rank === 'village' ? street.plain : street.solid;
     let pick = Math.floor(u(n, 61) * choice.length), near = -1, best = 0.17;
     // On regarde le voisin le plus proche déjà posé : à côté d'une maison, une autre façon de bâtir.
     for (let k = 0; k < n; k++) {
@@ -147,18 +158,25 @@ function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, color
 
   // --- Le pouvoir et la foi ---
   const [hx, hy] = plan.hall;
+  if (t.hall <= 0.02 && era) {
+    // Plus de roi ni de grand prêtre au milieu de la ville : on a fait un jardin de leur cour.
+    put('massifA', hx, hy, 0.085, 0, '', { decor: true });
+    for (let k = 0; k < 6; k++) decor(tree(u(k, 81)), hx + Math.cos(k * 1.047 + 0.5) * 0.088, hy + Math.sin(k * 1.047 + 0.5) * 0.08, 0.07 + 0.02 * u(k, 82), k, { small: false });
+    for (const e of [-1, 1]) decor('banc', hx + e * 0.055, hy + 0.045, 0.036, e * -0.5);
+  }
   if (t.hall > 0.02) {
     const first = !t.stood.hall, busy = t.site === t.hallKind && t.hall < 1, worn = Math.max(0, Math.min(1, (0.9 - t.hall) / 0.75)), size = HALL * (small ? SHRINE : 1), wide = size / HALL;
     const fine = t.tiles > 0.2 ? glazed(tiles) : colors, faith = t.hallKind === 'temple', ruined = !first && t.hall < 0.75;
     if (first && t.hall < 0.22) put('fondations', hx, hy, size * 1.1, 0, 'centre');
     else if (first && t.hall < 0.5) put('charpente', hx, hy, size * 1.1, 0, 'centre');
     // Chaque âge a son sanctuaire et sa maison du pouvoir : la hutte des ancêtres, puis le temple, puis la grande œuvre de pierre.
+    else if (era >= 12) put('mairie', hx, hy, size * 1.06, 0, 'centre', { look: weathered(tiles, first ? 0 : worn), tall: first ? 0.45 + 0.55 * t.hall : 1 });
     else if (faith && t.ageRank > 5) put(`${t.ageRank < 8 ? 'autel' : 'sanctuaire'}${ruined ? 'Use' : ''}`, hx, hy, size, 0, 'centre', { look: first ? fine : weathered(fine, worn), tall: first ? 0.45 + 0.55 * t.hall : 1 });
     else if (!faith && !small && t.ageRank > 5) put('palaisroyal', hx, hy, size * 1.06, 0, 'centre', { look: weathered(roofed, first ? 0 : worn), tall: first ? 0.45 + 0.55 * t.hall : 1 });
     else put(hallLook(t)[0], hx, hy, size * 0.95, 0, 'centre', { look: weathered(roofed, first ? 0 : worn) });
     if (busy) for (const e of [-1, 1]) put('echafaudage', hx + e * 0.11 * wide, hy + 0.05 * wide, 0.11 * wide, e * 0.5, 'centre');
     lights.push([hx - 0.07 * wide, hy + 0.13 * wide, 0.07], [hx + 0.07 * wide, hy + 0.13 * wide, 0.07]);
-    if (!small) decor('lanterne', hx - 0.09, hy + 0.155, 0.05, 0, { small: false }), decor('lanterne', hx + 0.105, hy + 0.15, 0.05, 0, { small: false });
+    if (!small) decor(lampKind, hx - 0.09, hy + 0.155, 0.05, 0, { small: false }), decor(lampKind, hx + 0.105, hy + 0.15, 0.05, 0, { small: false });
   }
 
   // --- La cour des réserves : le grenier, l'entrepôt, et devant eux chaque matière à sa place ---
@@ -167,16 +185,17 @@ function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, color
     const first = !t.stood.granary, worn = Math.max(0, Math.min(1, (0.9 - t.granary) / 0.75)), gx = yx - 0.066 * stuff, gy = yy - 0.062 * stuff;
     if (first && t.granary < 0.3) put('fondations', gx, gy, silo, 0.06, 'grenier');
     else if (first && t.granary < 0.7) put('charpente', gx, gy, silo, 0.06, 'grenier');
-    else put(`silo${grainLevel(t)}` as CityKind, gx, gy, silo, 0.06, 'grenier', { look: weathered(roofed, first ? 0 : worn) });
+    else put(`${era >= 13 ? 'elevateur' : 'silo'}${grainLevel(t)}` as CityKind, gx, gy, silo, 0.06, 'grenier', { look: weathered(roofed, first ? 0 : worn) });
     if (t.site === 'grenier') put('echafaudage', gx - 0.02 * stuff, gy + 0.05 * stuff, 0.08 * stuff, 0, 'grenier');
   }
-  put('entrepot', yx + 0.067 * stuff, yy - 0.068 * stuff, STORE * stuff, -0.07, 'entrepot', { look: shade(roofed, 4) });
+  put(era >= 14 ? 'hangar' : era >= 12 ? 'magasin' : 'entrepot', yx + 0.067 * stuff, yy - 0.068 * stuff, STORE * stuff, -0.07, 'entrepot', { look: shade(roofed, 4) });
   const bays = stocks.flatMap((r) => r.bays), row = Math.max(5, Math.ceil(bays.length / 3));
   bays.forEach((b, k) => {
     const line = Math.floor(k / row), n = Math.min(row, bays.length - line * row), at = k % row;
     put(b.kind, yx + (at - (n - 1) / 2) * (heap * 1.1) + 0.004 * (u(k, 68) - 0.5), yy + 0.006 * stuff + line * heap * 1.13 + 0.005 * (u(k, 69) - 0.5), heap, 0.08 * (u(k, 70) - 0.5), `reserve:${b.store}`);
   });
-  if (!small) decor('charretteBois', yx + 0.128, yy + 0.03, 0.036, 0.7), decor('charrette', yx - 0.128, yy + 0.045, 0.036, -0.5);
+  if (era >= 13) void 0;
+  else if (!small) decor('charretteBois', yx + 0.128, yy + 0.03, 0.036, 0.7), decor('charrette', yx - 0.128, yy + 0.045, 0.036, -0.5);
   else if (t.ageRank > 5) decor('charrette', yx + 0.096, yy + 0.028, 0.034, 0.7);
 
   // --- Le quartier des artisans ---
@@ -195,6 +214,15 @@ function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, color
     if (why === 'chantier') {
       put(built < 0.3 ? 'fondations' : 'charpente', at.x, at.y, WORKSHOP, at.rot, about);
       if (built >= 0.6) put('echafaudage', ...local(at, 0, 0.06), WORKSHOP * 0.9, at.rot, about);
+      continue;
+    }
+    const now = lookNow(t, s, spotSeed(at.x, at.y));
+    if (now !== s && why !== 'ruine') {
+      // L'atelier de l'âge des machines : sa cheminée fume quand on y travaille, une barrière le ferme sinon.
+      const size = WORKSHOP * 0.92, flue = FLUES[now];
+      put(now, at.x, at.y, size, at.rot, about, { look: shade(tiles, SHOPS.indexOf(s)) });
+      if (!on) put('barriere', ...local(at, 0, 0.055), 0.05, at.rot, about);
+      else if (flue) smokes.push({ x: local(at, flue[0] * size, flue[2] * size)[0], y: local(at, flue[0] * size, flue[2] * size)[1], h: flue[1] * size, size });
       continue;
     }
     if (why === 'ruine') {
@@ -223,7 +251,7 @@ function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, color
     put(cloths[(set + t.id) % 4], x, y, STALL * (small ? 0.85 : 1), Math.cos(a) * -0.45, 'marche', { light: 1.05 });
     set++;
   }
-  if (t.well) put('puits', ...plan.well, small ? 0.042 : 0.05, 0.3, 'puits', { look: shade(roofed, 3) });
+  if (t.well && era < 12) put('puits', ...plan.well, small ? 0.042 : 0.05, 0.3, 'puits', { look: shade(roofed, 3) });
   for (const [bx, by] of STATUES.slice(0, t.patrons.statues).map(([x, y]) => [x * k0, y * k0])) if (plan.dry(bx, by, 0.02)) put('statue', bx, by, 0.045, -0.3, '');
 
   // --- Le port : un quai le long du rivage, le ponton jusqu'aux navires, la grue ---
@@ -234,10 +262,10 @@ function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, color
     const step = 0.062 * (1 - 0.4 * Math.abs(ay)), many = Math.max(0, Math.floor((long - 0.03) / step));
     for (let k = -2; k <= 2; k++) if (k === 0 || done > 0.3) put('quai', px + dy * k * 0.072 + dx * 0.012, py - dx * k * 0.072 + dy * 0.012 + 0.004 * (k % 2), 0.072, rot, 'port', { low: true, afloat: true });
     for (let k = 0; k < Math.round(many * done); k++) put('ponton', px + ax * (0.05 + k * step), py + ay * (0.05 + k * step), 0.063, along, 'port', { low: true, afloat: true, tall: k % 2 ? 1 : 0.97 });
-    if (done > 0.5) put('grue', px + dy * 0.1, py - dx * 0.1, 0.07, rot, 'port', { afloat: true });
+    if (done > 0.5) put(era >= 12 ? 'grueacier' : 'grue', px + dy * 0.1, py - dx * 0.1, era >= 12 ? 0.105 : 0.07, rot, 'port', { afloat: true });
     decor('caisses', px - dy * 0.075, py + dx * 0.075, 0.042, rot + 0.4, { afloat: true, small: false }), decor('tonneaux', px + dy * 0.045 - dx * 0.008, py - dx * 0.045 - dy * 0.008, 0.036, rot, { afloat: true });
     decor('filets', px - dy * 0.15, py + dx * 0.15 - 0.012, 0.055, rot, { afloat: true, small: false });
-    if (plan.dry(px - 0.2, py - 0.03, 0.02)) decor('barque', px - 0.2, py - 0.03, 0.06, 1.1, { small: false });
+    if (era < 13 && plan.dry(px - 0.2, py - 0.03, 0.02)) decor('barque', px - 0.2, py - 0.03, 0.06, 1.1, { small: false });
     lights.push([px, py, 0.08]);
   }
 
@@ -247,8 +275,20 @@ function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, color
 
   // --- Ce qui traîne aux abords ---
   const rich = comfort > 0.45;
+  // Les jardins publics d'une ville moderne : des allées sous les arbres, des bancs, un massif de fleurs.
+  green.planted.forEach(([x, y, size], k) => decor(tree(u(k, 83)), x, y, 0.058 * size + 0.012, k * 1.7, { small: false, light: 0.94 + 0.14 * u(k, 84) }));
+  green.parks.forEach((p, k) => {
+    if (!p.pond) decor(k % 2 ? 'massifA' : 'massifB', p.x, p.y, Math.min(0.06, p.r * 0.7), 0, { small: false });
+    decor('banc', p.x - p.r * 0.45, p.y + p.r * 0.3, 0.034, 0.6), decor('banc', p.x + p.r * 0.5, p.y - p.r * 0.2, 0.034, -2.4);
+  });
   town.corners.forEach((c, k) => {
     const v = u(k, 71), w = u(k, 72);
+    if (era >= 11 && !small) {
+      if (green.parks.some((p) => Math.hypot(p.x - c.x, p.y - c.y) < p.r + c.r * 0.5)) return;
+      if (c.r > 0.034) decor(v < 0.6 ? tree(w) : v < 0.8 ? 'massifB' : 'potagerA', c.x, c.y, v < 0.6 ? 0.075 + 0.02 * w : Math.min(0.08, c.r * 1.3), w * 6, { small: false });
+      else decor((['banc', 'caisses', 'arbreB', 'tonneaux', 'massifB'] as const)[Math.floor(w * 5)], c.x, c.y, 0.036, (v - 0.5) * 3);
+      return;
+    }
     if (c.r > 0.05) {
       if (v < 0.55) decor(w < 0.5 ? 'potagerA' : 'potagerB', c.x, c.y, Math.min(0.095, c.r * 1.35), (w - 0.5) * 1.2, { small: false });
       else decor(tree(w), c.x, c.y, 0.085 + 0.02 * w, w * 6, { small: false });
@@ -267,7 +307,7 @@ function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, color
     [town.square.x, town.square.y, town.square.r + 0.01], [hx, hy, 0.13 * k0], [yx, yy, town.yard.r + 0.02], ...(town.pen ? [[town.pen.x, town.pen.y, town.pen.r + 0.02] as [number, number, number]] : []), ...(plan.next ? [[plan.next.x, plan.next.y, 0.05] as [number, number, number]] : []),
     ...town.corners.map((c): [number, number, number] => [c.x, c.y, Math.min(0.05, c.r)]), ...town.streets.flatMap((s) => s.pts.map(([x, y]): [number, number, number] => [x, y, s.w[0] / 2 + 0.004])),
   ];
-  for (let k = 0, set = 0; k < 420 && set < (small ? 20 : 34); k++) {
+  for (let k = 0, set = 0; k < 420 && set < (small ? 20 : era >= 11 ? 16 : 34); k++) {
     const a = u(k, 74) * 6.283, d = plan.radius * 0.95 * Math.sqrt(u(k, 75)), x = Math.cos(a) * d, y = Math.sin(a) * d, big = set < (small ? 9 : 14);
     if (!plan.dry(x, y, 0.02) || taken.some(([ox, oy, r]) => Math.hypot(ox - x, oy - y) < r + (big ? 0.022 : 0.012))) continue;
     taken.push([x, y, 0.03]), set++;
@@ -279,10 +319,10 @@ function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, color
     for (let k = 5; k < s.pts.length - 1; k += 8) {
       const [ax, ay] = s.pts[k - 1], [bx, by] = s.pts[k], l = Math.hypot(bx - ax, by - ay) || 1, side = (k + n) % 2 ? 1 : -1, x = bx - ((by - ay) / l) * side * (s.w[0] / 2 + 0.006), y = by + ((bx - ax) / l) * side * (s.w[0] / 2 + 0.006);
       if (!plan.dry(x, y, 0.01) || plan.homes.some((h) => Math.hypot(h.x - x, h.y - y) < 0.05 * h.size) || Object.values(town.shops).some((h) => h && Math.hypot(h.x - x, h.y - y) < 0.058)) continue;
-      decor('lanterne', x, y, 0.036, 0), lights.push([x, y, 0.055]);
+      decor(lampKind, x, y, era ? 0.042 : 0.036, Math.atan2(bx - ax, by - ay) + (side > 0 ? 0 : Math.PI)), lights.push([x, y, 0.055]);
     }
   });
-  if (t.money.market > 0.3 && !small) {
+  if (t.money.market > 0.3 && !small && era < 13) {
     const [x, y] = [-0.035, 0.1];
     if (rays.every((r) => Math.abs(Math.atan2(Math.sin(r - Math.atan2(y, x)), Math.cos(r - Math.atan2(y, x)))) > 0.25)) decor('charrette', x, y, 0.036, 2.2);
   }

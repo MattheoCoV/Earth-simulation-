@@ -1,9 +1,11 @@
 import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
+import { asphalt, groundOf, slabOf, urban } from './ages';
 import { Tint, type Palette, type RGB } from './materials';
+import { gardens, type Park } from './pavement';
 import { Biome } from '../world/biomes';
 import type { TownPlan } from './townplan';
-import { FLAT, type Lane, type VillagePlan } from './village';
+import { FLAT, moat, type Lane, type VillagePlan } from './village';
 
 /**
  * Le sol d'une ville renouvelée, peint une seule fois sur une toile : la terre foulée, les rues et leurs ornières, la place pavée,
@@ -25,6 +27,8 @@ const toward = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[
 
 /** De la terre battue du village aux pavés de l'Antiquité, puis aux dalles bien d'équerre de la Renaissance. */
 type Paving = 'terre' | 'pavés' | 'dalles';
+/** Le sol d'une ville moderne : la couleur de ses pavés, à quel point elle en a, du goudron dans les rues, et ses jardins. */
+interface Modern { slab: RGB; soil: RGB; much: number; tar: boolean; parks: Park[]; lawn: boolean }
 const pavingOf = (t: TribeView): Paving => (t.ageRank < 6 || (t.ageRank === 6 && !t.city) ? 'terre' : t.ageRank < 9 ? 'pavés' : 'dalles');
 /** L'herbe de chaque pays : trois verts, du plus frais au plus sec. */
 type Greens = [RGB, RGB, RGB];
@@ -35,20 +39,23 @@ export function townGround(t: TribeView, plan: VillagePlan, land: Biome, look: P
   if (!plan.town) return null;
   let known = grounds.get(plan);
   if (!known) grounds.set(plan, (known = new Map()));
-  const size = sharp ? FINE : COARSE, paving = pavingOf(t), kept = `${size}/${paving}`, old = known.get(kept);
+  const size = sharp ? FINE : COARSE, paving = pavingOf(t), green = gardens(t, plan), ditch = moat(t, plan), modern: Modern | null = t.modern.era >= 11 ? { slab: slabOf(t), soil: groundOf(t), much: urban(t), tar: asphalt(t), parks: green.parks, lawn: t.hall <= 0.02 } : null;
+  const kept = `${ditch.length ? `${ditch.length}:${ditch.reduce((n, r) => n + r.length, 0)}` : ''}/${size}/${paving}/${modern ? `${modern.slab[0]}/${modern.much}/${modern.tar}/${green.key}/${modern.lawn}` : ''}`, old = known.get(kept);
   if (old) return old;
-  const half = plan.radius + 0.13, ground = { canvas: paint(t.id + 1, plan, plan.town, GREENS[land] ?? LUSH, paving, look, half, size), half, key: `${++made}` };
+  const half = plan.radius + (ditch.length ? 0.37 : 0.13), ground = { canvas: paint(t.id + 1, plan, plan.town, GREENS[land] ?? LUSH, paving, modern, ditch, look, half, ditch.length ? Math.round(size * 1.25) : size), half, key: `${++made}` };
+  if (known.size > 3) known.delete(known.keys().next().value!);
   known.set(kept, ground);
   return ground;
 }
 
-function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, paving: Paving, look: Palette, half: number, size: number): HTMLCanvasElement {
+function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, paving: Paving, modern: Modern | null, ditch: [number, number][][], look: Palette, half: number, size: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas'), c = canvas.getContext('2d')!, k = size / (2 * half);
   canvas.width = canvas.height = size;
   c.setTransform(k, 0, 0, k, size / 2, size / 2);
   c.lineCap = c.lineJoin = 'round';
   const u = (n: number, salt: number) => hash(seed * 211 + n, salt);
-  const dirt = toward([150, 122, 84], look[Tint.Wall], 0.3), trodden = toward(dirt, [112, 104, 66], 0.35), stone = toward(look[Tint.Stone], [196, 184, 160], 0.45);
+  const earth = toward([150, 122, 84], look[Tint.Wall], 0.3), dirt = modern ? toward(earth, modern.slab, 0.35 + 0.65 * modern.much) : earth, trodden = modern ? toward(toward(earth, modern.soil, 0.7), modern.slab, 0.8 * modern.much) : toward(dirt, [112, 104, 66], 0.35);
+  const stone = modern ? toward(modern.slab, [214, 208, 194], 0.35) : toward(look[Tint.Stone], [196, 184, 160], 0.45);
   const soft = (x: number, y: number, r: number, rgb: RGB, a: number, flat = 0.92) => {
     const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
     g.addColorStop(0, css(rgb, a)), g.addColorStop(0.55, css(rgb, a * 0.72)), g.addColorStop(1, css(rgb, 0));
@@ -66,6 +73,8 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, 
     const a = u(n, 20) * 6.283, d = plan.radius * 0.98 * Math.sqrt(u(n, 21)), v = u(n, 22);
     soft(Math.cos(a) * d, Math.sin(a) * d, 0.05 + 0.06 * u(n, 23), greens[v < 0.4 ? 0 : v < 0.75 ? 1 : 2], 0.42, 0.7);
   }
+  // Une grande ville est pavée d'un mur à l'autre ; l'herbe n'y pousse plus que dans les jardins.
+  if (modern && modern.much > 0.3) for (const h of plan.homes) soft(h.x, h.y, 0.13, modern.slab, 0.9 * modern.much);
   // La terre foulée autour de ce qui est bâti.
   for (const [n, h] of plan.homes.entries()) soft(h.x, h.y + 0.012, 0.066 + 0.02 * u(n, 1), trodden, 0.8);
   for (const s of town.streets) for (let n = 0; n < s.pts.length; n += 2) soft(...s.pts[n], 0.03 + s.w[0], trodden, 0.4);
@@ -77,17 +86,22 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, 
   for (const [n, z] of town.corners.entries()) soft(z.x, z.y, z.r * 1.25, greens[u(n, 2) < 0.5 ? 0 : 1], 0.6);
   if (town.pen) soft(town.pen.x, town.pen.y, town.pen.r * 1.35, [122, 104, 70], 0.95);
 
+  if (modern) {
+    for (const p of modern.parks) park(p);
+    if (modern.lawn) park({ x: plan.hall[0], y: plan.hall[1], r: 0.125 * town.scale, pond: false, turns: [Math.PI / 2, 0] });
+  }
   // Les rues : un bord sombre, la terre claire au milieu, et les ornières des charrettes.
   const lanes = plan.lanes.slice(town.streets.length), wide = town.streets.filter((s) => s.w[0] >= 0.024);
   for (const l of lanes) run(l), (c.lineWidth = 0.013), (c.strokeStyle = css(dirt, 0.85)), c.stroke();
-  for (const s of town.streets) run(s), (c.lineWidth = s.w[0] + 0.011), (c.strokeStyle = css(toward(dirt, [60, 48, 30], 0.42), 0.75)), c.stroke();
-  for (const s of town.streets) run(s), (c.lineWidth = s.w[0]), (c.strokeStyle = css(toward(dirt, [226, 200, 150], s.w[0] >= 0.024 ? 0.34 : 0.2))), c.stroke();
-  for (const s of wide) {
+  if (modern) avenue();
+  else for (const s of town.streets) run(s), (c.lineWidth = s.w[0] + 0.011), (c.strokeStyle = css(toward(dirt, [60, 48, 30], 0.42), 0.75)), c.stroke();
+  if (!modern) for (const s of town.streets) run(s), (c.lineWidth = s.w[0]), (c.strokeStyle = css(toward(dirt, [226, 200, 150], s.w[0] >= 0.024 ? 0.34 : 0.2))), c.stroke();
+  if (!modern) for (const s of wide) {
     run(s), (c.lineWidth = s.w[0] * 0.56), (c.strokeStyle = css(toward(dirt, [60, 48, 30], 0.3), 0.55)), c.stroke();
     run(s), (c.lineWidth = s.w[0] * 0.4), (c.strokeStyle = css(toward(dirt, [226, 200, 150], 0.34))), c.stroke();
   }
   // Des dalles posées au bord des grandes rues : là où l'on marche quand il pleut.
-  if (paving !== 'terre') for (const [n, s] of wide.entries())
+  if (paving !== 'terre' && !modern) for (const [n, s] of wide.entries())
     for (let j = 1; j < s.pts.length; j++) {
       const [ax, ay] = s.pts[j - 1], [bx, by] = s.pts[j], a = Math.atan2(by - ay, bx - ax);
       for (const side of [-1, 1]) for (const f of [0.2, 0.7]) {
@@ -96,6 +110,44 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, 
         block(x, y, 0.0065, 0.0045, a, toward(stone, [90, 84, 74], 0.35 * u(n * 31 + j + side, 4)));
       }
     }
+  /** Un jardin public : sa haie, sa pelouse, ses allées de gravier, parfois un bassin. */
+  function park({ x, y, r, pond, turns }: Park): void {
+    const oval = (q: number) => (c.beginPath(), c.ellipse(x, y, q, q * FLAT, 0, 0, Math.PI * 2));
+    oval(r), (c.fillStyle = css([66, 88, 42])), c.fill(), oval(r - 0.006), (c.fillStyle = css(greens[0])), c.fill();
+    c.save(), oval(r - 0.006), c.clip();
+    for (let n = 0; n < 26; n++) soft(x + (u(n, 40) - 0.5) * 2 * r, y + (u(n, 41) - 0.5) * 2 * r, 0.02, greens[n % 2 ? 1 : 0], 0.5);
+    c.restore();
+    for (const b of turns) {
+      c.beginPath(), c.moveTo(x - Math.cos(b) * r, y - Math.sin(b) * r * FLAT), c.quadraticCurveTo(x + 0.014, y - 0.01, x + Math.cos(b) * r, y + Math.sin(b) * r * FLAT);
+      (c.lineWidth = 0.014), (c.strokeStyle = css([150, 134, 100])), c.stroke(), (c.lineWidth = 0.0105), (c.strokeStyle = css([208, 194, 160])), c.stroke();
+    }
+    if (pond) c.beginPath(), c.ellipse(x + 0.18 * r, y + 0.1 * r, 0.4 * r, 0.28 * r, 0, 0, Math.PI * 2), (c.lineWidth = 0.006), (c.strokeStyle = css([196, 188, 168])), c.stroke(), (c.fillStyle = css([72, 122, 146])), c.fill();
+  }
+  /** Les rues d'une ville moderne : un trottoir clair de chaque côté, et entre les deux des pavés, puis du goudron. */
+  function avenue(): void {
+    const { tar, slab } = modern!, walk = toward(slab, [226, 220, 206], 0.55), road: RGB = tar ? [82, 82, 87] : toward(slab, [96, 84, 70], 0.55), big = (s: Lane) => s.w[0] >= 0.024;
+    c.lineCap = 'butt';
+    for (const s of town.streets) run(s), (c.lineWidth = s.w[0] + (big(s) ? 0.022 : 0.014)), (c.strokeStyle = css(toward(walk, [70, 64, 56], 0.55), 0.9)), c.stroke();
+    for (const s of town.streets) run(s), (c.lineWidth = s.w[0] + (big(s) ? 0.0185 : 0.011)), (c.strokeStyle = css(walk)), c.stroke();
+    c.lineCap = 'round';
+    for (const s of town.streets) run(s), (c.lineWidth = s.w[0] + 0.0015), (c.strokeStyle = css(toward(road, [40, 38, 38], 0.35))), c.stroke();
+    for (const s of town.streets) run(s), (c.lineWidth = s.w[0] - 0.0015), (c.strokeStyle = css(road)), c.stroke();
+    if (tar) {
+      c.setLineDash([0.018, 0.02]), (c.lineCap = 'butt'), (c.lineWidth = 0.0028), (c.strokeStyle = css([226, 218, 196], 0.85));
+      for (const s of town.streets) if (big(s)) run(s), c.stroke();
+      c.setLineDash([]), (c.lineCap = 'round');
+      return;
+    }
+    // Des pavés en rangs, d'un trottoir à l'autre.
+    for (const [n, s] of town.streets.entries())
+      for (let j = 1; j < s.pts.length; j++) {
+        const [ax, ay] = s.pts[j - 1], [bx, by] = s.pts[j], l = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax), across = Math.max(2, Math.round(s.w[0] / 0.0062)), along = Math.round(l / 0.0078);
+        for (let i = 0; i < along; i++) for (let q = 0; q < across; q++) {
+          const f = (i + (q % 2) * 0.5) / along, off = ((q + 0.5) / across - 0.5) * s.w[0] * 0.96, v = u(n * 977 + j * 61 + i * 7 + q, 42);
+          (c.fillStyle = css(toward(road, v < 0.5 ? [190, 180, 160] : [78, 70, 62], 0.28 * Math.abs(v - 0.5) * 2))), c.save(), c.translate(ax + (bx - ax) * f - Math.sin(a) * off, ay + (by - ay) * f + Math.cos(a) * off), c.rotate(a), c.fillRect(-0.0033, -0.0025, 0.0066, 0.005), c.restore();
+        }
+      }
+  }
   function block(x: number, y: number, w: number, h: number, a: number, rgb: RGB): void {
     c.save(), c.translate(x, y), c.rotate(a);
     (c.fillStyle = css(toward(rgb, [40, 34, 26], 0.55), 0.8)), c.fillRect(-w - 0.0007, -h - 0.0003, 2 * w + 0.0014, 2 * h + 0.0016);
@@ -152,6 +204,13 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, 
     for (let n = 0, all = Math.round((Math.PI * 2 * R0) / 0.017); n < all; n++) block(Math.cos((n / all) * 6.283) * R0, Math.sin((n / all) * 6.283) * R0, 0.0072, 0.0046, (n / all) * 6.283 + Math.PI / 2, white);
   }
 
+  // Le fossé en étoile : le talus d'herbe, la berge de pierre, l'eau sombre au bord et claire au milieu.
+  const water = toward([72, 122, 146], greens[0], 0.12);
+  c.lineJoin = 'miter', c.lineCap = 'butt';
+  for (const [w, rgb, a] of [[0.118, greens[0], 0.85], [0.1, toward(greens[0], [50, 60, 30], 0.35), 0.9], [0.078, toward(stone, [78, 70, 58], 0.4), 1], [0.066, toward(water, [26, 44, 58], 0.5), 1], [0.052, water, 1], [0.014, toward(water, [190, 214, 216], 0.35), 0.5]] as const)
+    for (const r of ditch) c.beginPath(), r.forEach(([x, y], n) => (n ? c.lineTo(x, y) : c.moveTo(x, y))), (c.lineWidth = w), (c.strokeStyle = css(rgb, a)), c.stroke();
+  c.lineJoin = c.lineCap = 'round';
+
   // La cour des réserves : gravier et paille, un bord de pierres plates, et les planches où roulent les brouettes.
   const { x: yx, y: yy, r: yr } = town.yard;
   c.save(), c.translate(yx, yy), c.beginPath(), c.roundRect(-yr * 1.08, -yr * 0.9, yr * 2.16, yr * 1.98, 0.03);
@@ -173,9 +232,14 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, 
     c.fillStyle = v < 0.45 ? css([86, 74, 50], 0.28) : v < 0.8 ? css([206, 186, 144], 0.3) : css([92, 116, 52], 0.5);
     c.fillRect(x, y, 0.0022 + 0.002 * v, 0.0018 + 0.001 * v);
   }
+  // Un ruisseau garde ses berges : de l'herbe et de la boue au village, un quai de pierre dans une ville pavée.
+  const bank = (extra: number, rgb: RGB, a: number) => { for (const r of town.stream) for (let j = 1; j < r.pts.length; j++) c.beginPath(), c.moveTo(...r.pts[j - 1]), c.lineTo(...r.pts[j]), (c.lineWidth = r.w[j] + extra), (c.strokeStyle = css(rgb, a)), c.stroke(); };
+  if (paving === 'terre') bank(0.03, greens[0], 0.8), bank(0.012, [96, 82, 56], 0.8);
+  else bank(0.026, toward(stone, [70, 62, 48], 0.6), 0.85), bank(0.02, toward(stone, [226, 218, 196], 0.35), 1), bank(0.004, [60, 54, 46], 0.8);
   // La mer et les ruisseaux restent nets.
   c.globalCompositeOperation = 'destination-out';
   c.fillStyle = 'rgb(0,0,0)';
+  bank(0, [0, 0, 0], 1);
   // (Un petit masque agrandi : le bord se fond dans la plage au lieu d'être coupé net.)
   const many = Math.ceil((2 * half) / 0.016), wet = document.createElement('canvas'), w = wet.getContext('2d')!;
   wet.width = wet.height = many;

@@ -3,7 +3,7 @@ import type { TribeView } from '../agents/people';
 import type { Tradition } from '../society/culture';
 import { SHOPS, type Shop } from '../society/workshops';
 import { seaOf } from '../world/sea';
-import type { Waterways } from '../world/waterways';
+import { RIVER_STEPS, type Waterways } from '../world/waterways';
 import { FLAT, clash, wallSpots, type Home, type Lane, type VillagePlan } from './village';
 
 /**
@@ -37,6 +37,8 @@ export interface TownPlan {
   streets: Lane[];
   /** Les portes du rempart, là où une rue le traverse. */
   gates: Spot[];
+  /** Les ruisseaux qui passent en ville : le sol peint les laisse voir. */
+  stream: Lane[];
   /** Où une rue passe un ruisseau. */
   bridges: (Spot & { long: number })[];
   /** Le quartier des artisans : la place de chaque atelier, et son milieu. */
@@ -83,7 +85,7 @@ interface Site {
   yard: Zone;
   port: TownPlan['port'];
 }
-type Town = Pick<TribeView, 'id' | 'campX' | 'campY' | 'reach' | 'culture'> & { city?: string; sea?: { port: number; harbour: number } };
+type Town = Pick<TribeView, 'id' | 'campX' | 'campY' | 'reach' | 'culture'> & { city?: string; sea?: { port: number; harbour: number }; open?: boolean };
 
 /** Le port, là où la rue qui descend de la place rencontre la mer. */
 function portOf(t: Town, waters: Waterways): TownPlan['port'] {
@@ -228,6 +230,11 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
   for (const s of all) {
     const cut = s.pts.findIndex(([x, y]) => inside(x, y) > R - (s.main ? 0 : 0.075)), pts = cut < 0 ? s.pts : s.pts.slice(0, cut + (s.main ? 4 : 0));
     if (pts.length < 3) continue;
+    if (t.open && cut >= 0 && s.main) {
+      // Plus de rempart : la rue rejoint le boulevard qui en a pris la place (voir avenues.ts).
+      const [ex, ey] = pts[pts.length - 1], f = (R + 0.055) / inside(ex, ey);
+      if (f > 1 && dry(ex * f, ey * f, 0.01)) pts.push([ex * ((1 + f) / 2), ey * ((1 + f) / 2)], [ex * f, ey * f]);
+    }
     streets.push({ ...s, pts });
     if (cut < 0 || !s.main) continue;
     const [x, y] = s.pts[cut], near = ring.reduce((m, w) => (Math.hypot(w[0] - x, w[1] - y) < Math.hypot(m[0] - x, m[1] - y) ? w : m));
@@ -345,7 +352,17 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
   }
   corners.sort((p, q) => q.r - p.r);
 
-  // --- Les ponts, là où une rue passe l'eau ---
+  // --- Les ruisseaux, et les ponts là où une rue les passe ---
+  const stream: Lane[] = [], W = waters.world.width, far = (x: number) => ((((x - t.campX) % W) + 1.5 * W) % W) - W / 2;
+  for (const r of waters.rivers) {
+    if (Math.abs(far(r.points[0])) > R + 1.5 || Math.abs(r.points[1] - t.campY) > R + 1.5) continue;
+    const pts: Pt[] = [], w: number[] = [];
+    for (let j = 0; 2 * j + 1 < r.points.length; j++) {
+      const x = far(r.points[2 * j]), y = r.points[2 * j + 1] - t.campY;
+      if (Math.hypot(x, y) < R + 0.6) pts.push([x, y]), w.push(r.w0 + ((r.w1 - r.w0) * j) / RIVER_STEPS);
+    }
+    if (pts.length > 1) stream.push({ pts, w });
+  }
   const bridges: TownPlan['bridges'] = [];
   for (const s of streets)
     for (let k = 1; k + 1 < s.pts.length; k++) {
@@ -366,6 +383,6 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
   return {
     ...old, homes: mine, next, lanes, hall: [temple.x, temple.y], granary: [yard.x, yard.y], well: [0.085 * k, -0.055 * k],
     wall: old.wall.filter(([x, y]) => gates.every((g) => Math.hypot(g.x - x, g.y - y) > 0.058)),
-    town: { scale: k, square, yard, pen, streets: streets.map((s) => ({ pts: s.pts, w: s.pts.map(() => s.half * 2) })), gates, bridges, shops, trades, port, corners },
+    town: { scale: k, square, yard, pen, streets: streets.map((s) => ({ pts: s.pts, w: s.pts.map(() => s.half * 2) })), gates, stream, bridges, shops, trades, port, corners },
   };
 }
