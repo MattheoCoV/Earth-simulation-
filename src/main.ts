@@ -42,7 +42,8 @@ import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
 import { LorePanel } from './ui/lore/panel';
-import { Moments } from './ui/moments';
+import { MiniMap, cornersOf } from './ui/minimap';
+import { Moments, momentKind } from './ui/moments';
 import { CarnetPanel } from './ui/carnet';
 import { PowersBar } from './ui/powers-bar';
 import { Director, type Shot } from './ui/director';
@@ -61,7 +62,8 @@ import { PlanetsPanel } from './ui/planets';
 import { listen } from './ui/ears';
 import { FamilyPanel, drawKin } from './ui/family';
 import type { HouseView } from './society/house';
-import type { PeopleView } from './agents/people';
+import type { PeopleView, TribeView } from './agents/people';
+import type { ChronicleEvent } from './events/chronicle';
 import { Soundscape, VOLUMES, type Volume } from './ui/sound';
 import { STARTS, type Start, Welcome, fetchStart } from './ui/starts';
 import { cards } from './worker/shelf';
@@ -263,7 +265,7 @@ function updateViewButtons() {
 // --- Les réglages : la vue, son style, sa qualité, et les aides. ---
 const settingsEl = document.querySelector<HTMLElement>('#settings')!;
 function showSettings() {
-  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ volume: sound.level, webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
+  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ volume: sound.level, webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, mini: minimap.on, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
 }
 // Le son : fabriqué sur place, à partir de ce que l'on regarde. Il attend le premier geste, comme l'exigent les navigateurs.
 const sound = new Soundscape(VOLUMES.find(([v]) => v === stored('son'))?.[0] ?? 'doux');
@@ -350,6 +352,10 @@ settingsEl.addEventListener('change', (e) => {
     showFps = box.checked;
     fpsEl.hidden = !showFps;
     store('images', showFps ? 'oui' : 'non');
+  } else if (box.matches('[data-mini]')) {
+    minimap.on = box.checked;
+    store('petite-carte', box.checked ? 'oui' : 'non');
+    dirty = true;
   }
 });
 northBtn.addEventListener('click', () => {
@@ -405,6 +411,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     atlases = [];
     burnt = undefined;
     forgetBlazes();
+    minimap.clear();
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
     detail.setWorld(world);
     // Même numéro ne veut pas dire même planète : sur celle que l'on reprend, des forêts ont été coupées.
@@ -476,6 +483,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     mapView.setFire(msg.fire, now);
     if (seed3d === currentSeed) view3d?.setFire(msg.fire, now);
     const big = chronicle.add(msg.events);
+    if (!first) for (const e of big) callOnMap(e, msg.people.tribes, now);
     if (!first) moments.add(big, msg.people.tribes, chosen.view?.tribe);
     director.hear(big, msg.people);
     for (const d of carnet.update(msg.deeds, first)) moments.deed(DEED.get(d.id)!.title, d.name, DEED.get(d.id)!.icon, BREATH_PER_PAGE);
@@ -596,6 +604,12 @@ function tapVein(sx: number, sy: number): boolean {
   const v3 = mode3d ? view3d : null, id = veinAt(v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world.width, latest.people, mapMode === 'ressources', sx, sy);
   if (id >= 0) openVein(id);
   return id >= 0;
+}
+
+/** Ce qui compte vraiment fait signe sur la petite carte. */
+function callOnMap(e: ChronicleEvent, tribes: TribeView[], now: number) {
+  const t = tribes[e.tribe], kind = momentKind(e.text);
+  if (t && t.population > 0 && kind.weight >= 6) minimap.ping(t.campX, t.campY, kind.tone === 'rude', now);
 }
 
 function openTribe(id: number, tab?: Tab) {
@@ -1915,6 +1929,25 @@ function drawPlanet(now: number) {
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
 }
 
+const minimap = new MiniMap(document.querySelector<HTMLCanvasElement>('#minimap')!);
+minimap.on = stored('petite-carte') !== 'non';
+minimap.onGo = (x, y, drag) => {
+  if (!camera) return;
+  follow(-1);
+  watching = -1;
+  // Le doigt glisse : la vue le suit. Un toucher : elle y vole.
+  if (drag) (flight.stop(), (camera.cx = x), (camera.cy = y), camera.panBy(0, 0), (dirty = true));
+  else fly(x, y, camera.zoom);
+};
+let miniView = '';
+function drawMini(now: number) {
+  if (!camera || !world || !latest || seed3d !== currentSeed && mode3d) return;
+  const v3 = mode3d ? view3d : null, at = `${camera.cx.toFixed(3)}/${camera.cy.toFixed(3)}/${camera.zoom.toFixed(3)}/${v3?.yaw ?? 0}/${v3?.tilt ?? 0}`, tribes = latest.people.tribes;
+  const frame = cornersOf(v3 && mapMode !== 'connu' ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.cx, camera.cy, camera.zoom, canvas.clientWidth, canvas.clientHeight);
+  minimap.draw({ W: world.width, H: world.height, terrain: mapView.terrain, seasons: mapView.seasons, land: lastLand, colors: landColors(mapMode, tribes, mapTribe, AGES), tribes, armies: war.armies.values(), own: chosen.view?.tribe ?? -1, frame }, camera.cx, camera.cy, now, at !== miniView);
+  miniView = at;
+}
+
 let drawFailed = false;
 function render(now: number) {
   // Rappelé d'abord : une erreur de dessin ne doit jamais arrêter l'affichage (ni le zoom).
@@ -1978,10 +2011,14 @@ function frame(now: number) {
   if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
+    drawMini(now);
     // (La vue en relief a sa propre qualité, dans les réglages.)
     if (!mode3d && drewLast && sharpness.frame(realDt)) resize();
     drewLast = true;
-  } else drewLast = false;
+  } else {
+    drewLast = false;
+    if (minimap.busy) drawMini(now);
+  }
 }
 requestAnimationFrame(render);
 void setMode(mode3d);

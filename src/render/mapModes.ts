@@ -24,7 +24,7 @@ import { specialty } from './trade';
  */
 export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'royaumes' | 'ages' | 'monnaies' | 'religions' | 'produits' | 'ressources' | 'connu';
 export type Status = TieView['status'];
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 
 export const MAP_MODES: { id: MapMode; label: string; icon: string }[] = [
   { id: 'normal', label: 'Paysage', icon: 'mountain' },

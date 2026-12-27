@@ -28,6 +28,11 @@ export class MapView {
     return this.image;
   }
 
+  /** La neige, l'herbe jaunie et les brûlis, une case par pixel. */
+  get seasons(): HTMLCanvasElement | null {
+    return this.overlay;
+  }
+
   /**
    * Calque des saisons, une case = un pixel, posé par-dessus le terrain :
    * neige, banquise, végétation jaunie par le froid ou la sécheresse.
