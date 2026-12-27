@@ -1981,6 +1981,8 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
   // Plus d'eau au camp et la soif monte : on part sans attendre, vers l'eau.
   const dry = thirst > 0.45 && climate.water[tileAt(world, tribe.campX, tribe.campY)] < WATER_MIN;
   const parched = dry && !tribe.carried && !digWell(people, tribe, world.moisture[tileAt(world, tribe.campX, tribe.campY)], chronicle, tick);
+  // Une ville ne lève pas le camp : elle a des murs, des rues et des morts. Un village qu'une ville éclaire non plus. La guerre et la soif ont leurs propres départs.
+  if (tribe.city ? !parched || bygone(tribe) : eraSeen(tribe) > 0) return;
   const patience = 7 + 14 * people.caution[leader];
   if (!parched && day - tribe.lastMoveDay < patience) return;
   const here = tileAt(world, tribe.campX, tribe.campY);
@@ -1996,6 +1998,8 @@ function maybeMoveCamp(people: People, tribe: Tribe, world: World, climate: Clim
     const water = climate.water[j] >= WATER_MIN ? (parched ? 2 : 0.4) : 0;
     // Une tribu qui sait se vêtir craint moins le froid.
     const warmth = climate.temperature[j] < 5 ? -0.4 * (1 - 0.7 * clothed) : 0;
+    // Des voisins fâchés font peur à une bande qui cherche où s'arrêter ; un village déjà bâti, lui, reste sur ses terres.
+    if (j === here && tribe.fireFirsts & FireFirst.Village) return food + water + warmth;
     // On évite de s'installer près d'une tribu hostile.
     if (hostileNear(people, tribe, (j % world.width) + 0.5, Math.floor(j / world.width) + 0.5, world.width)) return -1;
     // Ni chez une autre tribu qui n'est pas amie.

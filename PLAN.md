@@ -586,6 +586,10 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - **Les liens** : au-delà de vingt-quatre, on ne trace plus que les guerres, les rivalités et ce qui lie les huit plus grandes tribus libres. Toucher une tribu montre tous les siens. La carte Diplomatie fait de même, et le dit.
     - **Les noms** : villes, quartiers, villages et gisements se partagent la place. Un nom glisse un peu ou attend que l’on zoome, et rien ne s’écrit sous le bandeau du haut.
     - **Les habitants** vus de haut n’occupent jamais plus de quatre dixièmes du sol de leur village.
+127. **Une ville ne lève pas le camp** (`agents/people.ts`, `society/monuments.ts`). En l’an 302 d’une partie laissée libre, une ville du numérique de 557 habitants, brouillée avec une voisine à moins de trois cases, a tout abandonné pour repartir sur la route, puis s’est divisée en une quinzaine de bandes.
+    - La règle datait des nomades : un voisin fâché rendait l’endroit invivable. Elle ne vaut plus que pour une bande qui cherche où s’arrêter ; un village bâti reste sur ses terres.
+    - Une ville, ou un village qu’une ville éclaire, ne part plus de lui-même. Seule une ville d’avant les Lumières peut encore être chassée par la soif, si aucun puits ne donne.
+    - Quand un lieu se vide, une seule phrase parle de tous ses ouvrages au lieu d’une par ouvrage.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

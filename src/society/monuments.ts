@@ -381,6 +381,7 @@ export function bringAshore(p: People, world: World, t: Tribe): void {
 
 /** Une fois par jour : commencer, profiter de ce qui est bâti, et laisser des ruines. */
 export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
+  const left = new Map<Tribe, string[]>();
   for (const m of p.monuments) {
     const t = p.tribes[m.tribe];
     if (m.who >= 0 && !m.closed && m.built >= 1 && !p.alive[m.who]) {
@@ -393,8 +394,11 @@ export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chr
     // (Une ville industrielle s'éteint d'un coup : modern/life.ts le raconte en une fois.)
     if (m.works) continue;
     t.work = -1;
-    if (m.built > 0.3) chronicle.add(tick, `Plus personne ne vit au pied ${of(m.name)}. L'herbe pousse entre les pierres, mais elles tiennent debout.`, t.id);
+    if (m.built > 0.3) left.set(t, [...(left.get(t) ?? []), m.name]);
   }
+  // Une ville qui se vide laisse vingt ouvrages d'un coup : une seule phrase pour tous.
+  for (const [t, names] of left)
+    chronicle.add(tick, `Plus personne ne vit au pied ${of(names[0])}${names.length > 2 ? `, ni des ${names.length - 1} autres ouvrages de ceux qui l’ont bâti` : names.length > 1 ? `, ni ${of(names[1])}` : ''}. L'herbe pousse entre les pierres, mais elles tiennent debout.`, t.id);
   for (const t of p.tribes) {
     if (t.population <= 0 || !isVillage(t) || (day + t.id * 19) % 30) continue;
     benefits(p, t, rng);
