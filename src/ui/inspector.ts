@@ -44,6 +44,7 @@ import { geniusRows } from './genius-rows';
 import { modernRows } from './modern-rows';
 import { inTown } from '../render/quarters';
 import { elide, listFr } from '../core/french';
+import { designLine } from './designs';
 import { tickToDate } from '../core/time';
 
 /** Comment une tribu moud son grain, pour sa fiche. */
@@ -323,6 +324,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.factions.riot) trials.push(`<li>${icon('swords', 18)}<span>On se bat dans les rues : ${t.factions.riot[0]} pour ceux qui gouvernent, ${t.factions.riot[1]} pour ${escapeHtml(t.factions.rival) || 'l’autre camp'}.</span></li>`);
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
   if (navy.by >= 0) trials.push(`<li>${icon('ship', 18)}<span>La flotte de ${escapeHtml(v.tribes[navy.by].city || `la tribu ${v.tribes[navy.by].name}`)} ferme son port depuis ${days(Math.max(1, navy.days))} : rien n’entre ni ne sort par la mer.</span></li>`);
+  if (t.design) trials.push(`<li>${icon(t.design.kind === 'couronne' ? 'crown' : 'map', 18)}<span>${designLine(v, t)}</span></li>`);
   for (const w of t.pacts.wars) {
     const lead = w.score >= 0.75 ? 'Elle a l’avantage' : w.score <= -0.75 ? 'Elle est en train de perdre' : 'Personne n’a encore l’avantage';
     trials.push(`<li>${icon('swords', 18)}<span>En guerre contre la tribu ${v.tribes[w.id].name}, ${w.aim}. ${lead}.</span></li>`);
@@ -740,6 +742,7 @@ export function renderLegend(): string {
       ${row(line('rgb(143,179,106)', false), 'Deux tribus alliées.')}
       ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
       ${row(line('rgb(222,178,92)', false), 'Une vassale et sa suzeraine (la flèche va vers celle qui reçoit le tribut).')}
+      ${row(icon('crown', 16), 'Une grande flèche entre deux villes : ce que l’on prépare. Une couronne, c’est un seigneur qui ne veut plus obéir ; des épées, une ville qui en veut une autre. Elle est pleine le jour où l’on se bat.')}
       ${row(line('rgb(176,146,106)', false), 'Un chemin, ou une route s’il est large.')}
       ${row(line('rgb(150,116,74)', false), 'Sur une rivière, un pont de planches ou une arche de pierre. On le coupe quand une armée arrive.')}
       ${row(icon('paw-print', 16), 'Un chien qui suit les chasseurs, un chat près du grenier.')}

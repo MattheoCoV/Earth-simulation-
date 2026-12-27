@@ -318,6 +318,8 @@ function maybeCampaign(p: People, A: Tribe, world: World, climate: Climate, rng:
     const B = p.tribes[id];
     // On suit son suzerain à la guerre, on ne la mène pas à sa place.
     if (B.population <= 0 || !campaigns(A, B) || (A.overlord >= 0 && atWar(p.tribes[A.overlord], B))) continue;
+    // Qui vient de prendre une couronne garde ses gens pour celui qui viendra la reprendre.
+    if (A.design?.kind === 'couronne' && A.design.war >= 0 && A.design.of !== id && atWar(A, p.tribes[A.design.of])) continue;
     // La paix de Dieu : hors du cœur de l'été, on reste chez soi (voir cloister.ts).
     if (holyTruce(p, A, B, Math.floor(tick / TICKS_PER_DAY), A.campY > world.height / 2)) continue;
     if (!winters(A) && climate.temperature[tileAt(world, B.campX, B.campY)] < 5) continue;
@@ -818,7 +820,8 @@ function confront(p: People, a: Army, B: Tribe, world: World, rng: Rng, chronicl
   const host = party(p, a.id).filter((o) => o.state === 'attente');
   const home = garrison(p, B, A, tick, world.width);
   const sa = might(p, host), sb = home ? might(p, [home]) * 1.1 : 0;
-  if (!home || sb < (proud(B) ? 0.04 : 0.15) * sa) return capture(p, a, B, sa, sb, 'sans combat', rng, chronicle, tick);
+  // Un contre quinze, on ouvre. Un contre dix, il y a toujours quelqu'un pour monter sur la barricade.
+  if (!home || sb < (proud(B) ? 0.04 : 0.07) * sa) return capture(p, a, B, sa, sb, 'sans combat', rng, chronicle, tick);
   const dug = digs(B, A), wall = Math.max(B.wall >= 0.3 ? B.wall : 0, keepWorth(B), dug);
   const cb = leaderOf(p, B);
   const careful = will(p, B).caution;

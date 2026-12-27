@@ -4,6 +4,7 @@ import type { Aim } from '../../society/pacts';
 import { escapeHtml } from '../chronicle';
 import { icon } from '../icons';
 import { cap } from './model';
+import { plural, swatch } from './powers';
 import { placeName, year, type Lore } from './sheets';
 
 /**
@@ -23,11 +24,10 @@ const WHY: Record<Aim, (A: string, B: string) => string> = {
   aide: (A) => `${A} l’a commencée pour aider une alliée.`,
   défense: () => 'On ne sait plus bien qui a commencé.',
   puissance: () => 'Il s’agissait de savoir laquelle des deux commande.',
+  couronne: (A, B) => `${A} l’a commencée pour ne plus obéir à ${B}.`,
 };
-export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('fr-FR')} ${n > 1 ? many : one}`;
 const sum = (v: readonly [number, number]) => v[0] + v[1];
 
-export const swatch = (t: TribeView) => `<button data-tribe="${t.id}"><span class="sw" style="--c:rgb(${t.color.join(',')})"></span><span class="nm">${placeName(t)}</span></button>`;
 /** « an 245 », « an 245 à 248 ». */
 export const span = (w: War) => (w.end < 0 ? `depuis l’an ${year(w.tick)}` : year(w.end) === year(w.tick) ? `an ${year(w.tick)}` : `an ${year(w.tick)} à ${year(w.end)}`);
 

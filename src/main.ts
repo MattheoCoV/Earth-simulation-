@@ -27,6 +27,7 @@ import { Chart, drawVoyages, knownFrame, voyageShips, type Atlas } from './rende
 import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
+import { drawDesigns } from './render/designs';
 import { drawOres, seamsAsked } from './render/ores';
 import { banner } from './render/labels';
 import { drawQuarters } from './render/quarters';
@@ -1878,6 +1879,10 @@ function drawPlanet(now: number) {
       const v3 = view3d;
       drawTies(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapMode, mapTribe);
     }
+    if ((!themed || mapMode === 'diplomatie') && world) {
+      const v3 = view3d;
+      drawDesigns(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width);
+    }
     if (mapMode === 'produits' && world) {
       const v3 = view3d;
       drawTrade(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapTribe);
@@ -1967,6 +1972,7 @@ function drawPlanet(now: number) {
   mapView.drawSelection(ctx, camera, selected);
   if (latest && world) {
     if (!themed || mapMode === 'diplomatie') drawTies(ctx, flat(camera), camera, tribes, world.width, mapMode, mark);
+    if (!themed || mapMode === 'diplomatie') drawDesigns(ctx, flat(camera), camera, tribes, world.width);
   }
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);

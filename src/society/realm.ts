@@ -412,7 +412,7 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
   if ((day + V.id * 3) % 10 === 0 && wantsOut(p, V, L, cv, tick) > 0.5 && rng.chance(0.15)) rupture(p, V, L, '', rng, chronicle, tick);
 }
 
-const ambition = (p: People, i: number) => (p.drive[i] + 1 - p.caution[i] + 1 - p.generosity[i]) / 3;
+export const ambition = (p: People, i: number) => (p.drive[i] + 1 - p.caution[i] + 1 - p.generosity[i]) / 3;
 
 /** Plus on a de sujets, moins on peut écouter chacun ; des scribes et des relais y aident. */
 function sprawl(p: People, L: Tribe): number {

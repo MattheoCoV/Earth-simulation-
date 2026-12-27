@@ -72,6 +72,7 @@ const FROM_AIM: Record<Aim, string[]> = {
   aide: ['la guerre des Autres'],
   défense: ['la guerre des Voisins'],
   puissance: ['la guerre des Deux Drapeaux'],
+  couronne: ['la guerre des Deux Couronnes', 'la guerre des Seigneurs', 'la guerre du Trône', 'la guerre des Cousins'],
 };
 const NTH = ['', '', 'deuxième', 'troisième', 'quatrième', 'cinquième', 'sixième', 'septième', 'huitième', 'neuvième', 'dixième'];
 
@@ -109,7 +110,8 @@ export function dailyAnnals(p: People, chronicle: Chronicle, tick: number): void
   const own = (X: Tribe, Y: Tribe) => { const aim = X.aims[Y.id]; return !!aim && aim !== 'aide' && aim !== 'défense'; };
   // Celles qui ont leur propre raison d'abord ; ceux qui suivent trouvent ensuite leur camp.
   for (const [X, Y] of [...fresh].sort((a, b) => Number(own(b[0], b[1]) || own(b[1], b[0])) - Number(own(a[0], a[1]) || own(a[1], a[0])))) {
-    const [A, B] = own(X, Y) || (!own(Y, X) && X.aims[Y.id] === 'aide') ? [X, Y] : [Y, X];
+    // (Qui se bat pour sa couronne a commencé, même si c'est l'autre qui a déclaré la guerre.)
+    const [A, B] = Y.aims[X.id] !== 'couronne' && (own(X, Y) || (!own(Y, X) && X.aims[Y.id] === 'aide')) ? [X, Y] : [Y, X];
     let w = warOf(p, A.id, B.id);
     if (!w && !own(A, B)) {
       const near = p.annals.wars.filter((o) => o.end < 0 && campOf(o, A.id) >= 0 !== campOf(o, B.id) >= 0).sort((o, q) => q.tick - o.tick)[0];
