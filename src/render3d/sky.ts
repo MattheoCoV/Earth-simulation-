@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HOURS_PER_DAY } from '../core/time';
 import { declination, localHour } from '../climate/sun';
+import { softRadius } from './soft';
 import { NIGHT_FLOOR, dayUniforms } from './terrain3d';
 
 const DEG = Math.PI / 180;
@@ -41,11 +42,11 @@ export class Sky {
   constructor(
     private readonly worldW: number,
     private readonly worldH: number,
-    opts: { shadows: boolean; clouds: boolean; octaves: number },
+    opts: { shadows: boolean; shadowSize?: number; clouds: boolean; octaves: number },
   ) {
     this.sun.castShadow = opts.shadows;
     if (opts.shadows) {
-      this.sun.shadow.mapSize.set(2048, 2048);
+      this.sun.shadow.mapSize.setScalar(opts.shadowSize ?? 2048);
       this.sun.shadow.bias = -0.0004;
     }
     this.group.add(this.sun, this.sun.target, this.hemi);
@@ -178,6 +179,8 @@ export class Sky {
     this.hemi.color.set(0xbfd8ff).lerp(MOON, night);
     const span = Math.max(1.2, Math.min(70, dist * 1.3));
     this.sun.target.position.set(cx, targetY, cy);
+    const size = this.sun.shadow.mapSize.x;
+    if (this.sun.castShadow) this.steady(this.sun.target.position, (2 * span) / size);
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.dir, span * 3);
     if (this.sun.castShadow) {
       const sc = this.sun.shadow.camera;
@@ -186,7 +189,9 @@ export class Sky {
       sc.near = span * 0.2;
       sc.far = span * 6;
       sc.updateProjectionMatrix();
-      this.sun.shadow.normalBias = (span / 1024) * 2.5;
+      this.sun.shadow.normalBias = (span * 2 * 2.5) / size;
+      // Un ciel couvert étale les ombres.
+      this.sun.shadow.radius = softRadius(0.07 + 0.12 * rain, size, sc.far - sc.near, 2 * span);
     }
 
     // Couleurs du ciel.
@@ -215,6 +220,18 @@ export class Sky {
       this.cloudU.uFade.value = smooth(22, 70, dist) * (1 - this.veil);
       this.clouds.visible = this.cloudU.uFade.value > 0.01;
       this.clouds.position.x = cx;
+    }
+  }
+
+  private readonly side = new THREE.Vector3();
+  private readonly rise = new THREE.Vector3();
+  /** La carte d'ombre avance d'un point entier à la fois : le bord des ombres ne grouille pas quand on se déplace. */
+  private steady(at: THREE.Vector3, step: number): void {
+    this.side.set(this.dir.z, 0, -this.dir.x).normalize();
+    this.rise.crossVectors(this.dir, this.side);
+    for (const axis of [this.side, this.rise]) {
+      const d = at.dot(axis);
+      at.addScaledVector(axis, Math.round(d / step) * step - d);
     }
   }
 

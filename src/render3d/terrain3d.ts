@@ -4,6 +4,7 @@ import { BIOMES, Biome } from '../world/biomes';
 import type { World } from '../world/world';
 import { LAKE_POINTS, RIVER_STEPS, lakeRadius, waterways } from '../world/waterways';
 import { Heights } from './heights';
+import { Ground, RELIEF_GLSL, type Relief } from './relief';
 
 /**
  * Valeurs partagées par tous les matériaux qui montrent le jour et la nuit sur la planète
@@ -137,6 +138,9 @@ const TERRAIN_COLOR = /* glsl */ `
   col = mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))), col, 0.82);
   // Fonds marins, de plus en plus sombres.
   if (h < 0.0) col = mix(srgb(86.0, 150.0, 150.0), srgb(8.0, 26.0, 60.0), pow(clamp(-h / 1.4, 0.0, 1.0), 0.55));
+  #ifdef RELIEF
+  if (h > -0.05) dressGround(col, alb.rgb, canopy, rock, sand * (1.0 - rock * 0.6), snow, ny);
+  #endif
   // Territoires des tribus : un voile à leur couleur et une frontière nette au bord des cases
   // (pleine pour les terres de tous les jours, en tirets pour le pays parcouru de temps en temps).
   {
@@ -167,10 +171,61 @@ const TERRAIN_COLOR = /* glsl */ `
 }
 `;
 
+/**
+ * De quoi est fait le sol à cet endroit : on mêle les cartes de relief selon le milieu, la pente, le sable et la neige.
+ * Là où deux sols se rencontrent, le plus haut dépasse (des cailloux dans l'herbe, pas un fondu).
+ */
+const groundRelief = (fine: boolean) => /* glsl */ `
+#define RELIEF
+${RELIEF_GLSL}
+uniform sampler2DArray tGround;
+uniform float uWet;
+vec2 gLean = vec2(0.0);
+float gRough = 0.96;
+vec4 over(vec4 under, vec4 top, float w) { return mix(under, top, smoothstep(0.35, 0.65, w + (top.a - under.a) * 0.35)); }
+vec4 matter(vec2 p, vec2 px, vec2 py, float green, float rock, float sand, float snow) {
+  vec4 g = vec4(0.5, 0.5, 0.95, 0.5);
+  if (green < 0.99) g = textureGrad(tGround, vec3(p, ${Ground.Soil}.0), px, py);
+  if (green > 0.01) g = over(g, textureGrad(tGround, vec3(p, ${Ground.Grass}.0), px, py), green);
+  if (rock > 0.01) g = over(g, textureGrad(tGround, vec3(p, ${Ground.Rock}.0), px, py), rock);
+  if (sand > 0.01) g = over(g, textureGrad(tGround, vec3(p, ${Ground.Sand}.0), px, py), sand);
+  if (snow > 0.01) g = over(g, textureGrad(tGround, vec3(p, ${Ground.Snow}.0), px, py), snow);
+  return g;
+}
+void dressGround(inout vec3 col, vec3 alb, float canopy, float rock, float sand, float snow, float ny) {
+  vec2 p = vWPos.xz, px = dFdx(p), py = dFdy(p);
+  float green = smoothstep(-0.01, 0.05, alb.g - alb.r) * (1.0 - 0.5 * canopy);
+  // De près, les touffes et les cailloux.
+  vec4 a = matter(p * 2.7, px * 2.7, py * 2.7, green, rock, sand, snow);
+  vec2 s = (a.xy * 2.0 - 1.0) * 1.15;
+  float high = a.a, rough = a.b;
+  ${
+    fine
+      ? `// De plus loin, les mêmes en grand et tournées, pour que l'on ne voie pas le motif se répéter.
+  const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+  vec4 b = matter(turn * p * 0.43, turn * px * 0.43, turn * py * 0.43, green, rock, sand * 0.8, snow);
+  s += ((b.xy * 2.0 - 1.0) * turn) * 1.3 * (0.6 + 0.8 * vnoise(p * 0.31));
+  high = high * 0.55 + b.a * 0.45;
+  rough = mix(rough, b.b, 0.4);`
+      : ''
+  }
+  col *= 0.72 + 0.56 * high;
+  // La pluie fonce la terre, la fait luire, et remplit les creux ; le bord de mer reste mouillé.
+  float wet = max(uWet * (1.0 - snow), 0.7 * smoothstep(0.03, 0.022, vWPos.y));
+  float pool = uWet * smoothstep(0.93, 0.99, ny) * (1.0 - snow) * smoothstep(0.5, 0.36, high) * smoothstep(0.45, 0.7, vnoise(p * 3.1 + 8.0));
+  col *= 1.0 - 0.3 * wet - 0.25 * pool;
+  gRough = clamp(mix(rough, 0.42, wet * 0.7), 0.05, 1.0);
+  gRough = mix(gRough, 0.07, pool);
+  gLean = s * (1.0 - 0.95 * pool);
+}
+`;
+
 export interface TerrainOptions {
   /** Points de relief par case (1 ou 2). */
   res: number;
   shadows: boolean;
+  /** Le relief et la rugosité des matières (rien : un sol lisse, comme avant). */
+  relief?: Relief;
 }
 
 /** Le terrain en relief, la mer, les rivières et les lacs. */
@@ -216,11 +271,15 @@ export class Terrain3D {
       this.disposables.push(t);
     }
 
+    const { relief } = opts;
     const ground = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 });
-    patch(ground, { tAlbedo: { value: this.albedo }, tData: { value: this.data }, tLand: { value: this.landTex }, tCover: { value: this.cover }, tFire: { value: this.fireTex }, uLand: this.uLand, uEdge: this.uEdge, uEdgeW: this.uEdgeW, uVeil: this.uVeil }, (src) =>
+    patch(ground, { tAlbedo: { value: this.albedo }, tData: { value: this.data }, tLand: { value: this.landTex }, tCover: { value: this.cover }, tFire: { value: this.fireTex }, uLand: this.uLand, uEdge: this.uEdge, uEdgeW: this.uEdgeW, uVeil: this.uVeil, ...(relief && { tGround: relief.tex, uWet: relief.wet }) }, (src) =>
       src
         .replace('#include <common>', '#include <common>\nuniform sampler2D tAlbedo, tData, tLand, tCover, tFire;\nuniform float uLand, uEdge, uEdgeW, uVeil;')
+        .replace('void main() {', `${relief ? groundRelief(relief.fine) : ''}\nvoid main() {`)
         .replace('#include <map_fragment>', TERRAIN_COLOR)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n#ifdef RELIEF\nroughnessFactor = gRough;\n#endif')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef RELIEF\nnormal = lean(normal, gLean);\n#endif')
         .replace(
           '#include <opaque_fragment>',
           /* glsl */ `outgoingLight = applyDay(outgoingLight, vWPos.xz);

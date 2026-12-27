@@ -5,6 +5,7 @@ import { roadWidths } from '../render/politics';
 import { shownRoad } from '../render/gateways';
 import type { Waterways } from '../world/waterways';
 import type { Heights } from './heights';
+import { Ground, type Relief } from './relief';
 
 const ground = (color: number) => new THREE.MeshLambertMaterial({ color, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
@@ -19,7 +20,12 @@ export class Roads3D {
     private readonly heights: Heights,
     private readonly isWet: (x: number, y: number) => boolean,
     private readonly water: Waterways,
-  ) {}
+    relief?: Relief,
+  ) {
+    relief?.lay(this.mats.terre, Ground.Soil, 0.42, 0.9);
+    relief?.lay(this.mats.gravier, Ground.Soil, 0.24, 1.1);
+    relief?.lay(this.mats.goudron, Ground.Sand, 0.2, 0.35);
+  }
 
   /** Renvoie les points des chemins quand ils ont changé (pour les dégager), sinon null. */
   update(tribes: TribeView[], W: number, cx: number): [number, number][] | null {
@@ -36,7 +42,9 @@ export class Roads3D {
         if (!t.population) continue;
         for (const [o, s] of roadsFrom(t, tribes, W)) {
           const path = shownRoad(t, o, W, this.water);
-          this.group.add(new THREE.Mesh(this.ribbon(path, roadWidths(t, o, s, path.length, this.water)), this.mats[roadLook(t, o)]));
+          const road = new THREE.Mesh(this.ribbon(path, roadWidths(t, o, s, path.length, this.water)), this.mats[roadLook(t, o)]);
+          road.receiveShadow = true;
+          this.group.add(road);
           if (s > 0.3) changed.push(...path);
         }
       }

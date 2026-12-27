@@ -4,6 +4,7 @@ import { BAYS, COVER, FIXED, FLOORS, Mat, MAT_COUNT, TEX, TEX_ONE, SNOW, TINT_CO
 import type { Tradition } from '../society/culture';
 import { isCity } from '../render/city-shapes';
 import type { Face } from '../render/shape';
+import { buildingTexture } from './relief';
 
 /** Trop petits pour que leur ombre se voie : on ne la calcule pas. */
 const SMALL = /^(tas|jarres|peaux|outils|armes|charrette|tonneaux|caisses|buches|linge|potager|lanterne|filets|passerelle|porteur|futs|massif|banc)/;
@@ -147,7 +148,8 @@ function geometry(tradition: Tradition, kind: Kind, tiled: boolean): { geo: THRE
 export class Buildings3D {
   readonly group = new THREE.Group();
   private readonly sets = new Map<string, Buildings>();
-  private readonly mat: THREE.MeshLambertMaterial;
+  private readonly mat: THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
+  private readonly bump: THREE.DataArrayTexture | null;
   /** À quel point il fait nuit (0..1) : les fenêtres électriques s'allument. */
   readonly night = { value: 0 };
   private readonly tex: THREE.DataArrayTexture;
@@ -155,7 +157,8 @@ export class Buildings3D {
   /** Le niveau de neige à cet endroit (voir snowLevel). */
   snowAt: (x: number, y: number) => number = () => 0;
 
-  constructor(private readonly shadows: boolean) {
+  /** `relief` : les murs et les toits ont leur relief et leur rugosité (voir relief.ts). */
+  constructor(private readonly shadows: boolean, relief = false) {
     this.tex = new THREE.DataArrayTexture(textures(), TEX, TEX, MAT_COUNT);
     this.tex.format = THREE.RGBAFormat;
     this.tex.wrapS = this.tex.wrapT = THREE.RepeatWrapping;
@@ -164,10 +167,12 @@ export class Buildings3D {
     this.tex.generateMipmaps = true;
     this.tex.anisotropy = 4;
     this.tex.needsUpdate = true;
-    this.mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    this.bump = relief ? buildingTexture() : null;
+    this.mat = relief ? new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0, roughness: 0.85 }) : new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     this.mat.onBeforeCompile = (sh) => {
       sh.uniforms.tMat = { value: this.tex };
       sh.uniforms.uNight = this.night;
+      sh.uniforms.tBump = { value: this.bump };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>\nattribute vec4 aInfo;\n${TINTS.map((t) => `attribute vec4 iTint${t};`).join('\n')}\nvarying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat, vLit, vSeed, vShade;\nvarying float vFoot, vSnow;`)
         .replace(
@@ -188,7 +193,7 @@ export class Buildings3D {
           vSnow = iTint${Tint.Roof}.w * smoothstep(0.22, 0.52, normalize(mat3(instanceMatrix) * normal).y);`,
         );
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tMat;\nvarying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat, vLit, vSeed, vShade;\nvarying float vFoot, vSnow;\nuniform float uNight;')
+        .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tMat;\n' + (relief ? '#define USE_BUMP_STACK\nuniform sampler2DArray tBump;\n' : '') + 'varying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat, vLit, vSeed, vShade;\nvarying float vFoot, vSnow;\nuniform float uNight;')
         .replace(
           '#include <color_fragment>',
           `vec4 grain = texture(tMat, vec3(vTex, vMat));
@@ -214,6 +219,22 @@ export class Buildings3D {
         )
         // Les pans de toit à l'ombre reçoivent un peu de la lumière renvoyée par le sol et les murs voisins.
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= vShade;')
+        // Le relief de la matière : vers où penche chaque tuile, chaque pierre, et si elle luit.
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nvec4 bump = texture(tBump, vec3(vTex, vMat));\nroughnessFactor = mix(bump.b, 0.6, min(1.0, vSnow * 1.2));')
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          #ifdef USE_BUMP_STACK
+          {
+            vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), across = cross(q1, normal), along = cross(normal, q0);
+            vec2 s0 = dFdx(vTex), s1 = dFdy(vTex);
+            vec3 t = across * s0.x + along * s1.x, b = across * s0.y + along * s1.y;
+            float big = max(dot(t, t), dot(b, b)), unit = big > 0.0 ? faceDirection / sqrt(big) : 0.0;
+            vec2 s = (bump.xy * 2.0 - 1.0) * (1.0 - 0.7 * vSnow);
+            normal = normalize(normal + (t * s.x + b * s.y) * unit * 1.1);
+          }
+          #endif`,
+        )
         // Signale les bâtiments aux styles 32 et 64 bits, qui éclairent leurs arêtes (voir makePixelPass).
         .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.0;');
     };
@@ -255,6 +276,7 @@ export class Buildings3D {
     for (const b of this.sets.values()) b.dispose();
     this.mat.dispose();
     this.tex.dispose();
+    this.bump?.dispose();
   }
 }
 

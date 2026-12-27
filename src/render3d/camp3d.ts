@@ -10,6 +10,7 @@ import { Biome } from '../world/biomes';
 import { Batch, drape, drapeCanvas, drapeGlow, drapeLanes, drapeParks, drapePlots, drapeSoil, merge, tint } from './batch';
 import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
+import { Ground as Soil, type Relief } from './relief';
 import { HEARTHS, type Kind } from '../render/buildings';
 import { isModern } from '../render/modern-shapes';
 import { avenues } from '../render/avenues';
@@ -127,7 +128,7 @@ export class Camp3D {
   private readonly smoke: Batch;
   private readonly batches: Batch[];
   private readonly buildings: Buildings3D;
-  private readonly lights: THREE.PointLight[] = [];
+  readonly lights: THREE.PointLight[] = [];
   private readonly decals = new Map<string, { mesh: THREE.Mesh; key: string; used: number }>();
   private readonly decalMat: THREE.MeshLambertMaterial;
   /** Lueur de chaque feu de camp sur le sol, posée sur le relief (une par camp, avec sa propre force). */
@@ -145,6 +146,7 @@ export class Camp3D {
     lightCount: number,
     /** Assez de force pour les petits détails (sinon : la qualité légère du téléphone). */
     private readonly fine = true,
+    private readonly relief?: Relief,
   ) {
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
     const fireMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -196,12 +198,13 @@ export class Camp3D {
     this.mast = new Batch(box(0.05, 1, 0.05, 0, 0, 0, 86, 62, 40), solid, 64, shadows);
     this.batches = [this.mouth, this.rock, this.flag, this.mast, this.pit, this.rack, this.pile, this.basket, this.well, this.stele, this.frameWork, this.sprout, this.beastUp, this.beastDown, ...this.pets, this.flame, this.smoke];
     for (const b of this.batches) this.group.add(b.mesh);
-    this.buildings = new Buildings3D(shadows);
+    this.buildings = new Buildings3D(shadows, !!relief);
     this.group.add(this.buildings.group);
     this.flame.mesh.renderOrder = 4;
     this.smoke.mesh.renderOrder = 4;
 
     this.decalMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    relief?.lay(this.decalMat, Soil.Soil, 0.4, 1);
     for (let k = 0; k < lightCount; k++) {
       const l = new THREE.PointLight(0xff9a48, 0, 2.2, 1.6);
       this.lights.push(l);
@@ -260,6 +263,7 @@ export class Camp3D {
     let f = this.floors.get(id);
     if (!f) {
       const mat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      this.relief?.lay(mat, Soil.Soil, 0.36, 0.8);
       f = { mesh: new THREE.Mesh(new THREE.BufferGeometry(), mat), mat, key: '', used: 0 };
       f.mesh.renderOrder = LAYER.c;
       f.mesh.receiveShadow = true;

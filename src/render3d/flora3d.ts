@@ -252,6 +252,11 @@ export class Flora3D {
             if (rim < 0.4 * fine + 0.14 * n0) discard;
             normal = normalize(normal - 1.5 * mat3(viewMatrix) * bump);
             diffuseColor.rgb *= 0.86 + 0.22 * n0 + 0.3 * (fine - 0.5);
+          } else {
+            // L'écorce et la pierre : un grain qui accroche la lumière.
+            vec3 q = vLeaf * vec3(260.0, 90.0, 260.0);
+            float n0 = leafNoise(q);
+            normal = normalize(normal - 0.9 * mat3(viewMatrix) * (vec3(leafNoise(q + vec3(0.4, 0.0, 0.0)), leafNoise(q + vec3(0.0, 0.4, 0.0)), leafNoise(q + vec3(0.0, 0.0, 0.4))) - n0));
           }`,
         );
     };

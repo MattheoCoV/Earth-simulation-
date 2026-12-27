@@ -37,8 +37,11 @@ import { yardOf } from '../modern/edifices';
 import { PET_ZOOM, pets } from '../render/companions';
 import { Flora3D } from './flora3d';
 import { PERSON_HEIGHT, People3D } from './people3d';
+import { MIX_GLSL, Rays, RaysPass } from './rays';
+import { Relief, mistTexture } from './relief';
 import { Sight } from './sight';
 import { Sky } from './sky';
+import { installSoftShadows } from './soft';
 import { NIGHT_FLOOR, Terrain3D, dayUniforms } from './terrain3d';
 
 export type Quality = 'low' | 'high';
@@ -64,6 +67,18 @@ const QUALITY = {
   low: { bloom: false, res: 1, pixelRatio: 1.5, shadows: false, trees: 5000, grass: 2500, detail: 0, lights: 2, octaves: 3, antialias: false, drops: 500 },
   high: { bloom: true, res: 2, pixelRatio: 2, shadows: true, trees: 14000, grass: 10000, detail: 1, lights: 6, octaves: 5, antialias: true, drops: 1400 },
 } as const;
+
+/** Les effets de matière et de lumière, chacun au choix. */
+export interface Effects {
+  /** Relief et rugosité des sols et des murs. */
+  relief: boolean;
+  /** Ombres portées, douces. */
+  shadows: boolean;
+  /** Rayons du soleil et des feux dans la brume (ils ont besoin des ombres). */
+  rays: boolean;
+}
+/** Sans choix de l'utilisateur : tout sur un ordinateur, le relief seul sur un téléphone. */
+export const effectsFor = (q: Quality): Effects => (q === 'high' ? { relief: true, shadows: true, rays: true } : { relief: true, shadows: false, rays: false });
 
 const FOV = 38;
 const DEG = Math.PI / 180;
@@ -131,6 +146,10 @@ export class View3D {
   /** Rotation affichée : en style pixel, elle tourne par quarts de tour, en douceur. */
   private shownYaw = NaN;
   private readonly ray = new THREE.Raycaster();
+  private rays: Rays | null = null;
+  private raysPass: RaysPass | null = null;
+  private relief: Relief | null = null;
+  private wet = 0;
   private terrain: Terrain3D | null = null;
   private sky: Sky | null = null;
   private flora: Flora3D | null = null;
@@ -166,7 +185,9 @@ export class View3D {
     private readonly host: HTMLElement,
     public quality: Quality,
     public look: Look = '32',
+    public effects: Effects = effectsFor(quality),
   ) {
+    installSoftShadows();
     this.createRenderer();
   }
 
@@ -176,7 +197,8 @@ export class View3D {
   }
 
   private get q() {
-    return QUALITY[this.quality];
+    const { rays, shadows } = this.effects;
+    return { ...QUALITY[this.quality], shadows: shadows || rays, rays };
   }
 
   private createRenderer(): void {
@@ -189,27 +211,34 @@ export class View3D {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = this.q.shadows;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.BasicShadowMap; // (adoucie par soft.ts)
     this.camera = pixel ? this.ortho : this.persp;
     this.composer = null;
     this.bloom = null;
     this.pixel = this.look !== 'real' ? makePixelPass(ISO[this.look], this.look === '64' && this.q.antialias ? 4 : 0) : null;
-    if (this.q.bloom && !pixel) {
-      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    // En gros pixels, l'image est déjà petite ; sinon, les rayons se calculent en deux fois plus petit.
+    const high = this.quality === 'high';
+    this.rays = this.q.rays ? new Rays(pixel && this.look !== '64' ? 1 : 0.5, high ? 24 : 12, mistTexture()) : null;
+    this.raysPass = null;
+    if ((this.q.bloom || this.rays) && !pixel) {
+      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.q.antialias ? 4 : 0, depthTexture: this.rays ? new THREE.DepthTexture(1, 1, THREE.FloatType) : null });
       this.composer = new EffectComposer(this.renderer, target);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 1);
-      this.composer.addPass(this.bloom);
+      if (this.rays) this.composer.addPass((this.raysPass = new RaysPass(this.rays)));
+      if (this.q.bloom) this.composer.addPass((this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 1)));
       this.composer.addPass(new OutputPass());
     }
     this.resize();
   }
 
   /** Change de qualité ou de style : tout est reconstruit (le relief n'a pas la même finesse). */
-  setLook(quality: Quality, look: Look): void {
-    if (quality === this.quality && look === this.look) return;
+  setLook(quality: Quality, look: Look, effects: Effects = effectsFor(quality)): void {
+    const same = effects.relief === this.effects.relief && effects.shadows === this.effects.shadows && effects.rays === this.effects.rays;
+    if (quality === this.quality && look === this.look && same) return;
     this.clearWorld();
+    for (const p of this.composer?.passes ?? []) p.dispose();
     this.composer?.dispose();
+    this.rays?.dispose();
     if (this.pixel) {
       this.pixel.target.dispose();
       this.pixel.target.depthTexture?.dispose();
@@ -221,6 +250,7 @@ export class View3D {
     this.canvas.remove();
     this.quality = quality;
     this.look = look;
+    this.effects = effects;
     this.shownYaw = NaN;
     this.createRenderer();
     if (this.world) this.setWorld(this.world);
@@ -239,6 +269,7 @@ export class View3D {
       const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
       this.pixel.target.setSize(size.x, size.y);
       this.pixel.mat.uniforms.uRes.value.copy(size);
+      this.rays?.setSize(size.x, size.y);
       return;
     }
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.pixelRatio));
@@ -253,6 +284,8 @@ export class View3D {
 
   private clearWorld(): void {
     this.sight = null;
+    this.relief?.dispose();
+    this.relief = null;
     this.terrain?.dispose();
     this.sky?.dispose();
     this.flora?.dispose();
@@ -280,14 +313,15 @@ export class View3D {
     this.clearWorld();
     this.world = world;
     const q = this.q;
-    this.terrain = new Terrain3D(world, { res: q.res, shadows: q.shadows });
-    this.sky = new Sky(world.width, world.height, { shadows: q.shadows, clouds: true, octaves: q.octaves });
+    const relief = (this.relief = this.effects.relief ? new Relief(this.quality === 'high') : null) ?? undefined;
+    this.terrain = new Terrain3D(world, { res: q.res, shadows: q.shadows, relief });
+    this.sky = new Sky(world.width, world.height, { shadows: q.shadows, shadowSize: this.quality === 'high' ? 2048 : 1024, clouds: true, octaves: q.octaves });
     const terrain = this.terrain;
-    this.flora = new Flora3D(world, terrain.heights, (x, y, m) => terrain.isWet(x, y, m), q.trees, q.shadows, q.detail, q.grass, this.look === '32' || this.look === '64');
+    this.flora = new Flora3D(world, terrain.heights, (x, y, m) => terrain.isWet(x, y, m), q.trees, q.shadows, q.detail, q.grass, this.look === '32' || this.look === '64' || (this.look === 'real' && !!relief));
     this.people = new People3D(this.terrain.heights, world.width, q.shadows);
-    this.camp = new Camp3D(world, this.terrain.heights, q.shadows, q.lights, q.detail > 0);
+    this.camp = new Camp3D(world, this.terrain.heights, q.shadows, q.lights, q.detail > 0, relief);
     this.bridges = new Bridges3D(terrain.heights, q.shadows);
-    this.roads = new Roads3D(terrain.heights, (x, y) => terrain.isWet(x, y, 0), waterways(world));
+    this.roads = new Roads3D(terrain.heights, (x, y) => terrain.isWet(x, y, 0), waterways(world), relief);
     this.ships = new Ships3D(world, q.shadows);
     this.market = new Market3D(world, terrain.heights, q.shadows);
     this.mills = new Mills3D(world.width, terrain.heights, q.shadows);
@@ -560,23 +594,36 @@ export class View3D {
     camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], posts: f.people?.posts ?? [], climate: f.climate, tick: f.tick, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion, sees });
     terrain.setFireGlow(camp.groundGlow);
     this.updateSelection(f.selected, cam.cx);
+    // Le sol se mouille vite et sèche lentement.
+    const pour = this.snowy ? 0 : this.rainLevel;
+    this.wet += (pour - this.wet) * Math.min(1, f.dt / (pour > this.wet ? 4000 : 25000));
+    if (this.relief) this.relief.wet.value = this.wet;
+    const mist = this.rays && {
+      camera: this.camera, sky, dist, ground: this.targetY, time: f.time / 1000, night, rain: this.rainLevel, fires: camp.lights,
+      force: this.veil > 0 ? 0 : (1 - smooth(26, 70, dist)) * (0.35 + 0.65 * this.showNight),
+    };
     if (this.pixel) {
       // Rendu en petit, puis palette réduite, contours et agrandissement en gros pixels.
       const px = this.pixel;
       this.renderer.setRenderTarget(px.target);
       this.renderer.render(this.scene, this.camera);
-      this.renderer.setRenderTarget(null);
       const u = px.mat.uniforms;
+      u.uGlow.value = this.rays && mist && this.rays.render(this.renderer, { ...mist, depth: px.target.depthTexture! }) ? 1 : 0;
+      u.tGlow.value = this.rays?.texture ?? null;
+      this.renderer.setRenderTarget(null);
       u.uRange.value = this.ortho.far - this.ortho.near;
       u.uEdge.value = (8 * Math.max(1, this.px)) / cam.zoom;
       u.uTexel.value = this.px / cam.zoom;
       // Les nuits des jeux de l'époque restent lisibles : on éclaircit l'image quand il fait sombre.
       u.uExposure.value = 1.3 * (1 + 1.6 * night);
       this.renderer.render(px.scene, px.cam);
-    } else if (this.composer && this.bloom) {
+    } else if (this.composer) {
+      if (this.raysPass) this.raysPass.frame = mist;
       // Le halo est discret le jour (reflets du soleil sur la neige ou l'eau) et marqué la nuit autour des feux.
-      this.bloom.strength = 0.12 + 0.75 * night;
-      this.bloom.threshold = 1.5 - 1.1 * night;
+      if (this.bloom) {
+        this.bloom.strength = 0.12 + 0.75 * night;
+        this.bloom.threshold = 1.5 - 1.1 * night;
+      }
       this.composer.render();
     } else this.renderer.render(this.scene, this.camera);
   }
@@ -921,6 +968,8 @@ export function makePixelPass(style: (typeof ISO)[keyof typeof ISO], samples: nu
     uniforms: {
       tColor: { value: target.texture },
       tDepth: { value: depth },
+      tGlow: { value: null },
+      uGlow: { value: 0 },
       uRes: { value: new THREE.Vector2(1, 1) },
       uRange: { value: 100 },
       uEdge: { value: 0.05 },
@@ -935,7 +984,9 @@ export function makePixelPass(style: (typeof ISO)[keyof typeof ISO], samples: nu
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
       precision highp float;
-      uniform sampler2D tColor;
+      uniform sampler2D tColor, tGlow;
+      uniform float uGlow;
+      ${MIX_GLSL}
       uniform highp sampler2D tDepth;
       uniform vec2 uRes, uInk;
       uniform float uRange, uEdge, uTexel, uExposure, uLevels, uSat, uDither, uRidge;
@@ -952,7 +1003,7 @@ export function makePixelPass(style: (typeof ISO)[keyof typeof ISO], samples: nu
       float depthAt(vec2 d) { return texture2D(tDepth, vUv + d / uRes).x * uRange; }
       void main() {
         vec4 texel = texture2D(tColor, vUv);
-        vec3 c = texel.rgb;
+        vec3 c = uGlow > 0.5 ? hazed(texel.rgb, texture2D(tGlow, vUv).rgb) : texel.rgb;
         float d = depthAt(vec2(0.0));
         float r = depthAt(vec2(1.0, 0.0)), l = depthAt(vec2(-1.0, 0.0)), u = depthAt(vec2(0.0, 1.0)), b = depthAt(vec2(0.0, -1.0));
         float edge = step(uEdge, d - min(min(r, l), min(u, b)));
