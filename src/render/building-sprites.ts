@@ -89,11 +89,11 @@ function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, si
     for (let far = 1; far < units.length; far++)
       for (const other of [level + far, level - far]) {
         const near = other >= 0 && other < units.length && have(name(other, snow));
-        if (near) return sharper.ask(), near;
+        if (near) return sharper.ask(), (allowed.late = true), near;
       }
     for (const other of [0, 1, 2]) {
       const near = other !== snow && have(name(level, other));
-      if (near) return sharper.ask(), near;
+      if (near) return sharper.ask(), (allowed.late = true), near;
     }
     if (allowed.left <= 0) return (allowed.late = true), null;
     // Rien encore : l'image la plus simple, qui se dessine en un instant.
