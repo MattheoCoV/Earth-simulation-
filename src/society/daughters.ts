@@ -58,6 +58,8 @@ export interface Convoy {
   size: number;
   /** Chemin : x, y, et 1 quand on arrive à ce point par la mer (les abscisses dépassent le bord de la carte). */
   path: [number, number, number][];
+  /** Où l'on dort au soir de chaque jour : près du chemin, mais au sec. */
+  beds: [number, number][];
   left: number;
   /** Chez qui l'on va (-1 : chez personne). */
   to: number;
@@ -103,6 +105,27 @@ function pointAt(path: Convoy['path'], days: number): Spot {
 function wentBy(c: Convoy, tick: number): number {
   const whole = Math.max(0, Math.floor(tick / TICKS_PER_DAY) - Math.floor(c.left / TICKS_PER_DAY)), hour = tick % TICKS_PER_DAY;
   return pointAt(c.path, whole).sea ? whole + hour / TICKS_PER_DAY : whole + Math.max(0, Math.min(1, (hour - DAWN) / (DUSK - DAWN)));
+}
+
+/** La place que prend un camp de tant de personnes, charrettes comprises. */
+const ringOf = (folk: number) => 0.1 + 0.021 * Math.sqrt(folk);
+/** Où passer la nuit : au bord du chemin si l'on y est au sec, sinon un peu plus haut. */
+function bedsOf(world: World, path: Convoy['path'], folk: number): Convoy['beds'] {
+  const water = waterways(world), W = world.width, r = ringOf(folk) + 0.05, dry = (x: number, y: number) => !water.afloat(((x % W) + W) % W, y, r);
+  return Array.from({ length: Math.ceil(daysOf(path)) + 1 }, (_, n) => {
+    const { x, y, sea } = pointAt(path, n);
+    if (sea || dry(x, y)) return [x, y];
+    for (let k = 1; k <= 48; k++) {
+      const a = k * 2.4, d = 0.16 * Math.sqrt(k);
+      if (dry(x + Math.cos(a) * d, y + Math.sin(a) * d)) return [x + Math.cos(a) * d, y + Math.sin(a) * d];
+    }
+    return [x, y];
+  });
+}
+/** Où ils dorment ce soir, s'ils dorment à terre. */
+function campOf(c: Convoy, tick: number): [number, number] | null {
+  const hour = tick % TICKS_PER_DAY, went = wentBy(c, tick);
+  return (hour >= DAWN && hour < DUSK) || pointAt(c.path, went).sea ? null : c.beds[Math.min(Math.round(went), c.beds.length - 1)];
 }
 
 /** Sont-ils en mer ? On voit alors leur navire, pas eux. */
@@ -210,20 +233,20 @@ function leave(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle
   if (!grown.length) return;
   const lead = grown.reduce((a, b) => (nerve(b) > nerve(a) ? b : a));
   const why: Why = bygone(t) ? 'plan' : t.grudge > 0.3 ? 'colère' : isKin(p, lead, L) ? 'cadet' : t.population > 0.85 * t.capacity ? 'place' : 'horizon';
-  const c = setOut(p, t, folk, lead, 'fonder', why, path, -1, tick);
+  const c = setOut(p, t, folk, lead, 'fonder', why, path, -1, world, tick);
   t.daughterAt = tick;
   if (path.some((q) => q[2])) t.ships = Math.max(0, t.ships - 1);
   chronicle.add(tick, `${goodbye(p, t, c)} ${path.some((q) => q[2]) ? `Des navires les attendent au port. Il faudra ${Math.round(daysOf(path))} jours, et sur l’autre rive il n’y a personne` : `Il y a ${Math.round(daysOf(path))} jours de route, et au bout, personne`}.`, t.id);
 }
 
-function setOut(p: People, t: Tribe, folk: number[], lead: number, goal: Convoy['goal'], why: Why, path: Convoy['path'], to: number, tick: number): Convoy {
+function setOut(p: People, t: Tribe, folk: number[], lead: number, goal: Convoy['goal'], why: Why, path: Convoy['path'], to: number, world: World, tick: number): Convoy {
   // De quoi manger en route, puis de quoi semer et tenir jusqu'à la moisson ; jamais plus d'un cinquième du grenier.
   const grain = Math.min(0.2 * t.grain, folk.length * RATION * (daysOf(path) + (goal === 'fonder' ? 300 : 40))), herd = goal === 'fonder' ? Math.floor(Math.min(12, 0.15 * t.herd)) : 0;
   t.grain -= grain;
   t.reserved = Math.min(t.reserved, t.grain);
   t.herd -= herd;
   for (const i of folk) (p.job[i] = 0), (p.post[i] = -1);
-  const c: Convoy = { id: p.nextArmy++, goal, why, lead, folk, size: folk.length, path, left: tick, to, grain: Math.max(0, grain - folk.length * RATION * daysOf(path)), herd, told: 0 };
+  const c: Convoy = { id: p.nextArmy++, goal, why, lead, folk, size: folk.length, path, beds: bedsOf(world, path, folk.length), left: tick, to, grain: Math.max(0, grain - folk.length * RATION * daysOf(path)), herd, told: 0 };
   t.convoys.push(c);
   return c;
 }
@@ -365,7 +388,7 @@ function welcome(p: People, d: Tribe, world: World, rng: Rng, tick: number): voi
   if (path.length < 2) return;
   const folk = families(p, from, 8 + rng.int(13)), grown = folk.filter((i) => p.age[i] >= 18);
   if (folk.length < 6 || !grown.length) return;
-  setOut(p, from, folk, grown[0], 'rejoindre', 'place', path, d.id, tick);
+  setOut(p, from, folk, grown[0], 'rejoindre', 'place', path, d.id, world, tick);
 }
 
 function join(p: People, t: Tribe, d: Tribe, c: Convoy, chronicle: Chronicle, tick: number): void {
@@ -386,18 +409,18 @@ function join(p: People, t: Tribe, d: Tribe, c: Convoy, chronicle: Chronicle, ti
 const ROAD = ['marche derrière les bœufs', 'pousse une charrette dans la montée', 'porte un enfant endormi', 'raconte la ville où l’on va, que personne n’a vue', 'compte les bêtes, encore une fois', 'chante pour ne pas penser à ses pieds', 'cherche de l’eau et du bois pour ce soir', 'se retourne, et ne voit plus que des collines'];
 const DECK = ['regarde la côte s’éloigner', 'tient la tête d’une chèvre qui a le mal de mer', 'garde le pot de braises à l’abri du vent', 'écope sans rien dire', 'apprend un nœud à un enfant', 'demande si c’est encore loin'];
 export function convoyHour(p: People, i: number, t: Tribe, W: number, tick: number): void {
-  const c = t.convoys.find((o) => o.folk.includes(i))!, k = c.folk.indexOf(i), days = wentBy(c, tick), hour = tick % TICKS_PER_DAY, at = pointAt(c.path, days), night = !at.sea && (hour < DAWN || hour >= DUSK);
+  const c = t.convoys.find((o) => o.folk.includes(i))!, k = c.folk.indexOf(i), days = wentBy(c, tick), at = pointAt(c.path, days), bed = campOf(c, tick), night = !!bed;
   p.hunger[i] = Math.min(p.hunger[i], 0.4);
   p.thirst[i] = Math.min(p.thirst[i], 0.4);
   p.cold[i] = Math.min(p.cold[i], 0.4);
   p.boredom[i] = p.loneliness[i] = 0;
   p.fatigue[i] = night ? 0.2 : 0.4;
   let { x, y } = at;
-  if (night) {
+  if (bed) {
     // Les charrettes en rond, et tout le monde dedans.
     const a = k * 2.4, r = 0.05 + 0.021 * Math.sqrt(k);
-    x += Math.cos(a) * r;
-    y += Math.sin(a) * r * 0.8;
+    x = bed[0] + Math.cos(a) * r;
+    y = bed[1] + Math.sin(a) * r * 0.8;
   } else if (!at.sea) {
     // En file, de part et d'autre des charrettes, derrière celui ou celle qui connaît le chemin.
     const row = k >> 1, wide = 0.05 + 0.03 * ((k * 0.618) % 1), back = pointAt(c.path, days - (i === c.lead ? 0 : (0.06 + 0.036 * row + 0.012 * ((k * 0.37) % 1)) / WALK)), side = i === c.lead ? 0 : k % 2 ? wide : -wide;
@@ -446,8 +469,8 @@ export function convoyViews(p: People, tick: number): ConvoyView[] {
   const out: ConvoyView[] = [];
   for (const t of p.tribes)
     for (const c of t.convoys) {
-      const went = wentBy(c, tick), clock = clockOf(c.path), hour = tick % TICKS_PER_DAY, { x, y, dx, dy, sea } = pointAt(c.path, went), last = c.path.length - 1;
-      out.push({ id: c.id, tribe: t.id, goal: c.goal, to: c.to, name: p.names[c.lead] ?? '', folk: c.folk.length, x, y, dx, dy, sea, camp: !sea && (hour < DAWN || hour >= DUSK), days: Math.max(1, Math.ceil(clock[last] - went)), carts: sea ? [] : cartsOf(c, went), way: c.path.filter((_, k) => clock[k] > went && (k % 3 === 0 || k === last)).flatMap(([a, b]) => [a, b]) });
+      const went = wentBy(c, tick), clock = clockOf(c.path), bed = campOf(c, tick), { x, y, dx, dy, sea } = pointAt(c.path, went), last = c.path.length - 1;
+      out.push({ id: c.id, tribe: t.id, goal: c.goal, to: c.to, name: p.names[c.lead] ?? '', folk: c.folk.length, x: bed?.[0] ?? x, y: bed?.[1] ?? y, dx, dy, sea, camp: !!bed, days: Math.max(1, Math.ceil(clock[last] - went)), carts: sea ? [] : cartsOf(c, went), way: c.path.filter((_, k) => clock[k] > went && (k % 3 === 0 || k === last)).flatMap(([a, b]) => [a, b]) });
     }
   return out;
 }

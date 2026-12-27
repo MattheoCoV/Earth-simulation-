@@ -48,7 +48,7 @@ describe('une ville trop pleine en fonde une autre', () => {
   });
 
   it('des familles partent, marchent le jour, dorment la nuit, puis fondent une cité libre', () => {
-    const { p, A, W, leaves, days, now } = town(), before = A.population, grain = A.grain;
+    const { p, A, W, leaves, days, now, water } = town(), before = A.population, grain = A.grain;
     expect(leaves()).toBe(true);
     const c = A.convoys[0], n = c.folk.length, [ex, ey] = c.path.at(-1)!;
     expect(n).toBeGreaterThanOrEqual(24);
@@ -61,6 +61,8 @@ describe('une ville trop pleine en fonde une autre', () => {
     expect(dist(x0, y0, x1, y1, W)).toBeGreaterThan(0.3);
     expect(at(now() + 21)).toEqual(at(now() + 23));
     expect(p.reason[c.lead]).toMatch(/dort sous un chariot/);
+    // Et personne ne dort dans l'eau.
+    for (const [k, [x, y]] of c.beds.entries()) if (!c.path.some((q) => q[2]) && k) expect(water.afloat(((x % W) + W) % W, y, 0.2)).toBe(false);
     // Et l'on arrive.
     const tribes = p.tribes.length;
     expect(days(Math.ceil(daysOf(c.path)) + 3, () => !A.convoys.includes(c))).toBe(true);
