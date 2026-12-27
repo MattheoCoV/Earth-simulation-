@@ -36,6 +36,9 @@ import { MAP_MODES, faithZones, landColors, regions, tribeTag, type MapMode } fr
 import { renderMapKey } from './ui/map-key';
 import { AGES } from './mind/inventions';
 import { drawVeins, veinAt } from './render/veins';
+import { buildingAt, drawTouched, flatLift, found, portraitOf, scapeOf, type Lift, type Touched } from './render/touched';
+import { sharper } from './render/building-sprites';
+import { cardOf, renderCard } from './ui/building-card';
 import { renderVein } from './ui/veins';
 import { drawTerritory, territoryOutlines, type Outline } from './render/territoryLayer';
 import { BattleBanner } from './ui/battle-banner';
@@ -133,6 +136,8 @@ let rangeOutlines: Outline[] = [];
 let selectedTribe = -1;
 /** Le gisement dont la fiche est ouverte (-1 : aucun). */
 let selectedVein = -1;
+/** Le bâtiment dont la fiche est ouverte (voir render/touched.ts). */
+let touched: Touched | null = null;
 let tribeTab: Tab = 'apercu';
 /** Carte à thème affichée, et la tribu mise en avant dessus (ou -1). */
 let mapMode: MapMode = 'normal';
@@ -543,6 +548,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     }
     if (selectedTribe >= 0) showTribe(selectedTribe);
     if (selectedVein >= 0) showVein();
+    if (touched) showCard();
     dirty = true;
   }
 };
@@ -605,10 +611,54 @@ function openVein(id: number, go = false) {
   selectedTribe = selectedPerson = -1;
   selected = null;
   selectedVein = id;
+  touched = null;
   showVein(true);
   inspectorEl.scrollTop = 0;
   if (go) follow(-1), fly(o.x, o.y, mapMode === 'normal' ? closeUp(1.4) : Math.max(camera.zoom, 22));
   dirty = true;
+}
+/** Le pays où se trouve un camp. */
+const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
+
+// Un dessin plus fin vient d'être préparé à l'image d'avant : on redessine.
+sharper.ask = () => (dirty = true);
+let cardHtml = '';
+/** La fiche d'un bâtiment, tenue à jour tant qu'elle est ouverte. */
+function showCard(force = false) {
+  if (selectedTribe >= 0 || selectedPerson >= 0 || selectedVein >= 0 || selected || (inspectorEl.hidden && !force)) return void (touched = null);
+  if (!latest || !world || !touched || (pressing && !force)) return;
+  const t = latest.people.tribes[touched.tribe], thing = t && found(scapeOf(t, campBiome(t.campX, t.campY), waterways(world)), touched);
+  // Il n'est plus là : la fiche se referme avec lui.
+  if (!thing) return void ((touched = null), (inspectorEl.hidden = true));
+  const html = renderCard(cardOf(touched.about, t, latest.people.tribes), t, portraitOf(t, thing));
+  if (html === cardHtml && !force) return;
+  inspectorEl.innerHTML = cardHtml = html;
+  inspectorEl.hidden = false;
+}
+/** Où tombe à l'écran un point du monde et sa hauteur, dans la vue du moment. */
+const lifted = (): Lift => {
+  const v3 = mode3d ? view3d : null;
+  return v3 ? (x, y, h) => v3.screenOf(x, y, h) : flatLift(flat(camera!), camera!.zoom);
+};
+/** On touche un bâtiment d'une ville renouvelée. */
+function tapBuilding(sx: number, sy: number): boolean {
+  if (!camera || !world || !latest || mapMode !== 'normal') return false;
+  const hit = buildingAt(lifted(), camera, world.width, latest.people, campBiome, waterways(world), sx, sy);
+  if (!hit) return false;
+  aiPanelOpen = false;
+  selectedTribe = selectedPerson = selectedVein = -1;
+  selected = null;
+  touched = hit;
+  showCard(true);
+  inspectorEl.scrollTop = 0;
+  dirty = true;
+  return true;
+}
+/** Le cerne du bâtiment choisi, par-dessus la vue. */
+function ringTouched(ctx: CanvasRenderingContext2D) {
+  if (!touched || !latest || !world || !camera) return;
+  const t = latest.people.tribes[touched.tribe], thing = t && found(scapeOf(t, campBiome(t.campX, t.campY), waterways(world)), touched);
+  if (thing) drawTouched(ctx, lifted(), camera, world.width, t, thing);
 }
 /** Les signes des gisements sont dessinés par-dessus tout : on les touche d'abord. */
 function tapVein(sx: number, sy: number): boolean {
@@ -802,6 +852,7 @@ function onTap(sx: number, sy: number) {
   if (powers.chosen) return act(sx, sy);
   if (tapVein(sx, sy)) return;
   selectedVein = -1;
+  touched = null;
   // Carte à thème : on touche d'abord le repère d'une tribu, sinon ses terres.
   if (mapMode !== 'normal' && latest) {
     const W = world.width;
@@ -820,7 +871,11 @@ function onTap(sx: number, sy: number) {
   }
   if (mapMode === 'connu') return setMapTribe(-1);
   if (mode3d && view3d) {
-    const hit = view3d.pick(sx, sy, { cam: camera, people: latest?.people ?? null, x: motion.x, y: motion.y });
+    const at = { cam: camera, people: latest?.people ?? null, x: motion.x, y: motion.y };
+    // Quelqu'un juste sous le doigt, sinon le bâtiment, sinon qui passe à côté.
+    const near = view3d.pick(sx, sy, at, 9);
+    if (near?.kind !== 'person' && tapBuilding(sx, sy)) return;
+    const hit = view3d.pick(sx, sy, at);
     if (hit?.kind === 'tile') {
       if (pickLand(hit.x, hit.y)) return;
       selectedTribe = -1;
@@ -829,6 +884,8 @@ function onTap(sx: number, sy: number) {
     } else if (hit) applyHit(hit);
     return;
   }
+  const close = latest ? hitTest(camera, latest.people, motion.x, motion.y, world.width, sx, sy, 0.6) : null;
+  if (close?.kind !== 'person' && tapBuilding(sx, sy)) return;
   const hit = latest ? hitTest(camera, latest.people, motion.x, motion.y, world.width, sx, sy) : null;
   if (hit) {
     applyHit(hit);
@@ -1875,6 +1932,7 @@ function drawPlanet(now: number) {
       const v3 = view3d;
       drawVeins(ctx, (x, y) => v3.screenOf(x, y), camera, world, latest.people, visualTime, themed, mark, written);
     }
+    if (!themed) ringTouched(ctx);
     if (!themed && latest && world) {
       const v3 = view3d;
       drawVoyages(ctx, (x, y) => v3.screenOf(x, y), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
@@ -1922,7 +1980,6 @@ function drawPlanet(now: number) {
   if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : [...voyageShips(latest.people.voyages, tribes, herdTime, lag), ...war.ships(tribes, herdTime), ...fleets(latest.people.seaFights, tribes, motion.tick, herdTime)]);
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
-  const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
     const waters = waterways(world), inSea = (x: number, y: number) => waters.inSea(x, y);
@@ -1957,6 +2014,7 @@ function drawPlanet(now: number) {
   if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);
   if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world, seamsAsked(tribes), true);
   const written = [banner(canvas.clientWidth)];
+  if (!themed) ringTouched(ctx);
   if (world && latest && (!themed || mapMode === 'ressources')) drawVeins(ctx, flat(camera), camera, world, latest.people, visualTime, themed, mark, written);
   if (world && latest && !themed) drawVoyages(ctx, flat(camera), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);

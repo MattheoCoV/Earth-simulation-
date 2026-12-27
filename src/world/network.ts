@@ -83,10 +83,10 @@ export function stopsOf(net: Network, a: number, b: number): number[] {
 export const direct = (net: Network, a: number, b: number) => !net.via.has(keyOf(a, b));
 
 /** Le chemin de A à B, d'étape en étape. Les abscisses se suivent, même par-dessus le bord de la carte. */
-export function roadThrough(net: Network, nodes: readonly Node[], a: number, b: number, W: number, water: Waterways): [number, number][] {
+export function roadThrough(net: Network, nodes: readonly Node[], a: number, b: number, W: number, water: Waterways, road = roadPath): [number, number][] {
   const stops = stopsOf(net, a, b), out: [number, number][] = [];
   for (let k = 1; k < stops.length; k++) {
-    const [from, to] = [stops[k - 1], stops[k]], leg = roadPath(nodes[Math.min(from, to)], nodes[Math.max(from, to)], W, water), way = from < to ? leg : [...leg].reverse();
+    const [from, to] = [stops[k - 1], stops[k]], leg = road(nodes[Math.min(from, to)], nodes[Math.max(from, to)], W, water), way = from < to ? leg : [...leg].reverse();
     if (stops.length === 2) return way;
     const shift = out.length ? Math.round((out[out.length - 1][0] - way[0][0]) / W) * W : 0;
     for (const [x, y] of way) out.push([x + shift, y]);

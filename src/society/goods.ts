@@ -106,7 +106,7 @@ export type GoodsState = ReturnType<typeof freshGoods>;
 const LONG_ROAD = 3;
 
 /** De quoi contenter tout le village. */
-const plenty = (t: Tribe, g: Good) => GOODS[g].each * t.population;
+export const plenty = (t: Tribe, g: Good) => GOODS[g].each * t.population;
 export const stockOf = (t: Tribe, g: Good) => t.goods[g]?.have ?? 0;
 /** Y en a-t-il assez pour qu'on en voie aux étals ? */
 export const enjoys = (t: Tribe, g: Good) => stockOf(t, g) > 0.25 * plenty(t, g);

@@ -148,6 +148,52 @@ export function tribePalette(t: { culture: Culture; color: RGB }, biome: Biome, 
   return c;
 }
 
+/**
+ * Pas deux maisons de la même couleur dans une ville renouvelée : la terre d'une autre fournée, un bois plus jeune, un mur repeint.
+ * `tone` choisit la nuance (0 à 5 ; -1 : les couleurs d'origine), `age` ce que le temps a fait (0 : neuf, 1 : à l'abandon).
+ */
+const ROOFS: { tiled: RGB; straw: RGB; wall: RGB; much: number }[] = [
+  { tiled: [188, 90, 56], straw: [206, 162, 96], wall: [172, 130, 88], much: 0.66 },
+  { tiled: [148, 72, 54], straw: [184, 138, 78], wall: [222, 202, 166], much: 0.8 },
+  { tiled: [214, 134, 82], straw: [214, 176, 112], wall: [140, 102, 70], much: 0.66 },
+  { tiled: [122, 80, 66], straw: [160, 126, 82], wall: [204, 158, 104], much: 0.74 },
+  { tiled: [178, 118, 88], straw: [192, 156, 104], wall: [230, 216, 188], much: 0.82 },
+  { tiled: [206, 104, 58], straw: [174, 128, 70], wall: [156, 114, 76], much: 0.66 },
+];
+export const TONES = ROOFS.length;
+const shades = new WeakMap<Palette, Map<number, Palette>>();
+export function shade(p: Palette, tone: number, age = 0): Palette {
+  const step = Math.round(Math.max(0, Math.min(1, age)) * 4), key = tone * 5 + step;
+  let known = shades.get(p);
+  if (!known) shades.set(p, (known = new Map()));
+  let out = known.get(key);
+  if (out) return out;
+  const old = step / 4;
+  out = [...p];
+  if (tone >= 0) {
+    const { tiled, straw, wall, much } = ROOFS[tone % TONES];
+    out[Tint.Roof] = mix(p[Tint.Roof], TILED.has(p) ? tiled : straw, 0.8);
+    out[Tint.Wall] = mix(p[Tint.Wall], wall, much);
+    out[Tint.Wood] = mix(p[Tint.Wood], [138, 100, 64], 0.45);
+  }
+  // Le soleil et la pluie : tout tire vers le gris-brun, les tissus aussi.
+  if (old) for (const t of [Tint.Roof, Tint.Wall, Tint.Wood, Tint.Stone, Tint.Cloth, Tint.Trim]) out[t] = mix(out[t], [104, 96, 82], 0.42 * old).map((c) => c * (1 - 0.14 * old)) as RGB;
+  if (TILED.has(p)) TILED.add(out);
+  known.set(key, out);
+  return out;
+}
+/** Le toit d'un sanctuaire ou d'un palais : des tuiles vernissées, d'un vert profond, que l'on reconnaît de loin. */
+const GLAZE: RGB = [46, 112, 92];
+const glazes = new WeakMap<Palette, Palette>();
+export function glazed(p: Palette): Palette {
+  let out = glazes.get(p);
+  if (out) return out;
+  out = [...p];
+  if (TILED.has(p)) TILED.add(out), (out[Tint.Roof] = mix(p[Tint.Roof], GLAZE, 0.9));
+  glazes.set(p, out);
+  return out;
+}
+
 // --- Textures ---
 
 const fract = (x: number) => x - Math.floor(x);

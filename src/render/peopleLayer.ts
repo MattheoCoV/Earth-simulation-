@@ -13,6 +13,10 @@ import { drawBuilding } from './building-sprites';
 import { blazeOf, blazing, burningHomes, hasTiles } from './cityfire';
 import { PET_ZOOM, drawPet, pets } from './companions';
 import { tribePalette } from './materials';
+import { townGround } from './townground';
+import { grazing, townscape } from './townscape';
+import { scapeOf } from './touched';
+import type { Shop } from '../society/workshops';
 import { drawAqueduct, drawDitches, salted } from './canals';
 import { farmstead, fieldPlan, isSown, plotColor } from './fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor } from './village';
@@ -68,6 +72,8 @@ export interface PeopleScene {
   tick?: number;
 }
 
+/** À partir de ce zoom, on voit aussi les petits objets : tonneaux, linge, lanternes. */
+const SMALL_ZOOM = 150;
 const rgb = (c: [number, number, number], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
 /** Position écran d'un point du monde, en tenant compte du raccord est-ouest. */
@@ -114,6 +120,13 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     if (offscreen(cam, sx, sy, 2.3 * z)) continue;
     const plan = villagePlan(t, s.waters);
     drawFields(ctx, s, t, sx, sy);
+    // Une ville renouvelée a son sol peint d'avance (voir townground.ts) : ni ronde ni pointillés, ses bannières suffisent.
+    const painted = z >= DETAIL_FROM ? townGround(t, plan, tribePalette(t, s.biomeAt(t.campX, t.campY)), cam.viewW > 700) : null;
+    if (painted) {
+      const { canvas, half } = painted;
+      ctx.drawImage(canvas, sx - half * z, sy - half * z, 2 * half * z, 2 * half * z);
+      continue;
+    }
     // La clairière du camp : sol tassé, sans arbres.
     if (z >= DETAIL_FROM) {
       const r = (plan.radius - 0.06) * z;
@@ -369,16 +382,23 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     if (z >= CAMP_ZOOM) {
       const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), tiles = t.tiles > 0 || t.modern.open || tiledLand(t) ? tribePalette(t, s.biomeAt(t.campX, t.campY), true) : colors;
       const stand = (kind: Kind, bx: number, by: number, size: number, rot: number, built = 1, look = colors) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, look, sx + bx * z, sy + by * z, size * z, rot, built) });
-      const size = HOME_SIZE;
-      plan.homes.forEach((h, n) => {
+      const size = HOME_SIZE, scape = townscape(t, plan, colors, tiles);
+      if (scape)
+        for (const o of scape.things) {
+          if (o.small && z < SMALL_ZOOM) continue;
+          // Ce qui est posé à plat passe sous les gens.
+          items.push({ y: o.low ? sy - 9e5 + o.y * z : sy + o.y * z, draw: () => drawBuilding(ctx, t.culture, o.kind, o.look, sx + o.x * z, sy + o.y * z, o.size * z, o.rot) });
+        }
+      else plan.homes.forEach((h, n) => {
         const kind = homeKind(t, n);
         stand(kind, h.x, h.y, size * h.size, h.rot, 1, hasTiles(t, n) || tiledLand(t) || isModern(kind) ? tiles : colors);
       });
       // La maison en chantier : sa charpente.
       const site = plan.next;
-      if (site && raising(t)) items.push({ y: sy + site.y * z, draw: () => framework(ctx, sx + site.x * z, sy + site.y * z, size * site.size * z) });
+      if (site && !scape && raising(t)) items.push({ y: sy + site.y * z, draw: () => framework(ctx, sx + site.x * z, sy + site.y * z, size * site.size * z) });
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
       for (const o of fieldPlan(t, v.tribes, s.waters, v.monuments).outskirts) {
+        if (plan.town?.shops[o.kind as Shop]) continue;
         const mill = o.kind === 'moulin';
         stand(lookNow(t, mill && t.better.hammers ? 'marteaux' : o.kind, mill ? millSeed(t) : spotSeed(o.x, o.y)), o.x, o.y, (mill ? MILL_SIZE : size) * o.size, o.rot, o.built, tiledLand(t) ? tiles : colors);
       }
@@ -389,19 +409,21 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       if (beastTurns(t)) items.push({ y: sy + BEAST_MILL[1] * z, draw: () => drawBeastMill(ctx, sx + BEAST_MILL[0] * z, sy + BEAST_MILL[1] * z, z, beastTurn(t, s.time)) });
       if (t.table.picking) stand('cuve', ...stageOf(t), size * 0.8, 0);
       if (t.roam.play) stand('mysteres', ...stageOf(t), size * 1.5, 0);
-      for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) if (plan.dry(bx, by, 0.02)) stand('statue', bx, by, 0.045, -0.3);
+      if (!scape) for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) if (plan.dry(bx, by, 0.02)) stand('statue', bx, by, 0.045, -0.3);
       for (const w of wallParts(t, plan)) stand(w.kind, w.x, w.y, w.size, w.rot);
       // (Une ville moderne ne laisse plus sa viande ni son grain dehors, à côté du feu.)
       const outside = !hasSquare(t);
       if (outside && t.food > 0.05 && t.dries) items.push({ y: sy + RACK[1] * z, draw: () => rack(ctx, sx + RACK[0] * z, sy + RACK[1] * z, z, t) });
       else if (outside && t.food > 0.05) items.push({ y: sy + PILE[1] * z, draw: () => pile(ctx, sx + PILE[0] * z, sy + PILE[1] * z, z, t) });
-      if (outside && t.grain > 0.05) items.push({ y: sy + BASKETS[1] * z, draw: () => baskets(ctx, sx + BASKETS[0] * z, sy + BASKETS[1] * z, z, t) });
-      if (t.well && outside) items.push({ y: sy + plan.well[1] * z, draw: () => well(ctx, sx + plan.well[0] * z, sy + plan.well[1] * z, z) });
-      if (t.hall >= 0.7) stand(hallLook(t)[0], plan.hall[0], plan.hall[1], hallLook(t)[1], -0.7, 1, t.tiles > 0.2 || !outside ? tiles : colors);
+      if (outside && !scape && t.grain > 0.05) items.push({ y: sy + BASKETS[1] * z, draw: () => baskets(ctx, sx + BASKETS[0] * z, sy + BASKETS[1] * z, z, t) });
+      if (t.well && outside && !scape) items.push({ y: sy + plan.well[1] * z, draw: () => well(ctx, sx + plan.well[0] * z, sy + plan.well[1] * z, z) });
+      if (scape) void 0;
+      else if (t.hall >= 0.7) stand(hallLook(t)[0], plan.hall[0], plan.hall[1], hallLook(t)[1], -0.7, 1, t.tiles > 0.2 || !outside ? tiles : colors);
       else if (t.hall > 0.02) items.push({ y: sy + plan.hall[1] * z, draw: () => framework(ctx, sx + plan.hall[0] * z, sy + plan.hall[1] * z, 0.15 * z) });
       if (t.polity.laws.length) items.push({ y: sy + STELE[1] * z, draw: () => drawStele(ctx, sx + STELE[0] * z, sy + STELE[1] * z, z, t) });
       for (const m of stalls(t, s.waters)) items.push({ y: sy + m.y * z, draw: () => drawStall(ctx, sx + m.x * z, sy + m.y * z, z, m) });
-      if (t.granary >= 0.7) stand(granaryLook(t)[0], plan.granary[0], plan.granary[1], granaryLook(t)[1], -0.5, 1, outside ? colors : tiles);
+      if (scape) void 0;
+      else if (t.granary >= 0.7) stand(granaryLook(t)[0], plan.granary[0], plan.granary[1], granaryLook(t)[1], -0.5, 1, outside ? colors : tiles);
       else if (t.granary > 0.02) items.push({ y: sy + plan.granary[1] * z, draw: () => framework(ctx, sx + plan.granary[0] * z, sy + plan.granary[1] * z, 0.09 * z) });
       if (hasSquare(t)) {
         stand('fontaine', 0, 0, SQUARE, 0);
@@ -411,7 +433,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       const beasts = outside ? Math.min(12, Math.round(t.herd)) : 0;
       for (let b = 0; b < beasts; b++) {
         const drift = Math.sin(s.time / 4000 + hash(t.id * 97 + b, 2) * 6) * 0.015;
-        const bx = -0.2 + hash(t.id * 97 + b, 0) * 0.17 + drift, by = 0.2 + hash(t.id * 97 + b, 1) * 0.1;
+        const [px, py] = scape ? grazing(scape, t.id, b) : [-0.2 + hash(t.id * 97 + b, 0) * 0.17, 0.2 + hash(t.id * 97 + b, 1) * 0.1], bx = px + drift * (scape ? 0.5 : 1), by = py;
         items.push({ y: sy + by * z, draw: () => beast(ctx, sx + bx * z, sy + by * z, z, hash(t.id * 97 + b, 3) < 0.5) });
       }
     }
@@ -952,6 +974,21 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
 export function drawGlows(ctx: CanvasRenderingContext2D, s: PeopleScene, torches: Glow[]): void {
   const { cam, v, worldW } = s;
   const z = cam.zoom;
+  // Les ateliers d'une ville renouvelée fument quand on y travaille, et seulement alors.
+  for (const t of v.tribes) {
+    if (t.population <= 0) continue;
+    const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
+    if (offscreen(cam, sx, sy, (t.reach + 0.4) * z)) continue;
+    const plan = villagePlan(t, s.waters), scape = plan.town ? scapeOf(t, s.biomeAt(t.campX, t.campY), s.waters) : null;
+    for (const [n, f] of scape?.smokes.entries() ?? [])
+      for (let k = 0; k < 6; k++) {
+        const p = (s.time / 4600 + k / 6 + hash(n, 45)) % 1;
+        ctx.fillStyle = `rgba(118,112,108,${0.36 * (1 - p) * Math.min(1, p * 7)})`;
+        ctx.beginPath();
+        ctx.arc(sx + (f.x + p * p * 0.11 + 0.006 * Math.sin(p * 6 + k)) * z, sy + (f.y - 0.81 * f.h - p * 0.16) * z, (0.007 + 0.03 * p) * z, 0, Math.PI * 2);
+        ctx.fill();
+      }
+  }
   for (const t of v.tribes) {
     if (t.population <= 0 || t.campFire <= 0 || hasSquare(t)) continue;
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
@@ -1125,6 +1162,9 @@ export function peopleLights(s: PeopleScene, out: Light[]): void {
       out.push({ x: t.campX, y: t.campY, r: 0.22, minPx: 5, strength: 0.5 });
       continue;
     }
+    // Les lanternes, les seuils et les fours d'une ville renouvelée.
+    const plan = villagePlan(t, s.waters), scape = plan.town ? scapeOf(t, s.biomeAt(t.campX, t.campY), s.waters) : null;
+    if (scape) for (const [x, y, r] of scape.lights) out.push({ x: t.campX + x, y: t.campY + y, r, minPx: 0, strength: 0.55 });
     if (t.campFire <= 0) continue;
     out.push({ x: t.campX, y: t.campY, r: 0.3 * (0.6 + 0.4 * t.campFire), minPx: 7, strength: 0.65 + 0.35 * t.campFire });
   }
@@ -1141,6 +1181,8 @@ export function hitTest(
   worldW: number,
   sx: number,
   sy: number,
+  /** 1 : le doigt a droit à quelques pixels autour ; moins : il faut viser juste. */
+  slack = 1,
 ): { kind: 'person'; k: number } | { kind: 'tribe'; id: number } | null {
   let best = -1, bestD = 16;
   if (cam.zoom < PEOPLE_ZOOM) {
@@ -1153,7 +1195,7 @@ export function hitTest(
   }
   // Un personnage se touche plutôt au milieu du corps qu'aux pieds.
   const lift = cam.zoom >= FIGURE_ZOOM ? Math.max(10, PERSON_HEIGHT * cam.zoom) * 0.45 : 0;
-  bestD = Math.max(16, lift * 1.1);
+  bestD = Math.max(16, lift * 1.1) * slack;
   for (let k = 0; k < v.id.length; k++) {
     if (v.gear[k] & Gear.Indoors) continue;
     const d = Math.hypot(screenX(cam, px[k], worldW) - sx, screenY(cam, py[k]) - lift - sy);

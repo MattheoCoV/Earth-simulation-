@@ -1,4 +1,5 @@
 import { building, type Kind } from './buildings';
+import { CITY } from './city-shapes';
 import type { V3 } from './shape';
 import { Mat, TEX, TEX_ONE, Tint, isTiled, textures, type Palette } from './materials';
 import type { Culture } from '../society/culture';
@@ -11,46 +12,83 @@ import type { Culture } from '../society/culture';
 /** Pixels pour une largeur de maison, et taille de l'image. */
 const UNIT = 84;
 const SIZE = 208;
-/** Pied du bâtiment dans l'image. */
-const FOOT_X = SIZE / 2;
-const FOOT_Y = SIZE * 0.7;
+/** Les villes renouvelées ont trois finesses d'image : de loin on ne paie pas des détails que l'on ne verra pas. */
+const FINE = [44, 88, 176];
 /** Inclinaison de la vue, lumière venant du nord-ouest comme pour le reste de la carte. */
 const PITCH = 0.62;
 const LIGHT: V3 = [-0.52, 0.76, 0.39];
+/** De combien l'ombre d'une ville renouvelée s'allonge par unité de hauteur : vers l'est, un peu vers nous. */
+const CAST: [number, number] = [0.5, 0.13];
 /** Orientations dessinées (les portes regardent dans seize directions : chaque maison est tournée un peu à sa façon). */
 const TURNS = 16;
-const MAX = 500;
+/** Ce que l'on garde d'images, en pixels (environ 85 Mo). */
+const MOST = 500 * SIZE * SIZE;
 
-const cache = new Map<string, HTMLCanvasElement>();
+/** Une image et l'endroit du pied du bâtiment dedans. */
+interface Sprite {
+  img: HTMLCanvasElement;
+  unit: number;
+  footX: number;
+  footY: number;
+}
+const cache = new Map<string, Sprite>();
+let kept = 0;
 const paletteIds = new WeakMap<Palette, number>();
 let nextId = 1;
 
-function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number): HTMLCanvasElement {
+/** Une image plus fine reste à faire : à la carte de se redessiner (voir main.ts). */
+export const sharper = { ask: () => {} };
+/** On n'affine que quelques images à la fois, pour ne pas figer l'écran en zoomant. */
+let started = 0, spent = 0;
+const BUDGET = 9;
+
+function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, size: number): Sprite {
   let id = paletteIds.get(palette);
   if (!id) paletteIds.set(palette, (id = nextId++));
-  const key = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn}`;
-  let img = cache.get(key);
-  if (!img) {
-    if (cache.size >= MAX) cache.clear();
-    img = draw(culture, kind, palette, (turn / TURNS) * Math.PI * 2);
-    cache.set(key, img);
-  }
-  return img;
+  const city = kind in CITY, key = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn}`;
+  const level = !city ? 0 : size > 96 ? 2 : size > 46 ? 1 : 0, wanted = city ? `${key}/${level}` : key;
+  const known = cache.get(wanted);
+  if (known) return known;
+  const now = performance.now();
+  if (now - started > 14) (started = now), (spent = 0);
+  if (city && spent > BUDGET)
+    for (const other of level === 2 ? [1, 0] : level === 1 ? [0, 2] : [1, 2]) {
+      const near = cache.get(`${key}/${other}`);
+      if (near) return sharper.ask(), near;
+    }
+  if (kept > MOST) cache.clear(), (kept = 0);
+  const out = draw(culture, kind, palette, (turn / TURNS) * Math.PI * 2, city ? FINE[level] : 0);
+  spent += performance.now() - now;
+  cache.set(wanted, out);
+  kept += out.img.width * out.img.height;
+  return out;
 }
 
 /** Dessine les facettes une à une, pixel par pixel, en ne gardant que ce qui est devant. */
-function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SIZE;
-  const ctx = canvas.getContext('2d')!;
-  const image = ctx.createImageData(SIZE, SIZE);
-  const px = image.data, depth = new Float32Array(SIZE * SIZE).fill(-1e9), tex = textures();
+function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number, fine: number): Sprite {
   const cos = Math.cos(yaw), sin = Math.sin(yaw), up = Math.cos(PITCH), over = Math.sin(PITCH);
   const spin = (p: V3): V3 => [p[0] * cos + p[2] * sin, p[1], -p[0] * sin + p[2] * cos];
-  for (const f of building(culture.tradition, kind, isTiled(palette))) {
+  const faces = building(culture.tradition, kind, isTiled(palette)), unit = fine || UNIT;
+  let footX = SIZE / 2, footY = SIZE * 0.7, width = SIZE, height = SIZE;
+  if (fine) {
+    // L'image est taillée à la mesure de la forme et de son ombre.
+    let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    for (const f of faces) for (const v of f.v) {
+      const [x, y, z] = spin(v), h = Math.max(0, y);
+      (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x + CAST[0] * h)), (y0 = Math.min(y0, z * over - y * up)), (y1 = Math.max(y1, z * over - y * up, (z + CAST[1] * h) * over));
+    }
+    (footX = Math.ceil(-x0 * unit) + 2), (footY = Math.ceil(-y0 * unit) + 2), (width = footX + Math.ceil(x1 * unit) + 2), (height = footY + Math.ceil(y1 * unit) + 2);
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(width, height);
+  const px = image.data, depth = new Float32Array(width * height).fill(-1e9), tex = textures();
+  for (const f of faces) {
     const w = f.v.map(spin);
     // À l'écran : x, y vers le bas, puis la proximité.
-    const s = w.map((p) => [FOOT_X + p[0] * UNIT, FOOT_Y - (p[1] * up - p[2] * over) * UNIT, p[2] * up + p[1] * over]);
+    const s = w.map((p) => [footX + p[0] * unit, footY - (p[1] * up - p[2] * over) * unit, p[2] * up + p[1] * over]);
     const n = spin(f.n.length > 1 ? (f.n.reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]) as V3).map((c) => c / f.n.length) as V3 : f.n[0]);
     const lit = 0.5 + 0.62 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
     const base = palette[f.tint], trim = palette[f.mat === Mat.Facade || f.mat === Mat.Curtain ? Tint.Glass : Tint.Trim];
@@ -59,8 +97,8 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTML
       const A = s[a], B = s[b], C = s[c];
       const area = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
       if (Math.abs(area) < 0.01) continue;
-      const x0 = Math.max(0, Math.floor(Math.min(A[0], B[0], C[0]))), x1 = Math.min(SIZE - 1, Math.ceil(Math.max(A[0], B[0], C[0])));
-      const y0 = Math.max(0, Math.floor(Math.min(A[1], B[1], C[1]))), y1 = Math.min(SIZE - 1, Math.ceil(Math.max(A[1], B[1], C[1])));
+      const x0 = Math.max(0, Math.floor(Math.min(A[0], B[0], C[0]))), x1 = Math.min(width - 1, Math.ceil(Math.max(A[0], B[0], C[0])));
+      const y0 = Math.max(0, Math.floor(Math.min(A[1], B[1], C[1]))), y1 = Math.min(height - 1, Math.ceil(Math.max(A[1], B[1], C[1])));
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) {
           const qx = x + 0.5, qy = y + 0.5;
@@ -68,7 +106,7 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTML
           const kc = ((B[0] - A[0]) * (qy - A[1]) - (qx - A[0]) * (B[1] - A[1])) / area;
           const ka = 1 - kb - kc;
           if (ka < -0.001 || kb < -0.001 || kc < -0.001) continue;
-          const z = ka * A[2] + kb * B[2] + kc * C[2], i = y * SIZE + x;
+          const z = ka * A[2] + kb * B[2] + kc * C[2], i = y * width + x;
           if (z <= depth[i]) continue;
           depth[i] = z;
           const u = ka * f.uv[a][0] + kb * f.uv[b][0] + kc * f.uv[c][0], v = ka * f.uv[a][1] + kb * f.uv[b][1] + kc * f.uv[c][1];
@@ -83,11 +121,34 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTML
   ctx.putImageData(image, 0, 0);
   // Son ombre au sol, vers le sud-est, sur la même image : une ville a mille maisons, et une ombre à part coûte plus cher que la maison.
   ctx.globalCompositeOperation = 'destination-over';
+  if (fine) return drawShade(ctx, faces.map((f) => f.v.map(spin)), footX, footY, unit, over), { img: canvas, unit, footX, footY };
   ctx.fillStyle = 'rgba(0,0,0,0.24)';
   ctx.beginPath();
-  ctx.ellipse(FOOT_X + UNIT * 0.12, FOOT_Y + UNIT * 0.05, UNIT * 0.6, UNIT * 0.4, 0.25, 0, Math.PI * 2);
+  ctx.ellipse(footX + unit * 0.12, footY + unit * 0.05, unit * 0.6, unit * 0.4, 0.25, 0, Math.PI * 2);
   ctx.fill();
-  return canvas;
+  return { img: canvas, unit, footX, footY };
+}
+
+/** L'ombre portée, à la forme exacte du bâtiment : chaque facette couchée sur le sol, dans le sens du soleil. */
+function drawShade(ctx: CanvasRenderingContext2D, faces: V3[][], footX: number, footY: number, unit: number, over: number): void {
+  const flat = document.createElement('canvas'), g = flat.getContext('2d')!;
+  flat.width = ctx.canvas.width;
+  flat.height = ctx.canvas.height;
+  g.fillStyle = 'rgb(22,18,10)';
+  g.beginPath();
+  for (const f of faces) {
+    const at = f.map(([x, y, z]) => [footX + (x + CAST[0] * Math.max(0, y)) * unit, footY + (z + CAST[1] * Math.max(0, y)) * over * unit]);
+    // Toutes tournées du même côté : sans cela, deux facettes opposées s'effaceraient l'une l'autre.
+    let area = 0;
+    for (let k = 0; k < at.length; k++) area += at[k][0] * at[(k + 1) % at.length][1] - at[(k + 1) % at.length][0] * at[k][1];
+    if (area < 0) at.reverse();
+    at.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.closePath();
+  }
+  g.fill();
+  ctx.globalAlpha = 0.34;
+  ctx.drawImage(flat, 0, 0);
+  ctx.globalAlpha = 1;
 }
 
 /**
@@ -96,10 +157,10 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTML
  */
 export function drawBuilding(ctx: CanvasRenderingContext2D, culture: Culture, kind: Kind, palette: Palette, x: number, y: number, size: number, rot: number, built = 1): void {
   const turn = ((Math.round((rot / (Math.PI * 2)) * TURNS) % TURNS) + TURNS) % TURNS;
-  const k = size / UNIT;
-  const img = sprite(culture, kind, palette, turn);
-  if (built >= 1) return void ctx.drawImage(img, x - FOOT_X * k, y - FOOT_Y * k, SIZE * k, SIZE * k);
+  // Ce que la maison occupe vraiment sur l'écran, en pixels : c'est ce qui dit quelle finesse prendre.
+  const { img, unit, footX, footY } = sprite(culture, kind, palette, turn, size * ctx.getTransform().a), k = size / unit, w = img.width, h = img.height;
+  if (built >= 1) return void ctx.drawImage(img, x - footX * k, y - footY * k, w * k, h * k);
   // En chantier : on ne voit que ce qui est déjà monté, du pied vers le haut.
-  const top = FOOT_Y * (1 - built) * 0.75;
-  ctx.drawImage(img, 0, top, SIZE, SIZE - top, x - FOOT_X * k, y - (FOOT_Y - top) * k, SIZE * k, (SIZE - top) * k);
+  const top = footY * (1 - built) * 0.75;
+  ctx.drawImage(img, 0, top, w, h - top, x - footX * k, y - (footY - top) * k, w * k, (h - top) * k);
 }

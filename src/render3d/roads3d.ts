@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
 import { roadLook, roadsFrom } from '../render/ages';
 import { roadWidths } from '../render/politics';
-import { roadPath } from '../world/roads';
+import { shownRoad } from '../render/gateways';
 import type { Waterways } from '../world/waterways';
 import type { Heights } from './heights';
 
@@ -35,8 +35,8 @@ export class Roads3D {
       for (const t of tribes) {
         if (!t.population) continue;
         for (const [o, s] of roadsFrom(t, tribes, W)) {
-          const path = roadPath(t, o, W, this.water);
-          this.group.add(new THREE.Mesh(this.ribbon(path, roadWidths(t, o, s, path.length)), this.mats[roadLook(t, o)]));
+          const path = shownRoad(t, o, W, this.water);
+          this.group.add(new THREE.Mesh(this.ribbon(path, roadWidths(t, o, s, path.length, this.water)), this.mats[roadLook(t, o)]));
           if (s > 0.3) changed.push(...path);
         }
       }

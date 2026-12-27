@@ -5,6 +5,7 @@ import { farmHomes } from '../society/homes';
 import { NO_BLOCKS, type Block } from '../modern/blocks';
 import type { Kind } from './buildings';
 import { isTower } from './town-shapes';
+import { townPlan, type TownPlan } from './townplan';
 import type { Waterways } from '../world/waterways';
 
 /**
@@ -57,7 +58,16 @@ export interface VillagePlan {
   hall: [number, number];
   /** Vrai si l'on peut bâtir là (par rapport au centre, à `margin` près). */
   dry: Dry;
+  /** Une ville renouvelée : sa place, ses rues et ses quartiers (voir townplan.ts). */
+  town?: TownPlan;
 }
+
+/**
+ * Les villes au nouveau graphisme. Une seule pour l'instant, la ville témoin : les peuples aux maisons sur pilotis, au Moyen Âge.
+ * Ne regarde que l'affichage : pour la simulation, qui passe la tribu elle-même, rien ne change.
+ */
+export const renewed = (t: { village: boolean; culture: { tradition: Tradition }; ageRank?: number }): boolean => t.village && t.culture.tradition === 'pilotis' && t.ageRank === MEDIEVAL;
+const MEDIEVAL = 8;
 
 /** Un chemin : ses points (en cases, par rapport au centre du camp) et sa largeur en chacun d'eux. */
 export interface Lane {
@@ -218,7 +228,19 @@ type Plannable = Pick<TribeView, 'id' | 'homes' | 'farms' | 'village' | 'culture
 export type Dry = (x: number, y: number, margin: number) => boolean;
 
 const plans = new WeakMap<Waterways, Map<string, VillagePlan>>();
-export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
+/** Les plans des villes renouvelées, gardés tant que l'ancien plan, le port et le terrain n'ont pas changé. */
+const renewals = new WeakMap<VillagePlan, { port: boolean; plan: VillagePlan }>();
+export function villagePlan(t: Plannable & { ageRank?: number; reach?: number; sea?: { port: number; harbour: number } }, waters: Waterways): VillagePlan {
+  const old = seatPlan(t, waters);
+  if (!renewed(t) || t.reach === undefined) return old;
+  const port = (t.sea?.port ?? 0) >= 0.1, known = renewals.get(old);
+  if (known && known.port === port) return known.plan;
+  const plan = townPlan({ ...t, reach: t.reach }, old, waters);
+  renewals.set(old, { port, plan });
+  return plan;
+}
+
+function seatPlan(t: Plannable, waters: Waterways): VillagePlan {
   const n = homesOf(t) - outerHomes(t);
   const blocks = t.blocks ?? NO_BLOCKS;
   const key = `${t.village ? t.culture.tradition : ''}/${t.id}/${n}/${t.campX},${t.campY}${blocks.length ? `/${blocks.map((b) => `${b[0]},${b[1]}`).join()}` : ''}`;
@@ -366,7 +388,14 @@ export const wallFacing = ([x, y, along]: [number, number, number]) => (Math.sin
 /** Tout ce qui se dresse sur le tour du village : pieux et terre, puis pierre, tours et porte (voir society/upgrades.ts). */
 export function wallParts(t: Pick<TribeView, 'wall' | 'better'>, plan: VillagePlan): { kind: Kind; x: number; y: number; size: number; rot: number }[] {
   if (t.wall <= 0.02) return [];
-  const up = plan.wall.slice(0, Math.round(t.wall * plan.wall.length)), stone = Math.round(Math.min(1, t.better.masonry / 0.85) * up.length), star = t.better.bastions;
+  const up = plan.wall.slice(0, Math.round(t.wall * plan.wall.length)), wooden = plan.town && t.better.masonry < 0.02;
+  if (plan.town && wooden) {
+    // Une vraie palissade : des guettes de loin en loin, et une porte de bois là où passe chaque grande rue.
+    const out: ReturnType<typeof wallParts> = up.map((w, k) => ({ kind: (k % 12 === 7 ? 'vigie' : 'palissade') as Kind, x: w[0], y: w[1], size: k % 12 === 7 ? 0.078 : 0.054, rot: wallFacing(w) }));
+    for (const g of plan.town.gates) if (up.some(([x, y]) => Math.hypot(x - g.x, y - g.y) < 0.13)) out.push({ kind: 'portail', x: g.x, y: g.y, size: 0.098, rot: g.rot });
+    return out;
+  }
+  const stone = Math.round(Math.min(1, t.better.masonry / 0.85) * up.length), star = t.better.bastions;
   if (star) return starParts(up, plan);
   const out = up.map((w, k) => {
     const solid = k < stone, high = solid && isTower(k);
