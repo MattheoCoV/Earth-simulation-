@@ -84,6 +84,9 @@ import { type Design, type DesignView, dailyDesigns, designView, freshDesigns } 
 import { dailyBorders, postHour } from '../borders/daily';
 import { freshBorders, freshPosted, type Borders } from '../borders/state';
 import { bordersView, type PostView } from '../borders/view';
+import { moonJob } from '../moon/life';
+import { freshMoon, isAloft, type Moon } from '../moon/state';
+import { moonView, type MoonView } from '../moon/view';
 import { dailyRivals, freshRivals, type Rivals, rivalsView, type RivalsView } from '../society/rivals';
 import { type IntrigueView, NO_INTRIGUE, type Plot, dailyIntrigue, freshIntrigue, intrigueView } from '../society/intrigue';
 import { NO_TABLE, type Survey, type TableView, dailyTable, freshTable, tableView } from '../society/table';
@@ -752,6 +755,8 @@ export class People {
   rivals: Rivals = freshRivals();
   /** Les tours au bout des terres, et ceux qui y vivent (voir borders/). */
   borders: Borders = freshBorders();
+  /** Les maisons bâties sur la Lune, et les fusées en route (voir moon/). */
+  moon: Moon = freshMoon();
   /** Le peuple que l'on a choisi, ses ambitions, et l'idée soufflée à celui qui le mène (voir society/chosen.ts). */
   chosen: Chosen = freshChosen();
   carbon = 0;
@@ -1337,6 +1342,7 @@ export function updatePeople(
     else people.fatigue[i] = Math.min(1, people.fatigue[i] + FATIGUE_PER_HOUR * hours * (act === Action.Idle ? 0.4 : 1));
 
     // Envie de compagnie : monte quand on est seul, d'autant plus qu'on est sociable.
+    const aloft = isAloft(tribe, i);
     const company = wholeDay ? 4 : countNear(people, i, NEAR, 4);
     if (company === 0) people.loneliness[i] = Math.min(1, people.loneliness[i] + (0.01 + 0.04 * people.sociability[i]) * hours);
     else people.loneliness[i] = Math.max(0, people.loneliness[i] - 0.08 * hours * company * (tribeHas(tribe, 'music') ? 1.5 : 1)); // les chants rapprochent
@@ -1356,6 +1362,7 @@ export function updatePeople(
     felt += heat * 18;
     // En route pour longtemps, on emporte de quoi ne pas geler : un poêle dans l'entrepont, des couvertures et un feu au milieu des charrettes.
     if ((tribe.expeditions.length && isAboard(tribe, i)) || (tribe.convoys.length && inConvoy(tribe, i))) felt = Math.max(felt, bygone(tribe) ? 5 : 1);
+    if (aloft) felt = 19;
     // Avoir chaud près du feu, c'est une expérience qu'on retient.
     if (heat > 0.2 && (night || people.cold[i] > 0.05)) learn(people, i, 'warm', 0.02 * hours);
     // Une grosse branche enflammée se consume en un jour et demi, la pluie l'éteint ; on peut la raviver avec du bois.
@@ -1369,7 +1376,7 @@ export function updatePeople(
     const bed = wholeDay ? felt - 2 * daily + 6 + shelterWarmth(people, i, tribe, W) : felt;
     people.cold[i] = clamp01((12 - (felt + bed) / 2) / 30);
     // Là où l'on chasse et cueille, on se sent chez soi.
-    if (people.age[i] >= 12 && !night && people.army[i] < 0) passBy(people, land, tribe, tile, worked);
+    if (people.age[i] >= 12 && !night && people.army[i] < 0 && !aloft) passBy(people, land, tribe, tile, worked);
     hourlyClothes(people, i, tribe, rng, chronicle, tick, hours);
 
     let h = people.health[i];
@@ -2397,6 +2404,8 @@ export interface PeopleView {
   rivals: RivalsView;
   /** Les tours au bout des terres (voir borders/). */
   posts: PostView[];
+  /** Les bases de la Lune (rien tant que personne n'y vit, voir moon/). */
+  moon: MoonView | null;
   marvels: MarvelView[];
   laurels: LaurelsView;
   torch: Uint8Array;
@@ -2679,6 +2688,7 @@ export function packPeople(p: People, detail?: number, tick = 0, kept?: Kept): P
     figures: figuresView(p),
     rivals: rivalsView(p),
     posts: bordersView(p, tick),
+    moon: moonView(p, tick),
     marvels: marvelViews(p),
     laurels: laurelsView(p),
     family: [],
@@ -2905,14 +2915,14 @@ export function packPeople(p: People, detail?: number, tick = 0, kept?: Kept): P
 /** Les textes de la fiche d'un habitant : ce qu'il fait et pourquoi, son caractère, les siens, ce qu'il sait, son métier. */
 function writeSheet(p: People, v: PeopleView, i: number, k: number, tick: number, children: Map<number, number>): void {
   const home = p.tribes[p.tribe[i]], late = bygone(home), male = p.sex[i] === 1, use = (id: Parameters<typeof useOf>[1]) => useOf(home, id);
-  v.reasons[k] = p.army[i] >= 0 ? soldierReason(p, i, tick) : late ? modernReason(p.reason[i], use) : p.reason[i];
+  v.reasons[k] = p.army[i] >= 0 ? soldierReason(p, i, tick) : late && !isAloft(home, i) ? modernReason(p.reason[i], use) : p.reason[i];
   v.traits[k] = describeTraits(p.traitsOf(i), male);
   v.family[k] = familyLine(p, i, children);
   v.knows[k] = late ? modernSkills(p.age[i], p.know.writing[i] >= KNOWS, p.kSow[i] >= KNOWS && hash(i, 311) < 0.4, use, (n) => hash(i, 313 + n)) : knowledgeLine(p, i, inventionVerbs(p, i));
   v.fame[k] = p.fame[i] ?? '';
   v.byname[k] = p.byname[i] ?? '';
   const knight = squireOf(p, i);
-  v.job[k] = knight >= 0 ? `${male ? 'écuyer' : 'écuyère'} de ${p.names[knight]}` : apprenticeWords(p, i) || craftWords(p, i) || (jobNames(p.job[i], home.modern.open ? home.age : 0) ?? JOB_NAMES[p.job[i] as Job])[male ? 0 : 1];
+  v.job[k] = isAloft(home, i) ? moonJob(p, i) : knight >= 0 ? `${male ? 'écuyer' : 'écuyère'} de ${p.names[knight]}` : apprenticeWords(p, i) || craftWords(p, i) || (jobNames(p.job[i], home.modern.open ? home.age : 0) ?? JOB_NAMES[p.job[i] as Job])[male ? 0 : 1];
   v.status[k] = heldForRansom(p, i) ? `${male ? 'chevalier prisonnier' : 'chevalière prisonnière'}, on attend sa rançon` : statusLine(p, i, tick) || hostageLine(p, i);
 }
 

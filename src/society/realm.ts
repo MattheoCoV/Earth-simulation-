@@ -467,6 +467,8 @@ function lostGovernor(p: People, V: Tribe, L: Tribe, chronicle: Chronicle, tick:
 
 /** Quelqu'un part vivre dans une autre tribu, avec les porteurs qui font la route. */
 export function moveHome(p: People, i: number, from: Tribe, to: Tribe): void {
+  // Quelqu'un qui était sur la Lune en redescend (sa base s'en rend compte à l'appel du matin, voir moon/life.ts).
+  if (from.modern.aloft.length) from.modern.aloft = from.modern.aloft.filter((k) => k !== i);
   p.tribe[i] = to.id;
   p.job[i] = 0;
   p.serf[i] = 0;

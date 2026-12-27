@@ -33,6 +33,7 @@ import { renew } from './renewal';
 import { drawTogether } from './boroughs';
 import { seekCoast } from './outport';
 import { widen } from './worldwide';
+import { dailyMoon, moonGifts, reachMoon } from '../moon/life';
 import { dareWonders } from './wonders';
 import { startYards, wideOf } from './yards';
 
@@ -97,6 +98,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     seekCoast(p, world, t, rng, chronicle, tick);
     drawTogether(p, world, t, rng, chronicle, tick);
     widen(p, t, rng, chronicle, tick);
+    reachMoon(p, t, pulls, rng, tick);
     dayToDay(p, t, rng, chronicle, tick);
     drawIn(p, t, rng);
     pullDownWalls(p, t, chronicle, tick);
@@ -105,6 +107,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     farewell(p, t, rng, chronicle, tick);
     dareFeats(p, t, rng, chronicle, tick);
   }
+  if (p.moon.rockets.length || p.moon.bases.length) dailyMoon(p, rng, chronicle, tick, day);
   // La fumée de toutes les villes finit dans le même ciel (voir climate/iceage.ts, qui fait le contraire).
   p.carbon = Math.max(0, p.carbon + (smoke / 1000) * 0.00007 - p.carbon * 0.00004 - Math.min(p.carbon, taken * SINK));
 }
@@ -153,6 +156,7 @@ export function effects(p: People, t: Tribe, tick: number): void {
   if (m.told.includes('accord')) (fx.propre += 0.25), (fx.industrie -= 0.04);
   // Tout le monde chez soi : les ateliers aussi.
   if (m.ill >= 0 && t.shut) fx.industrie -= 0.4;
+  if (m.aloft.length) moonGifts(p, t);
   applyProgram(t);
   applyRights(t);
   registered(t);

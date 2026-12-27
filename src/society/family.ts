@@ -1,3 +1,4 @@
+import { bornAloft, maySettle } from '../moon/life';
 import { heeded } from './wishes';
 import { isCaptive, isHired } from './bondage';
 import { pickColor } from './colors';
@@ -192,6 +193,7 @@ function canConceive(people: People, i: number, day: number): boolean {
     people.age[i] >= 16 &&
     people.age[i] <= 42 &&
     people.partner[i] >= 0 &&
+    maySettle(people, i) &&
     day - people.lastBirth[i] >= (isVillage(tribe) && tribe.grain > tribe.population ? VILLAGE_SPACING_DAYS : BIRTH_SPACING_DAYS) &&
     people.hunger[i] < 0.6 &&
     people.health[i] > 0.6
@@ -236,6 +238,7 @@ function giveBirth(people: People, mother: number, world: World, rng: Rng, chron
   people.waterY[k] = people.waterY[mother];
   void world;
   if (rng.chance(childbedRisk(tribe))) people.lostInBirth.add(mother);
+  if (bornAloft(people, mother, k, chronicle, tick)) return;
   const parents = father >= 0 ? `${people.names[mother]} et ${people.names[father]}` : people.names[mother];
   chronicle.add(tick, `Naissance de ${people.names[k]} (${tribe.name}), ${people.sex[k] ? 'fils' : 'fille'} de ${parents}.`, tribe.id);
 }

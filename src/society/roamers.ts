@@ -16,6 +16,8 @@ import { honor } from './prestige';
 import { Job } from './trades';
 import { convoyHour, inConvoy } from './daughters';
 import { aboardHour, isAboard } from './voyages';
+import { moonHour } from '../moon/life';
+import { isAloft } from '../moon/state';
 import { hasWork, worksOf } from './works';
 import { bygone, over } from '../modern/state';
 
@@ -79,7 +81,7 @@ export const isRoamer = (t: Tribe, i: number) => t.roamers.some((r) => r.who ===
 export const isLeper = (t: Tribe, i: number) => t.lepers.includes(i);
 /** Celles et ceux que l'on ne compte ni au travail, ni à l'armée ; et parmi eux, tous sauf les gardes des frontières. */
 export const isApart = (t: Tribe, i: number) => (t.posted.length > 0 && t.posted.includes(i)) || isAway(t, i);
-export const isAway = (t: Tribe, i: number) => (t.expeditions.length > 0 && isAboard(t, i)) || (t.convoys.length > 0 && inConvoy(t, i)) || (t.roamers.length > 0 && isRoamer(t, i)) || (t.lepers.length > 0 && isLeper(t, i));
+export const isAway = (t: Tribe, i: number) => (t.expeditions.length > 0 && isAboard(t, i)) || (t.convoys.length > 0 && inConvoy(t, i)) || (t.roamers.length > 0 && isRoamer(t, i)) || (t.lepers.length > 0 && isLeper(t, i)) || isAloft(t, i);
 
 export function dailyRoamers(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   const W = world.width;
@@ -348,6 +350,7 @@ function walk(p: People, i: number, gx: number, gy: number, far: number, W: numb
 export function apartHour(p: People, i: number, t: Tribe, W: number, tick: number, hours: number): void {
   if (t.expeditions.length && isAboard(t, i)) return aboardHour(p, i, t, W, tick);
   if (t.convoys.length && inConvoy(t, i)) return convoyHour(p, i, t, W, tick);
+  if (isAloft(t, i)) return moonHour(p, i, W, tick, hours);
   const r = t.roamers.find((o) => o.who === i), hour = localHour(tick, p.x[i], W), day = hour >= 6 && hour < 20;
   care(p, i, hours, !day);
   if (!r) {

@@ -9,7 +9,7 @@ export interface ChronicleEvent {
   /** Tribu concernée (pour la couleur), ou -1. */
   tribe: number;
   /** La grande figure dont on parle, et le signe de ce qu'elle fait (voir society/figures.ts). */
-  about?: { who: number; sign: string };
+  about?: { who: number; sign: string; weight?: number; /** La base de la Lune où cela se passe (voir moon/). */ base?: number };
 }
 
 export class Chronicle {
