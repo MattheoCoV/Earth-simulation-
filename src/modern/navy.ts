@@ -1,3 +1,4 @@
+import { noteDeed } from '../society/annals';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -197,6 +198,7 @@ export function battle(p: People, A: Tribe, B: Tribe, rng: Rng, tick: number): S
   for (const t of [A, B]) t.modern.navy.fought = tick, (t.modern.stock.armes = Math.max(0, t.modern.stock.armes - 0.6 * hulls(t)));
   const [V, L] = won ? [A, B] : [B, A], crew = men[won ? 0 : 1], [here, there] = [placeOf(A), placeOf(B)];
   gain(p, V, L, 1);
+  noteDeed(p, A, B, 'mer', won, [ships[0], ships[1]], [drowned(f, 0), drowned(f, 1)], tick, [lost[0], lost[1]]);
   shake(L, 0.12);
   if (drowned(f, 0)) remember(A, B, 'noyés', -0.35, 'ils ont coulé nos navires', tick, 1);
   if (drowned(f, 1)) remember(B, A, 'noyés', -0.35, 'ils ont coulé nos navires', tick, 1);

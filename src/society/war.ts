@@ -1,3 +1,4 @@
+import { noteDeed } from './annals';
 import { RATION } from './ration';
 import { boost, corpsFought, picked, valour } from './genius';
 import { firepower, haste, parkOf, spendShells, steamed, uniformOf, winters, NO_PARK, type Park, type Uniform } from '../modern/army';
@@ -1071,6 +1072,7 @@ function fight(p: People, b: Battle, world: World, rng: Rng, chronicle: Chronicl
   b.won = won;
   for (const o of losers) o.routed = tick;
   b.gathered = gather(p, winners, losers);
+  noteDeed(p, A, B, b.kind, won, [b.startA, b.startB], [b.deadA, b.deadB], tick);
   settle(p, b, A, B, sideA, sideB, world, rng, chronicle, tick, before);
 }
 
@@ -1237,6 +1239,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   const fell = how ? `${B.city || `Le village de la tribu ${B.name}`} tombe ${how}. ` : '';
   const joined = adopt(p, A, B, 14, tick);
   if (joined) {
+    noteDeed(p, A, B, 'prise', true, [0, 0], [0, 0], tick);
     chronicle.add(tick, `${fell}De la tribu ${B.name}, il ne restait que ${joined} personnes : trop peu pour refaire un village. La tribu ${A.name} les emmène et leur donne une place chez elle.`, A.id);
     return recall(p, a.id, tick);
   }
@@ -1248,6 +1251,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
     // (Une cité qui en fait des alliés les laisse libres.)
     const captives = A.rule !== 'chef' || bygone(A) || over(A, 'captifs') ? [] : takeCaptives(p, A, B, a.men.length / 2, a.id, rng, tick);
     a.captives.push(...captives);
+    noteDeed(p, A, B, 'prise', true, [0, 0], [0, 0], tick);
     const L = conquestFor(p, A, B);
     submit(p, B, L, 'conquête', tick);
     if (L !== A) remember(L, A, 'aide', 0.4, `ils ont pris ${homeOf(B)} pour nous`, tick, 1.2);
@@ -1258,6 +1262,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
     putBack(p, A, B, chronicle, tick);
     return recall(p, a.id, tick);
   }
+  noteDeed(p, A, B, 'sac', true, [0, 0], [0, 0], tick);
   // Le butin : ce que des bras, des chevaux et des navires peuvent rapporter.
   const hands = host.reduce((s, o) => s + o.men.length + 2 * o.mounted, 0);
   const carry = hands * 12 * (a.path.some((s) => s.sea) ? 2.5 : 1);

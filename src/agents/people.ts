@@ -9,6 +9,7 @@ import { MILLS, SCHOOL_AGE, millFor, benchOf, craftWords, schoolFor, shiftWords,
 import { dailyModern, warmth } from '../modern/life';
 import type { Wildfire } from '../society/disasters';
 import { type Chosen, freshChosen } from '../society/wishes';
+import { type Annals, dailyAnnals, freshAnnals, type War } from '../society/annals';
 import { dailyLaurels, freshLaurels, laurelsOf, laurelsView, type LaurelId, type Laurels, type LaurelsView } from '../society/laurels';
 import { dailyGenius, freshGenius, geniusView, NO_GENIUS, type GeniusState, type GeniusView } from '../society/genius';
 import { dailyStature, freshStature, statureOf, type StatureState } from '../society/stature';
@@ -726,6 +727,8 @@ export class People {
   marvels: Marvel[] = [];
   /** La ville la plus riche, la plus forte et la plus savante du monde (voir society/laurels.ts). */
   laurels: Laurels = freshLaurels();
+  /** Le livre des guerres (voir society/annals.ts). */
+  annals: Annals = freshAnnals();
   /** Le peuple que l'on a choisi, ses ambitions, et l'idée soufflée à celui qui le mène (voir society/chosen.ts). */
   chosen: Chosen = freshChosen();
   carbon = 0;
@@ -1625,6 +1628,7 @@ export function updatePeople(
     dailyWarfare(people, world, rng, chronicle, tick, Math.floor(day));
     dailyNavy(people, world, rng, chronicle, tick, Math.floor(day));
     dailyConcert(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyAnnals(people, chronicle, tick);
     dailyCulture(people, world, chronicle, tick);
   }
 
@@ -2346,6 +2350,8 @@ export interface PeopleView {
   accord: number;
   nations: number;
   concert: ConcertView;
+  /** Le livre des guerres, de la plus vieille à la plus récente. */
+  wars: War[];
   marvels: MarvelView[];
   laurels: LaurelsView;
   torch: Uint8Array;
@@ -2574,6 +2580,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     accord: p.accord,
     nations: p.nations,
     concert: concertView(p, tick),
+    wars: p.annals.wars,
     marvels: marvelViews(p),
     laurels: laurelsView(p),
     family: [],

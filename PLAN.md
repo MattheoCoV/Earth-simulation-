@@ -636,6 +636,15 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - *Elle ne papillonne pas* (`Lookout`) : elle reste un peu après la fin, se repose avant de se rouvrir, ne change que pour bien plus grave, et se ferme si l’on regarde déjà l’endroit ou si une page le recouvre.
     - *« Garder à l’œil »*, dans la fiche d’un peuple : sa ville reste dans la lunette quand il ne se passe rien d’autre.
     - Dessinée avec la carte à plat, même quand la grande vue est en relief, dix fois par seconde au plus et jamais plus d’un dixième du temps de l’appareil. Une case des réglages la coupe. Rien dans la sauvegarde, rien dans le hasard.
+137. **Des ports pour les grandes cités, cinq crises de plus, et une peste de son temps** (`modern/outport.ts`, `modern/concert.ts`, `society/plague.ts`). Trouvé en relisant vingt ans de deux planètes sans une seule guerre entre grandes villes.
+   - Une cité loin de la côte peut ouvrir son port dès l'Antiquité (420 habitants, deux ans et demi de travaux), et plus seulement au temps de la vapeur.
+   - Les grandes puissances comptent dès la Renaissance. Une cause de plus (la foi) et cinq crises de plus : un salut mal rendu, une fenêtre, une dot, une oreille, un couloir.
+   - La peste suit son époque : murailles, médecins, puis microbes. Une ville industrielle qui connaît les microbes ne perd plus la moitié des siens.
+   - Une vieille invention apprise par une ville moderne (l'arbalète, le mot pour « arc ») ne fait plus une nouvelle.
+138. **Le livre des guerres** (`society/annals.ts`, `ui/lore/wars.ts`, `ui/war-end.ts`). Chaque guerre où l'on s'est battu garde son nom, ses camps, ses batailles, ses morts et son vainqueur.
+   - Onglet « Guerres » de l'écran Savoirs : celles qui durent d'abord, puis celles qui sont finies.
+   - Le jour de la paix, une page de comptes s'ouvre pour notre peuple, ou pour une très grande guerre quand on n'a choisi personne.
+   - Le livre ne fait que noter : il ne touche ni aux batailles ni au hasard. Soixante guerres finies au plus, les plus petites partent d'abord.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

@@ -42,6 +42,7 @@ const MORE: [RegExp, MomentKind][] = [
   [/On l’appelle la Grande Guerre|Il a fallu mettre un numéro/, { icon: 'swords', tone: 'rude', weight: 12 }],
   [/dans une salle toute en miroirs|les canons s’arrêtent, et l’on entend les oiseaux/, { icon: 'handshake', tone: 'doux', weight: 11 }],
   [/Sur la septième|on arrache les piquets des autres|machines à coudre ont un canon|Une lettre sans signature arrive|posait beaucoup de questions et ne savait pas compter|Deux coups de feu\.|et il n’y a pas un nuage dessus|six fusées debout|et l’arbitre dit non|Les trois touchent\.|dans un tas de fumier, et se relèvent|La dot, c’était .+ n’a toujours pas envoyé les clefs|Dedans, il y a son oreille|demande un couloir : une route/, { icon: 'triangle-alert', tone: 'rude', weight: 9 }],
+  [/On cherche un nom pour ce qui vient de finir|, .+ auront fait la .*guerre|demande comment s’appelait sa guerre/, { icon: 'book-open', tone: '', weight: 8 }],
   [/est indépendante depuis onze minutes|devient un pays\. Il lui manque|On danse trois jours\. Le quatrième/, { icon: 'flag', tone: 'doux', weight: 9 }],
   [/perd six mois de travail\. Sous une bâche/, { icon: 'flame', tone: 'rude', weight: 9 }],
   [/ferme le port/, { icon: 'ship', tone: 'rude', weight: 10 }],
