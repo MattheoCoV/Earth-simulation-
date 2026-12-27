@@ -1268,3 +1268,4 @@ body.cinema #caption h2 { font-size: 26px; }
   #print h2 { font-size: 22px; }
   #print .turn { top: auto; bottom: calc(var(--safe-bottom) + 14px); }
 }
+#inspector .post-pic { display: block; width: 100%; height: auto; margin: 10px 0; border-radius: 8px; }

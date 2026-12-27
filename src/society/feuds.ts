@@ -1,5 +1,6 @@
 import { type People, type Tribe, leaderOf } from '../agents/people';
 import type { Rng } from '../core/rng';
+import { guarded } from '../borders/state';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { isFree } from './bondage';
@@ -106,16 +107,16 @@ function prowl(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chronic
   if (!rng.chance(0.05 * best * Math.min(1, band.length / 8) * (1.1 - hold))) return;
   A.prowled = tick;
   if (revenge) avenge(p, A, prey, band.slice(0, 4), rng, chronicle, tick);
-  else rustle(p, A, prey, band.slice(0, 3 + rng.int(4)), rng, chronicle, tick);
+  else rustle(p, A, prey, band.slice(0, 3 + rng.int(4)), rng, chronicle, tick, W);
 }
 
 /** Surpris, ou pas ? Des gardes veillent, des chiens aboient, un rempart arrête, des chevaux emmènent vite. */
-const caught = (p: People, A: Tribe, B: Tribe, rng: Rng) => rng.chance(Math.max(0.1, 0.3 + 0.06 * Math.min(5, countJob(p, B, Job.Guard)) + 0.2 * B.wall + 0.2 * pack(B) - (A.horses > 3 ? 0.12 : 0)));
+const caught = (p: People, A: Tribe, B: Tribe, rng: Rng, W: number) => rng.chance(Math.max(0.1, 0.3 + 0.35 * guarded(p, B, A, W) + 0.06 * Math.min(5, countJob(p, B, Job.Guard)) + 0.2 * B.wall + 0.2 * pack(B) - (A.horses > 3 ? 0.12 : 0)));
 
-function rustle(p: People, A: Tribe, B: Tribe, band: number[], rng: Rng, chronicle: Chronicle, tick: number): void {
+function rustle(p: People, A: Tribe, B: Tribe, band: number[], rng: Rng, chronicle: Chronicle, tick: number, W: number): void {
   const names = band.slice(0, 2).map((i) => p.names[i]).join(', ');
   const first = !A.feuds[B.id] && !B.feuds[A.id];
-  const seen = caught(p, A, B, rng), n = seen && rng.chance(0.6) ? 0 : Math.max(1, Math.min(band.length + rng.int(3), Math.floor(0.3 * B.herd)));
+  const seen = caught(p, A, B, rng, W), n = seen && rng.chance(0.6) ? 0 : Math.max(1, Math.min(band.length + rng.int(3), Math.floor(0.3 * B.herd)));
   B.herd -= n;
   A.herd += n;
   const wrong = debt(B, A, tick);

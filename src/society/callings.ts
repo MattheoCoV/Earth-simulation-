@@ -193,6 +193,7 @@ const WAYS: [RegExp, CallingId, number][] = [
   [/aux jeux de|ses jeux au monde/, 'champion', 0.9],
   [/gisement/, 'prospecteur', 1.3],
   [/devant tout le monde$/, 'champion', 0.7],
+  [/^a gardé son sang-froid|enfant perdu/, 'juste', 1.1],
   [/mis fin à une guerre|captifs vers/, 'juste', 1.1],
   [/pris des bêtes/, 'capitaine', 0.4],
   [/bataille|armée|flotte|tournoi|duel|village ennemi|^a pris \p{Lu}|raid|revenue? des bois|adoubé/u, 'capitaine', 0.9],

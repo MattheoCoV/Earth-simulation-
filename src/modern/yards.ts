@@ -145,6 +145,7 @@ export function plot(p: People, world: World, t: Tribe, e: Edifice): [number, nu
   const spring = t.springAt, long = spring ? Math.hypot(spring.x, spring.y) : 0;
   // Les routes, les fermes et le moulin étaient là avant.
   const kept: [number, number, number][] = [...t.farms.filter((f) => f !== out).map((f): [number, number, number] => [f.x, f.y, Math.max(0.24, farmRadius(f))]), ...t.hamlets.map((h): [number, number, number] => [h.x, h.y, 0.24])];
+  for (const o of p.borders.list) if (o.fallen < 0 && dist(o.x, o.y, cx, cy, W) < R + 7) kept.push([o.x, o.y, 0.26]);
   if (t.millAt) kept.push([t.campX + t.millAt.x, t.campY + t.millAt.y, 0.14]);
   const net = netOf(p, W);
   for (const o of towns) if (roadBetween(t, o) && direct(net, t.id, o.id)) for (const [x, y] of roadPath(...((t.id < o.id ? [t, o] : [o, t]) as [Tribe, Tribe]), W, waters)) kept.push([x, y, 0.03]);

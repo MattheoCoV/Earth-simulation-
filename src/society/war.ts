@@ -48,6 +48,7 @@ import { Job } from './trades';
 import { inHunt } from './court';
 import { isOutlaw } from './outlaws';
 import { sailing } from './daughters';
+import { crossing } from '../borders/road';
 import { isApart } from './roamers';
 import { SERVICE_DUE, holdsOut, keepWorth, mounted, paysToStay, sackCastle, takeKnights } from './castles';
 import { cutAqueduct, pipedWater } from './water';
@@ -120,6 +121,10 @@ export interface Army {
   /** Elle cherche un gué jusqu'à cette heure ; les ponts qu'elle a déjà passés (voir bridges.ts). */
   wading?: number;
   passed?: number[];
+  /** La tour qui l'a vue la première, celle qui l'arrête, et celles qu'elle a déjà passées (voir borders/road.ts). */
+  seen?: number;
+  stall?: { post: number; until: number; since: number };
+  barred?: number[];
   /** Un vassal venu servir son suzerain : le jour où il est parti de chez lui (voir castles.ts). */
   called?: number;
   /** Le jour où son trébuchet a été monté, devant le rempart. */
@@ -697,7 +702,13 @@ function step(p: People, a: Army, world: World, climate: Climate, rng: Rng, chro
   }
   if (a.state === 'marche') {
     if (stoppedAtSea(p, a, A, T, rng, tick) || (!a.aid && !a.air && stoppedAtRiver(p, a, T, world.width, rng, chronicle, tick))) return;
-    if (!a.aid && a.lead === a.id && remaining(a) < 2.2) alarm(p, T, A, world, chronicle, tick);
+    if (!a.aid) {
+      // Au bout des terres, une tour l'a vue venir : on n'attend pas qu'elle soit là pour appeler à l'aide.
+      const news = crossing(p, a, A, T, world.width, rng, chronicle, tick);
+      if (news === 'vue') callForHelp(p, T, A, world, chronicle, tick);
+      if (news === 'arretee') return;
+    }
+    if (!a.aid && a.lead === a.id && remaining(a) < 2.2) alarm(p, T, A, world, chronicle, tick, a.seen === undefined);
     if (!advance(a, A, E, hour, world.width)) return;
     setState(a, 'attente', tick);
     let dx = a.x - T.campX;
@@ -788,10 +799,13 @@ function along(a: Army, at: number): [number, number, boolean] {
 }
 
 /** On voit la poussière de l'armée de loin : chacun prend ce qu'il a pour se battre, et l'on envoie chercher de l'aide. */
-function alarm(p: People, B: Tribe, A: Tribe, world: World, chronicle: Chronicle, tick: number): void {
+function alarm(p: People, B: Tribe, A: Tribe, world: World, chronicle: Chronicle, tick: number, surprise: boolean): void {
   if (garrisonOf(p, B)) return;
   if (!garrison(p, B, A, tick, world.width)) return;
   B.attackedAt = tick;
+  if (surprise) callForHelp(p, B, A, world, chronicle, tick);
+}
+function callForHelp(p: People, B: Tribe, A: Tribe, world: World, chronicle: Chronicle, tick: number): void {
   const coming = supporters(p, B, A).filter(([t, share]) => levy(p, world, t, B, share, -1, tick, A));
   if (coming.length) chronicle.add(tick, `La tribu ${B.name} voit venir l'armée de la tribu ${A.name} et appelle à l'aide : ${coming.length > 1 ? 'les tribus' : 'la tribu'} ${list(coming.map(([t]) => t.name))} se ${coming.length > 1 ? 'mettent' : 'met'} en marche.`, B.id);
 }
@@ -828,7 +842,8 @@ function confront(p: People, a: Army, B: Tribe, world: World, rng: Rng, chronicl
   const A = p.tribes[a.tribe];
   const host = party(p, a.id).filter((o) => o.state === 'attente');
   const home = garrison(p, B, A, tick, world.width);
-  const sa = might(p, host), sb = home ? might(p, [home]) * 1.1 : 0;
+  // (Qui a eu le temps de se préparer se bat mieux.)
+  const sa = might(p, host), sb = home ? might(p, [home]) * (a.seen === undefined ? 1.1 : 1.22) : 0;
   // Un contre quinze, on ouvre. Un contre dix, il y a toujours quelqu'un pour monter sur la barricade.
   if (!home || sb < (proud(B) ? 0.04 : 0.07) * sa) return capture(p, a, B, sa, sb, 'sans combat', rng, chronicle, tick);
   const dug = digs(B, A), wall = Math.max(B.wall >= 0.3 ? B.wall : 0, keepWorth(B), dug);

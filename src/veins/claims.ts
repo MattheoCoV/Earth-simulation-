@@ -10,6 +10,7 @@ import { guardian, sameRealm } from '../society/realm';
 import type { World } from '../world/world';
 import { atPlace, capital, many, ofPlace, VEINS, VEIN_KINDS, wordsAt, type VeinKind } from './kinds';
 import { reachOf, wayToVein, worldOf } from './land';
+import { nearPost } from '../borders/state';
 import { hunger, open, priceOf } from './monthly';
 import { holdings, record, tellOnce, type Quest, type Trek, type Vein } from './state';
 import { anew, troops } from '../events/news';
@@ -107,7 +108,7 @@ function storm(p: People, world: World, A: Tribe, v: Vein, k: Trek, rng: Rng, ch
   const B = p.tribes[v.owner];
   if (!B || B === A || !atWar(A, B)) return;
   const guards = Math.round(guardsOf(B, v));
-  const a = k.men * worth(p, A) * (0.7 + 0.6 * rng.next()), d = guards * worth(p, B) * (1 + 0.7 * v.wall) * (0.7 + 0.6 * rng.next());
+  const a = k.men * worth(p, A) * (0.7 + 0.6 * rng.next()), d = guards * worth(p, B) * (1 + 0.7 * v.wall) * (nearPost(p, B, v, world.width) ? 1.35 : 1) * (0.7 + 0.6 * rng.next());
   const won = a > d;
   v.fought = tick;
   const deadA = lose(p, A, B, Math.round(k.men * (won ? 0.12 : 0.3)), rng, tick), deadB = lose(p, B, A, Math.round(guards * (won ? 0.45 : 0.15)), rng, tick);

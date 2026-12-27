@@ -22,6 +22,9 @@ import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
 import { heap, postParts } from '../render/veins';
+import { BEACON, DISH_Y } from '../render/post-shapes';
+import { DISH_SIZE, FORM_OF, POST_SIZE, dishTurn, postHuts, postTurn, rubble } from '../render/posts';
+import type { PostView } from '../borders/view';
 import { VEINS } from '../veins/kinds';
 import type { VeinView } from '../veins/view';
 import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
@@ -248,6 +251,7 @@ export class Camp3D {
     tribes: TribeView[];
     monuments: Monument[];
     veins: VeinView[];
+    posts: PostView[];
     climate: ClimateView | null;
     fire: FireView | null;
     cx: number;
@@ -378,6 +382,33 @@ export class Camp3D {
       cluster(t, v, postParts(v, t, waters));
       place(this.mast, x + 0.085, v.y + 0.05, 0.11, 0.11, 0.11, 0);
       place(this.flag, x + 0.085, v.y + 0.05, 0.11, 0.11, 0.11, 0.25 * Math.sin(time / 700 + v.id), ...t.color);
+    }
+    // Les tours des frontières (voir render/posts.ts).
+    for (const v of o.posts) {
+      if (v.built < 0.02 || !seen(v)) continue;
+      const t = o.tribes[v.tribe], x = wrap(v.x), y = v.y, size = POST_SIZE[v.rank], turn = postTurn(v, t, W), ruin = v.ruin >= 0, h = size * 0.45;
+      const colors = tribePalette(t, world.biome[tileIndex(world, v.x, v.y)] as Biome, v.rank > 0 && tiledLand(t)), low = Math.max(0.003, Math.min(heights.at(x, y), heights.at(x - h, y - h), heights.at(x + h, y - h), heights.at(x - h, y + h), heights.at(x + h, y + h)));
+      const stand = (kind: Kind, dx: number, lift: number, dy: number, rot: number, big: number, tall = 1) => {
+        p.set(x + dx, low + lift, y + dy);
+        q.setFromAxisAngle(up, rot);
+        s.set(big, big * tall, big);
+        M.compose(p, q, s);
+        this.buildings.add(t.culture.tradition, kind, M, colors, t.culture.motif, ruin ? 0.72 : 1, ruin || v.built < 1 ? 0 : t.modern.light);
+      };
+      stand(FORM_OF[v.rank], 0, 0, 0, turn, size, ruin ? (v.rank < 2 ? 0.45 : 0.75) : Math.max(0.05, v.built));
+      if (v.rank === 4 && v.built >= 1 && !ruin) stand('posteantenne', -0.1 * Math.sin(turn) * size, DISH_Y * size, -0.1 * Math.cos(turn) * size, dishTurn(v, time), DISH_SIZE * size);
+      cluster(t, v, postHuts(v, turn, waters));
+      if (ruin) rubble(v).forEach(([dx, dy, r], k) => place(this.rock, x + dx, y + dy, r, r * 0.8, r, k, 122, 114, 100, r * 0.3));
+      if (v.lit <= 0) continue;
+      const [bx, by, bz] = BEACON[v.rank], fx = x + (bx * Math.cos(turn) + bz * Math.sin(turn)) * size, fy = y + (bz * Math.cos(turn) - bx * Math.sin(turn)) * size;
+      const floor = low + by * size - Math.max(0.003, heights.at(fx, fy));
+      if (v.rank < 3) {
+        flameAt(fx, fy, 0.06, 1300 + v.id, floor, 5);
+        for (let k = 0; k < 10; k++) {
+          const u = (time / 5200 + k / 10) % 1;
+          puff(fx + 0.05 * u + 0.015 * Math.sin(time / 900 + k * 2), low + by * size + 0.05 + 0.6 * u, fy, 0.05 + 0.13 * u, 0.55 * (1 - u) * v.lit, 0.3 + 0.35 * u);
+        }
+      } else if (Math.sin(time / 240) > 0) flameAt(fx, fy, 0.022, 1300 + v.id, floor, 2);
     }
     for (const t of o.tribes) {
       for (const h of t.hamlets) if (seen(h)) cluster(t, h, hamletHomes(t, h, waters));

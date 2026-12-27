@@ -81,6 +81,9 @@ import { type FirearmState, dailyFirearms, freshFirearms } from '../society/fire
 import { type RoamView, type Roamer, NO_ROAM, apartHour, dailyRoamers, freshRoamers, isApart, isLeper, roamView } from '../society/roamers';
 import { type Convoy, type ConvoyView, convoyViews, dailyDaughters, freshDaughters, inConvoy } from '../society/daughters';
 import { type Design, type DesignView, dailyDesigns, designView, freshDesigns } from '../society/designs';
+import { dailyBorders, postHour } from '../borders/daily';
+import { freshBorders, freshPosted, type Borders } from '../borders/state';
+import { bordersView, type PostView } from '../borders/view';
 import { dailyRivals, freshRivals, type Rivals, rivalsView, type RivalsView } from '../society/rivals';
 import { type IntrigueView, NO_INTRIGUE, type Plot, dailyIntrigue, freshIntrigue, intrigueView } from '../society/intrigue';
 import { NO_TABLE, type Survey, type TableView, dailyTable, freshTable, tableView } from '../society/table';
@@ -528,6 +531,8 @@ export interface Tribe extends ModernState, StatureState, GeniusState, VoyageSta
   friars: boolean;
   // Voyageurs, troubadours, mystères, alchimiste et lépreux (voir society/roamers.ts, qui explique chaque valeur).
   roamers: Roamer[];
+  /** Ceux de ses gens qui gardent ses frontières en ce moment (voir borders/). */
+  posted: number[];
   travels: number;
   traveller: string;
   play: number;
@@ -745,6 +750,8 @@ export class People {
   figures: Figures = freshFigures();
   /** Les villes qui se comparent (voir society/rivals.ts). */
   rivals: Rivals = freshRivals();
+  /** Les tours au bout des terres, et ceux qui y vivent (voir borders/). */
+  borders: Borders = freshBorders();
   /** Le peuple que l'on a choisi, ses ambitions, et l'idée soufflée à celui qui le mène (voir society/chosen.ts). */
   chosen: Chosen = freshChosen();
   carbon = 0;
@@ -1465,6 +1472,11 @@ export function updatePeople(
       continue;
     }
 
+    if (tribe.posted.length && tribe.posted.includes(i)) {
+      postHour(people, i, tribe, W, tick, hours);
+      continue;
+    }
+
     if (isApart(tribe, i)) {
       apartHour(people, i, tribe, W, tick, hours);
       continue;
@@ -1648,6 +1660,7 @@ export function updatePeople(
     dailyConcert(people, world, rng, chronicle, tick, Math.floor(day));
     dailyDesigns(people, W, rng, chronicle, tick, Math.floor(day));
     dailyRivals(people, W, rng, chronicle, tick, Math.floor(day));
+    dailyBorders(people, world, rng, chronicle, tick, Math.floor(day));
     dailyDaughters(people, world, rng, chronicle, tick, Math.floor(day));
     dailyAnnals(people, chronicle, tick);
     dailyFigures(people, chronicle, tick, Math.floor(day));
@@ -2151,6 +2164,7 @@ export function freshTribeState() {
     ...freshHansa(),
     ...freshFriars(),
     ...freshRoamers(),
+    ...freshPosted(),
     ...freshVoyages(),
     ...freshExchange(),
     ...freshFirearms(),
@@ -2381,6 +2395,8 @@ export interface PeopleView {
   /** Les grandes figures, en vie ou non. */
   figures: FigureView[];
   rivals: RivalsView;
+  /** Les tours au bout des terres (voir borders/). */
+  posts: PostView[];
   marvels: MarvelView[];
   laurels: LaurelsView;
   torch: Uint8Array;
@@ -2662,6 +2678,7 @@ export function packPeople(p: People, detail?: number, tick = 0, kept?: Kept): P
     wars: p.annals.wars,
     figures: figuresView(p),
     rivals: rivalsView(p),
+    posts: bordersView(p, tick),
     marvels: marvelViews(p),
     laurels: laurelsView(p),
     family: [],

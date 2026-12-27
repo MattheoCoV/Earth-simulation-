@@ -205,7 +205,7 @@ function site(p: People, t: Tribe, need: Need, world: World, climate: Climate, l
       const score = good / (1 + 0.08 * d);
       if (best && score <= best.score) continue;
       const spot = water.campSpot(tile);
-      if (!spot || p.tribes.some((o) => o.population > 0 && ((o !== t && dist(spot[0], spot[1], o.campX, o.campY, W) < 1.5) || o.hamlets.some((h) => h.tile === tile) || o.farms.some((f) => f.tile === tile && !(o === t && oreAt(world, tile)))))) continue;
+      if (!spot || p.borders.list.some((o) => o.fallen < 0 && dist(spot[0], spot[1], o.x, o.y, W) < 0.5) || p.tribes.some((o) => o.population > 0 && ((o !== t && dist(spot[0], spot[1], o.campX, o.campY, W) < 1.5) || o.hamlets.some((h) => h.tile === tile) || o.farms.some((f) => f.tile === tile && !(o === t && oreAt(world, tile)))))) continue;
       best = { tile, x: spot[0], y: spot[1], score };
     }
   }

@@ -105,6 +105,8 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number): HTML
     }
   }
   ctx.putImageData(image, 0, 0);
+  // Ce qui est en l'air ne fait pas d'ombre ici.
+  if (kind === 'posteantenne') return canvas;
   // Son ombre au sol, vers le sud-est, sur la même image : une ville a mille maisons, et une ombre à part coûte plus cher que la maison.
   ctx.globalCompositeOperation = 'destination-over';
   ctx.fillStyle = 'rgba(0,0,0,0.24)';

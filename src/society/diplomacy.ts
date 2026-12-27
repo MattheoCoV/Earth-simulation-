@@ -1,3 +1,5 @@
+import { warned } from '../borders/road';
+import { guarded, lookout, type Post } from '../borders/state';
 import { valour } from './genius';
 import { firepower } from '../modern/army';
 import { dread, talksFirst } from '../modern/warfare';
@@ -332,7 +334,8 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     // Trop loin pour compter. Deux ennemies se parlent quand même : il faut bien finir les guerres.
     if (d > (A.empire || A.kingdom ? 32 : 25) && !atWar(A, B)) continue;
     const { grief, good } = ledger(A, B);
-    const sb = power(p, B);
+    // Une tour au bout du pays fait réfléchir : on ne surprendra personne.
+    const sb = power(p, B) * (1 + 0.2 * guarded(p, B, A, W));
     const r = A.relations[B.id];
 
     if (atWar(A, B)) {
@@ -749,19 +752,19 @@ function maybeRaid(p: People, A: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
     if (realmDistance(p, A, B, W) > 10) continue;
     const sa = strength(p, A) + vassalHelp(p, A), sb = (strength(p, B) + vassalHelp(p, B)) * (1 + 0.8 * B.wall); // un rempart décourage et protège
     const want = (0.3 + hunger + covet(B, A)) * (0.3 + bold) * Math.min(1.5, sa / Math.max(1, sb));
-    if (!rng.chance(0.03 * want)) continue;
-    raid(p, A, B, sa, sb, rng, chronicle, tick, goesBySea(p, A, B, W) ? 'débarque de ses navires et ' : '');
+    if (!rng.chance(0.03 * want * (1 - 0.6 * guarded(p, B, A, W)))) continue;
+    raid(p, A, B, sa, sb, rng, chronicle, tick, goesBySea(p, A, B, W) ? 'débarque de ses navires et ' : '', lookout(p, B, A, W));
     return;
   }
 }
 
 /** @param landing « débarque de ses navires et », si l'on vient par la mer. */
-function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, chronicle: Chronicle, tick: number, landing: string) {
+function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, chronicle: Chronicle, tick: number, landing: string, seen: Post | null) {
   A.lastRaid = tick;
   B.attackedAt = tick;
   const place = isVillage(B) ? 'le village' : 'le camp';
   // Les défenseurs se battent chez eux : un léger avantage, et plus encore si des chiens les ont réveillés.
-  const win = rng.chance(sa / (sa + sb * (1.2 + 0.15 * pack(B))));
+  const win = rng.chance(sa / (sa + sb * (1.2 + 0.15 * pack(B) + (seen ? 0.35 : 0))));
   const [winner, loser] = win ? [A, B] : [B, A];
   const enemy = (t: Tribe) => (t === A ? B : A);
   // Des blessés des deux côtés, plus chez les perdants.
@@ -817,7 +820,7 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
     tick,
     win
       ? `La tribu ${A.name} ${landing}attaque ${place} de la tribu ${B.name}${spoils}. Blessés : ${hurt.join(', ')}.`
-      : `La tribu ${A.name} ${landing}attaque ${place} de la tribu ${B.name}, mais elle est repoussée. Blessés : ${hurt.join(', ')}.`,
+      : `La tribu ${A.name} ${landing}attaque ${place} de la tribu ${B.name}, mais elle est repoussée. Blessés : ${hurt.join(', ')}.${warned(seen, B, tick, A)}`,
     A.id,
   );
 }

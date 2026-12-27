@@ -9,6 +9,7 @@ import { TECHS, type Field } from '../modern/techs';
 import { GENII } from '../society/genius';
 import { CENTURY, LAURELS } from '../society/laurels';
 import type { MomentKind } from './moments';
+import { borderKind } from './border-moments';
 import { rivalKind } from './rival-moments';
 
 /**
@@ -92,5 +93,5 @@ export function modernKind(text: string): MomentKind | null {
   if (has && Object.values(EDIFICES).some((e) => e.names[1] === has)) return { icon: 'factory', tone: '', weight: 5 };
   const learnt = / connaît maintenant ([^.]+)\.$/.exec(text)?.[1];
   if (learnt && Object.values(TECHS).some((d) => learnt.startsWith(d.name))) return { icon: 'book-open', tone: '', weight: 5 };
-  return rivalKind(text) ?? known.find(([w]) => w.length > 14 && text.includes(w))?.[1] ?? MORE.find(([re]) => re.test(text))?.[1] ?? null;
+  return rivalKind(text) ?? borderKind(text) ?? known.find(([w]) => w.length > 14 && text.includes(w))?.[1] ?? MORE.find(([re]) => re.test(text))?.[1] ?? null;
 }

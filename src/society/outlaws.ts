@@ -1,3 +1,4 @@
+import { awake } from '../borders/state';
 import { bygone } from '../modern/state';
 import { Action, dist, leaderOf, type People, type Tribe } from '../agents/people';
 import { localHour } from '../climate/sun';
@@ -142,7 +143,9 @@ function month(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   }
   // Les marchands passent, et ils n'ont pas le choix du chemin.
   const links = markets(p, t);
-  if (links.length && rng.chance(0.6)) {
+  // (Une tour à la lisière : il faut s'y prendre à plusieurs fois, et l'on se fait prendre plus souvent.)
+  const post = p.borders.list.find((o) => o.tribe === t.id && o.why === 'route' && awake(o));
+  if (links.length && rng.chance(post ? 0.25 : 0.6)) {
     const [o] = links[rng.int(links.length)], take = Math.min(0.05 * o.silver + 0.02 * t.silver, 0.12 * (o.population + t.population));
     o.silver = Math.max(0, o.silver - 0.7 * take);
     t.silver = Math.max(0, t.silver - 0.3 * take);
@@ -166,7 +169,7 @@ function month(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
     if (one !== undefined) t.outlaws.push(one), (p.post[one] = -1);
   }
   if (L < 0 || t.besieged >= 0) return;
-  const force = countJob(p, t, Job.Knight) + countJob(p, t, Job.Guard) + 0.7 * countJob(p, t, Job.Soldier) + (t.watch ? 2 : 0);
+  const force = countJob(p, t, Job.Knight) + countJob(p, t, Job.Guard) + 0.7 * countJob(p, t, Job.Soldier) + (t.watch ? 2 : 0) + (post ? 5 : 0);
   if (rng.chance(Math.min(0.2, 0.012 * force) * (t.kindly ? 0.45 : 1))) return beat(p, t, lead, rng, chronicle, tick);
   // Vieillir dans la boue, cela lasse.
   if (tick - t.outlawAt > 5 * YEAR && rng.chance(0.04 + 0.08 * will(p, t).generosity)) {

@@ -189,7 +189,7 @@ function site(p: People, t: Tribe, world: World, rng: Rng): Farm | null {
     const [x, y] = spot, clear = (o: { x: number; y: number }, r: number) => dist(x, y, o.x, o.y, W) >= r;
     if (!clear({ x: t.campX, y: t.campY }, NEAREST) || !t.farms.every((f) => clear(f, APART))) continue;
     if (!rivals.every((o) => clear({ x: o.campX, y: o.campY }, 2.4) && o.farms.every((f) => clear(f, APART)))) continue;
-    if (!p.tribes.every((o) => o.hamlets.every((h) => clear(h, 0.8)))) continue;
+    if (!p.tribes.every((o) => o.hamlets.every((h) => clear(h, 0.8))) || p.borders.list.some((o) => o.fallen < 0 && !clear(o, 0.7))) continue;
     return { tile, x, y, homes: 1, hands: 0, people: 0, name: '' };
   }
   return null;

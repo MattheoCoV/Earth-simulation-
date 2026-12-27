@@ -301,6 +301,10 @@ const lean = (mine: number, theirs: number) => {
   return 2 ** (Math.sign(l) * Math.min(5, Math.round(Math.abs(l))) * 0.25);
 };
 
+/** Les tours et les mines, où l'on ne laboure pas non plus. Ceux qui dessinent les posent ici, une fois par image. */
+let bare: readonly { x: number; y: number; r: number }[] = [];
+export const keepBare = (list: typeof bare): void => void (bare = list);
+
 /** Pas de nouveau plan de ferme avant cette heure. */
 let rest = 0;
 
@@ -337,6 +341,7 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
   if (t.id >= 0 && t.sea?.out && t.sea.out.built > 0.2 && tribes[t.id]) linked.push(quarterOf(tribes[t.id]));
   // On ne laboure pas au pied d'un monument, même en ruine.
   const kept: Kept[] = monuments.map((m) => ({ x: m.x - t.campX - Math.round((m.x - t.campX) / W) * W, y: m.y - t.campY, r: m.works ? yardOf(m) + 0.04 : Math.max(0.27, yardOf(m) + 0.05) })).filter((m) => Math.hypot(m.x, m.y) < 2 * N * G);
+  for (const o of bare) if (Math.abs(wrap(o.x - t.campX)) < 2 * N * G && Math.abs(o.y - t.campY) < 2 * N * G) kept.push({ x: wrap(o.x - t.campX), y: o.y - t.campY, r: o.r });
   if (mill) kept.push({ x: mill.x, y: mill.y, r: 0.27 });
   // Ni au milieu d'une rue.
   const towns: [number, number, Avenues, boolean][] = [];

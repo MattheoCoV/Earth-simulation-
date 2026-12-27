@@ -1,6 +1,8 @@
 import { namedAbove } from './figures';
 import { raising } from '../society/homes';
 import { drawFlag, drawPit, postParts } from './veins';
+import { BEACON, DISH_Y } from './post-shapes';
+import { DISH_SIZE, FORM_OF, POST_SIZE, bareGround, dishTurn, drawSignal, drawYard, postHuts, postTurn, rubble } from './posts';
 import { HAMLET_RADIUS, farmPlan, hamletHomes } from './hamlets';
 import { Action, type PeopleView, type TribeView } from '../agents/people';
 import type { Biome } from '../world/biomes';
@@ -15,7 +17,7 @@ import { blazeOf, blazing, burningHomes, hasTiles } from './cityfire';
 import { PET_ZOOM, drawPet, pets } from './companions';
 import { tribePalette } from './materials';
 import { drawAqueduct, drawDitches, salted } from './canals';
-import { farmstead, fieldPlan, isSown, plotColor } from './fields';
+import { farmstead, fieldPlan, isSown, keepBare, plotColor } from './fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
@@ -95,6 +97,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
   const { cam, v, worldW } = s;
   const z = cam.zoom;
   if (z < PEOPLE_ZOOM) return;
+  keepBare(bareGround(v));
   for (const t of v.tribes) {
     if (t.population <= 0) continue;
     t.farms.forEach((f, k) => {
@@ -336,6 +339,31 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       const t = v.tribes[o.owner], colors = tribePalette(t, s.biomeAt(o.x, o.y), t.modern.known.manufacture !== undefined);
       for (const b of postParts(o, t, s.waters)) items.push({ y: y + b.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, b.kind, spotSeed(o.x + b.x, o.y + b.y)), colors, x + b.x * z, y + b.y * z, b.size * z, b.rot) });
       items.push({ y: y + 0.06 * z, draw: () => drawFlag(ctx, x + 0.07 * z, y + 0.06 * z, 0.13 * z, t.color, s.time) });
+    }
+
+  // Les tours des frontières, leurs gardes et leur feu.
+  if (z >= CAMP_ZOOM)
+    for (const o of v.posts) {
+      const x = screenX(cam, o.x, worldW), y = screenY(cam, o.y), t = v.tribes[o.tribe];
+      if (o.built < 0.02 || offscreen(cam, x, y, 0.7 * z)) continue;
+      const size = POST_SIZE[o.rank] * z, turn = postTurn(o, t, worldW), ruin = o.ruin >= 0, colors = tribePalette(t, s.biomeAt(o.x, o.y), o.rank > 0 && tiledLand(t));
+      drawYard(ctx, o, x, y, z);
+      for (const h of postHuts(o, turn, s.waters)) items.push({ y: y + h.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, h.kind, spotSeed(o.x + h.x, o.y + h.y)), colors, x + h.x * z, y + h.y * z, h.size * z, h.rot) });
+      if (ruin) for (const [dx, dy, r] of rubble(o)) { ctx.fillStyle = 'rgba(122,114,100,0.9)'; ctx.beginPath(); ctx.ellipse(x + dx * z, y + dy * z, r * z, r * 0.7 * z, 0, 0, Math.PI * 2); ctx.fill(); }
+      items.push({
+        y: y + 0.02 * z,
+        draw: () => {
+          if (ruin) ctx.filter = 'saturate(0.45) brightness(0.86)';
+          drawBuilding(ctx, t.culture, FORM_OF[o.rank], colors, x, y, size, turn, ruin ? Math.min(o.built, o.rank < 2 ? 0.5 : 0.8) : o.built);
+          ctx.filter = 'none';
+          if (o.rank === 4 && o.built >= 1 && !ruin) drawBuilding(ctx, t.culture, 'posteantenne', colors, x - 0.1 * Math.sin(turn) * size, y - (DISH_Y * 0.81 + 0.06 * Math.cos(turn)) * size, DISH_SIZE * size, dishTurn(o, s.time));
+        },
+      });
+      if (o.lit <= 0) continue;
+      // Le feu d'alarme : une flamme là-haut, et une fumée toute droite.
+      const [bx, by, bz] = BEACON[o.rank], fx = x + (bx * Math.cos(turn) + bz * Math.sin(turn)) * size, fy = y + ((bz * Math.cos(turn) - bx * Math.sin(turn)) * 0.58 - by * 0.81) * size;
+      if (o.rank < 3) items.push({ y: y + 0.03 * z, draw: () => drawSignal(ctx, fx, fy, z, s.time, o.lit) }), torches.push({ x: fx, y: fy - 0.02 * z, size: 0.05 * z });
+      else if (Math.sin(s.time / 240) > 0) torches.push({ x: fx, y: fy, size: 0.03 * z });
     }
 
   // Les hameaux, loin de leur village.

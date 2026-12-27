@@ -77,8 +77,9 @@ const him = (p: People, i: number, m: string, f: string) => (p.sex[i] ? m : f);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const isRoamer = (t: Tribe, i: number) => t.roamers.some((r) => r.who === i);
 export const isLeper = (t: Tribe, i: number) => t.lepers.includes(i);
-/** Celles et ceux que l'on ne compte ni au travail, ni à l'armée. */
-export const isApart = (t: Tribe, i: number) => (t.expeditions.length > 0 && isAboard(t, i)) || (t.convoys.length > 0 && inConvoy(t, i)) || (t.roamers.length > 0 && isRoamer(t, i)) || (t.lepers.length > 0 && isLeper(t, i));
+/** Celles et ceux que l'on ne compte ni au travail, ni à l'armée ; et parmi eux, tous sauf les gardes des frontières. */
+export const isApart = (t: Tribe, i: number) => (t.posted.length > 0 && t.posted.includes(i)) || isAway(t, i);
+export const isAway = (t: Tribe, i: number) => (t.expeditions.length > 0 && isAboard(t, i)) || (t.convoys.length > 0 && inConvoy(t, i)) || (t.roamers.length > 0 && isRoamer(t, i)) || (t.lepers.length > 0 && isLeper(t, i));
 
 export function dailyRoamers(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   const W = world.width;

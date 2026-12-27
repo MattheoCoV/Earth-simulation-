@@ -47,6 +47,7 @@ import { inTown } from '../render/quarters';
 import { elide, listFr } from '../core/french';
 import { convoyLines } from './convoys';
 import { designLine } from './designs';
+import { postBlock } from './posts';
 import { rivalBlock, rivalTrial } from './rivals';
 import { tickToDate } from '../core/time';
 
@@ -644,7 +645,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
       </ul>`
         : ''
     }${list('gens')}${skills ? `<h3>${modern(t) ? 'Ce qui entre dans la vie' : 'Ce qu’elle sait faire'}</h3><ul class="skills">${skills}</ul>` : ''}`,
-    monde: `${rivalBlock(v, t)}<h3>Ses voisines</h3>
+    monde: `${rivalBlock(v, t)}${postBlock(v, t)}<h3>Ses voisines</h3>
     ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}${list('monde')}`,
     histoire: `${
       saga.ai

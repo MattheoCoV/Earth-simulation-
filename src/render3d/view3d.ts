@@ -12,13 +12,14 @@ import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
-import { farmstead, fieldPlan, type FieldPlan } from '../render/fields';
+import { farmstead, fieldPlan, type FieldPlan, keepBare } from '../render/fields';
 import { avenues, type Avenues } from '../render/avenues';
 import { gardens, type Gardens } from '../render/pavement';
 import { villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
 import { HAMLET_RADIUS, farmPlan } from '../render/hamlets';
 import { POST_RADIUS } from '../render/veins';
+import { POST_YARD, bareGround } from '../render/posts';
 import { Bridges3D } from './bridges3d';
 import { Roads3D } from './roads3d';
 import { Canals3D } from './canals3d';
@@ -477,6 +478,7 @@ export class View3D {
     const tribes = f.people?.tribes ?? [];
     const clearings: [number, number, number][] = [], waters = waterways(this.world!);
     const farmed: [TribeView, FieldPlan][] = [], paved: { t: TribeView; plan: Avenues }[] = [], green: { t: TribeView; g: Gardens }[] = [];
+    if (f.people) keepBare(bareGround(f.people));
     /** Le village sous la caméra : son centre, et jusqu'où l'on efface les arbres devant lui. */
     let around: [number, number, number] | null = null;
     const camped = (f.people?.armies ?? []).filter((a) => a.state === 'siège' || (a.state === 'bataille' && a.target !== a.tribe));
@@ -508,6 +510,8 @@ export class View3D {
     }
     // Autour d'une mine, tout le bois est parti en étais.
     for (const v of f.people?.lodes.veins ?? []) if (v.owner >= 0) clearings.push([v.x, v.y, POST_RADIUS + 0.03]);
+    // On coupe les arbres autour d'une tour : sinon, on ne voit rien, et l'on est vu.
+    for (const o of f.people?.posts ?? []) if (o.built > 0.02 && o.ruin < 20) clearings.push([o.x, o.y, POST_YARD[o.rank] + 0.06]);
     // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
     for (const a of camped) clearings.push([a.x, a.y, a.engine ? 0.55 : 0.36]);
     for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
@@ -542,7 +546,7 @@ export class View3D {
     this.armies?.end();
     const seen = (x: number, y: number) => Math.abs(y - cam.cy) < 3 && Math.abs(x - cam.cx - Math.round((x - cam.cx) / world.width) * world.width) < 3;
     const beasts = f.people && f.x.length === f.people.id.length && cam.zoom >= PET_ZOOM ? pets({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, waters, time: f.time, tick: f.tick, worldW: world.width }, seen) : [];
-    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], climate: f.climate, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
+    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], posts: f.people?.posts ?? [], climate: f.climate, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
     terrain.setFireGlow(camp.groundGlow);
     this.updateSelection(f.selected, cam.cx);
     if (this.pixel) {
