@@ -21,6 +21,7 @@ import { snowLevel, tribePalette } from '../render/materials';
 import { PORTER, porters } from '../render/porters';
 import { localHour } from '../climate/sun';
 import { townGround, type Ground } from '../render/townground';
+import { AFAR, isCity } from '../render/city-shapes';
 import { candles, grazing as grazes, townscape, type Townscape } from '../render/townscape';
 import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
@@ -32,7 +33,7 @@ import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
 import { sizeOfMonument, STELE, STELE_HEIGHT } from '../render/civic';
-import { Buildings3D, levelFor } from './buildings3d';
+import { Buildings3D, levelFor, plainFor } from './buildings3d';
 import { terrace } from './mills3d';
 import { tileIndex, type World } from '../world/world';
 
@@ -368,7 +369,8 @@ export class Camp3D {
     };
 
     // --- Les camps ---
-    const near = o.zoom >= 14, waters = waterways(world);
+    // Une facette de moins de `least` pixels carrés ne se dessine pas.
+    const near = o.zoom >= 14, waters = waterways(world), least = this.fine ? 7 : 14;
     for (const m of o.monuments) {
       const x = wrap(m.x), y = m.y;
       if (!near || m.built < 0.02 || Math.hypot(x - cx, y - cy) > Math.max(4, o.dist * 5)) continue;
@@ -400,7 +402,8 @@ export class Camp3D {
         q.setFromAxisAngle(up, b.rot);
         s.set(b.size, b.size, b.size);
         M.compose(p, q, s);
-        this.buildings.add(t.culture.tradition, lookNow(t, b.kind, spotSeed(h.x + b.x, h.y + b.y)), M, colors, t.culture.motif, 1, t.modern.light);
+        const kind = lookNow(t, b.kind, spotSeed(h.x + b.x, h.y + b.y));
+        this.buildings.add(t.culture.tradition, kind, M, colors, t.culture.motif, 1, t.modern.light, isCity(kind) ? levelFor(b.size * o.zoom, least) : plainFor(b.size * o.zoom, least));
       }
     };
     const seen = (h: { x: number; y: number }) => near && Math.hypot(wrap(h.x) - cx, h.y - cy) <= Math.max(4, o.dist * 5);
@@ -491,7 +494,7 @@ export class Camp3D {
         q.setFromAxisAngle(up, rot);
         s.set(size, size * tall, size);
         M.compose(p, q, s);
-        this.buildings.add(tradition, kind, M, look, motif, light, lit);
+        this.buildings.add(tradition, kind, M, look, motif, light, lit, isCity(kind) ? levelFor(size * o.zoom, least) : plainFor(size * o.zoom, least));
       };
       const size = HOME_SIZE[t.village ? 'village' : 'camp'];
       // Une ville renouvelée : tout ce qui s'y dresse est décrit une fois pour les deux vues (voir render/townscape.ts).
@@ -499,12 +502,15 @@ export class Camp3D {
       if (scape) {
         const alightNow = blazing() ? blazeOf(t, o.now) : 0, burning = alightNow > 0 ? new Set(burningHomes(t, plan, alightNow)) : null;
         // Chaque chose garde sa place tant que la ville ne change pas ; seul le détail suit le zoom, le même pour toutes celles d'une même forme.
-        const spots = this.seated(scape, x, y), levels = new Map<string, number>();
-        for (const [n, h] of scape.things.entries()) {
-          if (h.small && o.zoom < (this.fine ? 110 : 170)) continue;
-          let level = levels.get(h.kind);
-          if (level === undefined) levels.set(h.kind, (level = levelFor(h.size * o.zoom, this.fine ? 7 : 14)));
-          this.buildings.add(tradition, h.kind, spots[n], h.look, motif, h.light * (LEAFY.test(h.kind) ? 0.74 : 1) * (h.home && burning?.has(h.home) ? 0.4 : 1), h.about === 'maison' || h.about === 'centre' ? lamp : 0, level);
+        const { things } = scape, spots = this.seated(scape, x, y), ways = new Map<Kind, { level: number; dim: number }>(), tiny = (this.fine ? 6 : 8) / o.zoom, far = (this.fine ? 24 : 32) / o.zoom;
+        for (let n = 0; n < things.length; n++) {
+          const h = things[n];
+          // (De loin, un banc ou un tonneau n'est plus qu'un point, et un arbre sa seule silhouette.)
+          if (h.small && h.size < tiny) continue;
+          const kind = (h.size < far && AFAR[h.kind]) || h.kind;
+          let way = ways.get(kind);
+          if (!way) ways.set(kind, (way = { level: kind === h.kind ? levelFor(h.size * o.zoom, least) : 0, dim: LEAFY.test(kind) ? 0.74 : 1 }));
+          this.buildings.add(tradition, kind, spots[n], h.look, motif, h.light * way.dim * (burning && h.home && burning.has(h.home) ? 0.4 : 1), h.about === 'maison' || h.about === 'centre' ? lamp : 0, way.level, true);
         }
         if (o.zoom >= (this.fine ? 110 : 170)) for (const h of porters(t, plan, time, o.tick, W)) build(h.kind, x + h.x, y + h.y, PORTER, h.rot);
         if (o.zoom >= 30) {

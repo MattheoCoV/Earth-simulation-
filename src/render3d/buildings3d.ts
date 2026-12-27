@@ -61,21 +61,23 @@ class Buildings {
     return new Buildings(this.of, mat, this.capacity * 3, shadows, this);
   }
   /** Ce que la carte graphique a déjà : on ne lui renvoie une forme que si quelque chose y a bougé. */
-  private readonly had: { colors: Float32Array | null; light: number; lit: number; snow: number }[] = [];
+  private readonly had: { at: THREE.Matrix4 | null; colors: Float32Array | null; light: number; lit: number; snow: number }[] = [];
   private moved = true;
   begin(): void {
     this.n = 0;
     this.level = LEAST.length - 1;
   }
-  add(m: THREE.Matrix4, colors: Float32Array, light: number, lit: number, level: number, snow: number): void {
+  add(m: THREE.Matrix4, colors: Float32Array, light: number, lit: number, level: number, snow: number, fixed: boolean): void {
     this.level = Math.min(this.level, level);
-    const had = (this.had[this.n] ??= { colors: null, light: 0, lit: 0, snow: 0 }), at = this.mesh.instanceMatrix.array, e = m.elements, from = this.n * 16;
+    const had = (this.had[this.n] ??= { at: null, colors: null, light: 0, lit: 0, snow: 0 }), at = this.mesh.instanceMatrix.array, e = m.elements, from = this.n * 16;
     if (had.colors === colors && had.light === light && had.lit === lit && had.snow === snow) {
+      if (fixed && had.at === m) return void this.n++;
+      had.at = fixed ? m : null;
       let k = 0;
       while (k < 16 && at[from + k] === Math.fround(e[k])) k++;
       if (k === 16) return void this.n++;
     }
-    (had.colors = colors), (had.light = light), (had.lit = lit), (had.snow = snow), (this.moved = true);
+    (had.at = fixed ? m : null), (had.colors = colors), (had.light = light), (had.lit = lit), (had.snow = snow), (this.moved = true);
     this.mesh.setMatrixAt(this.n, m);
     this.colors.forEach((a, k) => a.setXYZW(this.n, colors[k * 4] * light, colors[k * 4 + 1] * light, colors[k * 4 + 2] * light, colors[k * 4 + 3]));
     // Avec la couleur des tissus voyage la lumière aux fenêtres (0 : pas l'électricité).
@@ -106,6 +108,8 @@ export function levelFor(px: number, least: number): number {
   while (level + 1 < LEAST.length && LEAST[level + 1] * px * px <= least) level++;
   return level;
 }
+/** Pour une forme qui n'est pas de ville : tout, ou seulement ses murs et ses toits (ses facettes ne sont rangées qu'en deux paquets, voir geometry). */
+export const plainFor = (px: number, least: number): number => (LEAST[LEAST.length - 1] * px * px <= least ? LEAST.length - 1 : 0);
 const areaOf = (f: Face): number => {
   const [a, b, c] = f.v, d = f.v[3] ?? c, u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], w = [d[0] - b[0], d[1] - b[1], d[2] - b[2]];
   return Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2;
@@ -147,7 +151,7 @@ export class Buildings3D {
   /** À quel point il fait nuit (0..1) : les fenêtres électriques s'allument. */
   readonly night = { value: 0 };
   private readonly tex: THREE.DataArrayTexture;
-  private readonly packed = new Map<Palette, Float32Array>();
+  private readonly packed = new WeakMap<Palette, Float32Array>();
   /** Le niveau de neige à cet endroit (voir snowLevel). */
   snowAt: (x: number, y: number) => number = () => 0;
 
@@ -219,7 +223,6 @@ export class Buildings3D {
   private pack(p: Palette, motif: number): Float32Array {
     let a = this.packed.get(p);
     if (a) return a;
-    if (this.packed.size > 200) this.packed.clear();
     a = new Float32Array(TINTS.length * 4);
     const c = new THREE.Color();
     TINTS.forEach((t, k) => {
@@ -233,8 +236,8 @@ export class Buildings3D {
   begin(): void {
     for (const b of this.sets.values()) b.begin();
   }
-  /** `level` : le détail (voir levelFor) ; 0, tout. */
-  add(tradition: Tradition, kind: Kind, m: THREE.Matrix4, palette: Palette, motif: number, light = 1, lit = 0, level = 0): void {
+  /** `level` : le détail (voir levelFor) ; 0, tout. `fixed` : cette matrice n'est qu'à cette chose et ne change jamais. */
+  add(tradition: Tradition, kind: Kind, m: THREE.Matrix4, palette: Palette, motif: number, light = 1, lit = 0, level = 0, fixed = false): void {
     const tiled = isTiled(palette), key = `${tradition}/${kind}${tiled ? '/tuiles' : ''}`;
     let b = this.sets.get(key);
     if (!b || b.full) {
@@ -243,7 +246,7 @@ export class Buildings3D {
       this.sets.set(key, (b = next));
       this.group.add(b.mesh);
     }
-    b.add(m, this.pack(palette, motif), light, lit, level, COVER[this.snowAt(m.elements[12], m.elements[14])]);
+    b.add(m, this.pack(palette, motif), light, lit, level, COVER[this.snowAt(m.elements[12], m.elements[14])], fixed);
   }
   end(): void {
     for (const b of this.sets.values()) b.end();

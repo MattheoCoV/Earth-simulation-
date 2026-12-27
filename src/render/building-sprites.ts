@@ -12,8 +12,10 @@ import type { Culture } from '../society/culture';
 /** Pixels pour une largeur de maison, et taille de l'image. */
 const UNIT = 84;
 const SIZE = 208;
-/** Les villes renouvelées ont trois finesses d'image : de loin on ne paie pas des détails que l'on ne verra pas. */
-const FINE = [44, 88, 176];
+/** Les finesses d'image, en pixels pour une largeur de maison : de loin on ne paie pas des détails que l'on ne verra pas. */
+const FINE = [22, 44, 88, 176], PLAIN = [21, 42, UNIT];
+/** La taille à l'écran au-delà de laquelle il faut la finesse suivante. */
+const STEPS = [23, 46, 96];
 /** Inclinaison de la vue, lumière venant du nord-ouest comme pour le reste de la carte. */
 const PITCH = 0.62;
 const LIGHT: V3 = [-0.52, 0.76, 0.39];
@@ -21,8 +23,8 @@ const LIGHT: V3 = [-0.52, 0.76, 0.39];
 const CAST: [number, number] = [0.5, 0.13];
 /** Orientations dessinées (les portes regardent dans seize directions : chaque maison est tournée un peu à sa façon). */
 const TURNS = 16;
-/** Ce que l'on garde d'images, en pixels (environ 85 Mo). */
-const MOST = 500 * SIZE * SIZE;
+/** Ce que l'on garde d'images, en pixels : celles qui servent, et celles d'avant, que l'on jette ensemble quand la place manque (environ 85 Mo en tout). */
+const MOST = 250 * SIZE * SIZE;
 
 /** Une image et l'endroit du pied du bâtiment dedans. */
 interface Sprite {
@@ -31,8 +33,7 @@ interface Sprite {
   footX: number;
   footY: number;
 }
-const cache = new Map<string, Sprite>();
-let kept = 0;
+let cache = new Map<string, Sprite>(), older = new Map<string, Sprite>(), kept = 0;
 const paletteIds = new WeakMap<Palette, number>();
 let nextId = 1;
 
@@ -42,42 +43,56 @@ export const sharper = { ask: () => {} };
 let started = 0, spent = 0;
 const BUDGET = 9;
 
+/** Une image déjà faite, et remise parmi celles qui servent. */
+function have(key: string): Sprite | undefined {
+  const s = cache.get(key) ?? older.get(key);
+  return s && !cache.has(key) ? keep(key, s) : s;
+}
+function keep(key: string, s: Sprite): Sprite {
+  if (kept > MOST) (older = cache), (cache = new Map()), (kept = 0);
+  kept += s.img.width * s.img.height;
+  cache.set(key, s);
+  return s;
+}
+
 function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, size: number): Sprite {
   const own = bareOf(palette), snow = snowOf(palette);
   let id = paletteIds.get(own);
   if (!id) paletteIds.set(own, (id = nextId++));
-  const city = isCity(kind), base = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn}`, key = snow ? `${base}/n${snow}` : base;
-  const level = !city ? 0 : size > 96 ? 2 : size > 46 ? 1 : 0, wanted = city ? `${key}/${level}` : key;
-  const known = cache.get(wanted);
+  const city = isCity(kind), units = city ? FINE : PLAIN, base = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn}`;
+  const name = (level: number, white: number) => `${base}/n${white}/${level}`;
+  let level = 0;
+  while (level < units.length - 1 && size > STEPS[level]) level++;
+  const known = have(name(level, snow));
   if (known) return known;
   const now = performance.now();
   if (now - started > 14) (started = now), (spent = 0);
-  if (city && spent > BUDGET)
-    for (const other of level === 2 ? [1, 0] : level === 1 ? [0, 2] : [1, 2]) {
-      const near = cache.get(`${key}/${other}`);
-      if (near) return sharper.ask(), near;
-    }
-  // La neige tombe ou fond toit après toit, pas sur toute la ville dans la même image.
-  if (spent > BUDGET)
+  if (spent > BUDGET) {
+    // Le temps manque : une autre finesse en attendant, ou la neige d'avant (elle tombe et fond toit après toit).
+    for (let far = 1; far < units.length; far++)
+      for (const other of [level + far, level - far]) {
+        const near = other >= 0 && other < units.length && have(name(other, snow));
+        if (near) return sharper.ask(), near;
+      }
     for (const other of [0, 1, 2]) {
-      const near = other !== snow && cache.get(`${base}${other ? `/n${other}` : ''}${city ? `/${level}` : ''}`);
+      const near = other !== snow && have(name(level, other));
       if (near) return sharper.ask(), near;
     }
-  if (kept > MOST) cache.clear(), (kept = 0);
-  const out = draw(culture, kind, palette, (turn / TURNS) * Math.PI * 2, city ? FINE[level] : 0);
+    // Rien encore : l'image la plus simple, qui se dessine en un instant.
+    if (level) sharper.ask(), (level = 0);
+  }
+  const out = keep(name(level, snow), draw(culture, kind, palette, (turn / TURNS) * Math.PI * 2, units[level], city));
   spent += performance.now() - now;
-  cache.set(wanted, out);
-  kept += out.img.width * out.img.height;
   return out;
 }
 
 /** Dessine les facettes une à une, pixel par pixel, en ne gardant que ce qui est devant. */
-function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number, fine: number): Sprite {
+function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number, unit: number, city: boolean): Sprite {
   const cos = Math.cos(yaw), sin = Math.sin(yaw), up = Math.cos(PITCH), over = Math.sin(PITCH);
   const spin = (p: V3): V3 => [p[0] * cos + p[2] * sin, p[1], -p[0] * sin + p[2] * cos];
-  const faces = building(culture.tradition, kind, isTiled(palette)), unit = fine || UNIT;
-  let footX = SIZE / 2, footY = SIZE * 0.7, width = SIZE, height = SIZE;
-  if (fine) {
+  const faces = building(culture.tradition, kind, isTiled(palette)), side = Math.round((SIZE * unit) / UNIT);
+  let footX = side / 2, footY = side * 0.7, width = side, height = side;
+  if (city) {
     // L'image est taillée à la mesure de la forme et de son ombre.
     let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
     for (const f of faces) for (const v of f.v) {
@@ -131,7 +146,7 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number, fine:
   ctx.putImageData(image, 0, 0);
   // Son ombre au sol, vers le sud-est, sur la même image : une ville a mille maisons, et une ombre à part coûte plus cher que la maison.
   ctx.globalCompositeOperation = 'destination-over';
-  if (fine) return drawShade(ctx, faces.map((f) => f.v.map(spin)), footX, footY, unit, over), { img: canvas, unit, footX, footY };
+  if (city) return drawShade(ctx, faces.map((f) => f.v.map(spin)), footX, footY, unit, over), { img: canvas, unit, footX, footY };
   ctx.fillStyle = 'rgba(0,0,0,0.24)';
   ctx.beginPath();
   ctx.ellipse(footX + unit * 0.12, footY + unit * 0.05, unit * 0.6, unit * 0.4, 0.25, 0, Math.PI * 2);

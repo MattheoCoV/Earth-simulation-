@@ -439,19 +439,24 @@ function starOf(up: [number, number, number][], plan: VillagePlan) {
   const points = tips.filter((p) => stands(p.a)), byDoor = (b: number, room: number) => doors.some((d) => Math.abs(turn(b - d)) * R < room);
   return { R, at, stands, face, tips, mids, points, byDoor, turn };
 }
+const moats = new WeakMap<VillagePlan, { up: number; runs: [number, number][][] }>();
 /**
  * Le fossé d'une ville renouvelée, peint avec le sol (voir townground.ts) : une étoile d'eau, coupée devant chaque porte et là où le mur manque.
  * Une pointe devant chaque bastion, une autre devant chaque demi-lune.
  */
 export function moat(t: Pick<TribeView, 'wall' | 'better'>, plan: VillagePlan): [number, number][][] {
   if (!plan.town || !t.better.bastions || t.wall <= 0.02) return [];
-  const { R, at, stands, tips, byDoor, turn } = starOf(plan.wall.slice(0, Math.round(t.wall * plan.wall.length)), plan), runs: [number, number][][] = [], N = Math.ceil(R * 150);
+  // (Demandé à chaque image : on ne le retrace que si le mur a avancé.)
+  const up = Math.round(t.wall * plan.wall.length), had = moats.get(plan);
+  if (had?.up === up) return had.runs;
+  const { R, at, stands, tips, byDoor, turn } = starOf(plan.wall.slice(0, up), plan), runs: [number, number][][] = [], N = Math.ceil(R * 150);
   let run: [number, number][] = [];
   for (let k = 0; k <= 2 * N; k++) {
     const b = Math.PI / 2 + (k * Math.PI) / N, tip = tips.reduce((m, p) => Math.min(m, Math.abs(turn(b - p.a)) / p.half), 1), [x, y] = at(b, R + 0.185 + 0.085 * Math.abs(1 - 2 * Math.min(1, tip)));
     if (k < 2 * N && !byDoor(b, 0.07) && stands(b) && plan.dry(x, y, 0.045)) run.push([x, y]);
     else run.length > 5 && runs.push(run), (run = []);
   }
+  moats.set(plan, { up, runs });
   return runs;
 }
 function starParts(up: [number, number, number][], plan: VillagePlan): ReturnType<typeof wallParts> {

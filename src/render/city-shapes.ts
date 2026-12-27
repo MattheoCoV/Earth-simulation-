@@ -548,6 +548,14 @@ const birch = () => {
   for (const [x, y, z, r] of [[0.16, 0.5, 0.05, 0.17], [-0.13, 0.62, -0.05, 0.18], [0.03, 0.78, 0.06, 0.2], [0.02, 1, 0, 0.13]]) s.lathe(x, y, z, [[0.05, 0], [r, 0.1], [r * 0.8, 0.24], [0, 0.34]], 7, G, Mat.Turf);
   return s;
 };
+/** Les mêmes, vus de loin en relief : la silhouette et la couleur, sans les feuilles ni les rondins (voir AFAR). */
+const farTree = () => {
+  const s = S().box(0.01, 0, 0.01, 0.09, 0.5, 0.09, B, Mat.Logs);
+  for (const [x, y, z, r] of [[0.02, 0.5, 0, 0.36], [0.2, 0.36, 0.14, 0.28], [-0.16, 0.4, -0.1, 0.29]]) s.lathe(x, y, z, [[r * 0.4, 0], [r, r * 0.55], [0, r * 1.6]], 6, G, Mat.Turf);
+  return s;
+};
+const farPine = () => S().box(0, 0, 0, 0.08, 0.26, 0.08, B, Mat.Logs).lathe(0.01, 0.2, 0, [[0.34, 0], [0, 0.6]], 6, G, Mat.Turf).lathe(0.01, 0.55, 0, [[0.22, 0], [0, 0.68]], 6, G, Mat.Turf);
+const farWood = () => S().frustum(-0.02, 0, 0, 0.78, 0.33, 0.42, 0.4, 0.4, B, Mat.Logs);
 const wellhead = () => {
   const s = S().lathe(0, 0, 0, [[0.42, 0], [0.4, 0.07]], 12, P, Mat.Stone).lathe(0, 0, 0, [[0.3, 0], [0.29, 0.26], [0.22, 0.26], [0.22, 0.2]], 12, P, Mat.Stone).lathe(0, 0.2, 0, [[0.22, 0], [0, 0.003]], 12, E, Mat.Plain);
   for (const e of [-1, 1]) s.box(e * 0.29, 0, 0, 0.05, 0.72, 0.05, B, Mat.Plain);
@@ -595,6 +603,9 @@ const rubble = (burnt: boolean) => () => {
   return s;
 };
 
+/** De loin, une ville a mille arbres et autant de bûches : la forme simple qui les remplace en relief. */
+export const AFAR: Partial<Record<string, 'arbreLoin' | 'sapinLoin' | 'buchesLoin'>> = { arbreA: 'arbreLoin', arbreB: 'arbreLoin', arbreC: 'arbreLoin', bouleau: 'arbreLoin', sapin: 'sapinLoin', buches: 'buchesLoin' };
+
 /** Les niveaux d'une réserve : vide, un quart, à moitié, trois quarts, pleine. */
 export const LEVELS = 4;
 const byLevel = <N extends string>(name: N, make: (level: number) => Shape) => Object.fromEntries([0, 1, 2, 3, 4].map((k) => [`${name}${k}`, () => make(k)])) as Record<`${N}${Level}`, () => Shape>;
@@ -619,7 +630,7 @@ const CITY = {
   etalFruits: stall([F, Y, K, G, Y], C), etalPots: stall([K, O, K, K, O], Y), etalDraps: stall([C, F, E, O, Y], O), etalGrain: stall([Y, O, B, Y, W], F),
   porteurVide: porter(''), porteurMetal: porter('metal'), porteurArgile: porter('argile'), porteurPeaux: porter('peaux'), porteurSacs: porter('sacs'), porteurJarres: porter('jarres'), porteurCaisses: porter('caisses'), camionPlein: truck(true), camionVide: truck(false),
   charrette: cart('sacs'), charretteBois: cart('bois'), charretteVide: cart(''),
-  tonneaux: barrels, caisses: crates, buches: firewood, linge: laundry, potagerA: patch(1), potagerB: patch(2), arbreA: tree(1), arbreB: tree(2), arbreC: tree(3), palmier: palm, sapin: pine, acacia: thorn, cypres: cypress, bouleau: birch,
+  tonneaux: barrels, caisses: crates, buches: firewood, linge: laundry, potagerA: patch(1), potagerB: patch(2), arbreA: tree(1), arbreB: tree(2), arbreC: tree(3), palmier: palm, sapin: pine, acacia: thorn, cypres: cypress, bouleau: birch, arbreLoin: farTree, sapinLoin: farPine, buchesLoin: farWood,
   puits: wellhead, lanterne: lantern, passerelle: footbridge, echafaudage: scaffold, fondations: footing, charpente: skeleton, decombres: rubble(true), masure: rubble(false),
 } satisfies Record<string, () => Shape>;
 export type CityKind = keyof typeof CITY;
