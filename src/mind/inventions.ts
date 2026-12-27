@@ -843,6 +843,8 @@ function discover(p: People, i: number, tribe: Tribe, d: Def, chronicle: Chronic
   if (!GUILD.has(d.id)) teach(p, i, d.id as Skill, rng);
   if (tribe.found.includes(d.id)) return;
   tribe.found.push(d.id);
+  // Au temps des usines, un geste d'autrefois ne fait plus une nouvelle : la ville le savait sans le dire.
+  if (bygone(tribe) && !d.late) return;
   // Déjà connu ailleurs sans que le registre le dise : une vieille planète. On ne lui invente pas de premier.
   if (!p.tribes.some((o) => o !== tribe && o.found.includes(d.id))) note(p, 'savoir', d.id, tick, tribe.id, i);
   honor(p, i, 0.4, d.deed);

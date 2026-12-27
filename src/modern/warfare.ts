@@ -1,3 +1,4 @@
+import { noteDeed } from '../society/annals';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -117,6 +118,7 @@ function raid(p: People, A: Tribe, W: number, rng: Rng, chronicle: Chronicle, ti
   if (by.kind === 'bombes') s.avions = Math.max(0, s.avions - lost);
   const hit = Math.max(0, load - lost) * (1 - 0.6 * seen);
   const dead = kill(p, B, Math.round(hit * (0.6 + 1.6 * rng.next()) * Math.min(2, B.population / 400)), A, rng, tick);
+  noteDeed(p, A, B, 'ciel', true, [0, 0], [0, dead], tick);
   const homes = Math.min(0.06 * B.homes, hit * (0.5 + rng.next()));
   addHomes(B, -homes);
   if (hit > 1.5 && B.blaze <= 0 && rng.chance(0.25)) light(B, 0.2 + 0.05 * hit, tick);
@@ -192,6 +194,7 @@ export function dropBomb(p: People, A: Tribe, B: Tribe, chief: number, W: number
   const before = B.population, first = !p.blasts.length;
   A.modern.stock.uranium = Math.max(0, A.modern.stock.uranium - 2);
   const dead = kill(p, B, Math.round((0.3 + 0.2 * rng.next()) * (p.members[B.id] ?? []).length), A, rng, tick);
+  noteDeed(p, A, B, 'bombe', true, [0, 0], [0, dead], tick);
   addHomes(B, -0.65 * B.homes);
   B.wall = B.masonry = 0;
   B.field *= 0.3;

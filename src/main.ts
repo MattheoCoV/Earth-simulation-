@@ -27,6 +27,7 @@ import { Chart, drawVoyages, knownFrame, voyageShips, type Atlas } from './rende
 import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
+import { drawDesigns } from './render/designs';
 import { drawOres, seamsAsked } from './render/ores';
 import { banner } from './render/labels';
 import { drawQuarters } from './render/quarters';
@@ -46,6 +47,8 @@ import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
 import { LorePanel } from './ui/lore/panel';
 import { AgeWatch, NewAgePage, type Step } from './ui/new-age';
+import { WarEndPage, WarWatch, worthPage } from './ui/war-end';
+import type { War } from './society/annals';
 import { AgeParties } from './render/age-party';
 import { MiniMap, cornersOf } from './ui/minimap';
 import { Spyglass, sightsOf, type Sight } from './ui/spyglass';
@@ -427,6 +430,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     spyglass.lookout.clear();
     parties.clear();
     newAge.close();
+    warEnd.close();
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
     detail.setWorld(world);
     // Même numéro ne veut pas dire même planète : sur celle que l'on reprend, des forêts ont été coupées.
@@ -498,6 +502,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     mapView.setFire(msg.fire, now);
     if (seed3d === currentSeed) view3d?.setFire(msg.fire, now);
     const big = chronicle.add(msg.events);
+    for (const w of warWatch.look(msg.people.wars, first)) settleAccounts(w, msg.people.tribes);
     for (const s of ageWatch.look(msg.people.tribes, first)) celebrate(s, msg.people.tribes[s.tribe], msg.tick, now);
     if (!first) for (const e of big) callOnMap(e, msg.people.tribes, now);
     if (!first) moments.add(big, msg.people.tribes, chosen.view?.tribe);
@@ -683,6 +688,17 @@ function celebrate(s: Step, t: TribeView, tick: number, now: number) {
   sound.cue('joie');
   feast = { x: t.campX, y: t.campY, reach: t.reach, age: s.age, color: t.color };
   newAge.show(t, s, `An ${tickToDate(tick).year}`);
+}
+
+const warWatch = new WarWatch();
+const warEnd = new WarEndPage(document.querySelector<HTMLElement>('#war-end')!);
+warEnd.onSee = (id) => focusTribe(id, true);
+warEnd.onBook = () => lore.openOn(-1, 'guerres');
+/** Le jour de la paix, les comptes des deux camps, si c'est notre guerre (ou une très grande, quand on n'a pas choisi de peuple). */
+function settleAccounts(w: War, tribes: TribeView[]) {
+  const own = chosen.view && !chosen.view.gone ? chosen.view.tribe : -1;
+  if (director.on || film.open || !worthPage(w, own)) return;
+  warEnd.show(w, tribes, own);
 }
 
 /** Ce qui compte vraiment fait signe sur la petite carte. */
@@ -1632,7 +1648,7 @@ document.addEventListener('click', (e) => {
   const tight = window.matchMedia('(max-width: 1640px)');
   const el = (id: string) => document.querySelector<HTMLElement>(id)!;
   const side: [HTMLElement, string][] = [
-    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#new-age'), 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'], [loreEl, 'tout'],
+    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#new-age'), 'gauche'], [el('#war-end'), 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'], [loreEl, 'tout'],
     [planetsEl, 'droite'], [settingsEl, 'droite'], [inspectorEl, 'droite'],
   ];
   const close = (p: HTMLElement) => {
@@ -1920,6 +1936,10 @@ function drawPlanet(now: number) {
       const v3 = view3d;
       drawTies(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapMode, mapTribe);
     }
+    if ((!themed || mapMode === 'diplomatie') && world) {
+      const v3 = view3d;
+      drawDesigns(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width);
+    }
     if (mapMode === 'produits' && world) {
       const v3 = view3d;
       drawTrade(ctx, (x, y) => v3.screenOf(x, y), camera, tribes, world.width, mapTribe);
@@ -2009,6 +2029,7 @@ function drawPlanet(now: number) {
   mapView.drawSelection(ctx, camera, selected);
   if (latest && world) {
     if (!themed || mapMode === 'diplomatie') drawTies(ctx, flat(camera), camera, tribes, world.width, mapMode, mark);
+    if (!themed || mapMode === 'diplomatie') drawDesigns(ctx, flat(camera), camera, tribes, world.width);
   }
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);

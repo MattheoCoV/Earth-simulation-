@@ -68,6 +68,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     if (m.ill >= 0 && (day + t.id * 7) % 30 === 0) flu(p, t, rng, chronicle, tick);
     if ((day + t.id * 7) % 30) continue;
     reach(p, t, world.width, rng, chronicle, tick);
+    if (!m.open && isVillage(t)) seekCoast(p, world, t, rng, chronicle, tick);
     if (!m.open && t.age < FIRST_ERA - 1) continue;
     if (!isVillage(t) || t.population < 45) {
       if (m.open) wane(p, t);

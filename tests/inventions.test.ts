@@ -98,6 +98,26 @@ describe('les âges', () => {
     expect(nextAge(t)!.name).toBe('Paléolithique supérieur');
   });
 
+  it('une ville d’usines ne crie pas à la nouveauté pour une arbalète', () => {
+    const tell = (age: number) => {
+      const sim = new Simulation(13, 256, 128), p = sim.people;
+      p.refreshMembers();
+      const t = p.tribes[0], i = (p.members[t.id] ?? []).find((k) => p.alive[k] && p.age[k] >= 14)!, tile = Math.floor(p.y[i]) * sim.world.width + Math.floor(p.x[i]);
+      Object.assign(t, { age, population: 80, atWar: [1], city: 'Nakro' });
+      t.fireFirsts |= FireFirst.Village;
+      t.granary = 1;
+      t.modern.open = age >= 10;
+      p.know.bow[i] = p.know.iron[i] = 1;
+      p.know.crossbow[i] = 0;
+      const rng = new Rng(3), before = sim.chronicle.events.length;
+      for (let k = 0; k < 4e6 && !t.found.includes('crossbow'); k++) inventHour(p, i, Action.Defend, t, sim.world, sim.climate, tile, rng, sim.chronicle, k);
+      expect(t.found).toContain('crossbow');
+      return sim.chronicle.events.slice(before).some((e) => e.text.includes('arbalète'));
+    };
+    expect(tell(8)).toBe(true);
+    expect(tell(12)).toBe(false);
+  });
+
   it('pas de bronze sans cuivre', () => {
     const sim = new Simulation(13, 256, 128);
     const p = sim.people;

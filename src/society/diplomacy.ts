@@ -327,8 +327,8 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     // Entre suzerain et vassaux, c'est la fidélité qui décide (voir realm.ts).
     if (sameRealm(p, A, B)) continue;
     const d = wayTo(p, A, B, W);
-    // Trop loin pour compter. Deux ennemies des temps modernes se parlent quand même : il faut bien finir les guerres.
-    if (d > (A.empire || A.kingdom ? 32 : 25) && !(atWar(A, B) && A.modern.open && B.modern.open)) continue;
+    // Trop loin pour compter. Deux ennemies se parlent quand même : il faut bien finir les guerres.
+    if (d > (A.empire || A.kingdom ? 32 : 25) && !atWar(A, B)) continue;
     const { grief, good } = ledger(A, B);
     const sb = power(p, B);
     const r = A.relations[B.id];

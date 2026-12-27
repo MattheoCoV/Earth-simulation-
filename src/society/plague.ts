@@ -7,7 +7,7 @@ import { witness } from './beliefs';
 import { castleOf, sackCastle } from './castles';
 import { cloisterOf, feudal } from './cloister';
 import { hasWork } from './works';
-import { useOf } from '../modern/state';
+import { bygone, knows, useOf } from '../modern/state';
 import { isVillage } from './cohesion';
 import { avgHunger, remember } from './diplomacy';
 import { freeSerfs, manor } from './estates';
@@ -72,11 +72,19 @@ export function freshPlague() {
   };
 }
 
+/**
+ * La brique, la tuile et le grenier fermé chassent les rats avant que l'on sache pourquoi : après les Lumières, l'Europe n'a plus connu
+ * de grande peste. Marseille, en 1720, en perdait encore une personne sur deux ; Glasgow, en 1900, seize en tout.
+ */
+const WALLS = [1, 0.8, 0.58, 0.42, 0.34];
+const rooms = (t: Tribe) => (bygone(t) ? WALLS[Math.min(4, t.age - 10)] : 1);
+/** Ce que l'on sait du mal sert tout de suite, même avant que chaque médecin y croie. */
+const germs = (t: Tribe) => (known(t) ? Math.max(0.6, useOf(t, 'microbes')) : 0);
 /** Des égouts, un microscope, puis un comprimé : ce qu'il reste de la peste (1 : tout, 0 : une page de manuel). */
-const spreads = (t: Tribe) => (1 - 0.35 * useOf(t, 'egouts')) * (1 - 0.6 * useOf(t, 'microbes')) * (1 - 0.95 * useOf(t, 'antibiotiques'));
-const kills = (t: Tribe) => (1 - 0.35 * useOf(t, 'microbes')) * (1 - 0.92 * useOf(t, 'antibiotiques'));
+const spreads = (t: Tribe) => rooms(t) * (1 - 0.35 * useOf(t, 'egouts')) * (1 - 0.6 * germs(t)) * (1 - 0.95 * useOf(t, 'antibiotiques'));
+const kills = (t: Tribe) => (1 - 0.35 * germs(t)) * (1 - 0.92 * useOf(t, 'antibiotiques'));
 /** On sait d'où elle vient : plus de processions, plus d'air mauvais. */
-const known = (t: Tribe) => useOf(t, 'microbes') > 0.4;
+const known = (t: Tribe) => knows(t, 'microbes');
 
 const nameOf = (t: Tribe) => t.city || `la tribu ${t.name}`;
 const low = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);

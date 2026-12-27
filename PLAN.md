@@ -636,6 +636,22 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - *Elle ne papillonne pas* (`Lookout`) : elle reste un peu après la fin, se repose avant de se rouvrir, ne change que pour bien plus grave, et se ferme si l’on regarde déjà l’endroit ou si une page le recouvre.
     - *« Garder à l’œil »*, dans la fiche d’un peuple : sa ville reste dans la lunette quand il ne se passe rien d’autre.
     - Dessinée avec la carte à plat, même quand la grande vue est en relief, dix fois par seconde au plus et jamais plus d’un dixième du temps de l’appareil. Une case des réglages la coupe. Rien dans la sauvegarde, rien dans le hasard.
+137. **Des ports pour les grandes cités, cinq crises de plus, et une peste de son temps** (`modern/outport.ts`, `modern/concert.ts`, `society/plague.ts`). Trouvé en relisant vingt ans de deux planètes sans une seule guerre entre grandes villes.
+   - Une cité loin de la côte peut ouvrir son port dès l'Antiquité (420 habitants, deux ans et demi de travaux), et plus seulement au temps de la vapeur.
+   - Les grandes puissances comptent dès la Renaissance. Une cause de plus (la foi) et cinq crises de plus : un salut mal rendu, une fenêtre, une dot, une oreille, un couloir.
+   - La peste suit son époque : murailles, médecins, puis microbes. Une ville industrielle qui connaît les microbes ne perd plus la moitié des siens.
+   - Une vieille invention apprise par une ville moderne (l'arbalète, le mot pour « arc ») ne fait plus une nouvelle.
+138. **Le livre des guerres** (`society/annals.ts`, `ui/lore/wars.ts`, `ui/war-end.ts`). Chaque guerre où l'on s'est battu garde son nom, ses camps, ses batailles, ses morts et son vainqueur.
+   - Onglet « Guerres » de l'écran Savoirs : celles qui durent d'abord, puis celles qui sont finies.
+   - Le jour de la paix, une page de comptes s'ouvre pour notre peuple, ou pour une très grande guerre quand on n'a choisi personne.
+   - Le livre ne fait que noter : il ne touche ni aux batailles ni au hasard. Soixante guerres finies au plus, les plus petites partent d'abord.
+139. **Les visées** (`society/designs.ts`, `render/designs.ts`, `ui/designs.ts`). Ce que veulent ceux qui commandent, et qu'ils préparent pendant des années.
+   - *Pourquoi* : sur deux planètes laissées seules, chaque région finissait sous une seule ville, et plus personne ne se battait (une bataille en 75 ans). Un peuple qui a fini par se confondre avec celui de sa suzeraine ne se fâche plus jamais. Son seigneur, si.
+   - *La couronne* : un seigneur assez fort et assez ambitieux cherche des amis, forge, attend que son maître soit occupé, puis reprend sa parole. Un maître généreux qui l'apprend l'invite à dîner ; un autre envoie ses soldats.
+   - *La conquête* : une ville libre regarde une ancienne vassale, une mine, un port. Entre grandes puissances, les crises du concert suffisent.
+   - *À l'écran* : une grande flèche de la couleur de celle qui prépare, une ligne dans sa fiche, « Ce qui se prépare » dans l'onglet Puissances.
+   - Le conseil « apaiser » soufflé à notre peuple lui fait ranger ses plans ; « armer » les avance.
+   - Deux ennemies trop éloignées pour se voisiner peuvent maintenant faire la paix, à toutes les époques. Un village à un contre dix se défend au lieu d'ouvrir ses portes.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

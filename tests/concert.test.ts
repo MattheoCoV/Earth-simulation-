@@ -122,6 +122,49 @@ describe('le concert des puissances', () => {
     expect(nerve(f.p, f.A, f.B, r, 0)).toBeLessThanOrEqual(before);
   });
 
+  it('dès la Renaissance : deux fois, un traité ou un mariage déplace une ville sur la carte', () => {
+    const settle = (kind: CrisisId, age: number, winner: 'A' | 'B') => {
+      const f = world(), { p, A, B, C } = f;
+      A.age = B.age = age;
+      A.rule = B.rule = 'chef';
+      C.city = 'Vewe';
+      submit(p, C, B, 'conquête', 0);
+      month(f, 0);
+      const r = pair(f), stake = CRISES[kind].spark({ p, world: f.sim.world, A, B, tick: 0, rng: f.sim.rng })!;
+      expect(stake).toMatchObject({ id: C.id, what: 'Vewe' });
+      for (const i of p.members[A.id]) p.caution[i] = winner === 'A' ? 0 : 1;
+      for (const i of p.members[B.id]) p.caution[i] = winner === 'A' ? 1 : 0;
+      r.crisis = { kind, by: A.id, stake, since: 0, end: 20 * DAY };
+      dailyConcert(p, f.sim.world, f.sim.rng, f.sim.chronicle, 20 * DAY, 20);
+      expect(r.past.at(-1)).toMatchObject({ what: kind, how: 'cede', won: winner === 'A' ? A.id : B.id });
+      return C.overlord === A.id ? 'A' : C.overlord === B.id ? 'B' : '';
+    };
+    expect(settle('dot', 9, 'A')).toBe('A');
+    expect(settle('dot', 9, 'B')).toBe('B');
+    expect(settle('couloir', 13, 'A')).toBe('A');
+    expect(settle('couloir', 13, 'B')).toBe('B');
+  });
+
+  it('deux villes de la Renaissance qui ne prient pas de la même façon se regardent de travers ; à l’âge atomique, on a oublié', () => {
+    const f = world(), { p, A, B, sim } = f, foi = () => causesOf(p, A, B, sim.world.width, 0).find(([k]) => k === 'foi')![1];
+    A.age = B.age = 9;
+    A.modern.open = B.modern.open = false;
+    month(f, 0);
+    expect(powersOf(p)).toHaveLength(2);
+    expect(pair(f)).toBeTruthy();
+    expect(foi()).toBe(0);
+    A.flock = { 0: 0.8 };
+    B.flock = { 1: 0.8 };
+    expect(foi()).toBeGreaterThan(0.1);
+    const c = { p, world: sim.world, A, B, tick: 0, rng: sim.rng };
+    expect(CRISES.fenetre.spark(c)).not.toBeNull();
+    B.flock = { 0: 0.8 };
+    expect(CRISES.fenetre.spark(c)).toBeNull();
+    B.flock = { 1: 0.8 };
+    A.age = B.age = 14;
+    expect(foi()).toBe(0);
+  });
+
   it('la paix retire au vaincu ceux qu’il tenait de force', () => {
     const f = world(), { p, A, B } = f, C = f.C;
     month(f, 0);
