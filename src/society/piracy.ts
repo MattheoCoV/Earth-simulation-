@@ -409,9 +409,9 @@ export function meetAtSea(p: People, A: Tribe, T: Tribe, a: Landing, rng: Rng, t
   const da = drowned(0), db = drowned(1);
   const captain = crew.reduce((x, y) => (p.prestige[y] > p.prestige[x] ? y : x));
   if (!won) {
-    gain(T, A, 1.2);
+    gain(p, T, A, 1.2);
     honor(p, captain, 0.4, 'a arrêté une flotte devant la côte');
-  } else gain(A, T, 0.5);
+  } else gain(p, A, T, 0.5);
   if (da) remember(A, T, 'noyés', -0.35, 'ils ont coulé nos navires', tick, 1);
   if (db) remember(T, A, 'noyés', -0.35, 'ils ont coulé nos navires', tick, 1);
   const count = (n: number, d: number, who: string) => (n ? `${who} perd ${n > 1 ? `${n} navires` : 'un navire'}${d ? ` et ${d > 1 ? `${d} noyés` : 'un noyé'}` : ''}` : `${who} ne perd aucun navire`);

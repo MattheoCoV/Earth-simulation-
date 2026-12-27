@@ -74,6 +74,13 @@ export interface Modern {
   desks: number;
   /** Part des enfants de cet âge qui travaillent à l'atelier ou à la mine (voir rights.ts). */
   minors: number;
+  /** À quel point une grande rivale l'inquiète (0..1, voir concert.ts). */
+  alarm: number;
+  /** L'envie d'avoir son nom sur la carte (0..1), et depuis quand elle l'a (voir freedom.ts). */
+  flag: number;
+  /** Quand elle a signé son dernier pacte contre une rivale. */
+  wooed: number;
+  freed: number;
   /** Les bâtiments que ses maisons contournent (voir blocks.ts). */
   blocks: Block[];
 }
@@ -83,7 +90,7 @@ const zeros = <K extends string>(ids: readonly K[]) => Object.fromEntries(ids.ma
 export const freshModern = () => ({
   modern: {
     open: false, known: {}, at: {}, study: '', done: 0, fx: zeros(FX_IDS), stock: zeros(STUFF_IDS), want: zeros(STUFF_IDS), made: {}, used: {}, from: {}, lack: [],
-    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, lent: 0, registry: { since: -1, share: 0, top: [] }, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, blocks: [],
+    power: 0, load: 0, hands: 0, places: 0, staff: 0, level: 0, usual: 0, smog: 0, brake: 1, flats: 0, lent: 0, registry: { since: -1, share: 0, top: [] }, told: [], slump: -1, mission: null, sent: -1e6, tutor: 0, grip: null, reach: 0, program: '', voted: -1e6, elected: false, terms: 0, ill: -1, guests: 0, calling: '', renown: 0, desks: 0, minors: 0, alarm: 0, flag: 0, wooed: -1e9, freed: -1e9, blocks: [],
   } as Modern,
 });
 

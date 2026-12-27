@@ -363,7 +363,7 @@ export class Modern3D {
 
   /** Un avion : le fuselage, les ailes (deux étages avant les réacteurs), la dérive. */
   private plane(f: Flight, x: number, paint: RGB, wing: RGB, tail: RGB, night: number, time: number, halo: (x: number, h: number, y: number, size: number, k: number, c?: RGB) => void): void {
-    const k = f.jet ? 0.2 : 0.14, h = Math.max(0, this.heights.at(x, f.y)) + 0.05 + f.alt;
+    const k = (f.jet ? 0.2 : 0.14) * (f.big ?? 1), h = Math.max(0, this.heights.at(x, f.y)) + 0.05 + f.alt;
     this.crate(x, h, f.y, f.dx, f.dy, k, k * 0.11, k * 0.11, paint, 0, 0, this.rod);
     if (f.jet) for (const e of [-1, 1]) for (const [a, b, L] of [[0.02, 0.12, 0.2], [-0.06, 0.26, 0.15], [-0.13, 0.4, 0.1]]) this.crate(x, h + k * 0.03, f.y, f.dx, f.dy, k * L, k * 0.02, k * 0.15, wing, a * k, e * b * k);
     else for (const y of [0, 0.13]) this.crate(x, h + y * k, f.y, f.dx, f.dy, k * 0.16, k * 0.018, k * 0.95, wing, 0.1 * k);

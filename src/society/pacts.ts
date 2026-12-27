@@ -1,3 +1,4 @@
+import { scored } from '../modern/concert';
 import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -33,7 +34,7 @@ import { needsArms } from './war';
  * - deux ennemis qui ont le même ami peuvent lui demander de trancher ;
  * - à force de vivre sous la même autorité, vainqueurs et vaincus parlent la même langue et ne sont plus qu'un peuple.
  */
-export type Aim = 'terres' | 'gisement' | 'tribut' | 'serment' | 'vengeance' | 'pirates' | 'butin' | 'aide' | 'défense';
+export type Aim = 'terres' | 'gisement' | 'tribut' | 'serment' | 'vengeance' | 'pirates' | 'butin' | 'aide' | 'défense' | 'puissance';
 
 /** Ce que veut chacun, en mots, pour la fiche. */
 const AIM_TEXT: Record<Aim, string> = {
@@ -46,6 +47,7 @@ const AIM_TEXT: Record<Aim, string> = {
   butin: 'pour ce qu’elle possède',
   aide: 'pour aider une alliée',
   défense: 'pour se défendre',
+  puissance: 'pour savoir laquelle des deux commande',
 };
 
 export interface Hostage {
@@ -66,6 +68,8 @@ export function freshPacts() {
     /** À quel point elle ne fait plus qu'un avec celle qui la commande (0..1). */
     blend: 0,
     sentAt: -1e9,
+    /** La dernière fois que l'on a raconté qu'on l'aidait dans sa guerre. */
+    helpedAt: -1e9,
   };
 }
 
@@ -90,8 +94,9 @@ export function aimOf(A: Tribe, B: Tribe, given?: Aim): Aim {
 }
 
 /** A vient de l'emporter sur B (une bataille, un siège, un raid). */
-export function gain(A: Tribe, B: Tribe, v: number): void {
+export function gain(p: People, A: Tribe, B: Tribe, v: number): void {
   if (!atWar(A, B)) return;
+  scored(p, A, B, v);
   A.tally[B.id] = Math.max(-5, Math.min(5, (A.tally[B.id] ?? 0) + v));
   B.tally[A.id] = -A.tally[B.id];
 }
@@ -249,9 +254,12 @@ export function sendHelp(p: People, A: Tribe, B: Tribe, rng: Rng, chronicle: Chr
   }
   if (!parts.length) return;
   A.sentAt = tick;
+  // Dix alliées qui envoient du grain le même mois : la première suffit à la chronique.
+  const news = tick - B.helpedAt > YEAR / 3;
+  if (news) B.helpedAt = tick;
   remember(B, A, 'aide', 0.5, 'ils nous ont aidés pendant la guerre', tick, 1.2);
   remember(A, B, 'donne', 0.1, 'nous les avons aidés', tick, 0.4);
-  chronicle.add(tick, `La tribu ${A.name} envoie ${parts.join(', et ')} à son alliée, la tribu ${B.name}, qui est en guerre.`, A.id);
+  if (news) chronicle.add(tick, `La tribu ${A.name} envoie ${parts.join(', et ')} à son alliée, la tribu ${B.name}, qui est en guerre.`, A.id);
 }
 
 // --- Demander à un ami commun de trancher ---

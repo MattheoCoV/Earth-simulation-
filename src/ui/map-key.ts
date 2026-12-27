@@ -14,6 +14,7 @@ import { icon } from './icons';
 
 const STATUS_NAMES: Record<Status, [string, string]> = {
   'en guerre': ['guerre', 'guerres'],
+  rivale: ['rivalité', 'rivalités'],
   suzeraine: ['vassale', 'vassales'],
   vassale: ['vassale', 'vassales'],
   liguée: ['lien de ligue', 'liens de ligue'],
@@ -22,7 +23,7 @@ const STATUS_NAMES: Record<Status, [string, string]> = {
   méfiante: ['méfiance', 'méfiances'],
   neutre: ['neutre', 'neutres'],
 };
-const DASH: Partial<Record<Status, string>> = { 'en guerre': '6 5', méfiante: '1 5' };
+const DASH: Partial<Record<Status, string>> = { 'en guerre': '6 5', rivale: '9 3 2 3', méfiante: '1 5' };
 
 const sw = (c: number[]) => `<span class="sw" style="background:rgb(${c.join(',')})"></span>`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

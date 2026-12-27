@@ -554,7 +554,16 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - La poudre met les vieilles armes au grenier, une par une : fronde et char à la Renaissance, bouclier et arbalète au siècle des sciences, arc aux Lumières. Plus de bélier ni de trébuchet dans une armée à canons, plus d’archers sur les quais, plus de « guerriers » au temps des soldats (`troops` dans `events/news.ts`).
     - En relief, on ne dessinait que les 1 500 premiers habitants inscrits sur la planète : les batailles des villes récentes étaient presque vides. On montre maintenant les plus proches de ce que l’on regarde.
     - Une armée débarquée cherche la plage pour planter ses tentes, au lieu de les perdre dans l’eau.
-    - Planètes laissées libres avec ces changements : en l’an 276, Tartur (1 813 habitants) a 706 fusils et des régiments en capote ; en l’an 291, les six grandes villes ont toutes régiments, artillerie et chars, et la planète compte 8 754 habitants, comme avant.
+    - Planètes laissées libres avec ces changements : en l’an 276, Tartur (1 813 habitants) a 706 fusils et des régiments en capote ; en l’an 291, les six grandes villes ont toutes régiments, artillerie et chars. Population mesurée l’an 276 : 7 745 habitants, contre 7 608 sans ces changements.
+122. **Les grandes puissances** (`modern/concert.ts`, `modern/freedom.ts`, `ui/lore/powers.ts`), pour pousser l’esprit Empire Earth demandé par Mat. Avant, les villes modernes vivaient côte à côte : deux pays aux deux bouts de la mer ne se faisaient jamais face.
+    - **Six puissances au plus** : une ville souveraine, au moins au siècle des sciences, avec 300 habitants dans son domaine. Entre deux d’entre elles, une tension de 0 à 1, comptée chaque mois à partir de ce qui existe vraiment : mines que l’autre tient et dont on manque, frontière commune, armes, routes de mer, façon de gouverner, vieille rancune, taille.
+    - **Neuf crises** (la carte, le filon, le cargo, le protégé, l’espion, l’attentat, l’avion, les fusées, le match) : elles éclatent quand la tension est haute, et finissent par un recul, un accord ou la guerre. Avec des fusées des deux côtés, on recule presque toujours.
+    - **Deux camps** : les puissances menacées par la même ville signent un pacte, et arment les ennemis de leur rivale au lieu de se battre elles-mêmes. Quand cinq villes au moins sont entraînées, la chronique l’appelle la Grande Guerre, et une conférence de paix libère les vassaux du vaincu.
+    - **Les indépendances** : une ville vassale de 110 habitants, à l’âge des Lumières ou après, peut vouloir son drapeau. Son suzerain la laisse partir ou se bat ; la puissance rivale envoie des « tracteurs ». Un pays libéré n’est plus soumis de force pendant quinze ans.
+    - **Des armées qui volent** : avec des avions, du carburant et une cible à plus de 30 cases, les soldats partent en avion de transport, vus en 2D et en 3D. C’est ce qui rend possible une guerre entre deux continents.
+    - Écran « Puissances » dans Savoirs : rivalités, raisons, pactes, bilan des guerres. Relation « rivale » sur la carte des alliances et dans la fiche, quatre exploits, cinq moments filmés.
+    - La carte ne montre plus qu’un trait de guerre entre deux empires, au lieu d’un par paire de vassales. Trois paix signées le même matin font une seule phrase.
+    - Une planète d’avant s’ouvre sans rien perdre : les tensions se comptent dès le premier mois.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

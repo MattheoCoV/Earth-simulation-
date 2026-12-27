@@ -2,6 +2,7 @@ import { NO_BLOCKS, type Block } from '../modern/blocks';
 import type { FeatDone } from '../modern/feats';
 import type { First } from '../events/ledger';
 import { dailyWarfare, type Blast, type Raid } from '../modern/warfare';
+import { type Concert, type ConcertView, concertView, dailyConcert, freshConcert } from '../modern/concert';
 import { MILLS, SCHOOL_AGE, millFor, benchOf, craftWords, schoolFor, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
 import { dailyGenius, freshGenius, geniusView, NO_GENIUS, type GeniusState, type GeniusView } from '../society/genius';
@@ -591,6 +592,7 @@ export interface Tribe extends ModernState, StatureState, GeniusState, VoyageSta
   broken: number;
   blend: number;
   sentAt: number;
+  helpedAt: number;
   /** Bêtes volées et sang versé, pas encore réglés (voir society/feuds.ts). */
   feuds: Record<number, Feud>;
   prowled: number;
@@ -708,6 +710,8 @@ export class People {
   blasts: Blast[] = [];
   toll = 0;
   nations = -1;
+  /** Ce que les grandes puissances ont les unes contre les autres (voir modern/concert.ts). */
+  concert: Concert = freshConcert();
   carbon = 0;
   /** Le virus qui fait le tour du monde, depuis quand il n'y en a plus, et depuis quand on a promis de moins salir le ciel (voir modern/today.ts). */
   virus: Virus | null = null;
@@ -1602,6 +1606,7 @@ export function updatePeople(
     dailyStature(people, chronicle, tick, Math.floor(day));
     dailyGenius(people, chronicle, tick, Math.floor(day));
     dailyWarfare(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyConcert(people, world, rng, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
 
@@ -2318,6 +2323,7 @@ export interface PeopleView {
   virus: { name: string; dead: number; cure: boolean } | null;
   accord: number;
   nations: number;
+  concert: ConcertView;
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
   clothes: Uint8Array;
@@ -2539,6 +2545,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     virus: p.virus && { name: p.virus.name, dead: p.virus.dead, cure: p.virus.cure >= 0 },
     accord: p.accord,
     nations: p.nations,
+    concert: concertView(p, tick),
     family: [],
     knows: [],
     fame: [],

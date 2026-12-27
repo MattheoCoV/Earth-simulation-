@@ -302,7 +302,7 @@ export function drawFlights(ctx: CanvasRenderingContext2D, s: Map2D): void {
 export function drawPlane(ctx: CanvasRenderingContext2D, s: Map2D, f: Flight, hull: string, wings: string): void {
   const { cam, worldW: W } = s, z = cam.zoom, x = sx(cam, f.x, W), y = sy(cam, f.y);
   if (x < -50 || y < -50 || x > cam.viewW + 50 || y > cam.viewH + 80 + z) return;
-  const k = Math.max(9, 0.2 * z) * (f.jet ? 1 : 0.7), up = f.alt * UP * z, body = (ox: number, oy: number, fill: string, wing: string) => {
+  const k = Math.max(9, 0.2 * z) * (f.jet ? 1 : 0.7) * (f.big ?? 1), up = f.alt * UP * z, body = (ox: number, oy: number, fill: string, wing: string) => {
     const at = (a: number, b: number): [number, number] => [ox + (f.dx * a - f.dy * b) * k, oy + (f.dy * a + f.dx * b) * k];
     const shape = (pts: [number, number][], color: string) => {
       ctx.fillStyle = color;

@@ -327,7 +327,7 @@ function wants(t: Tribe, list: Building[]): void {
     if (f.each && f.wants) m.want[s] += 4 * f.each * n * appetite(t, s);
   }
   // Des fusils pour tous ceux que l'on habille, et de quoi tirer quand on se bat.
-  if (uniformOf(t)) m.want.armes += n * (t.atWar.length ? 0.05 : 0.015);
+  if (uniformOf(t)) m.want.armes += n * (t.atWar.length ? 0.05 : 0.015 + 0.025 * t.modern.alarm);
   for (const [id, [s, each]] of Object.entries(RUNS)) m.want[s as Stuff] += 3 * each * n * useOf(t, id as 'usine');
   for (const b of list) {
     const e = EDIFICES[b.works.id];

@@ -185,6 +185,8 @@ export interface Flight extends Omit<Pose, 'd'> {
   alt: number;
   jet: boolean;
   tone: number;
+  /** Un gros porteur se voit de plus loin (1 : un avion ordinaire). */
+  big?: number;
 }
 /** Les avions en l'air : d'un terrain à l'autre, ou en rond autour du sien quand il est seul au monde. */
 export function flights(monuments: Monument[], W: number, time: number): Flight[] {

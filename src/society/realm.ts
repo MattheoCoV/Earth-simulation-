@@ -134,6 +134,16 @@ export function followersRest(p: People, A: Tribe, B: Tribe, tick: number): Trib
 /** Peut-elle garder le grain des autres et envoyer des gens le chercher ? */
 export const canRule = (t: Tribe) => isVillage(t) && t.granary >= 0.5 && t.population >= 50;
 
+/**
+ * Au nom de qui A prend-elle le village de B ? Qui n'était venu qu'aider en remet les clefs à celle dont c'était la guerre :
+ * d'abord sa suzeraine, sinon son alliée la plus forte.
+ */
+export function conquestFor(p: People, A: Tribe, B: Tribe): Tribe {
+  if (A.aims[B.id] !== 'aide') return A;
+  const lead = B.atWar.map((id) => p.tribes[id]).filter((X) => X !== A && X.population > 0 && X.aims[B.id] !== 'aide' && canRule(X) && (sameRealm(p, A, X) || allied(A, X)));
+  return lead.find((X) => sameRealm(p, A, X)) ?? lead.sort((x, y) => strength(p, y) - strength(p, x))[0] ?? A;
+}
+
 export const roadBetween = (A: Tribe, B: Tribe) => (A.id < B.id ? A.roads[B.id] : B.roads[A.id]) ?? 0;
 
 /** Distance ressentie : une bonne route la réduit presque de moitié, des relais et des chevaux encore plus, et des navires passent par la mer. */
@@ -218,6 +228,8 @@ export function free(V: Tribe): void {
 export function demandSubmission(p: People, A: Tribe, B: Tribe, W: number, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number): boolean {
   if (!canRule(A) || !isVillage(B) || B.population < 15 || !inReach(p, A, B, W) || allied(A, B) || atWar(A, B) || sameRealm(p, A, B)) return false;
   if (A.atWar.length || tick < (A.truce[B.id] ?? -1e9) || tick - (A.demanded[B.id] ?? -1e9) < 8 * YEAR) return false;
+  // Un pays tout neuf : le monde entier regarde.
+  if (tick - B.modern.freed < 15 * YEAR) return false;
   const ca = leaderOf(p, A), cb = leaderOf(p, B);
   if (ca < 0 || cb < 0) return false;
   const asks = A.rule === 'chef' ? 'une part des récoltes' : 'des soldats';
@@ -497,7 +509,8 @@ function wantsOut(p: People, V: Tribe, L: Tribe, chief: number, tick: number): n
   const own = (strength(p, V) + vassalHelp(p, V)) * (1 + 0.5 * keepWorth(V));
   const ratio = (busy * (strength(p, L) + vassalHelp(p, L) - (V.strain < 0.5 ? 0.4 * own : 0))) / Math.max(1, own);
   // On se souvient quelques années d'une défaite, et de ce qu'elle a coûté.
-  const fresh = V.bond === 'conquête' ? 0.3 * Math.max(0, 1 - (tick - V.bondSince) / (8 * YEAR)) : 0;
+  // (Une cité conquise devient « alliée de force » : elle s'en souvient tout autant.)
+  const fresh = V.bond === 'conquête' || V.bond === 'alliance' ? 0.3 * Math.max(0, 1 - (tick - V.bondSince) / (8 * YEAR)) : 0;
   // Un gouverneur vient de la capitale : il pèse surtout sa propre ambition, plus grande quand la capitale est loin des yeux.
   const mood = V.bond === 'province' ? 0.45 * V.strain + 0.45 * ambition(p, chief) * (L.relays ? 0.6 : 1) : V.bond === 'fief' ? 0.6 * V.strain + 0.7 * ambition(p, chief) * (1 - V.kin) : V.strain * (0.8 + 0.5 * (1 - will(p, V).caution));
   // Un même peuple ne se quitte pas pour un rien, et l'on pense à l'enfant qui vit là-bas.
@@ -658,6 +671,8 @@ export function hegemony(p: People, A: Tribe, B: Tribe, d: number, rng: Rng, chr
   const ca = leaderOf(p, A), cb = leaderOf(p, B);
   const ratio = strength(p, A) / Math.max(1, strength(p, B));
   if (ca < 0 || cb < 0 || ratio < 1.8 || tick - (A.demanded[B.id] ?? -1e9) < 8 * YEAR) return false;
+  // Un pays tout neuf : le monde entier regarde.
+  if (tick - B.modern.freed < 15 * YEAR) return false;
   const greed = 1 - will(p, A).generosity;
   if (!rng.chance(0.012 * (0.3 + greed) * Math.min(2, ratio - 1))) return false;
   A.demanded[B.id] = tick;

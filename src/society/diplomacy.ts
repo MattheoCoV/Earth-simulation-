@@ -9,7 +9,9 @@ import { TICKS_PER_DAY } from '../core/time';
 import { hash } from '../core/hash';
 import { bygone } from '../modern/state';
 import type { Chronicle } from '../events/chronicle';
+import { CAUSE_WORDS } from '../modern/concert';
 import { worthTelling } from '../events/news';
+import { named } from '../events/nations';
 import { isVillage } from './cohesion';
 import { banish, holyFear } from './cloister';
 import { pack } from './companions';
@@ -165,7 +167,7 @@ export function traded(A: Tribe, B: Tribe, what: string, chronicle: Chronicle, t
   const ways = [
     `${between} : ${a} et ${b} troquent des allumettes et un miroir contre trois peaux. Chacun est sûr d’avoir roulé l’autre.`,
     `${between} : une casserole contre un sac de noix. ${a} et ${b} n’ont pas un mot en commun, et marchandent pourtant pendant deux heures.`,
-    `${between}. ${a} et ${b} ont posé leurs affaires sur une couverture, sans rien dire. Des aiguilles d’acier sont parties contre du miel, et l’on s’est serré la main.`,
+    `${between}. ${cap(a)} et ${b} ont posé leurs affaires sur une couverture, sans rien dire. Des aiguilles d’acier sont parties contre du miel, et l’on s’est serré la main.`,
     `${between} : ${a} et ${b} échangent un couteau d’usine contre une peau tannée comme plus personne ne sait le faire en ville. Des deux côtés, on trouve que l’autre ne connaît pas le prix des choses.`,
   ];
   chronicle.add(tick, ways[Math.floor(hash(A.id * 97 + B.id, 163) * ways.length)], A.id);
@@ -303,7 +305,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
   const bold = 1 - soul.caution, soc = soul.sociability, gen = soul.generosity, careful = soul.caution;
   const hunger = avgHunger(p, A);
   const sa = power(p, A);
-  const feared = giants(p, A, alive, W);
+  const feared = giants(p, A, alive, W), peace: Peace[] = [];
   for (const B of alive) {
     if (B === A || A.relations[B.id] === undefined) continue;
     // Une question est déjà posée à l'IA pour ces deux tribus : on attend sa réponse.
@@ -311,7 +313,8 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     // Entre suzerain et vassaux, c'est la fidélité qui décide (voir realm.ts).
     if (sameRealm(p, A, B)) continue;
     const d = wayTo(p, A, B, W);
-    if (d > (A.empire || A.kingdom ? 32 : 25)) continue; // trop loin pour compter
+    // Trop loin pour compter. Deux ennemies des temps modernes se parlent quand même : il faut bien finir les guerres.
+    if (d > (A.empire || A.kingdom ? 32 : 25) && !(atWar(A, B) && A.modern.open && B.modern.open)) continue;
     const { grief, good } = ledger(A, B);
     const sb = power(p, B);
     const r = A.relations[B.id];
@@ -337,7 +340,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       }
       if (want < 0.9) continue;
       A.offered[B.id] = tick;
-      offerPeace(p, A, B, chief, losses, since, chronicle, tick, W);
+      offerPeace(p, A, B, chief, losses, since, chronicle, tick, W, '', peace);
       continue;
     }
 
@@ -449,9 +452,19 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
         if (worthTelling(p, A, B)) chronicle.add(tick, `Les tribus ${A.name} et ${B.name} deviennent alliées : ${joinReasons(why.slice(0, 3)) || 'chacune y trouve son compte'}.`, A.id);
       }
     }
-
-
   }
+  // Une à une, on les raconte ; à partir de trois le même matin, on ne dit que l'essentiel.
+  if (peace.length < 3) for (const o of peace) chronicle.add(tick, o.line, A.id);
+  else {
+    const paid = peace.map((o) => o.cost.trim()).filter(Boolean);
+    chronicle.add(tick, `La tribu ${A.name} n’en peut plus de se battre contre tout le monde. ${A.rule === 'chef' ? cap(chiefWords(p, chief, '')) : title(p, A)} fait porter ${peace.length} fois la même lettre, et ${named(peace.map((o) => o.B))} acceptent la paix.${paid.length ? ` ${paid.slice(0, 2).join(' ')}` : ''}`, A.id);
+  }
+}
+/** Une paix acceptée, en attendant de la raconter. */
+interface Peace {
+  B: Tribe;
+  line: string;
+  cost: string;
 }
 
 
@@ -495,7 +508,7 @@ export function declareWar(p: People, A: Tribe, B: Tribe, chief: number, why: st
 }
 
 /** A propose la paix à B ; le chef de B accepte ou non. */
-function offerPeace(p: People, A: Tribe, B: Tribe, chief: number, losses: number, since: number, chronicle: Chronicle, tick: number, W: number, speech = '') {
+function offerPeace(p: People, A: Tribe, B: Tribe, chief: number, losses: number, since: number, chronicle: Chronicle, tick: number, W: number, speech = '', batch?: Peace[]) {
   const { caution: careful, generosity: gen } = will(p, A);
   const other = leaderOf(p, B), theirs = will(p, B);
   const otherLedger = ledger(B, A);
@@ -514,7 +527,9 @@ function offerPeace(p: People, A: Tribe, B: Tribe, chief: number, losses: number
     const back = exchangeCaptives(p, A, B);
     const why = shut ? 'du haut de son rempart' : losses > 0.5 ? `après tant de pertes` : since > 1 ? `après une longue guerre` : `sans plus de combats`;
     const opening = speech ? `${cap(chiefWords(p, chief, ''))} va trouver la tribu ${B.name} : « ${speech} »` : `${A.rule === 'chef' ? cap(chiefWords(p, chief, trait(p, chief, careful > gen ? 'caution' : 'generosity'))) : title(p, A)} propose la paix à la tribu ${B.name} ${why}.`;
-    chronicle.add(tick, `${opening} Elle accepte : la guerre entre les tribus ${A.name} et ${B.name} est finie.${rest.length ? (rest.length > 1 ? ' Leurs vassaux posent les armes aussi.' : ` La tribu ${rest[0].name}, qui les avait suivies, rentre chez elle.`) : ''}${cost}${back ? ` On se rend ${back > 1 ? `${back} captifs` : 'un captif'}.` : ''}`, A.id);
+    const line = `${opening} Elle accepte : la guerre entre les tribus ${A.name} et ${B.name} est finie.${rest.length ? (rest.length > 1 ? ' Leurs vassaux posent les armes aussi.' : ` La tribu ${rest[0].name}, qui les avait suivies, rentre chez elle.`) : ''}${cost}${back ? ` On se rend ${back > 1 ? `${back} captifs` : 'un captif'}.` : ''}`;
+    if (batch) batch.push({ B, line, cost });
+    else chronicle.add(tick, line, A.id);
   } else {
     const no = reasons(B, A, -1, 1)[0];
     chronicle.add(tick, `${speech ? `${cap(chiefWords(p, chief, ''))} propose la paix : « ${speech} » ` : ''}La tribu ${A.name} propose la paix, mais ${B.rule === 'chef' ? chiefWords(p, other, trait(p, other, 'caution')) : head(p, B)} refuse${no ? ` : ${no}` : ''}.`, A.id);
@@ -602,7 +617,8 @@ function callAllies(p: People, A: Tribe, B: Tribe, alive: Tribe[], chronicle: Ch
   const joined: Tribe[] = [], absent: Tribe[] = [];
   for (const id of [...A.allies]) {
     const C = p.tribes[id];
-    if (C.population <= 0 || C === B || atWar(C, B)) continue;
+    // On ne prend pas les armes contre sa propre suzeraine, ni contre sa vassale.
+    if (C.population <= 0 || C === B || atWar(C, B) || sameRealm(p, C, B)) continue;
     const chief = leaderOf(p, C);
     if (chief < 0) continue;
     const loyalty = ledger(C, A).good;
@@ -617,11 +633,10 @@ function callAllies(p: People, A: Tribe, B: Tribe, alive: Tribe[], chronicle: Ch
       absent.push(C);
     }
   }
-  const names = (list: Tribe[]) => list.map((C) => C.name).join(', ').replace(/, ([^,]*)$/, ' et $1');
   if (joined.length === 1) chronicle.add(tick, `Fidèle à son alliance avec la tribu ${A.name}, la tribu ${joined[0].name} entre elle aussi en guerre contre la tribu ${B.name}.`, joined[0].id);
-  else if (joined.length) chronicle.add(tick, `Fidèles à leur alliance avec la tribu ${A.name}, les tribus ${names(joined)} entrent elles aussi en guerre contre la tribu ${B.name}.`, joined[0].id);
+  else if (joined.length) chronicle.add(tick, `Fidèles à leur alliance avec la tribu ${A.name}, ${named(joined)} entrent elles aussi en guerre contre la tribu ${B.name}.`, joined[0].id);
   if (absent.length === 1) chronicle.add(tick, `La tribu ${absent[0].name}, pourtant alliée, refuse de suivre la tribu ${A.name} dans sa guerre.`, absent[0].id);
-  else if (absent.length) chronicle.add(tick, `Les tribus ${names(absent)}, pourtant alliées, refusent de suivre la tribu ${A.name} dans sa guerre.`, absent[0].id);
+  else if (absent.length) chronicle.add(tick, `${cap(named(absent))}, pourtant alliées, refusent de suivre la tribu ${A.name} dans sa guerre.`, absent[0].id);
   // Ceux qui s'allient à nos ennemis…
   for (const C of alive) {
     if (C !== A && C !== B && allied(B, C) && !atWar(A, C)) remember(A, C, 'allie-ennemi', -0.25, `ils sont les alliés de la tribu ${B.name}`, tick, 0.5);
@@ -630,6 +645,7 @@ function callAllies(p: People, A: Tribe, B: Tribe, alive: Tribe[], chronicle: Ch
 
 /** B est attaquée : ses alliés la défendent, si l'amitié pèse plus que la peur. */
 function callFriends(p: People, A: Tribe, B: Tribe, chronicle: Chronicle, tick: number) {
+  const joined: Tribe[] = [], absent: Tribe[] = [];
   for (const id of [...B.allies]) {
     const C = p.tribes[id];
     if (C.population <= 0 || C === A || atWar(C, A) || allied(C, A) || sameRealm(p, C, A) || leaderOf(p, C) < 0) continue;
@@ -638,13 +654,17 @@ function callFriends(p: People, A: Tribe, B: Tribe, chronicle: Chronicle, tick: 
     if (heart * (0.4 + (1 - soul.caution)) - soul.caution * Math.max(0, strength(p, A) / Math.max(1, own) - 0.8) > 0.5) {
       startWar(C, A, tick);
       remember(B, C, 'secours', 0.4, 'ils ont pris les armes pour nous', tick, 1.2);
-      chronicle.add(tick, `On attaque son alliée, la tribu ${B.name} : la tribu ${C.name} prend les armes contre la tribu ${A.name}.`, C.id);
+      joined.push(C);
     } else {
       remember(B, C, 'lache', -0.35, 'ils nous ont laissés nous défendre seuls', tick, 0.7);
       breakWord(C, 0.2);
-      chronicle.add(tick, `La tribu ${B.name} appelle son alliée, la tribu ${C.name}, qui ne vient pas. Ses voisins s'en souviendront.`, C.id);
+      absent.push(C);
     }
   }
+  if (joined.length === 1) chronicle.add(tick, `On attaque son alliée, la tribu ${B.name} : la tribu ${joined[0].name} prend les armes contre la tribu ${A.name}.`, joined[0].id);
+  else if (joined.length) chronicle.add(tick, `On attaque leur alliée, la tribu ${B.name} : ${named(joined)} prennent les armes contre la tribu ${A.name}.`, joined[0].id);
+  if (absent.length === 1) chronicle.add(tick, `La tribu ${B.name} appelle son alliée, la tribu ${absent[0].name}, qui ne vient pas. Ses voisins s'en souviendront.`, absent[0].id);
+  else if (absent.length) chronicle.add(tick, `La tribu ${B.name} appelle ses alliées, ${named(absent)}, et aucune ne vient. Leurs voisins s'en souviendront.`, absent[0].id);
 }
 
 /** La ligue de B l'a juré : on attaque l'un, on trouve les autres. Un chef très prudent peut se dérober. */
@@ -709,7 +729,7 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
   if (hero >= 0) honor(p, hero, 0.3, win ? 'a mené un raid victorieux' : 'a repoussé une attaque');
   const hurt = wounds(loser, 1 + rng.int(3));
   let spoils = '';
-  gain(winner, loser, 0.5);
+  gain(p, winner, loser, 0.5);
   const joined = win ? adopt(p, A, B, 9, tick) : 0;
   if (joined) {
     chronicle.add(tick, `La tribu ${A.name} ${landing}attaque ${place} de la tribu ${B.name}. Ses ${joined} derniers habitants n'ont plus la force de résister : on les emmène, et on leur donne une place autour du feu.`, A.id);
@@ -751,7 +771,7 @@ function raid(p: People, A: Tribe, B: Tribe, sa: number, sb: number, rng: Rng, c
 /** Ce que l'affichage montre des liens d'une tribu avec les autres. */
 export interface TieView {
   id: number;
-  status: 'suzeraine' | 'vassale' | 'liguée' | 'alliée' | 'en guerre' | 'amicale' | 'méfiante' | 'neutre';
+  status: 'suzeraine' | 'vassale' | 'liguée' | 'alliée' | 'en guerre' | 'rivale' | 'amicale' | 'méfiante' | 'neutre';
   why: string;
 }
 
@@ -761,12 +781,13 @@ export function ties(p: People, A: Tribe): TieView[] {
     const B = p.tribes[Number(key)];
     if (!B || B.population <= 0) continue;
     const r = A.relations[B.id];
-    const status = A.overlord === B.id ? 'suzeraine' : B.overlord === A.id ? 'vassale' : atWar(A, B) ? 'en guerre' : A.league && A.league === B.league ? 'liguée' : allied(A, B) ? 'alliée' : r > 0.3 ? 'amicale' : r < -0.3 ? 'méfiante' : 'neutre';
-    const sign = status === 'en guerre' || status === 'méfiante' ? -1 : status === 'neutre' ? (r < 0 ? -1 : 1) : 1;
+    let rival;
+    const status = A.overlord === B.id ? 'suzeraine' : B.overlord === A.id ? 'vassale' : atWar(A, B) ? 'en guerre' : A.league && A.league === B.league ? 'liguée' : allied(A, B) ? 'alliée' : (rival = p.concert.pairs.find((o) => (o.a === A.id && o.b === B.id) || (o.a === B.id && o.b === A.id))) && rival.heat >= 0.5 ? 'rivale' : r > 0.3 ? 'amicale' : r < -0.3 ? 'méfiante' : 'neutre';
+    const sign = status === 'en guerre' || status === 'méfiante' || status === 'rivale' ? -1 : status === 'neutre' ? (r < 0 ? -1 : 1) : 1;
     const lower = status === 'suzeraine' ? A : B;
     const bond = status === 'suzeraine' || status === 'vassale' ? `${lower.bond === 'serment' ? 'Par serment' : lower.bond === 'province' ? 'Province' : lower.bond === 'fief' ? 'Confiée à un seigneur de la famille' : lower.bond === 'alliance' ? 'Lui doit des soldats' : 'Soumise par la force'}${lower.tribute ? `, ${lower === A ? 'verse' : 'elle verse'} ${Math.round(lower.tribute * 100)} % de son grain chaque année` : ''}` : '';
-    out.push({ id: B.id, status, why: bond || (status === 'liguée' ? `Ligue de ${A.league}` : '') || cap(joinReasons(reasons(A, B, sign))) });
+    out.push({ id: B.id, status, why: bond || (status === 'liguée' ? `Ligue de ${A.league}` : '') || (status === 'rivale' && rival?.why.length ? cap(rival.why.map((c) => CAUSE_WORDS[c]).join(', ')) : '') || cap(joinReasons(reasons(A, B, sign))) });
   }
-  const order = { suzeraine: -2, vassale: -1, 'en guerre': 0, liguée: 0.5, alliée: 1, méfiante: 2, amicale: 3, neutre: 4 };
+  const order = { suzeraine: -2, vassale: -1, 'en guerre': 0, rivale: 0.2, liguée: 0.5, alliée: 1, méfiante: 2, amicale: 3, neutre: 4 };
   return out.sort((a, b) => order[a.status] - order[b.status]);
 }

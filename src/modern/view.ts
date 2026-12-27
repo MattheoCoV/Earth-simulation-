@@ -44,6 +44,8 @@ export interface ModernView {
   classes: number;
   /** Part des enfants qui travaillent (voir rights.ts). */
   minors: number;
+  /** L'envie d'avoir son nom sur la carte (0..1). */
+  flag: number;
   places: number;
   staff: number;
   trades: [Craft, number][];
@@ -91,7 +93,7 @@ export interface ModernView {
 }
 
 export const NO_MODERN: ModernView = {
-  open: false, era: 0, lent: 0, families: [], mothers: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, classes: 0, minors: 0, places: 0, staff: 0, trades: [],
+  open: false, era: 0, lent: 0, families: [], mothers: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, classes: 0, minors: 0, flag: 0, places: 0, staff: 0, trades: [],
   level: 0, smog: 0, slump: false, fronts: 0, rows: 0, flats: 0, towers: 0, glass: 0, gardens: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, fire: 1, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, calling: '', renown: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
 };
 
@@ -142,6 +144,7 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     hands: m.hands,
     classes: 0,
     minors: round(m.minors),
+    flag: round(m.flag),
     places: m.places,
     staff: m.staff,
     trades: CRAFT_IDS.map((c, k): [Craft, number] => [c, count[k + 1]]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]),

@@ -64,6 +64,14 @@ describe('cartes à thème', () => {
     expect(pairs[0].status === 'suzeraine' ? pairs[0].b.id : pairs[0].a.id).toBe(0);
   });
 
+  it('diplomatie : deux empires en guerre ne font qu’un trait, sauf si l’on regarde l’un de leurs vassaux', () => {
+    const realm = (overlord: number, vassals: number[]) => ({ overlord, vassals, empire: '' }) as unknown as TribeView['realm'];
+    const foes = (...ids: number[]) => ids.map((id) => ({ id, status: 'en guerre' as const, why: '' }));
+    const tribes = [tribe(0, { realm: realm(-1, [1]), ties: foes(2, 3) }), tribe(1, { realm: realm(0, []), ties: foes(2, 3) }), tribe(2, { realm: realm(-1, [3]), ties: foes(0, 1) }), tribe(3, { realm: realm(2, []), ties: foes(0, 1) })];
+    expect(tiePairs(tribes, false).map((p) => [p.a.id, p.b.id])).toEqual([[0, 2]]);
+    expect(tiePairs(tribes, false, 1)).toHaveLength(2);
+  });
+
   it('âges : une couleur par âge, jusqu’à l’Antiquité', () => {
     expect(AGE_COLORS.length).toBe(AGES.length);
     expect(landColors('ages', [tribe(0, { age: 'Antiquité' })], -1, AGES).get(0)).toEqual(AGE_COLORS[AGES.indexOf('Antiquité')]);

@@ -105,7 +105,7 @@ function storm(p: People, world: World, A: Tribe, v: Vein, k: Trek, rng: Rng, ch
   const dead = deadA + deadB, toll = dead ? `${dead} mort${dead > 1 ? 's' : ''}` : 'beaucoup de bosses, pas un mort';
   const wall = v.wall > 0.6 ? 'le fort' : v.wall > 0.25 ? 'la palissade' : 'les tentes';
   if (!won) {
-    gain(B, A, 0.5);
+    gain(p, B, A, 0.5);
     record(v, 'defendu', tick, B.id, A.id);
     remember(A, B, 'repousse', -0.2, `ils nous ont chassés ${ofPlace(v.name)}`, tick, 1);
     v.cut = Math.max(v.cut, tick + 40 * DAY);
@@ -116,7 +116,7 @@ function storm(p: People, world: World, A: Tribe, v: Vein, k: Trek, rng: Rng, ch
     ])}`, B.id);
     return;
   }
-  gain(A, B, 0.9);
+  gain(p, A, B, 0.9);
   const load = 0.3 * (B.veins.hoard[v.kind] ?? 0);
   B.veins.hoard[v.kind] = (B.veins.hoard[v.kind] ?? 0) - load;
   A.veins.hoard[v.kind] = (A.veins.hoard[v.kind] ?? 0) + load;

@@ -64,7 +64,7 @@ export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: C
     const w = strong ? (diplomacy ? 3 : 2) : 1.5;
     const al = strong ? alpha : alpha * (focus >= 0 ? 0.9 : 0.55);
     const color = STATUS_COLOR[status === 'vassale' ? 'suzeraine' : status].join(',');
-    ctx.setLineDash(status === 'en guerre' ? [7, 6] : status === 'méfiante' ? [2, 6] : []);
+    ctx.setLineDash(status === 'en guerre' ? [7, 6] : status === 'rivale' ? [12, 4, 2, 4] : status === 'méfiante' ? [2, 6] : []);
     ctx.lineWidth = w + 2;
     ctx.strokeStyle = `rgba(20,17,13,${al * 0.5})`;
     ctx.beginPath();
@@ -153,7 +153,7 @@ export function roadWidths(A: TribeView, B: TribeView, state: number, n: number)
   });
 }
 
-const strengthOf = (s: Status) => (s === 'en guerre' ? 3 : s === 'vassale' || s === 'suzeraine' ? 2 : s === 'alliée' || s === 'liguée' ? 1 : 0);
+const strengthOf = (s: Status) => (s === 'en guerre' ? 3 : s === 'rivale' ? 1.5 : s === 'vassale' || s === 'suzeraine' ? 2 : s === 'alliée' || s === 'liguée' ? 1 : 0);
 
 /**
  * Les régions frappées par une sécheresse (ocre) ou un grand froid (bleu pâle) : un voile doux

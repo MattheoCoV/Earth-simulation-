@@ -65,7 +65,7 @@ const KINDS: [RegExp, MomentKind][] = [
   [/charte|guilde|foire|lettre de change|l’air de la ville/, { icon: 'coins', tone: 'doux', weight: 6 }],
   [/moulin à vent|par le vent|achève (le beffroi|la tour du)/, { icon: 'house', tone: 'doux', weight: 6 }],
   [/apprend à entretenir le feu|raconte que la foudre|la viande est cuite|l'esprit des anciens|peint des bêtes|un son en sort/, { icon: 'lightbulb', tone: 'doux', weight: 7 }],
-  [/en guerre contre|prend les armes contre|la guerre entre .+ est finie|attaque (le (camp|village)|[A-ZÀ-Ý])/, { icon: 'swords', tone: 'rude', weight: 6 }],
+  [/en guerre contre|pren(d|nent) les armes contre|la guerre entre .+ est finie|attaque (le (camp|village)|[A-ZÀ-Ý])/, { icon: 'swords', tone: 'rude', weight: 6 }],
   [/fièvre/, { icon: 'biohazard', tone: 'rude', weight: 5 }],
   [/sécheresse|La pluie revient/, { icon: 'thermometer-sun', tone: 'rude', weight: 4 }],
   [/hiver terrible|grand froid/, { icon: 'thermometer-snowflake', tone: 'rude', weight: 4 }],

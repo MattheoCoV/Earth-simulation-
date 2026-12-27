@@ -28,6 +28,11 @@ function table(): [string, MomentKind][] {
   return out;
 }
 const MORE: [RegExp, MomentKind][] = [
+  [/On l’appelle la Grande Guerre|Il a fallu mettre un numéro/, { icon: 'swords', tone: 'rude', weight: 12 }],
+  [/dans une salle toute en miroirs|les canons s’arrêtent, et l’on entend les oiseaux/, { icon: 'handshake', tone: 'doux', weight: 11 }],
+  [/Sur la septième|on arrache les piquets des autres|machines à coudre ont un canon|Une lettre sans signature arrive|posait beaucoup de questions et ne savait pas compter|Deux coups de feu\.|et il n’y a pas un nuage dessus|six fusées debout|et l’arbitre dit non/, { icon: 'triangle-alert', tone: 'rude', weight: 9 }],
+  [/est indépendante depuis onze minutes|devient un pays\. Il lui manque|On danse trois jours\. Le quatrième/, { icon: 'flag', tone: 'doux', weight: 9 }],
+  [/moteurs tournants/, { icon: 'plane', tone: 'rude', weight: 9 }],
   [/leur donne la même couleur et les meilleures armes|rendent leurs vieilles armes à l’arsenal/, { icon: 'shield', tone: '', weight: 8 }],
   [/papiers qui valaient une maison/, { icon: 'trending-down', tone: 'rude', weight: 9 }],
   [/on prend la vieille prison|hisse son propre drapeau|décrochent le portrait|Trois jours de barricades|qui a une réponse à tout|des camions s’arrêtent devant le parlement/, { icon: 'flag', tone: 'rude', weight: 9 }],

@@ -203,6 +203,10 @@ export const DEEDS: DeedDef[] = [
   { id: 'metropole', group: 'batir', title: 'Des voisins sans nom', hint: 'Une ville passe deux mille habitants.', icon: 'house', test: some((t) => t.population >= 2000) },
   { id: 'talent', group: 'monde', title: 'Né au sec', hint: 'Un peuple devient connu pour ce qu’il fait mieux que les autres.', icon: 'flag', test: some((t) => t.genius.has.length > 0) },
   { id: 'troupe', group: 'monde', title: 'La même cape', hint: 'Une troupe se fait un nom sur les champs de bataille.', icon: 'shield', test: some((t) => t.genius.corps >= 0 && t.genius.fame >= 0.5) },
+  { id: 'mot-de-trop', group: 'monde', title: 'Un mot de trop', hint: 'Deux grandes puissances se fâchent pour un rien.', icon: 'triangle-alert', test: (s) => s.people.concert.pairs.find((r) => r.crisis || r.past.length)?.a ?? null },
+  { id: 'a-temps', group: 'monde', title: 'Au dernier jour', hint: 'Deux grandes puissances au bord de la guerre s’arrêtent à temps.', icon: 'handshake', test: (s) => s.people.concert.pairs.find((r) => r.past.some((o) => o.how === 'accord'))?.a ?? null },
+  { id: 'grande-guerre', group: 'monde', title: 'Rentrés pour les moissons', hint: 'Une guerre où presque tout le monde est entré.', icon: 'swords', test: (s) => s.people.concert.wars[0]?.a ?? null },
+  { id: 'un-pays', group: 'monde', title: 'Il manque un hymne', hint: 'Une ville soumise devient un pays.', icon: 'flag', test: some((t) => t.modern.freed > 0 && t.overlord < 0) },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

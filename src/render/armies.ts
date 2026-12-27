@@ -280,7 +280,7 @@ export function drawArmies(ctx: CanvasRenderingContext2D, project: Project, cam:
 
   if (z < CLOSE)
     for (const s of tracker.armies.values()) {
-      if (s.left || s.view.state === 'bataille' || (s.view.fleet.length && z >= 7)) continue;
+      if (s.left || s.view.state === 'bataille' || ((s.view.fleet.length || s.view.air) && z >= 7)) continue;
       const at = project(wrap(s.x), s.y);
       if (!at) continue;
       const [r, g, b] = tribes[s.view.tribe].color;

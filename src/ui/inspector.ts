@@ -192,7 +192,7 @@ function beliefsLine(beliefs: { kind: string; name: string }[]): string {
   return beliefs.map((b) => `<i>${b.name}</i>, ${SPIRIT[b.kind] ?? b.kind}`).join(' ; ');
 }
 
-const STATUS_TONE: Record<string, string> = { 'en guerre': 'war', alliée: 'ally', liguée: 'ally', suzeraine: 'lord', vassale: 'lord', méfiante: 'cold', amicale: 'warm', neutre: '' };
+const STATUS_TONE: Record<string, string> = { 'en guerre': 'war', rivale: 'war', alliée: 'ally', liguée: 'ally', suzeraine: 'lord', vassale: 'lord', méfiante: 'cold', amicale: 'warm', neutre: '' };
 
 /** Fiche d'une tribu : qui la guide, ce qu'elle traverse, ce qu'elle sait, et ce qu'elle pense de ses voisines. */
 /** Le récit du conteur (IA locale) : pas d'IA, un bouton, en cours, ou le texte. */
@@ -682,8 +682,9 @@ const days = (n: number) => `${Math.max(1, n)} jour${n > 1 ? 's' : ''}`;
 function armyText(a: ArmyView, v: PeopleView): string {
   const target = v.tribes[a.target], where = target.city || `le village de la tribu ${target.name}`;
   const who = `${a.men} des siens${a.mounted ? `, dont ${a.mounted} à cheval` : ''}, menés par ${a.captain}`;
+  const by = a.air ? ' par les airs' : a.fleet.length ? ' par la mer' : '';
   const doing = {
-    marche: a.aid ? `vont au secours de la tribu ${target.name}${a.fleet.length ? ' par la mer' : ''}` : `marchent sur ${where}${a.fleet.length ? ' par la mer' : ''}`,
+    marche: a.aid ? `vont au secours de la tribu ${target.name}${by}` : a.air ? `volent vers ${where}` : `marchent sur ${where}${by}`,
     attente: `campent devant ${where}`,
     siège: `assiègent ${where} depuis ${days(a.days)}`,
     bataille: `se battent devant ${where}`,
