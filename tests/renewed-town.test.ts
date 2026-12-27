@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { packPeople, type TribeView } from '../src/agents/people';
 import { loadSim } from '../src/core/save';
-import { CITY } from '../src/render/city-shapes';
+import { isCity } from '../src/render/city-shapes';
 import { roadsFrom } from '../src/render/ages';
 import { building } from '../src/render/buildings';
 import { shownRoad } from '../src/render/gateways';
@@ -97,7 +97,7 @@ describe('ce que l’on y voit', () => {
     for (const o of towns) {
       const things = scape(o).things;
       expect(things.filter((x) => x.about === 'maison').length).toBe(villagePlan(o, water).homes.length);
-      for (const x of things) expect(x.kind in CITY || building(o.culture.tradition, x.kind, false).length > 0).toBe(true);
+      for (const x of things) expect(isCity(x.kind) || building(o.culture.tradition, x.kind, false).length > 0).toBe(true);
       // Tout ce qui n'est pas un simple objet d'ambiance s'ouvre au toucher.
       for (const x of things) if (!x.about && !x.decor) expect(['passerelle', 'statue']).toContain(x.kind);
     }

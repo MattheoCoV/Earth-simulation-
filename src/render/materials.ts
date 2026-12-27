@@ -1,4 +1,4 @@
-import type { Culture } from '../society/culture';
+import type { Culture, Tradition } from '../society/culture';
 import { hash } from '../core/hash';
 import { Biome } from '../world/biomes';
 
@@ -144,6 +144,7 @@ export function tribePalette(t: { culture: Culture; color: RGB }, biome: Biome, 
   if (!c) {
     palettes.set(key, (c = palette(t.culture, t.color, biome, tiled)));
     if (tiled) TILED.add(c);
+    HOMELAND.set(c, t.culture.tradition);
   }
   return c;
 }
@@ -152,7 +153,8 @@ export function tribePalette(t: { culture: Culture; color: RGB }, biome: Biome, 
  * Pas deux maisons de la même couleur dans une ville renouvelée : la terre d'une autre fournée, un bois plus jeune, un mur repeint.
  * `tone` choisit la nuance (0 à 5 ; -1 : les couleurs d'origine), `age` ce que le temps a fait (0 : neuf, 1 : à l'abandon).
  */
-const ROOFS: { tiled: RGB; straw: RGB; wall: RGB; much: number }[] = [
+interface Tone { tiled: RGB; straw: RGB; wall: RGB; much: number }
+const ROOFS: Tone[] = [
   { tiled: [188, 90, 56], straw: [206, 162, 96], wall: [172, 130, 88], much: 0.66 },
   { tiled: [148, 72, 54], straw: [184, 138, 78], wall: [222, 202, 166], much: 0.8 },
   { tiled: [214, 134, 82], straw: [214, 176, 112], wall: [140, 102, 70], much: 0.66 },
@@ -161,6 +163,22 @@ const ROOFS: { tiled: RGB; straw: RGB; wall: RGB; much: number }[] = [
   { tiled: [206, 104, 58], straw: [174, 128, 70], wall: [156, 114, 76], much: 0.66 },
 ];
 export const TONES = ROOFS.length;
+/** Chaque pays a ses nuances : la terre rouge des cases, la chaux et l'ocre des pans de bois, les blancs du désert, l'ardoise du nord. */
+const LOCAL: Partial<Record<Tradition, { much: number; tones: Partial<Tone>[] }>> = {
+  ronde: { much: 0.62, tones: [{ wall: [186, 108, 66] }, { wall: [212, 176, 132] }, { wall: [158, 92, 62] }, { wall: [204, 142, 88] }, { wall: [222, 196, 156] }, { wall: [174, 122, 82] }] },
+  longue: { much: 0.76, tones: [{ wall: [232, 216, 180] }, { wall: [214, 176, 112] }, { wall: [240, 232, 212] }, { wall: [204, 146, 108] }, { wall: [226, 206, 160] }, { wall: [194, 190, 160] }] },
+  terrasse: { much: 0.74, tones: [{ wall: [226, 188, 134] }, { wall: [242, 230, 204] }, { wall: [208, 160, 106] }, { wall: [236, 212, 170] }, { wall: [214, 172, 122] }, { wall: [246, 240, 224] }] },
+  feutre: { much: 0.62, tones: [
+    { wall: [206, 170, 124], straw: [226, 212, 184], tiled: [70, 128, 140] }, { wall: [224, 206, 172], straw: [206, 184, 146], tiled: [190, 104, 66] }, { wall: [192, 146, 102], straw: [236, 228, 208], tiled: [96, 142, 128] },
+    { wall: [214, 188, 148], straw: [196, 164, 122], tiled: [206, 176, 122] }, { wall: [230, 216, 188], straw: [218, 198, 162], tiled: [58, 104, 142] }, { wall: [198, 158, 116], straw: [228, 206, 166], tiled: [172, 92, 62] },
+  ] },
+  tertre: { much: 0.6, tones: [
+    { straw: [112, 128, 66], tiled: [92, 98, 106], wall: [150, 124, 96] }, { straw: [132, 136, 74], tiled: [112, 112, 112], wall: [186, 168, 138] }, { straw: [96, 118, 60], tiled: [78, 86, 98], wall: [128, 98, 72] },
+    { straw: [146, 140, 82], tiled: [118, 104, 96], wall: [168, 146, 116] }, { straw: [106, 124, 70], tiled: [100, 108, 112], wall: [196, 180, 150] }, { straw: [122, 122, 62], tiled: [86, 92, 90], wall: [140, 112, 84] },
+  ] },
+};
+/** Le pays d'où vient une palette. */
+const HOMELAND = new WeakMap<Palette, Tradition>();
 const shades = new WeakMap<Palette, Map<number, Palette>>();
 export function shade(p: Palette, tone: number, age = 0): Palette {
   const step = Math.round(Math.max(0, Math.min(1, age)) * 4), key = tone * 5 + step;
@@ -171,7 +189,7 @@ export function shade(p: Palette, tone: number, age = 0): Palette {
   const old = step / 4;
   out = [...p];
   if (tone >= 0) {
-    const { tiled, straw, wall, much } = ROOFS[tone % TONES];
+    const local = LOCAL[HOMELAND.get(p) ?? 'pilotis'], { tiled, straw, wall, much } = { ...ROOFS[tone % TONES], ...local, ...local?.tones[tone % TONES] };
     out[Tint.Roof] = mix(p[Tint.Roof], TILED.has(p) ? tiled : straw, 0.8);
     out[Tint.Wall] = mix(p[Tint.Wall], wall, much);
     out[Tint.Wood] = mix(p[Tint.Wood], [138, 100, 64], 0.45);

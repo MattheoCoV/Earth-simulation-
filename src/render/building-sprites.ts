@@ -1,5 +1,5 @@
 import { building, type Kind } from './buildings';
-import { CITY } from './city-shapes';
+import { isCity } from './city-shapes';
 import type { V3 } from './shape';
 import { Mat, TEX, TEX_ONE, Tint, isTiled, textures, type Palette } from './materials';
 import type { Culture } from '../society/culture';
@@ -45,7 +45,7 @@ const BUDGET = 9;
 function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, size: number): Sprite {
   let id = paletteIds.get(palette);
   if (!id) paletteIds.set(palette, (id = nextId++));
-  const city = kind in CITY, key = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn}`;
+  const city = isCity(kind), key = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn}`;
   const level = !city ? 0 : size > 96 ? 2 : size > 46 ? 1 : 0, wanted = city ? `${key}/${level}` : key;
   const known = cache.get(wanted);
   if (known) return known;

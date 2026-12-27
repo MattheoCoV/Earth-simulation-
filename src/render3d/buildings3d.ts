@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { building, type Kind } from '../render/buildings';
 import { BAYS, FIXED, FLOORS, Mat, MAT_COUNT, TEX, TEX_ONE, TINT_COUNT, isTiled, textures, type Palette, Tint } from '../render/materials';
 import type { Tradition } from '../society/culture';
-import { CITY } from '../render/city-shapes';
+import { isCity } from '../render/city-shapes';
 import type { Face } from '../render/shape';
 
 /** Trop petits pour que leur ombre se voie : on ne la calcule pas. */
@@ -109,7 +109,7 @@ const areaOf = (f: Face): number => {
 };
 /** Les facettes du bâtiment, en triangles. */
 function geometry(tradition: Tradition, kind: Kind, tiled: boolean): { geo: THREE.BufferGeometry; counts: number[]; shade: number } {
-  const pos: number[] = [], nrm: number[] = [], info: number[] = [], city = kind in CITY, shape = building(tradition, kind, tiled);
+  const pos: number[] = [], nrm: number[] = [], info: number[] = [], city = isCity(kind), shape = building(tradition, kind, tiled);
   // Des plus grandes facettes aux plus petites, pour s'arrêter en route : à chaque niveau de détail pour les formes d'une ville renouvelée,
   // pour les seules ombres pour les autres (le reste de leur ordre ne change pas).
   const least = LEAST[LEAST.length - 1], rank = (a: number) => (city ? a : a > least ? 1 : 0);
@@ -227,7 +227,7 @@ export class Buildings3D {
     const tiled = isTiled(palette), key = `${tradition}/${kind}${tiled ? '/tuiles' : ''}`;
     let b = this.sets.get(key);
     if (!b || b.full) {
-      const next = b ? b.larger(this.mat, this.shadows) : new Buildings({ tradition, kind, tiled }, this.mat, kind in CITY && !(kind in HOUSES) ? 12 : 48, this.shadows);
+      const next = b ? b.larger(this.mat, this.shadows) : new Buildings({ tradition, kind, tiled }, this.mat, isCity(kind) && !(kind in HOUSES) ? 12 : 48, this.shadows);
       if (b) this.group.remove(b.mesh), b.dispose();
       this.sets.set(key, (b = next));
       this.group.add(b.mesh);

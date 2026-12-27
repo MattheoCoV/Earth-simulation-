@@ -8,7 +8,7 @@ import { LATER_TRADES, isLaterShape, laterShape, type LaterTrade } from './later
 import { LATER_IDS } from '../modern/later';
 import { EDIFICE_IDS } from '../modern/ids';
 import { SUBURB } from './suburb-shapes';
-import { CITY, type CityKind } from './city-shapes';
+import { cityShape, isCity, type CityKind } from './city-shapes';
 import { TOWN, TOWN_KINDS, type TownKind } from './town-shapes';
 import { type Face, type V3, type Shape, B, C, D, G, O, P, R, S, T, W } from './shape';
 
@@ -573,7 +573,7 @@ const cache = new Map<string, Face[]>();
 export function building(tradition: Tradition, kind: Kind, tiled = false): Face[] {
   const key = `${tradition}/${kind}${tiled ? '/tuiles' : ''}`;
   let f = cache.get(key);
-  if (!f) cache.set(key, (f = tiled ? retiled(building(tradition, kind)) : (isModern(kind) ? modernShape(tradition, kind) : isLaterShape(kind) ? laterShape(tradition, kind) : kind in CITY ? CITY[kind as CityKind]() : kind in SUBURB ? SUBURB[kind]() : kind in TOWN ? TOWN[kind as TownKind](tradition) : kind in MONUMENTS ? MONUMENTS[kind as MonumentForm]!() : kind in OUTER ? OUTER[kind as keyof typeof OUTER](tradition) : SETS[tradition][kind as Core]()).faces));
+  if (!f) cache.set(key, (f = tiled ? retiled(building(tradition, kind)) : (isModern(kind) ? modernShape(tradition, kind) : isLaterShape(kind) ? laterShape(tradition, kind) : isCity(kind) ? cityShape(tradition, kind) : kind in SUBURB ? SUBURB[kind]() : kind in TOWN ? TOWN[kind as TownKind](tradition) : kind in MONUMENTS ? MONUMENTS[kind as MonumentForm]!() : kind in OUTER ? OUTER[kind as keyof typeof OUTER](tradition) : SETS[tradition][kind as Core]()).faces));
   return f;
 }
 
