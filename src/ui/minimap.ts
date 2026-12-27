@@ -192,7 +192,7 @@ export class MiniMap {
       g.lineWidth = dpr;
       g.fill(), g.stroke();
     }
-    for (const q of this.pings) this.call(q, X(q.x), Y(q.y), w, h, dpr, (now - q.at) / PING_MS);
+    for (const q of this.pings) this.call(q, X(q.x), Y(q.y), w, h, dpr, Math.max(0, now - q.at) / PING_MS);
     // Ce que l'on regarde.
     if (s.frame.length === 4)
       for (const [width, color] of [[3, 'rgba(20,17,13,0.6)'], [1.4, PAPER]] as const) {

@@ -1,7 +1,7 @@
 import './style.css';
 import { icon } from './ui/icons';
 import { randomSeed } from './core/rng';
-import { DAYLIGHT_MAX_TPS, SPEEDS, TICKS_PER_YEAR } from './core/time';
+import { DAYLIGHT_MAX_TPS, SPEEDS, TICKS_PER_YEAR, tickToDate } from './core/time';
 import { localHour, localTick } from './climate/sun';
 import { Camera } from './render/camera';
 import { MapView } from './render/mapView';
@@ -42,6 +42,8 @@ import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
 import { LorePanel } from './ui/lore/panel';
+import { AgeWatch, NewAgePage, type Step } from './ui/new-age';
+import { AgeParties } from './render/age-party';
 import { MiniMap, cornersOf } from './ui/minimap';
 import { Moments, momentKind } from './ui/moments';
 import { CarnetPanel } from './ui/carnet';
@@ -412,6 +414,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     burnt = undefined;
     forgetBlazes();
     minimap.clear();
+    parties.clear();
+    newAge.close();
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
     detail.setWorld(world);
     // Même numéro ne veut pas dire même planète : sur celle que l'on reprend, des forêts ont été coupées.
@@ -483,6 +487,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     mapView.setFire(msg.fire, now);
     if (seed3d === currentSeed) view3d?.setFire(msg.fire, now);
     const big = chronicle.add(msg.events);
+    for (const s of ageWatch.look(msg.people.tribes, first)) celebrate(s, msg.people.tribes[s.tribe], msg.tick, now);
     if (!first) for (const e of big) callOnMap(e, msg.people.tribes, now);
     if (!first) moments.add(big, msg.people.tribes, chosen.view?.tribe);
     director.hear(big, msg.people);
@@ -604,6 +609,23 @@ function tapVein(sx: number, sy: number): boolean {
   const v3 = mode3d ? view3d : null, id = veinAt(v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world.width, latest.people, mapMode === 'ressources', sx, sy);
   if (id >= 0) openVein(id);
   return id >= 0;
+}
+
+const ageWatch = new AgeWatch();
+const parties = new AgeParties();
+const newAge = new NewAgePage(document.querySelector<HTMLElement>('#new-age')!);
+let feast: Parameters<AgeParties['add']>[0] | null = null;
+// On y va pour voir la fête : elle recommence quand on arrive.
+newAge.onSee = (id) => (focusTribe(id, true), feast && parties.add(feast, performance.now()));
+newAge.onTree = (id) => lore.openOn(id, 'arbre');
+/** Un peuple change d'âge : la fête sur la carte, et la page de l'époque si c'est le nôtre (ou le tout premier, quand on n'en a pas choisi). */
+function celebrate(s: Step, t: TribeView, tick: number, now: number) {
+  parties.add({ x: t.campX, y: t.campY, reach: t.reach, age: s.age, color: t.color }, now);
+  const own = chosen.view && !chosen.view.gone ? chosen.view.tribe : -1;
+  if (director.on || film.open || !(own < 0 ? s.first : own === t.id)) return;
+  sound.cue('joie');
+  feast = { x: t.campX, y: t.campY, reach: t.reach, age: s.age, color: t.color };
+  newAge.show(t, s, `An ${tickToDate(tick).year}`);
 }
 
 /** Ce qui compte vraiment fait signe sur la petite carte. */
@@ -1541,7 +1563,7 @@ document.addEventListener('click', (e) => {
   const tight = window.matchMedia('(max-width: 1640px)');
   const el = (id: string) => document.querySelector<HTMLElement>(id)!;
   const side: [HTMLElement, string][] = [
-    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'], [loreEl, 'tout'],
+    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#new-age'), 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'], [loreEl, 'tout'],
     [planetsEl, 'droite'], [settingsEl, 'droite'], [inspectorEl, 'droite'],
   ];
   const close = (p: HTMLElement) => {
@@ -1779,6 +1801,7 @@ function draw(now: number) {
   if (latest?.people && mapMode === 'normal') drawBanners(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, latest.people.tribes, visualTime);
   if (family.view && latest && mapMode === 'normal') drawKin(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, family.view, latest.people.id, motion.x, motion.y);
   gestures.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, now);
+  parties.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world?.width ?? 1, now);
   if (powers.chosen && aim) drawAim(ctx, aim[0], aim[1], powers.chosen, camera.zoom);
 }
 
@@ -2008,7 +2031,7 @@ function frame(now: number) {
     }
   }
   // On ne redessine que si quelque chose bouge (économise la batterie).
-  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || (mode3d && view3d?.animating))) {
+  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || parties.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
     drawMini(now);
