@@ -23,6 +23,8 @@ interface Town {
   doors: [number, number][];
   /** Les trois portes les plus proches de chaque porte. */
   near: [number, number][][];
+  /** Les grandes rues d'une ville renouvelée : on s'y promène aussi, pas seulement sur la place. */
+  walks: [number, number][];
   hour: number;
   /** Tout le monde au centre : on est assiégé, la ville brûle ou se bat. */
   crowd: boolean;
@@ -66,7 +68,7 @@ export class Streets {
   /** 1 : il rentre pour de bon, et l'on ne le voit plus une fois la porte passée. */
   private home = new Uint8Array(0);
   /** Un plan ne change que quand la ville bâtit : ses portes et leurs voisines aussi. */
-  private known = new WeakMap<object, Pick<Town, 'doors' | 'near'>>();
+  private known = new WeakMap<object, Pick<Town, 'doors' | 'near' | 'walks'>>();
   private seen: PeopleView | null = null;
   private seed = -1;
   private moved: Float32Array | null = null;
@@ -98,7 +100,11 @@ export class Streets {
       }
       // Toutes les six heures, on change d'idée.
       const mood = hash(i * 31 + Math.floor((tick + 6 * own) / 6), 302);
-      if (mood < (late ? 0.3 : 0.1)) continue;
+      if (mood < (late ? 0.3 : 0.1)) {
+        const own2 = hash(i * 7 + Math.floor(tick / 6), 307), p = town.walks[Math.floor(own2 * town.walks.length * 1.35)];
+        if (p) (this.tx[i] = p[0] + 0.02 * (hash(i, 308) - 0.5)), (this.ty[i] = p[1] + 0.02 * (hash(i, 309) - 0.5));
+        continue;
+      }
       if (mood > 1 - town.indoor) this.home[i] = 1;
       // On ne va pas loin sans raison : au coin de la rue, chez un voisin.
       const next = this.home[i] ? door : town.near[at][Math.floor(3 * hash(i + Math.floor(tick / 6), 306))] ?? door;
@@ -117,7 +123,7 @@ export class Streets {
     if (!known) {
       const doors = plan.homes.map((h): [number, number] => [h.x + Math.sin(h.rot) * 0.055, h.y + Math.cos(h.rot) * 0.05]);
       const way = (a: [number, number], b: [number, number]) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
-      this.known.set(plan, (known = { doors, near: doors.map((d) => doors.filter((o) => o !== d).sort((a, b) => way(a, d) - way(b, d)).slice(0, 3)) }));
+      this.known.set(plan, (known = { doors, walks: (plan.town?.streets ?? []).filter((s) => s.w[0] >= 0.0205).flatMap((s) => s.pts.filter(([x, y]) => Math.hypot(x, y / FLAT) < plan.radius)), near: doors.map((d) => doors.filter((o) => o !== d).sort((a, b) => way(a, d) - way(b, d)).slice(0, 3)) }));
     }
     return {
       ...known,

@@ -12,6 +12,8 @@ import { YARD_TURN } from './mills';
 import { ventsOf } from './modern-shapes';
 import { parkedCars } from './pavement';
 import { homeKind } from './town-shapes';
+import { localHour } from '../climate/sun';
+import { candles, drawnScape } from './townscape';
 import { streetColor, villagePlan } from './village';
 
 /**
@@ -28,6 +30,8 @@ export interface Map2D {
   waters: Waterways;
   /** Temps d'animation, arrêté en pause. */
   time: number;
+  /** L'heure de la partie. */
+  tick?: number;
 }
 const sx = (cam: Camera, x: number, W: number) => {
   let dx = x - cam.cx;
@@ -445,6 +449,20 @@ export function drawCityLights(ctx: CanvasRenderingContext2D, s: Map2D, dark: (x
   const { cam, v, worldW: W } = s, z = cam.zoom;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
+  // Avant le gaz et l'électricité : une chandelle derrière un volet, une lanterne au coin d'une rue.
+  if (z >= 60)
+    for (const t of v.tribes) {
+      if (t.population <= 0 || t.modern.light >= 0.04) continue;
+      const night = Math.min(1, dark(t.campX, t.campY) * 2), x0 = sx(cam, t.campX, W), y0 = sy(cam, t.campY), far = (t.reach + 0.3) * z;
+      if (night < 0.08 || x0 < -far || y0 < -far || x0 > cam.viewW + far || y0 > cam.viewH + far) continue;
+      const scape = drawnScape(villagePlan(t, s.waters)), awake = candles(localHour(s.tick ?? 20, t.campX, W));
+      scape?.lights.forEach(([lx, ly, size], n) => {
+        if (size < 0.053 && hash(t.id * 977 + n, 67) > awake) return;
+        const x = x0 + lx * z, y = y0 + (ly - 0.022) * z, r = 1.15 * size * z, h = ctx.createRadialGradient(x, y, 0, x, y, r), a = night * (0.86 + 0.14 * Math.sin(s.time / 340 + n * 2.1));
+        h.addColorStop(0, `rgba(255,196,104,${0.95 * a})`), h.addColorStop(0.13, `rgba(255,170,82,${0.6 * a})`), h.addColorStop(0.4, `rgba(255,140,60,${0.2 * a})`), h.addColorStop(1, 'rgba(255,130,50,0)');
+        (ctx.fillStyle = h), ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+      });
+    }
   for (const t of v.tribes) {
     const light = t.modern.light;
     if (t.population <= 0 || light < 0.04) continue;

@@ -6,6 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { PeopleView } from '../agents/people';
 import type { ClimateView } from '../climate/climate';
+import { Gear } from '../society/war';
 import type { TribeView } from '../agents/people';
 import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
@@ -278,7 +279,7 @@ export class View3D {
     const terrain = this.terrain;
     this.flora = new Flora3D(world, terrain.heights, (x, y, m) => terrain.isWet(x, y, m), q.trees, q.shadows, q.detail, q.grass, this.look === '32' || this.look === '64');
     this.people = new People3D(this.terrain.heights, world.width, q.shadows);
-    this.camp = new Camp3D(world, this.terrain.heights, q.shadows, q.lights);
+    this.camp = new Camp3D(world, this.terrain.heights, q.shadows, q.lights, q.detail > 0);
     this.bridges = new Bridges3D(terrain.heights, q.shadows);
     this.roads = new Roads3D(terrain.heights, (x, y) => terrain.isWet(x, y, 0), waterways(world));
     this.ships = new Ships3D(world, q.shadows);
@@ -540,7 +541,7 @@ export class View3D {
     this.armies?.end();
     const seen = (x: number, y: number) => Math.abs(y - cam.cy) < 3 && Math.abs(x - cam.cx - Math.round((x - cam.cx) / world.width) * world.width) < 3;
     const beasts = f.people && f.x.length === f.people.id.length && cam.zoom >= PET_ZOOM ? pets({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, waters, time: f.time, tick: f.tick, worldW: world.width }, seen) : [];
-    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], climate: f.climate, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
+    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], climate: f.climate, tick: f.tick, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
     terrain.setFireGlow(camp.groundGlow);
     this.updateSelection(f.selected, cam.cx);
     if (this.pixel) {
@@ -687,7 +688,8 @@ export class View3D {
   }
 
   /** Ce qui se trouve sous le doigt : un habitant, une tribu, sinon une case. */
-  pick(sx: number, sy: number, f: { cam: Camera; people: PeopleView | null; x: Float32Array; y: Float32Array }): Hit3D {
+  /** (`reach` : jusqu'à combien de pixels du doigt on cherche quelqu'un.) */
+  pick(sx: number, sy: number, f: { cam: Camera; people: PeopleView | null; x: Float32Array; y: Float32Array }, reach = 20): Hit3D {
     if (!this.terrain || !this.world) return null;
     const hs = this.terrain.heights;
     const pt = { x: 0, y: 0 };
@@ -703,8 +705,10 @@ export class View3D {
       }
       if (best >= 0) return { kind: 'tribe', id: best };
     } else if (v && f.x.length === v.id.length) {
-      let best = -1, bestD = 20;
+      let best = -1, bestD = reach;
       for (let k = 0; k < v.id.length; k++) {
+        // On ne touche que ceux que l'on voit (voir crowd.ts).
+        if (v.gear[k] & (Gear.Aboard | Gear.Indoors)) continue;
         const x = this.wrapX(f.x[k], f.cam.cx);
         if (Math.abs(x - f.cam.cx) > 40 || Math.abs(f.y[k] - f.cam.cy) > 40) continue;
         if (!this.project(x, Math.max(0, hs.at(x, f.y[k])) + PERSON_HEIGHT * 0.5, f.y[k], pt)) continue;
@@ -720,10 +724,10 @@ export class View3D {
   }
 
   /** Où tombe un point du sol à l'écran (null : derrière la caméra). */
-  screenOf(x: number, y: number): [number, number] | null {
+  screenOf(x: number, y: number, lift = 0): [number, number] | null {
     if (!this.terrain) return null;
     const pt = { x: 0, y: 0 };
-    return this.project(x, Math.max(0, this.terrain.heights.at(x, y)), y, pt) ? [pt.x, pt.y] : null;
+    return this.project(x, Math.max(0, this.terrain.heights.at(x, y)) + lift, y, pt) ? [pt.x, pt.y] : null;
   }
 
   /** Cartes à thème : le paysage s'efface (0 : normal, 1 : gris sombre) sous des territoires plus francs. */

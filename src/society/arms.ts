@@ -94,7 +94,7 @@ const COST: Record<Piece, { wood: number; hides: number }> = {
   pistols: { wood: 0.1, hides: 0 },
 };
 /** Ce que la forge y met, en parts d'arme. */
-const IRON: Partial<Record<Piece, number>> = { crossbows: 0.3, mail: 3, guns: 0.8, cannons: 14, arquebuses: 0.8, muskets: 1.2, pistols: 0.6 };
+export const IRON: Partial<Record<Piece, number>> = { crossbows: 0.3, mail: 3, guns: 0.8, cannons: 14, arquebuses: 0.8, muskets: 1.2, pistols: 0.6 };
 /** Ce qui se coule comme une cloche : le bronze fait l'affaire, quand on manque de fer. */
 const CAST = new Set<Piece>(['guns', 'cannons']);
 /** Coule du bronze ; faux s'il n'y a pas assez de cuivre d'avance (ou si le fer ne manque pas). */
@@ -104,7 +104,7 @@ function pour(t: Tribe, amount: number): boolean {
   return true;
 }
 /** L'atelier sans lequel on n'en fait pas (voir workshops.ts). */
-const MADE_IN: Partial<Record<Piece, Shop>> = { armour: 'tannerie', crossbows: 'armurerie', mail: 'armurerie', guns: 'fonderie', cannons: 'fonderie', arquebuses: 'fonderie', muskets: 'fonderie', pistols: 'fonderie' };
+export const MADE_IN: Partial<Record<Piece, Shop>> = { armour: 'tannerie', crossbows: 'armurerie', mail: 'armurerie', guns: 'fonderie', cannons: 'fonderie', arquebuses: 'fonderie', muskets: 'fonderie', pistols: 'fonderie' };
 /** Ce que cent adultes peuvent en faire en dix jours, le soir. */
 const PACE: Kit = { spears: 25, bows: 15, slings: 20, shields: 5, armour: 1.5, chariots: 0.3, crossbows: 2.5, mail: 0.6, guns: 1.2, cannons: 0.08, arquebuses: 1.8, muskets: 1.4, pistols: 0.6 };
 /** Ce que cent adultes tirent de la mine en dix jours, quand on le leur demande. */

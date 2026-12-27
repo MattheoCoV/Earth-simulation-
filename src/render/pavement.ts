@@ -21,12 +21,13 @@ export interface Gardens {
   /** Ce qui est pavé : des ronds (x, y, rayon) autour des maisons et le long des rues, qui se rejoignent. */
   floor: [number, number, number][];
   parks: Park[];
-  /** x, y, taille. */
+  /** x, y, taille. Dans une ville renouvelée, ils sont avec le reste (voir townscape.ts) : `planted`. */
   trees: [number, number, number][];
+  planted: [number, number, number][];
   /** Places de stationnement : x, y, direction de la rue, tirage. */
   bays: [number, number, number, number, number][];
 }
-const NONE: Gardens = { key: '', floor: [], parks: [], trees: [], bays: [] };
+const NONE: Gardens = { key: '', floor: [], parks: [], trees: [], planted: [], bays: [] };
 
 /** Ce qu'il faut de vide pour un jardin, et le plus grand que l'on fasse. */
 const LEAST = 0.05, MOST = 0.13;
@@ -50,6 +51,12 @@ function lay(id: number, plan: VillagePlan, want: number): Gardens {
   const R = plan.radius, segs: [number, number, number, number, number][] = [];
   for (const { pts, w } of plan.lanes) for (let k = 1; k < pts.length; k++) if (w[k] >= 0.013 || w[k - 1] >= 0.013) segs.push([...pts[k - 1], ...pts[k], Math.max(w[k], w[k - 1]) / 2]);
   const solid: [number, number, number][] = [...plan.homes.map((h): [number, number, number] => [h.x, h.y, 0.054 * h.size]), [...plan.hall, 0.085], [...plan.granary, 0.06], ...STATUES.map(([x, y]): [number, number, number] => [x, y, 0.03]), [0, 0, 0.13]];
+  if (plan.town) {
+    const { square, yard, shops, port } = plan.town;
+    solid.push([square.x, square.y, square.r + 0.01], [yard.x, yard.y, yard.r + 0.01]);
+    for (const h of Object.values(shops)) if (h) solid.push([h.x, h.y, 0.075]);
+    if (port) solid.push([...port.shore, 0.12]);
+  }
   /** La place libre autour d'un point. */
   const room = (x: number, y: number, roads: boolean) => {
     let d = R * 0.94 - Math.hypot(x, y / FLAT);
@@ -94,7 +101,7 @@ function lay(id: number, plan: VillagePlan, want: number): Gardens {
   // Le centre est pavé d'un bout à l'autre ; au bord, les pavés s'arrêtent où s'arrêtent les maisons.
   const floor: Gardens['floor'] = [[0, 0, 0.24], [...plan.hall, 0.14], [...plan.granary, 0.12], ...plan.homes.map((h, k): [number, number, number] => [h.x, h.y, 0.105 + 0.035 * hash(k, id)])];
   for (const { pts, w } of plan.lanes) for (let k = 0; k < pts.length; k++) if (w[k] >= 0.018) floor.push([...pts[k], w[k] / 2 + 0.05]);
-  return { key: `${++made}`, floor: floor.filter(([x, y]) => plan.dry(x, y, 0.03)), parks, trees, bays };
+  return { key: `${++made}`, floor: floor.filter(([x, y]) => plan.dry(x, y, 0.03)), parks, trees: plan.town ? [] : trees, planted: plan.town ? trees.slice(0, 130) : [], bays };
 }
 
 function toSegment(px: number, py: number, [ax, ay, bx, by]: [number, number, number, number, number]): number {

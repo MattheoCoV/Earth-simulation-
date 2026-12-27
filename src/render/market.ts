@@ -2,7 +2,7 @@ import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
-import { roadThrough } from '../world/network';
+import { shownJourney } from './gateways';
 import { netView } from './ages';
 import { villagePlan } from './village';
 
@@ -40,7 +40,9 @@ const SPOTS: [number, number][] = [[-0.055, 0.07], [0.055, 0.07], [-0.055, 0.15]
 /** Les étals d'un village, par rapport à son centre : d'autant plus nombreux que le marché est animé. */
 export function stalls(t: TribeView, waters: Waterways): Stall[] {
   if (!t.village || t.money.market < 0.08) return [];
-  const gate = villagePlan(t, waters).radius * 0.86;
+  const plan = villagePlan(t, waters), gate = plan.radius * 0.86;
+  // Une ville renouvelée tient son marché sur sa place (voir townscape.ts).
+  if (plan.town) return [];
   const spots = t.town.fair ? [...SPOTS, ...FAIR] : SPOTS;
   const n = t.town.fair ? spots.length : Math.min(SPOTS.length, 1 + Math.floor(t.money.market * SPOTS.length));
   return spots.filter(([x, y]) => !waters.afloat(t.campX + x, t.campY + gate + y, 0.03))
@@ -68,7 +70,7 @@ export function caravans(tribes: TribeView[], W: number, time: number, water: Wa
     for (const [id, use] of A.realm.roads) {
       const B = tribes[id];
       if (!B?.population || use < LINK || Math.max(A.money.market, B.money.market) < 0.08 || A.atWar.includes(id)) continue;
-      const path = roadThrough(netView(tribes, W), tribes, A.id, id, W, water), along = [0];
+      const path = shownJourney(netView(tribes, W), tribes, A.id, id, W, water), along = [0];
       for (let k = 1; k < path.length; k++) along.push(along[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
       const total = along[along.length - 1];
       const n = Math.min(3, 1 + Math.floor(use * 1.5 + total / 6));
@@ -95,7 +97,7 @@ export function caravans(tribes: TribeView[], W: number, time: number, water: Wa
     for (const id of A.cloister.pilgrims) {
       const B = tribes[id];
       if (!B?.population || !A.population) continue;
-      const [from, to] = A.id < B.id ? [A, B] : [B, A], path = roadThrough(netView(tribes, W), tribes, from.id, to.id, W, water), along = [0], toA = to === A;
+      const [from, to] = A.id < B.id ? [A, B] : [B, A], path = shownJourney(netView(tribes, W), tribes, from.id, to.id, W, water), along = [0], toA = to === A;
       for (let k = 1; k < path.length; k++) along.push(along[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
       const total = along[along.length - 1], n = 5, loop = total + 0.8;
       const at = (time * SPEED * 0.8 + hash(A.id * 17 + id, 3) * loop) % loop;

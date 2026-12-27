@@ -205,16 +205,26 @@ export function idleWords(t: Tribe, job: Job): string {
   return '';
 }
 
+/** Où en est un atelier : on y travaille, ou bien ce qui l'arrête (voir shopstate.ts). */
+export interface ShopNow {
+  why: 'actif' | 'assez' | 'matière' | 'bras' | 'chantier' | 'ruine' | 'absent';
+  /** Ses artisans (0 : personne n'en fait son métier, on y vient le soir). */
+  hands: number;
+  /** La matière qui manque ('' : aucune). */
+  lack: string;
+}
 export interface ShopView {
   /** Chaque atelier, de 0 à 1. */
   built: Built;
   /** Ceux qu'il lui faudrait pour produire comme à son époque. */
   lacks: Shop[];
   now: Shop | '';
+  state: Record<Shop, ShopNow>;
 }
-export const NO_SHOPS: ShopView = { built: all(0), lacks: [], now: '' };
+const IDLE: ShopNow = { why: 'absent', hands: 0, lack: '' };
+export const NO_SHOPS: ShopView = { built: all(0), lacks: [], now: '', state: { forge: IDLE, potier: IDLE, tannerie: IDLE, tissage: IDLE, brasserie: IDLE, armurerie: IDLE, fonderie: IDLE } };
 
-export const shopView = (t: Tribe): ShopView => ({
+export const shopView = (t: Tribe): Omit<ShopView, 'state'> => ({
   built: Object.fromEntries(SHOPS.map((s) => [s, t.shops[s] < 0 ? (needsShop(t, s) ? 1 : 0) : t.shops[s]])) as Built,
   lacks: SHOPS.filter((s) => needsShop(t, s) && !hasShop(t, s)),
   now: t.shop,

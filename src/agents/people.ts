@@ -21,7 +21,7 @@ import { modernReason, modernSkills } from '../modern/words';
 import { NO_MODERN, modernView, type ModernView } from '../modern/view';
 import { TRIBE_COLORS } from '../society/colors';
 import { cohesion, isVillage } from '../society/cohesion';
-import { Job, JOB_NAMES, abandonTrades, dailyTrades, digWell, freshTrades, grainFor, jobsLine, performRaise, performWork, type Site } from '../society/trades';
+import { TOLD_GRANARY, TOLD_HALL, Job, JOB_NAMES, abandonTrades, dailyTrades, digWell, freshTrades, grainFor, jobsLine, performRaise, performWork, type Site } from '../society/trades';
 import { seasonalAmplitude, type Climate } from '../climate/climate';
 import { Sun, localHour } from '../climate/sun';
 import { waterways } from '../world/waterways';
@@ -91,6 +91,7 @@ import { type DietView, NO_DIET, dailyDiet, dietView, freshDiet } from '../socie
 import { type CloisterView, NO_CLOISTER, cloisterView, dailyCloister, freshCloister } from '../society/cloister';
 import { dailyWorks, freshWorks } from '../society/works';
 import { dailySuburb, freshSuburb } from '../society/suburb';
+import { shopStates } from '../society/shopstate';
 import { type Shop, type ShopView, NO_SHOPS, dailyWorkshops, freshWorkshops, shopView } from '../society/workshops';
 import { type Better, type BetterView, NO_BETTER, betterView, dailyUpgrades, freshUpgrades } from '../society/upgrades';
 import { type HeldKnight, dailyCastles, freshCastles, heldForRansom, squireOf } from '../society/castles';
@@ -2464,6 +2465,8 @@ export interface TribeView {
   granary: number;
   hall: number;
   hallKind: '' | 'temple' | 'palais';
+  /** Ont-ils déjà été achevés une fois ? (Sinon, ce que l'on voit est un premier chantier, et non un bâtiment usé.) */
+  stood: { hall: boolean; granary: boolean };
   jobs: string;
   levy: number;
   grudge: number;
@@ -2670,6 +2673,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       granary,
       hall,
       hallKind,
+      stood: { hall: false, granary: false },
       jobs: '',
       levy,
       grudge,
@@ -2739,7 +2743,8 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     if (c >= 0) v2.chief = `${p.names[c]}, ${describeTraits(p.traitsOf(c), p.sex[c] === 1).slice(0, 2).join(' et ')}`;
     if (t.plague) for (const i of p.members[t.id] ?? []) if (p.sick[i] > 0) v2.sick++;
     v2.better = betterView(t);
-    v2.shops = shopView(t);
+    v2.stood = { hall: (t.told & TOLD_HALL) !== 0, granary: (t.told & TOLD_GRANARY) !== 0 };
+    v2.shops = { ...shopView(t), state: shopStates(p, t, tick) };
     v2.court = courtView(p, t);
     v2.bandits = outlawView(p, t);
     v2.hanse = hansaView(p, t);

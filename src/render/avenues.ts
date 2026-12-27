@@ -7,7 +7,7 @@ import type { Monument } from '../society/monuments';
 import { roadPath } from '../world/roads';
 import type { Waterways } from '../world/waterways';
 import { roadsFrom } from './ages';
-import { FLAT, type Lane } from './village';
+import { FLAT, villagePlan, type Lane } from './village';
 
 /**
  * Les rues d'une ville au-delà du bourg, en cases par rapport à son centre. Partagées par la carte 2D et la vue en relief.
@@ -145,21 +145,23 @@ function find(t: TribeView, tribes: TribeView[], monuments: readonly Monument[],
   }
   const farms = [...t.farms.map((f): [number, number, number] => [...near(f.x, f.y), farmRadius(f)]), ...t.hamlets.map((h): [number, number, number] => [...near(h.x, h.y), 0.16])];
   const roads = roadsFrom(t, tribes, W).filter(([, use]) => use > 0.15).map(([o]) => o);
-  const key = `${t.id}/${t.campX},${t.campY}/${R}/${open}/${t.modern.era >= 11}/${yards.map((m) => `${m[0]},${m[1]},${m[3] ? 1 : 0}`).join(';')}/${others.map((o) => `${o[0].toFixed(1)},${o[1].toFixed(1)},${o[2]}`).join(';')}/${farms.map((f) => `${f[0].toFixed(1)},${f[1].toFixed(1)}`).join(';')}/${roads.map((o) => `${o.id}:${o.campX}`).join()}`;
+  // Les rues d'une ville fermée partent de ses portes.
+  const gates = open ? [] : (villagePlan(t, waters).town?.gates ?? []);
+  const key = `${gates.map((g) => `${g.x.toFixed(2)},${g.y.toFixed(2)}`).join(';')}/${t.id}/${t.campX},${t.campY}/${R}/${open}/${t.modern.era >= 11}/${yards.map((m) => `${m[0]},${m[1]},${m[3] ? 1 : 0}`).join(';')}/${others.map((o) => `${o[0].toFixed(1)},${o[1].toFixed(1)},${o[2]}`).join(';')}/${farms.map((f) => `${f[0].toFixed(1)},${f[1].toFixed(1)}`).join(';')}/${roads.map((o) => `${o.id}:${o.campX}`).join()}`;
   let known = plans.get(waters);
   if (!known || known.size > 120) plans.set(waters, (known = new Map()));
   let plan = known.get(key);
   if (!plan) {
     const start = performance.now();
-    if (old?.lanes.length && start < rest && old.key.startsWith(`${t.id}/${t.campX},${t.campY}/`)) return null;
+    if (old?.lanes.length && start < rest && old.key.includes(`/${t.id}/${t.campX},${t.campY}/`)) return null;
     const paths = roads.map((o) => roadPath(...((t.id < o.id ? [t, o] : [o, t]) as [TribeView, TribeView]), W, waters).map(([x, y]) => near(x, y)));
-    known.set(key, (plan = trace(t, key, R, open, yards, others, farms, paths, waters)));
+    known.set(key, (plan = trace(t, key, R, open, gates, yards, others, farms, paths, waters)));
     rest = performance.now() + 5 * (performance.now() - start);
   }
   return plan;
 }
 
-function trace(t: TribeView, key: string, R: number, open: boolean, yards: [number, number, number, boolean][], others: [number, number, number][], farms: [number, number, number][], roads: [number, number][][], waters: Waterways): Avenues {
+function trace(t: TribeView, key: string, R: number, open: boolean, gates: { x: number; y: number }[], yards: [number, number, number, boolean][], others: [number, number, number][], farms: [number, number, number][], roads: [number, number][][], waters: Waterways): Avenues {
   const land = landOf(t, waters), ends = yards.filter((m) => m[3] && Math.hypot(m[0], m[1] / FLAT) >= R + 0.02 && land(cellOf(m[0], m[1])) < Infinity).map(([x, y, r]) => ({ x, y, r, c: cellOf(x, y), way: [] as number[] }));
   // On ne regarde que le pays où il y a quelque chose à desservir.
   const box = ends.reduce((b, e) => [Math.min(b[0], e.x - 0.8), Math.min(b[1], e.y - 0.8), Math.max(b[2], e.x + 0.8), Math.max(b[3], e.y + 0.8)], [-R - 0.7, -R - 0.7, R + 0.7, R + 0.7]);
@@ -200,6 +202,10 @@ function trace(t: TribeView, key: string, R: number, open: boolean, yards: [numb
       run.pts.push(p), run.w.push(wide), roots.set(c, p);
     }
     done();
+  }
+  for (const g of gates) {
+    const k = 1 + 0.09 / Math.max(0.1, Math.hypot(g.x, g.y)), p: [number, number] = [g.x * k, g.y * k], c = cellOf(...p);
+    if (c >= 0 && land(c) < Infinity) roots.set(c, p);
   }
   if (!roots.size) roots.set(cellOf(0, (R + 0.08) * FLAT), [0, (R + 0.08) * FLAT]);
   if (!ends.length && !lanes.length) return { ...NONE, key };

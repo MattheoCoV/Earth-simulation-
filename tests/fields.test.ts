@@ -68,8 +68,8 @@ describe('les champs et les chemins', () => {
   });
 
   it('les rues mènent toutes au feu ou à la porte, plus larges quand le village est grand', () => {
-    const street = (n: number) => villagePlan(tribe(0, n), waters).lanes.at(-1)!;
-    expect(Math.max(...street(500).w)).toBeGreaterThan(Math.max(...street(40).w) * 1.5);
+    const widest = (n: number) => Math.max(...villagePlan(tribe(0, n), waters).lanes.flatMap((l) => l.w));
+    expect(widest(500)).toBeGreaterThan(widest(40) * 1.5);
     expect(villagePlan(tribe(0, 200), waters).lanes.length).toBeGreaterThan(20);
   });
 
@@ -82,7 +82,10 @@ describe('les champs et les chemins', () => {
       const of = (kind: string) => plan.outskirts.filter((o) => o.kind === kind);
       expect(of('ferme').length).toBeGreaterThan(4);
       expect(of('chasse').length).toBeGreaterThan(0);
-      for (const kind of SHOPS) expect(of(kind)).toHaveLength(1);
+      // Un atelier est à un seul endroit : dans la ville, ou dehors s'il n'y a pas trouvé de place.
+      const inside = villagePlan(t, waters).town!.shops;
+      for (const kind of SHOPS) expect(of(kind)).toHaveLength(inside[kind] ? 0 : 1);
+      expect(SHOPS.filter((k) => inside[k]).length).toBeGreaterThan(3);
       for (const o of plan.outskirts) {
         expect(Math.hypot(o.x, o.y / FLAT)).toBeGreaterThan(t.reach + 0.1);
         expect(waters.isWet(t.campX + o.x, t.campY + o.y, 0.05)).toBe(false);
@@ -91,7 +94,7 @@ describe('les champs et les chemins', () => {
       }
       const river = (o: { x: number; y: number }) => waters.riverDistance(t.campX + o.x, t.campY + o.y);
       const farms = of('ferme').map(river).sort((a, b) => a - b);
-      if (farms[0] < 1) expect(river(of('tannerie')[0])).toBeLessThan(farms[Math.floor(farms.length / 2)]);
+      if (farms[0] < 1 && !inside.tannerie) expect(river(of('tannerie')[0])).toBeLessThan(farms[Math.floor(farms.length / 2)]);
       // Tant qu'elle n'est pas bâtie, pas de forge ; et l'arrivée d'un forgeron ne fait déménager personne.
       const before = fields(300, { culture, shops: shops(SHOPS.filter((s) => s !== 'forge')) }).plan.outskirts;
       expect(before.some((o) => o.kind === 'forge')).toBe(false);
@@ -101,10 +104,11 @@ describe('les champs et les chemins', () => {
   });
 
   it('les maisons ne sont ni alignées ni pareilles, et ne se chevauchent pas', () => {
+    // (Des maisons mitoyennes se touchent : on leur laisse l'épaisseur d'un enduit.)
     for (const tradition of TRADITIONS) {
       const culture = { ...tribe(0, 1).culture, tradition };
       const { homes } = villagePlan(tribe(0, 400, { culture }), waters), other = villagePlan({ ...tribe(1, 400, { culture }), campX: tribe(0, 1).campX, campY: tribe(0, 1).campY }, waters).homes;
-      homes.forEach((a, i) => homes.slice(i + 1).forEach((b) => expect(clash(a, b, tradition)).toBe(false)));
+      homes.forEach((a, i) => homes.slice(i + 1).forEach((b) => expect(clash(a, b, tradition, -0.004)).toBe(false)));
       // Beaucoup d'orientations, à un demi-tour près, et de tailles.
       expect(new Set(homes.map((h) => Math.round((((h.rot % Math.PI) + Math.PI) % Math.PI) * 20))).size).toBeGreaterThan(9);
       expect(new Set(homes.map((h) => h.size.toFixed(2))).size).toBeGreaterThan(12);
