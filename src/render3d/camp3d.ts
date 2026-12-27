@@ -20,7 +20,6 @@ import { isLater } from '../modern/later';
 import { tribePalette } from '../render/materials';
 import { townGround, type Ground } from '../render/townground';
 import { grazing as grazes, townscape, type Townscape } from '../render/townscape';
-import type { Shop } from '../society/workshops';
 import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
@@ -533,7 +532,6 @@ export class Camp3D {
       }
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
       fieldPlan(t, o.tribes, waters, o.monuments).outskirts.forEach((h, n) => {
-        if (plan.town?.shops[h.kind as Shop]) return;
         const v = hash(t.id * 13 + n, 4), big = (h.kind === 'moulin' ? MILL_SIZE : size) * h.size, mill = h.kind === 'moulin';
         const kind = lookNow(t, mill && t.better.hammers ? 'marteaux' : h.kind, mill ? millSeed(t) : spotSeed(h.x, h.y)), fire = HEARTHS[kind], flue = FLUES[kind];
         build(kind, x + h.x, y + h.y, big, h.rot, (mill ? 1 : 0.96 + 0.1 * v) * (h.built ?? 1), 0.88 + 0.2 * v, tiledLand(t) ? tiled : colors, t.modern.light);

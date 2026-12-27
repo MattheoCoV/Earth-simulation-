@@ -7,6 +7,7 @@ import { CITY } from '../src/render/city-shapes';
 import { roadsFrom } from '../src/render/ages';
 import { building } from '../src/render/buildings';
 import { shownRoad } from '../src/render/gateways';
+import { fieldPlan } from '../src/render/fields';
 import { fill, grainLevel, reserves, type Store } from '../src/render/reserves';
 import { buildingAt, found, scapeOf } from '../src/render/touched';
 import { villagePlan } from '../src/render/village';
@@ -52,6 +53,17 @@ describe('le plan d’une ville renouvelée', () => {
         for (const s of Object.values(town.shops)) if (s) expect(far(h, s)).toBeGreaterThan(0.07);
       });
       for (const s of Object.values(town.shops)) if (s) expect(water.afloat(o.campX + s.x, o.campY + s.y, 0)).toBe(false);
+    }
+  });
+  it('montre chaque atelier une seule fois : dans la ville, sans cour ni sentier vides dehors', () => {
+    for (const o of towns) {
+      const at = (a: TribeView) => fieldPlan(a, v.tribes, water, v.monuments), now = at(o), before = at({ ...o, ageRank: undefined } as unknown as TribeView);
+      const inside = villagePlan(o, water).town!.shops, crafts = SHOPS.filter((k) => o.shops.built[k] > 0.02);
+      for (const k of crafts) expect(now.outskirts.filter((h) => h.kind === k)).toHaveLength(inside[k] ? 0 : 1);
+      // Les fermes et les chasseurs, eux, n'ont pas bougé.
+      const rest = (p: typeof now) => p.outskirts.filter((h) => !crafts.includes(h.kind as (typeof SHOPS)[number]));
+      expect(rest(now)).toEqual(rest(before));
+      if (crafts.some((k) => inside[k])) expect(now.lanes.length).toBeLessThan(before.lanes.length);
     }
   });
   it('ne change pas d’une image à l’autre', () => {

@@ -15,7 +15,7 @@ import { direct } from '../world/network';
 import { netView, quarterOf } from './ages';
 import { avenues, type Avenues } from './avenues';
 import { HAMLET_RADIUS, farmPlan } from './hamlets';
-import { FLAT, outerHomes, type Lane } from './village';
+import { FLAT, outerHomes, villagePlan, type Lane } from './village';
 
 /**
  * Les champs d'un village, en cases par rapport au centre du camp. Partagé par la carte 2D et la vue en relief.
@@ -314,8 +314,9 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
   const outer = outerHomes(t);
   const mill = t.mill.built > 0.02 ? t.mill : null;
   if (cells < 1 && !outer && !mill) return EMPTY;
-  // Ce qui est bâti, et ce qui est en chantier.
-  const crafts: Crafts = outer ? new Map(SHOPS.filter((k) => t.shops.built[k] > 0.02).map((k) => [k, shopStage(t.shops.built[k])])) : new Map();
+  // Ce qui est bâti, et ce qui est en chantier ; un atelier qui a sa place dans la ville n'a ni cour ni sentier dehors.
+  const inTown = outer ? villagePlan(t, waters).town?.shops : undefined;
+  const crafts: Crafts = outer ? new Map(SHOPS.filter((k) => t.shops.built[k] > 0.02 && !inTown?.[k]).map((k) => [k, shopStage(t.shops.built[k])])) : new Map();
   // La surface avance par paliers de 5 %, pour ne pas tout retracer sans cesse.
   const step = cells < 1 ? -1 : Math.max(0, Math.round(Math.log(cells / 8) / Math.log(1.05)));
   const W = waters.world.width;
