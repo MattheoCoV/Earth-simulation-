@@ -16,6 +16,7 @@ import { anew } from '../events/news';
  *
  * Loi du monde : une ville née loin de la mer n'est pas condamnée à la regarder sur une carte. Quand elle a des ingénieurs, elle achète
  * une plage, y bâtit des quais et des maisons, et y mène une route puis des rails (le Pirée pour Athènes, le Havre pour Paris).
+ * Ce n'est pas une idée moderne : il suffit d'une grande cité, de barques et de patience. Sans ingénieurs, on y met trois fois plus de temps.
  * Elle y gagne tout ce que la mer apporte, et tout ce qu'un ennemi peut y venir chercher.
  */
 export interface Outport {
@@ -31,9 +32,11 @@ export interface Outport {
 }
 
 /** Jusqu'où l'on va chercher la mer, en cases, et combien de monde il faut pour y penser. */
+/** (Avant les ingénieurs, il faut une bien plus grande ville, sortie de l'âge du fer.) */
+const OLD_FROM = 420, OLD_AGE = 7;
 const FARTHEST = 8, FROM = 220, HOMES = 4, MOST_HOMES = 22;
 /** Dix mois de travaux, au mieux. */
-const MONTHS = 10, COST = { pierre: 60, bois: 40 } as const;
+const MONTHS = 10, OLD_MONTHS = 30, COST = { pierre: 60, bois: 40 } as const;
 
 const placeOf = (t: Tribe) => t.city || `la tribu ${t.name}`;
 /** Ses navires partent-ils d'un avant-port, et non de la ville même ? */
@@ -53,7 +56,7 @@ export function quayOf(p: People, t: Tribe, reach = 0): { x: number; y: number; 
 export function seekCoast(p: People, world: World, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
   const o = t.modern.outport;
   if (o.cell >= 0) return tend(p, world, t, rng, chronicle, tick);
-  if (!p.sea || t.harbour >= 0 || !bygone(t) || t.population < FROM || t.atWar.length || t.besieged >= 0 || t.grain < 6 * t.population || !t.found.includes('boat') || !rng.chance(0.25)) return;
+  if (!p.sea || t.harbour >= 0 || (bygone(t) ? t.population < FROM : !t.city || t.age < OLD_AGE || t.population < OLD_FROM) || t.atWar.length || t.besieged >= 0 || t.grain < 6 * t.population || !t.found.includes('boat') || !rng.chance(0.25)) return;
   const at = shore(p, world, t);
   if (!at) return;
   const [x, y, tile, cell] = at, old = t.farms.find((f) => f.tile === tile);
@@ -62,10 +65,14 @@ export function seekCoast(p: People, world: World, t: Tribe, rng: Rng, chronicle
   else t.farms.push({ tile, x, y, homes: HOMES, hands: 0, people: 0, name });
   if (p.land) holdLand(p.land, world, t.id, tile, true);
   Object.assign(o, { cell, tile, x, y, name, built: 0, since: tick });
-  chronicle.add(tick, anew(p, 'avant-port', [
+  chronicle.add(tick, bygone(t) ? anew(p, 'avant-port', [
     `Un ingénieur de ${placeOf(t)} plante un piquet sur une plage où personne n’allait, sauf les mouettes. « Ici. » La ville n’a pas la mer : elle ira la chercher. Le chantier s’appelle ${name}.`,
     `${name} n’est encore qu’une cabane, trois tentes et une pile de pierres au bord de l’eau. ${capital(placeOf(t))} y bâtit son port, et les pêcheurs du coin viennent expliquer où passent les courants. On ne les écoute qu’au deuxième hiver.`,
     `${capital(within(t))}, on a fait le compte de ce que coûte le port des autres. On bâtira donc le sien, à ${name}, au bout d’une route qui n’existe pas encore.`,
+  ]) : anew(p, 'vieux-port', [
+    `On demande aux anciens de ${placeOf(t)} où finit la rivière. Personne n’est allé voir. Deux jeunes gens reviennent avec du sel dans les cheveux : à ${name}, il y a une plage, et plus rien derrière. La ville y plante des pieux pour ses futurs quais.`,
+    `${capital(placeOf(t))} achète trop cher le poisson, le sel et tout ce qui vient d’ailleurs. Des tailleurs de pierre partent pour la côte avec leurs familles et leurs chèvres. L’endroit s’appelle ${name}, et ce sera son port.`,
+    `Un songe, dit-on, ou une dispute avec un marchand : ${placeOf(t)} veut des navires à elle. Il faut d’abord un endroit où les attacher. On choisit ${name}, parce que les mouettes ont l’air d’y manger à leur faim.`,
   ]), t.id);
 }
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -123,7 +130,7 @@ function tend(p: People, world: World, t: Tribe, rng: Rng, chronicle: Chronicle,
   if (p.land) holdLand(p.land, world, t.id, o.tile);
   if (f.homes < Math.min(MOST_HOMES, 6 + t.population / 60) && t.homes - f.homes > 20 && rng.chance(o.built >= 1 ? 0.6 : 0.3)) f.homes++;
   if (o.built >= 1 || t.besieged >= 0) return;
-  let step = Math.min(1 - o.built, (1 + t.modern.fx.batir) / MONTHS);
+  let step = Math.min(1 - o.built, bygone(t) ? (1 + t.modern.fx.batir) / MONTHS : 1 / OLD_MONTHS);
   for (const s of ['pierre', 'bois'] as const) step = Math.min(step, (0.7 * have(t, s)) / COST[s]);
   if (step < 0.002) return;
   for (const s of ['pierre', 'bois'] as const) take(t, s, COST[s] * step);
@@ -133,9 +140,13 @@ function tend(p: People, world: World, t: Tribe, rng: Rng, chronicle: Chronicle,
   t.port = Math.max(t.port, 0.8);
   t.ships = Math.max(t.ships, 1);
   t.told |= TOLD_PORT;
-  chronicle.add(tick, anew(p, 'avant-port-fini', [
+  chronicle.add(tick, bygone(t) ? anew(p, 'avant-port-fini', [
     `Le premier navire accoste à ${o.name}, et l’eau monte juste à la hauteur prévue : l’ingénieur s’assoit par terre et pleure. ${capital(placeOf(t))} a un port, à une journée de ses portes.`,
     `${capital(placeOf(t))} a la mer. Elle est loin, elle s’appelle ${o.name}, et les écoliers y vont tous en voyage au printemps. Un sur trois se baigne tout habillé.`,
     `On ouvre les quais de ${o.name}. Le poisson arrive frais ${within(t)} pour la première fois, et la moitié des clients demandent s’il n’a pas un drôle de goût.`,
+  ]) : anew(p, 'vieux-port-fini', [
+    `La première barque touche les quais de ${o.name}. On lui jette du grain, on lui crie des vœux, et elle repart avec trois jarres et un passager qui n’avait rien demandé. ${capital(placeOf(t))} a la mer, au bout d’une longue route.`,
+    `Deux ans et demi de pieux, de pierres et de marées. Les quais de ${o.name} tiennent, et les charrettes de ${placeOf(t)} rentrent le soir en sentant le poisson. On s’y fera.`,
+    `${capital(within(t))}, on dit maintenant « descendre à ${o.name} » comme si l’on y était toujours allé. Le port est petit, mais de là, dit un vieux pêcheur, on peut aller partout où l’on n’est pas attendu.`,
   ]), t.id);
 }

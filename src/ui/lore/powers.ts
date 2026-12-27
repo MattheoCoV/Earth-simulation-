@@ -81,7 +81,7 @@ function wonders(l: Lore): string {
 
 export function powersPage(l: Lore): string {
   const { powers, pairs, wars } = l.v.concert, tribes = l.v.tribes;
-  if (!powers.length) return crowns(l) + wonders(l) + '<p class="sub">Personne ne pèse encore sur toute la planète. Une grande puissance, c’est une ville libre d’après la Renaissance, avec au moins trois cents personnes derrière elle, les siennes et celles des villages qui lui obéissent.</p>';
+  if (!powers.length) return crowns(l) + wonders(l) + '<p class="sub">Personne ne pèse encore sur toute la planète. Une grande puissance, c’est une ville libre, à partir de la Renaissance, avec au moins trois cents personnes derrière elle, les siennes et celles des villages qui lui obéissent.</p>';
   const most = Math.max(...powers.map((o) => o.folk)), strong = Math.max(1, ...powers.map((o) => o.might));
   const dreams = tribes.filter((t) => t.population > 0 && t.realm.overlord >= 0 && t.modern.flag > 0.15).sort((a, b) => b.modern.flag - a.modern.flag).slice(0, 8);
   return `${crowns(l)}<h4>Celles qui comptent <small>avec tous ceux qui leur obéissent</small></h4>

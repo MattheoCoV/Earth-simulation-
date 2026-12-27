@@ -184,9 +184,11 @@ const SHARE = 0.75;
 /** Pas d'une colonne (cases par heure de jour), et des navires (jour et nuit). */
 const PACE = 0.04;
 const PACE_SAIL = 0.1;
+/** Une coque qui remonte au vent ne l'attend plus. */
+const PACE_CARAVEL = 0.14;
 const PACE_PADDLE = 0.06;
 const PACE_STEAM = 0.2;
-const shipPace = (t: Tribe) => (steamed(t) ? PACE_STEAM : t.found.includes('sail') ? PACE_SAIL : PACE_PADDLE);
+const shipPace = (t: Tribe) => (steamed(t) ? PACE_STEAM : t.found.includes('caravel') ? PACE_CARAVEL : t.found.includes('sail') ? PACE_SAIL : PACE_PADDLE);
 const DAWN = 6;
 const DUSK = 20;
 /** Jours de siège que l'on prévoit. */
