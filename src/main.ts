@@ -626,7 +626,7 @@ function openVein(id: number, go = false) {
   selectedVein = id;
   showVein(true);
   inspectorEl.scrollTop = 0;
-  if (go) follow(-1), fly(o.x, o.y, mapMode === 'normal' ? closeUp(1.4) : Math.max(camera.zoom, 22));
+  if (go) follow(-1), flyBeside(o.x, o.y, mapMode === 'normal' ? closeUp(1.4) : Math.max(camera.zoom, 22));
   dirty = true;
 }
 /** Les signes des gisements sont dessinés par-dessus tout : on les touche d'abord. */
@@ -658,7 +658,7 @@ function openPost(id: number, go = false) {
   selectedPost = id;
   showPost(true);
   inspectorEl.scrollTop = 0;
-  if (go) follow(-1), fly(o.x, o.y, mapMode === 'normal' ? closeUp(1.1) : Math.max(camera.zoom, 22));
+  if (go) follow(-1), flyBeside(o.x, o.y, mapMode === 'normal' ? closeUp(1.1) : Math.max(camera.zoom, 22));
   dirty = true;
 }
 /** Où l'on montre les tours : dans le paysage, et sur les cartes qui parlent de frontières. */
@@ -927,8 +927,8 @@ function applyHit(hit: { kind: 'person'; k: number } | { kind: 'tribe'; id: numb
       setMapTribe(hit.id);
       return;
     }
-    focusTribe(hit.id, true);
     openTribe(hit.id);
+    focusTribe(hit.id, true);
     return;
   }
   selectedTribe = -1;
@@ -955,7 +955,7 @@ function focusTribe(id: number, zoomIn: boolean) {
     frameRegion(id);
     return;
   }
-  fly(t.campX, t.campY, zoomIn ? closeUp() : camera.zoom);
+  flyBeside(t.campX, t.campY, zoomIn ? closeUp() : camera.zoom);
   if (zoomIn) watching = id;
 }
 
@@ -966,9 +966,9 @@ const closeUp = (scale = 1) => Math.max(PEOPLE_ZOOM * 3, Math.min(camera!.viewW,
 function keepWatching(v: Snapshot) {
   const t = v.people.tribes[watching];
   if (!t?.population || !camera || !world || flight.active || following >= 0) return;
-  const dx = Math.abs(t.campX - camera.cx), away = Math.hypot(Math.min(dx, world.width - dx), t.campY - camera.cy);
+  const [lx, ly] = lean(camera.zoom), dx = Math.abs(t.campX + lx - camera.cx), away = Math.hypot(Math.min(dx, world.width - dx), t.campY + ly - camera.cy);
   if (away * camera.zoom < Math.min(camera.viewW, camera.viewH) * 0.3) return;
-  fly(t.campX, t.campY, camera.zoom);
+  flyBeside(t.campX, t.campY, camera.zoom);
   watching = t.id;
 }
 
@@ -978,6 +978,19 @@ function fly(cx: number, cy: number, zoom: number, pace = 1) {
   watching = -1;
   flight.go(camera, { cx, cy, zoom }, world.width, performance.now(), pace);
   dirty = true;
+}
+
+const phone = window.matchMedia('(max-width: 720px)');
+/** Sur un téléphone, la fiche ouverte couvre le bas de l'écran : de combien viser à côté pour que le lieu paraisse au-dessus. */
+function lean(zoom: number): [number, number] {
+  if (!camera || inspectorEl.hidden || !phone.matches) return [0, 0];
+  const px = 0.25 * camera.viewH;
+  return mode3d && view3d ? view3d.below(zoom, px) : [0, px / zoom];
+}
+/** Vers un lieu dont la fiche est peut-être ouverte. */
+function flyBeside(x: number, y: number, zoom: number) {
+  const [dx, dy] = lean(zoom);
+  fly(x + dx, y + dy, zoom);
 }
 
 /** Cadre la carte sur une tribu et celles de sa région. */
@@ -1076,10 +1089,10 @@ function renderTribes() {
 tribesEl.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tribe]');
   if (!b) return;
-  focusTribe(Number(b.dataset.tribe), true);
   // Sur téléphone, la fiche cacherait la carte à thème : on la garde pour le bouton « Sa fiche ».
-  if (mapMode !== 'normal' && window.matchMedia('(max-width: 720px)').matches) setMapTribe(Number(b.dataset.tribe));
+  if (mapMode !== 'normal' && phone.matches) setMapTribe(Number(b.dataset.tribe));
   else openTribe(Number(b.dataset.tribe));
+  focusTribe(Number(b.dataset.tribe), true);
 });
 
 // Beaucoup de tribus : la molette fait défiler la barre.
@@ -1226,7 +1239,7 @@ inspectorEl.addEventListener('click', (e) => {
       selectedPerson = latest.people.id[k];
       selectedTribe = -1;
       if (following >= 0) follow(selectedPerson);
-      if (camera && motion.x.length > k) fly(motion.x[k], motion.y[k], camera.zoom);
+      if (camera && motion.x.length > k) flyBeside(motion.x[k], motion.y[k], camera.zoom);
       showPerson(k);
       dirty = true;
     }
@@ -1281,8 +1294,8 @@ inspectorEl.addEventListener('click', (e) => {
   // Depuis une fiche de tribu, on passe à une voisine.
   const link = (e.target as HTMLElement).closest<HTMLElement>('.tribe-link');
   if (link) {
-    focusTribe(Number(link.dataset.tribe), false);
     openTribe(Number(link.dataset.tribe));
+    focusTribe(Number(link.dataset.tribe), false);
   }
 });
 
@@ -1310,7 +1323,7 @@ function tapFigure(sx: number, sy: number): boolean {
 /** S'approche assez d'une personne pour la suivre des yeux. */
 function comeClose(id: number) {
   const k = latest?.people.id.indexOf(id) ?? -1;
-  if (camera && k >= 0 && k < motion.x.length) fly(motion.x[k], motion.y[k], Math.max(camera.zoom, PEOPLE_ZOOM * 3));
+  if (camera && k >= 0 && k < motion.x.length) flyBeside(motion.x[k], motion.y[k], Math.max(camera.zoom, PEOPLE_ZOOM * 3));
 }
 
 // Contrôles du temps
@@ -1499,8 +1512,8 @@ function showLegend() {
 }
 
 chronicle.onPick = (id) => {
-  focusTribe(id, true);
   openTribe(id);
+  focusTribe(id, true);
 };
 
 const historyEl = document.querySelector<HTMLElement>('#history')!;
@@ -1508,8 +1521,8 @@ const history = new HistoryView(historyEl);
 const loreEl = document.querySelector<HTMLElement>('#lore')!;
 const lore = new LorePanel(loreEl);
 lore.onPick = (id) => {
-  focusTribe(id, true);
   openTribe(id);
+  focusTribe(id, true);
 };
 lore.onPerson = (id) => seePerson(id);
 chronicle.onFigure = moments.onFigure = (who) => lore.openFigure(who);
@@ -1518,8 +1531,8 @@ historyBtn.innerHTML = `${icon('chart-line', 20)}<span class="label">Histoire</s
 historyBtn.addEventListener('click', () => history.toggle());
 history.onFilm = () => send({ type: 'reel' });
 history.onPick = (id) => {
-  focusTribe(id, true);
   openTribe(id);
+  focusTribe(id, true);
 };
 // --- Le carnet, les pouvoirs, et la barre du bas. ---
 // --- La famille que l'on suit : son arbre, ses nouvelles, et la caméra qui passe d'une génération à l'autre. ---
@@ -1605,12 +1618,12 @@ trials.onDanger = (_, v) => {
   if (!director.on && !film.open) caption('Le défi est en danger', `La guerre éclate entre ${latest?.people.tribes[v.danger]?.name ?? ''} et ${v.against}`, 'Tout est arrêté. Vous avez une saison pour qu’on repose les armes.', 12000);
 };
 carnet.onPick = (id) => {
-  focusTribe(id, true);
   openTribe(id);
+  focusTribe(id, true);
 };
 moments.onSee = (id) => {
-  focusTribe(id, true);
   openTribe(id);
+  focusTribe(id, true);
 };
 moments.onShow = (sign, tone) => {
   if (tone === 'page') sound.cue('page');
@@ -2240,9 +2253,9 @@ function frame(now: number) {
     const k = latest.people.id.indexOf(following);
     if (k >= 0 && k < motion.x.length) {
       // Sans à-coup : elle rattrape la personne au lieu de coller à ses pas.
-      const W = world.width, dx = motion.x[k] - camera.cx, ease = 1 - Math.exp(-dt / 220);
+      const W = world.width, [lx, ly] = lean(camera.zoom), dx = motion.x[k] + lx - camera.cx, ease = 1 - Math.exp(-dt / 220);
       camera.cx += (dx - Math.round(dx / W) * W) * ease;
-      camera.cy += (motion.y[k] - camera.cy) * ease;
+      camera.cy += (motion.y[k] + ly - camera.cy) * ease;
       camera.panBy(0, 0);
       dirty = true;
     } else following = -1;

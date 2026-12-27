@@ -387,7 +387,9 @@ export class Camp3D {
     for (const v of o.posts) {
       if (v.built < 0.02 || !seen(v)) continue;
       const t = o.tribes[v.tribe], x = wrap(v.x), y = v.y, size = POST_SIZE[v.rank], turn = postTurn(v, t, W), ruin = v.ruin >= 0, h = size * 0.45;
-      const colors = tribePalette(t, world.biome[tileIndex(world, v.x, v.y)] as Biome, v.rank > 0 && tiledLand(t)), low = Math.max(0.003, Math.min(heights.at(x, y), heights.at(x - h, y - h), heights.at(x + h, y - h), heights.at(x - h, y + h), heights.at(x + h, y + h)));
+      const colors = tribePalette(t, world.biome[tileIndex(world, v.x, v.y)] as Biome, v.rank > 0 && tiledLand(t)), around = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].map(([a, b]) => Math.max(0.003, heights.at(x + a * h, y + b * h)));
+      // Une tour s'enfonce un peu dans la pente ; une redoute, large et basse, se pose sur de la terre rapportée.
+      const least = Math.min(...around), low = v.rank < 2 ? least : least + 0.62 * (Math.max(...around) - least);
       const stand = (kind: Kind, dx: number, lift: number, dy: number, rot: number, big: number, tall = 1) => {
         p.set(x + dx, low + lift, y + dy);
         q.setFromAxisAngle(up, rot);
@@ -395,6 +397,7 @@ export class Camp3D {
         M.compose(p, q, s);
         this.buildings.add(t.culture.tradition, kind, M, colors, t.culture.motif, ruin ? 0.72 : 1, ruin || v.built < 1 ? 0 : t.modern.light);
       };
+      if (v.rank > 1 && low - least > 0.004) stand('posteassise', 0, 0, 0, turn, v.rank === 4 ? 0.82 * size : size);
       stand(FORM_OF[v.rank], 0, 0, 0, turn, size, ruin ? (v.rank < 2 ? 0.45 : 0.75) : Math.max(0.05, v.built));
       if (v.rank === 4 && v.built >= 1 && !ruin) stand('posteantenne', -0.1 * Math.sin(turn) * size, DISH_Y * size, -0.1 * Math.cos(turn) * size, dishTurn(v, time), DISH_SIZE * size);
       cluster(t, v, postHuts(v, turn, waters));

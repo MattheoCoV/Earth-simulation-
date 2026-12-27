@@ -8,8 +8,8 @@ import { B, C, D, F, G, H, L, M, N, O, P, R, S, T, W, type Shape, type V3 } from
  * une redoute basse et ses canons, un fort dont on ne voit que les coupoles, un poste de radar. Les tours changent d'un peuple à l'autre ;
  * à partir du béton, on se ressemble davantage. Mêmes règles que buildings.ts : la porte vers +z, qui est toujours du côté de chez soi.
  */
-export type PostForm = 'posteguet' | 'postetour' | 'posteredoute' | 'postefort' | 'posteradar' | 'posteantenne';
-export const POST_FORMS: PostForm[] = ['posteguet', 'postetour', 'posteredoute', 'postefort', 'posteradar', 'posteantenne'];
+export type PostForm = 'posteguet' | 'postetour' | 'posteredoute' | 'postefort' | 'posteradar' | 'posteantenne' | 'posteassise';
+export const POST_FORMS: PostForm[] = ['posteguet', 'postetour', 'posteredoute', 'postefort', 'posteradar', 'posteantenne', 'posteassise'];
 
 /** Où brûle le feu d'alarme (ou la lampe rouge), pour chaque rang de tour. */
 export const BEACON: V3[] = [[0.46, 1.36, 0.1], [0.56, 1.5, 0.14], [-0.62, 0.86, 0.34], [0.44, 0.62, 0.3], [0, 1.3, -0.1]];
@@ -182,6 +182,9 @@ const antenne = (): Shape => {
   return s.pole([0, 0.08, -0.12], [0, 0.18, 0.24], 0.01, D).box(0, 0.16, 0.24, 0.06, 0.05, 0.03, C, Mat.Plain);
 };
 
-const FORMS: Record<PostForm, (t: Tradition) => Shape> = { posteguet: guet, postetour: tour, posteredoute: redoute, postefort: fort, posteradar: radar, posteantenne: antenne };
+/** La terre rapportée sous une redoute, quand le terrain penche, et le mur qui la tient (la vue en relief seulement : à plat, le sol est plat). */
+const assise = (): Shape => S().lathe(0, -0.9, 0, [[1.16, 0], [1.05, 0.88], [0.98, 0.9]], 12, P, Mat.Stone).lathe(0, 0, 0, [[0.98, 0], [0, 0.004]], 12, P, Mat.Daub);
+
+const FORMS: Record<PostForm, (t: Tradition) => Shape> = { posteguet: guet, postetour: tour, posteredoute: redoute, postefort: fort, posteradar: radar, posteantenne: antenne, posteassise: assise };
 export const isPost = (kind: string): kind is PostForm => kind in FORMS;
 export const postShape = (t: Tradition, kind: PostForm): Shape => FORMS[kind](t);

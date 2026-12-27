@@ -388,6 +388,12 @@ export class View3D {
     return Math.max(10, Math.min(88, auto + this.tilt / DEG)) * DEG;
   }
 
+  /** Le point du sol qui paraît à tant de pixels sous le centre de l'écran, une fois arrivé à ce zoom : de combien il est à côté. */
+  below(zoom: number, px: number): [number, number] {
+    const at = { zoom } as Camera, far = px / (zoom * Math.sin(this.pitchOf(at))), yaw = this.yawGoal(at);
+    return [Math.sin(yaw) * far, Math.cos(yaw) * far];
+  }
+
   private placeCamera(cam: Camera): number {
     const heights = this.terrain!.heights;
     const dist = this.distOf(cam);
@@ -511,7 +517,7 @@ export class View3D {
     // Autour d'une mine, tout le bois est parti en étais.
     for (const v of f.people?.lodes.veins ?? []) if (v.owner >= 0) clearings.push([v.x, v.y, POST_RADIUS + 0.03]);
     // On coupe les arbres autour d'une tour : sinon, on ne voit rien, et l'on est vu.
-    for (const o of f.people?.posts ?? []) if (o.built > 0.02 && o.ruin < 20) clearings.push([o.x, o.y, POST_YARD[o.rank] + 0.06]);
+    for (const o of f.people?.posts ?? []) if (o.built > 0.02 && o.ruin < 20) clearings.push([o.x, o.y, POST_YARD[o.rank] + (o.rank > 1 ? 0.12 : 0.06)]);
     // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
     for (const a of camped) clearings.push([a.x, a.y, a.engine ? 0.55 : 0.36]);
     for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
