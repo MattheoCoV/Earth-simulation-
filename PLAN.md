@@ -645,6 +645,13 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
    - Onglet « Guerres » de l'écran Savoirs : celles qui durent d'abord, puis celles qui sont finies.
    - Le jour de la paix, une page de comptes s'ouvre pour notre peuple, ou pour une très grande guerre quand on n'a choisi personne.
    - Le livre ne fait que noter : il ne touche ni aux batailles ni au hasard. Soixante guerres finies au plus, les plus petites partent d'abord.
+139. **Les visées** (`society/designs.ts`, `render/designs.ts`, `ui/designs.ts`). Ce que veulent ceux qui commandent, et qu'ils préparent pendant des années.
+   - *Pourquoi* : sur deux planètes laissées seules, chaque région finissait sous une seule ville, et plus personne ne se battait (une bataille en 75 ans). Un peuple qui a fini par se confondre avec celui de sa suzeraine ne se fâche plus jamais. Son seigneur, si.
+   - *La couronne* : un seigneur assez fort et assez ambitieux cherche des amis, forge, attend que son maître soit occupé, puis reprend sa parole. Un maître généreux qui l'apprend l'invite à dîner ; un autre envoie ses soldats.
+   - *La conquête* : une ville libre regarde une ancienne vassale, une mine, un port. Entre grandes puissances, les crises du concert suffisent.
+   - *À l'écran* : une grande flèche de la couleur de celle qui prépare, une ligne dans sa fiche, « Ce qui se prépare » dans l'onglet Puissances.
+   - Le conseil « apaiser » soufflé à notre peuple lui fait ranger ses plans ; « armer » les avance.
+   - Deux ennemies trop éloignées pour se voisiner peuvent maintenant faire la paix, à toutes les époques. Un village à un contre dix se défend au lieu d'ouvrir ses portes.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 
