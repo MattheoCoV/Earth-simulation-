@@ -1,3 +1,4 @@
+import { RATION } from './ration';
 import { addHomes, homesNeeded, roofless } from './homes';
 import { FireFirst, WATER_MIN, dist, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
@@ -99,8 +100,6 @@ export const PRESSING = 0.35;
 const SETTLED = 0.12;
 /** Une réponse a un an pour faire ses preuves. */
 const TRIAL = YEAR;
-/** Nourriture qu'une personne mange par jour. */
-const RATION = 0.16;
 /** Un hameau : jusqu'où on le fonde. */
 const HAMLET_REACH = 8;
 const WATER_REACH = 4;

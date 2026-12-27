@@ -1,3 +1,4 @@
+import { RATION } from './ration';
 import { boost, corpsFought, picked, valour } from './genius';
 import { firepower, haste, parkOf, spendShells, steamed, uniformOf, winters, NO_PARK, type Park, type Uniform } from '../modern/army';
 import { quayOf, seaward } from '../modern/outport';
@@ -188,8 +189,7 @@ const PACE_STEAM = 0.2;
 const shipPace = (t: Tribe) => (steamed(t) ? PACE_STEAM : t.found.includes('sail') ? PACE_SAIL : PACE_PADDLE);
 const DAWN = 6;
 const DUSK = 20;
-/** Vivres mangés par homme et par jour ; jours de siège que l'on prévoit. */
-const RATION = 0.16;
+/** Jours de siège que l'on prévoit. */
 const SIEGE_DAYS = 45;
 /** Où une armée s'arrête devant un village, où elle plante son camp de siège, où l'on se bat. */
 const RALLY = 1;

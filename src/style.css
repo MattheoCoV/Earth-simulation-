@@ -117,6 +117,7 @@ body.mode-3d #view { pointer-events: none; }
 #tribes .has { display: flex; gap: 3px; color: var(--accent); }
 /* Beaucoup de tribus : on ne garde que les alertes, pour en voir davantage d'un coup. */
 #tribes.many .has:not(.trial) { display: none; }
+#tribes .own { display: inline-flex; color: var(--accent); }
 #tribes .has.trial { color: var(--warn); }
 
 /* L'année qui passe : quatre saisons, et où l'on en est. */
@@ -578,9 +579,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #map-modes button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 14px 0 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: 14.5px; }
 #map-modes button:hover { background: rgba(241, 230, 210, 0.08); }
 #map-modes button[aria-pressed='true'] { background: var(--panel-2); color: var(--accent); }
-#trial { flex: none; display: flex; align-items: center; gap: 10px; max-width: min(330px, calc(100vw - 32px)); min-height: 46px; padding: 7px 14px 7px 11px; text-align: left; font-size: 13.5px; line-height: 1.3; color: var(--muted); }
-#trial[hidden] { display: none; }
-#trial b { display: block; color: var(--ink); font-size: 14.5px; font-weight: 600; }
+#trial, #chosen { flex: none; display: flex; align-items: center; gap: 10px; max-width: min(330px, calc(100vw - 32px)); min-height: 46px; padding: 7px 14px 7px 11px; text-align: left; font-size: 13.5px; line-height: 1.3; color: var(--muted); }
+#trial[hidden], #chosen[hidden] { display: none; }
+#trial b, #chosen b { display: block; color: var(--ink); font-size: 14.5px; font-weight: 600; }
+#chosen .ic { flex: none; color: var(--accent); }
+#chosen .mark { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; }
+#chosen .way { display: block; height: 3px; margin-top: 5px; border-radius: 2px; background: rgba(241, 230, 210, 0.14); overflow: hidden; }
+#chosen .way i { display: block; height: 100%; background: var(--accent); }
 #map-btn { flex: none; display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 12px; font-size: 14.5px; font-weight: 500; }
 #map-btn .ic:last-child { color: var(--muted); transition: transform 0.2s; }
 #map-btn[aria-expanded='true'] .ic:last-child { transform: rotate(180deg); }
@@ -696,6 +701,7 @@ body:has(#history:not([hidden]), #lore:not([hidden]), #chronicle:not([hidden]), 
   display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px;
   border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer;
 }
+#inspector .act[data-act='mine'] { flex: 1 0 100%; justify-content: center; }
 #inspector .act:hover { background: rgba(241, 230, 210, 0.06); }
 #inspector .act[aria-pressed='true'] { background: var(--panel-2); color: var(--accent); border-color: transparent; }
 #inspector .trend { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; color: #8fb36a; }
@@ -836,6 +842,43 @@ body:has(#history:not([hidden]), #lore:not([hidden]), #chronicle:not([hidden]), 
 #carnet .try { border: 0; background: var(--accent); color: #1d1408; }
 #carnet .quit { border: 1px solid var(--line); background: none; font-weight: 500; }
 #carnet .where { margin-left: 12px; color: var(--muted); }
+/* Le peuple que l'on a choisi. */
+#carnet .chosen li { display: block; padding: 0; }
+#carnet .chosen li b, #carnet .chosen li:not(.done) b { color: var(--ink); font-weight: 600; }
+#carnet .chosen .ic { flex: none; color: var(--accent); }
+#carnet .mine { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 9px; margin: 2px 0 12px; }
+#carnet .chosen .mark { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+#carnet .mine b { font-size: 18px; font-weight: 600; }
+#carnet .mine span:last-child { grid-column: 2; color: var(--muted); font-size: 13.5px; }
+#carnet .ranks { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 1px solid var(--line); }
+#carnet .chosen .ranks li { padding: 9px 0 8px; color: var(--muted); font-size: 13px; }
+#carnet .chosen .ranks li b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
+#carnet .ranks sup { font-size: 0.6em; }
+#carnet .chosen .ranks .first b { color: var(--accent); }
+#carnet .goal { display: grid; grid-template-columns: 22px 1fr; gap: 12px; margin-top: 6px; font-size: 14px; }
+#carnet .goal b { font-size: 15.5px; font-weight: 600; }
+#carnet .goal p { margin: 3px 0 9px; color: var(--muted); }
+#carnet .goal .line { margin: 6px 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+#carnet .chosen .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 0; }
+#carnet .plain { min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; }
+#carnet .offers li + li, #carnet .advices li + li { border-top: 1px solid var(--line); }
+#carnet .offers button, #carnet .advices button { display: grid; grid-template-columns: 22px 1fr; gap: 12px; width: 100%; padding: 11px 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; }
+#carnet .offers button > span > span, #carnet .advices button > span > span { display: block; margin-top: 2px; color: var(--muted); }
+#carnet .offers i, #carnet .advices i { display: block; margin-top: 4px; font-size: 13px; font-style: normal; font-variant-numeric: tabular-nums; }
+#carnet .chosen .offers button:hover b, #carnet .chosen .advices button:not(:disabled):hover b { color: var(--accent); }
+#carnet .advices button:disabled { cursor: default; opacity: 0.55; }
+#carnet .advices .on button { opacity: 1; }
+#carnet .advices .on i { color: var(--accent); }
+#carnet .said { margin: 0 0 8px; font-size: 14px; }
+#carnet .chosen .past li { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; color: var(--muted); }
+#carnet .chosen .past .won { color: var(--ink); }
+#carnet .chosen .past li:not(.won) .ic { color: var(--muted); }
+#carnet .past time { font-size: 13px; color: var(--muted); }
+#carnet .chosen .quit { margin-top: 18px; }
+#carnet .chosen .folks li + li { border-top: 1px solid var(--line); }
+#carnet .folks button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; }
+#carnet .folks button span:last-child { margin-left: auto; color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+#carnet .chosen .folks button:hover b, #carnet .chosen .folks [aria-pressed='true'] b { color: var(--accent); }
 #carnet li .rec { color: var(--accent); font-size: 13px; }
 
 /* --- Les réglages --- */

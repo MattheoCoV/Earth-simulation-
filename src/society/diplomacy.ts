@@ -27,6 +27,7 @@ import { Job, countJob } from './trades';
 import { callRealm, conquers, demandSubmission, followersRest, guardian, hegemony, realmDistance, sameRealm, submit, vassalHelp } from './realm';
 import { goesBySea, wayTo } from './seafaring';
 import { tellOnce } from '../veins/state';
+import { heeded, heeds } from './wishes';
 import { aiCouncil, askCouncil, type CouncilKind } from './council-ai';
 import { describeTraits } from '../mind/personality';
 import { away, campaigns, equipment, fighter, musters, price } from './war';
@@ -190,7 +191,7 @@ export function strength(p: People, t: Tribe): number {
     counted?.set(t.id, count);
   }
   const [s, n] = count;
-  return s * equipment(t, n) * kitPower(loaded(t, t.kit), n) * firepower(t) * steel(t) * valour(t);
+  return s * equipment(t, n) * kitPower(loaded(t, t.kit), n) * firepower(t) * steel(t) * valour(t) * heeded(p, t, 'armer', 0.1) * heeded(p, t, 'commercer', -0.05) * heeded(p, t, 'apaiser', -0.07);
 }
 
 /** Force avec les alliés (qui viendraient en partie aider). */
@@ -339,7 +340,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       const losses = (A.memory[B.id] ?? []).filter((m) => m.key === 'tue' || m.key === 'pille' || m.key === 'repousse').reduce((s, m) => s - m.w, 0);
       // Qui perd veut en finir ; qui a gagné ce qu'il voulait aussi.
       const tally = A.tally[B.id] ?? 0;
-      const want = losses * (0.4 + careful) + since * 0.6 + gen * 0.4 + Math.max(0, sb / Math.max(1, sa) - 1) * careful - grief * bold * 0.35 + (tally < 0 ? -0.3 * tally : 0.2 * tally) + 0.3 * dread(p, A, B) + talksFirst(p, A, B);
+      const want = losses * (0.4 + careful) + since * 0.6 + gen * 0.4 + Math.max(0, sb / Math.max(1, sa) - 1) * careful - grief * bold * 0.35 + (tally < 0 ? -0.3 * tally : 0.2 * tally) + 0.3 * dread(p, A, B) + talksFirst(p, A, B) + (heeds(p, A, 'apaiser') ? 0.5 : 0);
       if (tick - (A.offered[B.id] ?? -1e9) < OFFER_DAYS * TICKS_PER_DAY || heldBack(A, B, 'paix', tick)) continue;
       // Avec l'IA locale, le chef réfléchit lui-même quand la question se pose vraiment.
       if (aiCouncil.on && want > 0.55 && wantsToAsk(A, B, tick)) {
@@ -399,8 +400,9 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
 
     borders(A, B, d, rng, chronicle, tick);
 
-    // --- Exiger sa soumission ? Un chef ambitieux, un voisin plus faible. ---
-    if (demandSubmission(p, A, B, W, alive, rng, chronicle, tick)) continue;
+    // --- Exiger sa soumission ? Un chef ambitieux, un voisin plus faible. (Qui a rêvé de paix n'attaque plus personne : voir chosen.ts.) ---
+    const calm = heeds(p, A, 'apaiser');
+    if (!calm && demandSubmission(p, A, B, W, alive, rng, chronicle, tick)) continue;
 
     // --- Déclarer la guerre ? Rancune × audace, faim × envie, moins la peur et les bons souvenirs. ---
     // Ce qui manque à la tribu et que l'autre possède (voir needs.ts).
@@ -419,7 +421,7 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
       if (enemyOfFriend) why.push('ils combattent nos alliés');
       return why;
     };
-    if (d < 14 && tick >= (A.truce[B.id] ?? -1e9) && !heldBack(A, B, 'guerre', tick)) {
+    if (!calm && d < 14 && tick >= (A.truce[B.id] ?? -1e9) && !heldBack(A, B, 'guerre', tick)) {
       if (aiCouncil.on && war > 0.75 && wantsToAsk(A, B, tick)) {
         askCouncil('guerre', facts(p, A, B, chief, `Faut-il déclarer la guerre à la tribu ${B.name} ?`, [
           ...warWhy(),

@@ -214,6 +214,8 @@ export interface TribeExtras {
   tab?: Tab;
   /** La caméra suit-elle le chef ? */
   followingChief?: boolean;
+  /** C'est le peuple que l'on a choisi, et voici ce qu'il veut. */
+  mine?: boolean | string;
   /** La carte, pour dire ce qu'on trouve autour de son camp. */
   world?: World | null;
 }
@@ -280,7 +282,7 @@ const MANY = 7;
 const newest = <M extends { done: number; built: number }>(list: M[]): M[] => [...list].sort((a, b) => (b.built < 1 ? 1e12 : b.done) - (a.built < 1 ? 1e12 : a.done)).slice(0, MANY);
 
 export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: TribeExtras = {}): void {
-  const { history = [], saga = { ai: false }, trend = null, followingChief = false, world = null, tab = 'apercu' } = extras;
+  const { history = [], saga = { ai: false }, trend = null, followingChief = false, mine = false, world = null, tab = 'apercu' } = extras;
   const t = v.tribes[id];
   if (!t) return;
   const has: string[] = [];
@@ -579,7 +581,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const next = t.next;
   const ageBlock = t.age
     ? `<div class="age">
-        <p><b>${t.age}</b>${next ? ` · vers ${/^[AÂEÉIOU]/.test(next.name) ? 'l’' : 'le '}${next.name}` : ''}</p>
+        <p><b>${t.age}</b>${next ? ` · vers ${/^[AÂEÉIOU]/.test(next.name) ? 'l’' : /^R[eé]/.test(next.name) ? 'la ' : 'le '}${next.name}` : ''}</p>
         ${next ? `<span class="bar"><i style="width:${Math.round((next.done / next.total) * 100)}%"></i></span><p class="sub">${next.missing.length ? `Il lui manque ${listFr(next.missing)}.` : 'Elle a tout ce qu’il faut.'}</p>` : ''}
         <button class="link-btn" data-lore="arbre">${icon('library', 15)}Ce qu’elle sait, sur l’arbre des savoirs</button>
       </div>`
@@ -657,6 +659,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
         <button class="act" data-act="camp" title="Centrer la carte sur ${t.city ? 'la ville' : 'son camp'}">${icon('locate', 16)}${t.city ? 'La ville' : t.village ? 'Le village' : 'Le camp'}</button>
         <button class="act" data-act="land" title="Voir toutes ses terres">${icon('scan', 16)}Ses terres</button>
         ${v.leaders[id] >= 0 ? `<button class="act" data-act="chief" aria-pressed="${followingChief}" title="La caméra suit la personne qui la mène">${icon('eye', 16)}${followingChief ? 'Suivi' : 'Suivre'}</button>` : ''}
+        <button class="act" data-act="mine" aria-pressed="${!!mine}" title="${mine ? 'Ses ambitions, et ce que l’on peut lui souffler' : 'Espérer pour lui : une ambition, et des idées à souffler à qui le mène'}">${icon('flag', 16)}${mine ? `Mon peuple${typeof mine === 'string' ? ` : ${mine}` : ''}` : 'Choisir ce peuple'}</button>
       </div>
       <div class="tabs" role="tablist">${TABS.map((x) => `<button role="tab" data-tab="${x.id}" aria-selected="${x.id === shown}">${icon(x.icon, 17)}<span>${x.label}</span></button>`).join('')}</div>`
         : ''

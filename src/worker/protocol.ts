@@ -7,6 +7,8 @@ import type { FireView } from '../climate/fire';
 import type { RgbaImage } from '../render/terrain';
 import type { World } from '../world/world';
 import type { CouncilAnswer, CouncilRequest } from '../society/council-ai';
+import type { ChosenView } from '../society/chosen';
+import type { AdviceId } from '../society/wishes';
 import type { Deed } from '../society/deeds';
 import type { HouseView } from '../society/house';
 import type { Frame } from '../society/reel';
@@ -25,6 +27,10 @@ export type ToWorker =
   | { type: 'resume'; id: string; file?: Uint8Array<ArrayBuffer>; /** Livrée avec le site, donc déjà essayée. */ tried?: boolean; trial?: string }
   /** Renoncer au défi en cours : la planète, elle, continue. */
   | { type: 'dropTrial' }
+  /** Choisir son peuple (-1 : aucun), une de ses ambitions (-1 : y renoncer), ou lui souffler une idée (voir society/chosen.ts). */
+  | { type: 'choose'; tribe: number }
+  | { type: 'aim'; k: number }
+  | { type: 'whisper'; advice: AdviceId }
   | { type: 'setPaused'; paused: boolean }
   /** Vitesse en ticks (heures de jeu) par seconde réelle. */
   | { type: 'setSpeed'; speed: number }
@@ -95,6 +101,8 @@ export interface Snapshot {
   house?: HouseView | null;
   /** Le défi tenté ici, s'il y en a un. */
   trial: TrialView | null;
+  /** Le peuple que l'on a choisi. Absent si rien n'a changé depuis le dernier instantané. */
+  chosen?: ChosenView | null;
   /** Les degrés perdus par la planète pendant un âge de glace (0 : il n'y en a pas). */
   chill: number;
 }

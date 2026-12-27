@@ -1,3 +1,6 @@
+import type { People } from '../agents/people';
+import { AMBITIONS } from '../society/ambitions';
+import { ADVICES } from '../society/chosen';
 import { EDIFICES } from '../modern/edifices';
 import { ERAS } from '../modern/eras';
 import { FEATS } from '../modern/feats';
@@ -27,10 +30,15 @@ function table(): [string, MomentKind][] {
   // (Un talent se gagne à tout âge : sa ligne aussi porte son récit.)
   for (const g of Object.values(GENII)) add(g.first(HOLE), { icon: 'flag', tone: 'doux', weight: 9 }), add(g.again(HOLE), { icon: 'flag', tone: 'doux', weight: 8 }), add(g.gone(HOLE), { icon: 'flag', tone: '', weight: 7 });
   for (const d of Object.values(LAURELS)) for (const say of [d.first, d.heir, ...d.taken, ...d.late]) add(say(HOLE, HOLE, HOLE), { icon: 'crown', tone: 'doux', weight: 9 });
+  // (Le peuple que l'on a choisi : ce qu'il voulait et qu'il a, et les idées que l'on a soufflées.)
+  const some = { lodes: { list: [{ name: HOLE }] }, tribes: [{ city: HOLE }] } as unknown as People;
+  for (const d of Object.values(AMBITIONS)) for (const say of d.tales) add(say(HOLE, some, some.tribes[0], { of: 0, from: 0, to: 0 }), { icon: d.icon, tone: 'doux', weight: 9 });
+  for (const d of Object.values(ADVICES)) for (const say of d.yes) add(say(HOLE, HOLE), { icon: d.icon, tone: 'doux', weight: 9 });
   add(CENTURY.first(HOLE), { icon: 'crown', tone: 'doux', weight: 11 }), add(CENTURY.gone(HOLE, HOLE), { icon: 'crown', tone: '', weight: 10 });
   return out;
 }
 const MORE: [RegExp, MomentKind][] = [
+  [/on cherchera une ville, puis une année\. On trouvera/, { icon: 'milestone', tone: 'doux', weight: 10 }],
   [/On l’appelle la Grande Guerre|Il a fallu mettre un numéro/, { icon: 'swords', tone: 'rude', weight: 12 }],
   [/dans une salle toute en miroirs|les canons s’arrêtent, et l’on entend les oiseaux/, { icon: 'handshake', tone: 'doux', weight: 11 }],
   [/Sur la septième|on arrache les piquets des autres|machines à coudre ont un canon|Une lettre sans signature arrive|posait beaucoup de questions et ne savait pas compter|Deux coups de feu\.|et il n’y a pas un nuage dessus|six fusées debout|et l’arbitre dit non/, { icon: 'triangle-alert', tone: 'rude', weight: 9 }],

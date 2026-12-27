@@ -9,6 +9,7 @@ import { type House, watchHouse } from '../society/house';
 import { type IceAge, weeklyIce } from '../climate/iceage';
 import { type Frame, shoot } from '../society/reel';
 import { type Trial, watchTrial } from '../society/trials';
+import { watchChosen } from '../society/chosen';
 import { BREATH_START, type Deed, watchDeeds } from '../society/deeds';
 import { Chronicle } from '../events/chronicle';
 import { listen, named } from '../events/nations';
@@ -111,5 +112,6 @@ export class Simulation {
     shoot(this);
     watchHouse(this);
     watchTrial(this);
+    watchChosen(this);
   }
 }

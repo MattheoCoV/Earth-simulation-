@@ -126,7 +126,8 @@ export class Moments {
     setInterval(() => this.tick(), 250);
   }
 
-  add(events: ChronicleEvent[], tribes: TribeView[]): void {
+  /** (Les nouvelles du peuple que l'on a choisi, `own`, passent devant les autres.) */
+  add(events: ChronicleEvent[], tribes: TribeView[], own = -1): void {
     for (const e of events) {
       const kind = momentKind(e.text);
       if (kind.weight < WORTH_A_CARD) continue;
@@ -137,7 +138,7 @@ export class Moments {
         head: `${dateLabel(e.tick)}${t ? ` · <span class="mark" style="background:rgb(${t.color.join(',')})"></span>${escapeHtml(t.city || t.name)}` : ''}`,
         text: escapeHtml(e.text),
         tribe: t && t.population > 0 ? e.tribe : -1,
-        weight: kind.weight,
+        weight: kind.weight + (own >= 0 && e.tribe === own ? 2.5 : 0),
       });
     }
   }

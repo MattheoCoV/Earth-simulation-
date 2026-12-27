@@ -7,6 +7,7 @@ import { type Marvel, type MarvelView, marvelViews } from '../modern/wonders';
 import { type Concert, type ConcertView, concertView, dailyConcert, freshConcert } from '../modern/concert';
 import { MILLS, SCHOOL_AGE, millFor, benchOf, craftWords, schoolFor, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
+import { type Chosen, freshChosen } from '../society/wishes';
 import { dailyLaurels, freshLaurels, laurelsOf, laurelsView, type LaurelId, type Laurels, type LaurelsView } from '../society/laurels';
 import { dailyGenius, freshGenius, geniusView, NO_GENIUS, type GeniusState, type GeniusView } from '../society/genius';
 import { dailyStature, freshStature, statureOf, type StatureState } from '../society/stature';
@@ -719,6 +720,8 @@ export class People {
   marvels: Marvel[] = [];
   /** La ville la plus riche, la plus forte et la plus savante du monde (voir society/laurels.ts). */
   laurels: Laurels = freshLaurels();
+  /** Le peuple que l'on a choisi, ses ambitions, et l'idée soufflée à celui qui le mène (voir society/chosen.ts). */
+  chosen: Chosen = freshChosen();
   carbon = 0;
   /** Le virus qui fait le tour du monde, depuis quand il n'y en a plus, et depuis quand on a promis de moins salir le ciel (voir modern/today.ts). */
   virus: Virus | null = null;

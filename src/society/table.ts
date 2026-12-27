@@ -1,3 +1,4 @@
+import { RATION } from './ration';
 import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -24,7 +25,6 @@ import { hasWork, worksOf } from './works';
  */
 const VINES = 3;
 /** Un baril nourrit une personne pendant six jours ; le port en garde au plus pour trois semaines. */
-const RATION = 0.16;
 const CELLAR = 21 * RATION;
 /** Jours de vendange, au début de l'automne. */
 const PICKING = 195, PICK_DAYS = 8;

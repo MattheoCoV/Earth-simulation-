@@ -55,6 +55,7 @@ import { Flight } from './render/flight';
 import { drawBanners } from './render/crest';
 import { Gestures, drawAim } from './render/gestures';
 import { MEDALS, type TrialDef, scoreOf } from './society/trials';
+import { ChosenPanel } from './ui/chosen';
 import { Trials } from './ui/trials';
 import { PlanetsPanel } from './ui/planets';
 import { listen } from './ui/ears';
@@ -475,10 +476,11 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     mapView.setFire(msg.fire, now);
     if (seed3d === currentSeed) view3d?.setFire(msg.fire, now);
     const big = chronicle.add(msg.events);
-    if (!first) moments.add(big, msg.people.tribes);
+    if (!first) moments.add(big, msg.people.tribes, chosen.view?.tribe);
     director.hear(big, msg.people);
     for (const d of carnet.update(msg.deeds, first)) moments.deed(DEED.get(d.id)!.title, d.name, DEED.get(d.id)!.icon, BREATH_PER_PAGE);
     if (trials.update(msg.trial, first)) carnet.refreshTrial();
+    if (chosen.update(msg.chosen, msg.people.tribes, msg.tick, msg.breath, first)) carnet.refreshChosen();
     powers.update(msg.breath);
     if (msg.house !== undefined) hearHouse(msg.house, msg.tick, msg.people);
     else if (family.view) family.render();
@@ -555,6 +557,7 @@ function showTribe(id: number, force = false) {
     trend: history.trend(id, latest.tick),
     world,
     tab: tribeTab,
+    mine: chosen.view?.tribe === id && (chosen.view.goal?.title ?? true),
     followingChief: following >= 0 && chief >= 0 && following === chief,
   });
   if (tmp.innerHTML === tribeHtml && !inspectorEl.hidden) return;
@@ -935,7 +938,8 @@ let tribesKey = '';
 const chipHtml = new WeakMap<Element, string>();
 function renderTribes() {
   if (!latest || pressing) return;
-  const key = latest.people.tribes.map((t) => `${t.name}${t.city}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.blaze > 0.2}${t.hardship.join()}`).join('|');
+  const own = chosen.view?.tribe ?? -1;
+  const key = own + latest.people.tribes.map((t) => `${t.name}${t.city}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.blaze > 0.2}${t.hardship.join()}`).join('|');
   if (key === tribesKey) return;
   tribesKey = key;
   // Les plus peuplées d'abord (par l'ordre d'affichage : les boutons, eux, ne bougent pas).
@@ -948,7 +952,7 @@ function renderTribes() {
       b.dataset.tribe = String(t.id);
       tribesEl.insertBefore(b, tribesEl.children[k] ?? null);
     }
-    const html = `<span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.city || t.name}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span>`;
+    const html = `<span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.city || t.name}${t.id === own ? `<span class="own">${icon('flag', 14, 'Votre peuple')}</span>` : ''}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span>`;
     if (chipHtml.get(b) !== html) {
       b.innerHTML = html;
       chipHtml.set(b, html);
@@ -1146,6 +1150,12 @@ inspectorEl.addEventListener('click', (e) => {
     } else if (act.dataset.act === 'land') {
       follow(-1);
       showLand(id);
+    } else if (act.dataset.act === 'mine') {
+      // Déjà le nôtre : on ouvre sa page. Sinon on le choisit, et l'on voit tout de suite ce qu'il pourrait vouloir.
+      if (chosen.view?.tribe !== id) send({ type: 'choose', tribe: id });
+      openMine();
+      dirty = true;
+      return;
     } else if (act.dataset.act === 'chief') {
       const chief = latest.people.leaders[id];
       follow(following === chief ? -1 : chief);
@@ -1424,7 +1434,20 @@ function hearHouse(v: HouseView | null, tick: number, people: PeopleView) {
 
 const carnetEl = document.querySelector<HTMLElement>('#carnet')!;
 const trials = new Trials(document.querySelector<HTMLElement>('#trial')!);
-const carnet = new CarnetPanel(carnetEl, trials);
+const chosen = new ChosenPanel(document.querySelector<HTMLElement>('#chosen')!);
+const carnet = new CarnetPanel(carnetEl, trials, chosen);
+const openMine = () => carnet.showChosen();
+chosen.onOpen = openMine;
+chosen.onChoose = (tribe) => {
+  send({ type: 'choose', tribe });
+  if (tribe >= 0) focusTribe(tribe, false);
+};
+chosen.onAim = (k) => send({ type: 'aim', k });
+chosen.onWhisper = (advice) => send({ type: 'whisper', advice });
+chosen.onDone = (title, won, breath, name) => {
+  sound.cue(won ? 'joie' : 'nouvelle');
+  if (!director.on && !film.open) caption(name, title, won ? `C’est fait. Votre peuple l’a voulu, et vous y gagnez ${breath} souffle${breath > 1 ? 's' : ''}.` : 'Le temps a passé, ou les choses ont tourné autrement. Il voudra autre chose.', 9000);
+};
 trials.onOpen = () => carnet.showTrials();
 trials.onDrop = () => send({ type: 'dropTrial' });
 trials.onStart = (d) => {
