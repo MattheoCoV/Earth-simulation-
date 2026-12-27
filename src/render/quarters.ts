@@ -126,22 +126,23 @@ export function sideOf(q: Quarter, t: TribeView, worldW: number): string {
 }
 
 /** Noms écrits sur la ville, comme sur un vieux plan : en petites capitales espacées, à une distance où l'on voit la ville entière. */
-const FROM = 38, FULL = 54, FADE = 150, GONE = 210;
-/** `cities` : écrire aussi le nom des villes (la vue en relief a déjà le sien, en plus gros). */
-export function drawQuarters(ctx: CanvasRenderingContext2D, toScreen: (x: number, y: number) => [number, number] | null, zoom: number, tribes: readonly TribeView[], monuments: readonly Monument[], worldW: number, view: [number, number], cities = false, taken: Box[] = []): void {
+const FROM = 45, FULL = 51, FADE = 150, GONE = 210;
+/** Tous les noms de la carte, les mêmes à plat et en relief : villes, tribus sans ville (`tag`), quartiers puis villages, là où il reste de la place. */
+export function drawQuarters(ctx: CanvasRenderingContext2D, toScreen: (x: number, y: number) => [number, number] | null, zoom: number, tribes: readonly TribeView[], monuments: readonly Monument[], worldW: number, view: [number, number], tag: (t: TribeView) => string, taken: Box[] = []): void {
   const far = Math.min(1, (GONE - zoom) / (GONE - FADE)), alpha = Math.min(far, (zoom - FROM) / (FULL - FROM));
-  if (cities ? far <= 0 || zoom < 10 : alpha <= 0) return;
+  if (far <= 0 || zoom < 10) return;
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   const size = Math.round(Math.min(15, 9.5 + zoom * 0.035));
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
-  const write = (name: string, x: number, y: number, a: number, size: number) => {
+  const spaced = (px: number) => void ('letterSpacing' in ctx && (ctx.letterSpacing = `${px}px`));
+  spaced(1.4);
+  const write = (text: string, x: number, y: number, a: number, size: number) => {
     const at = toScreen(x, y);
     if (!at || at[0] < -60 || at[1] < -20 || at[0] > view[0] + 60 || at[1] > view[1] + 20) return;
     ctx.font = `600 ${size}px 'Familjen Grotesk', system-ui, sans-serif`;
-    const text = name.toUpperCase(), w = ctx.measureText(text).width + 8, spot = settle(taken, at[0] - w / 2, at[1] - size * 0.7, w, size * 1.4, [0, -1.5 * size, 1.5 * size, -3 * size]);
+    const w = ctx.measureText(text).width + 8, spot = settle(taken, at[0] - w / 2, at[1] - size * 0.7, w, size * 1.4, [0, -1.5 * size, 1.5 * size, -3 * size]);
     if (!spot) return;
     const ty = spot[1] + size * 0.7;
     ctx.globalAlpha = a;
@@ -152,14 +153,18 @@ export function drawQuarters(ctx: CanvasRenderingContext2D, toScreen: (x: number
     ctx.fillText(text, at[0], ty);
   };
   const near = tribes.filter((t) => {
-    if (t.population <= 0 || (!t.city && !t.farms.some((f) => f.name))) return false;
+    if (t.population <= 0) return false;
     const at = toScreen(t.campX, t.campY);
     return at !== null && at[0] > -10 * zoom && at[1] > -10 * zoom && at[0] < view[0] + 10 * zoom && at[1] < view[1] + 10 * zoom;
   });
-  if (cities) for (const t of [...near].sort((a, b) => b.population - a.population)) if (t.city) write(t.city, t.campX, t.campY - Math.max(0.45 * t.reach, 12 / zoom), far, size + 3);
-  if (alpha > 0) for (const t of near) for (const q of quartersOf(t, monuments, worldW)) write(q.name, q.x, q.y, alpha * (q.empty ? 0.6 : 0.95), size);
+  near.sort((a, b) => b.population - a.population);
+  for (const t of near) if (t.city) write(t.city.toUpperCase(), t.campX, t.campY - Math.max(0.45 * t.reach, 12 / zoom), far, size + 3);
+  spaced(0);
+  for (const t of near) if (!t.city) write(tag(t), t.campX, t.campY - Math.max(0.45 * t.reach, 12 / zoom), 0.9 * far, size);
+  spaced(1.4);
+  if (alpha > 0) for (const t of near) for (const q of quartersOf(t, monuments, worldW)) write(q.name.toUpperCase(), q.x, q.y, alpha * (q.empty ? 0.6 : 0.95), size);
   // Les petits villages de la campagne, une fois les villes et leurs quartiers écrits.
   const small = Math.min(far, (zoom - 22) / 12);
-  if (small > 0) for (const t of near) for (const f of t.farms) if (f.name) write(f.name, f.x, f.y - farmRadius(f) - 0.1, 0.9 * small, size - 1);
+  if (small > 0) for (const t of near) for (const f of t.farms) if (f.name) write(f.name.toUpperCase(), f.x, f.y - farmRadius(f) - 0.1, 0.9 * small, size - 1);
   ctx.restore();
 }

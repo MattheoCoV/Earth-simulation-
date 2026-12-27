@@ -3,7 +3,8 @@ import type { TribeView } from '../src/agents/people';
 import '../src/agents/people'; // d'abord : inventions.ts et people.ts s'importent l'un l'autre
 import { AGES } from '../src/mind/inventions';
 import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, mainTies, realmTitle, regions, tiePairs } from '../src/render/mapModes';
-import { banner, settle, type Box } from '../src/render/labels';
+import { banner, hits, settle, type Box } from '../src/render/labels';
+import { drawQuarters } from '../src/render/quarters';
 import { placeMarks, type TribeMark } from '../src/render/tribeMarks';
 import { TRIBE_COLORS, pickColor, type Rgb } from '../src/society/colors';
 import { legs, specialty, traded } from '../src/render/trade';
@@ -152,5 +153,28 @@ describe('histoire en grand', () => {
 
   it('gradue avec des pas ronds', () => {
     expect([0.3, 1.5, 12, 23, 70].map(niceStep)).toEqual([1, 2, 20, 50, 100]);
+  });
+});
+
+describe('les noms de la carte, à plat comme en relief', () => {
+  /** Une feuille qui ne dessine rien, mais note ce que l'on écrit, et où. */
+  function written(tribes: TribeView[], zoom: number) {
+    const out: { text: string; box: Box }[] = [], taken: Box[] = [];
+    const ctx = new Proxy({ measureText: (s: string) => ({ width: s.length * 8 }), fillText: (text: string) => out.push({ text, box: taken[taken.length - 1] }) } as Record<string, unknown>, { get: (o, k) => o[k as string] ?? (() => {}), set: () => true });
+    drawQuarters(ctx as unknown as CanvasRenderingContext2D, (x, y) => [400 + x * zoom, 300 + y * zoom], zoom, tribes, [], 1000, [800, 600], (t) => `${t.name} · ${t.population}`, taken);
+    return out;
+  }
+
+  it('la ville s’écrit d’abord, les petites tribus autour, et rien ne se chevauche', () => {
+    const near = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => tribe(k, { reach: 1, farms: [], campX: (k % 3) * 0.4, campY: k * 0.1 }));
+    const names = written([...near, tribe(9, { reach: 2, farms: [], city: 'Brolgat', population: 900 })], 34);
+    expect(names[0].text).toBe('BROLGAT');
+    expect(names.length).toBeGreaterThan(2);
+    expect(names.length).toBeLessThan(9);
+    for (const [i, a] of names.entries()) for (const b of names.slice(0, i)) expect(hits(a.box, b.box)).toBe(false);
+  });
+
+  it('avant les villes, chaque tribu a déjà son nom sur la carte', () => {
+    expect(written([tribe(1, { reach: 1, farms: [] }), tribe(2, { reach: 1, farms: [], campX: 9 })], 34).map((n) => n.text)).toEqual(['T1 · 20', 'T2 · 20']);
   });
 });

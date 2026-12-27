@@ -1810,7 +1810,7 @@ function drawPlanet(now: number) {
     view3d.drawLabels(ctx, f, tag, mark, themed);
     if (!themed && latest && world) {
       const v3 = view3d;
-      drawQuarters(ctx, (x, y) => v3.screenOf(x, y), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], false, written);
+      drawQuarters(ctx, (x, y) => v3.screenOf(x, y), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], tag, written);
     }
     if (world && (!themed || mapMode === 'diplomatie')) {
       const v3 = view3d;
@@ -1887,7 +1887,7 @@ function drawPlanet(now: number) {
   if (world && latest && (!themed || mapMode === 'ressources')) drawVeins(ctx, flat(camera), camera, world, latest.people, visualTime, themed, mark, written);
   if (world && latest && !themed) drawVoyages(ctx, flat(camera), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
-  if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], true, written);
+  if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], tag, written);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
 }
 

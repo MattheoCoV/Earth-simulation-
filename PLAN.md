@@ -590,6 +590,8 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - La règle datait des nomades : un voisin fâché rendait l’endroit invivable. Elle ne vaut plus que pour une bande qui cherche où s’arrêter ; un village bâti reste sur ses terres.
     - Une ville, ou un village qu’une ville éclaire, ne part plus de lui-même. Seule une ville d’avant les Lumières peut encore être chassée par la soif, si aucun puits ne donne.
     - Quand un lieu se vide, une seule phrase parle de tous ses ouvrages au lieu d’une par ouvrage.
+128. **Les mêmes noms à plat et en relief** (`render/quarters.ts`, `render3d/view3d.ts`). En relief, « Vetchat · 1916 » s’écrivait par-dessus ses quartiers ; à plat, un village sans ville n’avait pas de nom du tout.
+    - Une seule fonction écrit désormais les noms des deux vues : villes, tribus sans ville, quartiers, puis villages. Chacun prend sa place ou attend que l’on zoome.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

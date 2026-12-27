@@ -731,26 +731,23 @@ export class View3D {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
-    const text = (s: string, x: number, y: number, size: number, alpha = 1) => {
+    const text = (s: string, x: number, y: number, size: number) => {
       ctx.font = `600 ${size}px 'Familjen Grotesk', system-ui, sans-serif`;
-      ctx.globalAlpha = alpha;
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = 'rgba(16,13,9,0.85)';
       ctx.strokeText(s, x, y);
       ctx.fillStyle = '#f1e6d2';
       ctx.fillText(s, x, y);
-      ctx.globalAlpha = 1;
     };
     const marks: TribeMark[] = [];
-    const alpha = z < 70 || always ? 1 : Math.max(0, 1 - (z - 70) / 60);
-    if (alpha > 0)
+    // De plus près, les noms sont ceux de la carte à plat (render/quarters.ts).
+    if (z < PEOPLE_ZOOM || always)
       for (const t of v.tribes) {
         if (t.population <= 0) continue;
         const x = this.wrapX(t.campX, f.cam.cx);
         if (!this.project(x, Math.max(0, hs.at(x, t.campY)), t.campY, pt)) continue;
         if (pt.x < -80 || pt.y < -40 || pt.x > this.viewW + 80 || pt.y > this.viewH + 40) continue;
-        if (z < PEOPLE_ZOOM || always) marks.push({ x: pt.x, y: pt.y, text: tag(t), color: t.color, weight: t.population, first: t.id === focus });
-        else text(tag(t), pt.x, pt.y - Math.min(60, 0.5 * z + 14), 13, alpha);
+        marks.push({ x: pt.x, y: pt.y, text: tag(t), color: t.color, weight: t.population, first: t.id === focus });
       }
     drawTribeMarks(ctx, marks);
     if (f.selectedPerson >= 0 && z >= PEOPLE_ZOOM) {
