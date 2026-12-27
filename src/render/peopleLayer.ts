@@ -1,3 +1,4 @@
+import { namedAbove } from './figures';
 import { raising } from '../society/homes';
 import { drawFlag, drawPit, postParts } from './veins';
 import { HAMLET_RADIUS, farmPlan, hamletHomes } from './hamlets';
@@ -1085,10 +1086,12 @@ export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (
   for (let k = 0; k < v.id.length; k++) if (v.id[k] === s.selectedId) order.unshift(k);
   if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId && !(v.gear[k] && (v.action[k] === Action.Fight || v.action[k] === Action.Defend || v.action[k] === Action.Fallen)) && !(v.gear[k] & (Gear.Aboard | Gear.Indoors)) && !offscreen(cam, screenX(cam, s.x[k], worldW), screenY(cam, s.y[k]), 40)) order.push(k);
   // Plus la foule est dense, moins on en nomme : sinon les noms cachent la ville.
+  const above = namedAbove(v.figures, z);
   const { room, gap } = namesFor(order.length, space);
   if (gap) order.sort((a, b) => Number(v.id[b] === s.selectedId) - Number(v.id[a] === s.selectedId) || Number(leads.has(v.id[b])) - Number(leads.has(v.id[a])) || (v.id[a] % 97) - (v.id[b] % 97) || v.id[a] - v.id[b]);
   for (const k of order) {
     if (gap && taken.length >= room) break;
+    if (above.has(v.id[k])) continue;
     if (gap && v.action[k] === Action.Sleep && v.id[k] !== s.selectedId) continue;
     const sx = screenX(cam, s.x[k], worldW), sy = screenY(cam, s.y[k]);
     if (offscreen(cam, sx, sy, 40)) continue;

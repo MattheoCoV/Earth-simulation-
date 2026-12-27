@@ -40,6 +40,7 @@ import { chewHerbs, dailyMedicine } from '../mind/medicine';
 import { INVENTION_IDS, type Invention } from '../mind/invention-ids';
 import { AGES, dailyInventions, foundLine, inventHour, inventionVerbs, mourn, nextAge, tribeHas, tribeSkills } from '../mind/inventions';
 import { dailyPrestige, honor, mostRespected } from '../society/prestige';
+import { dailyFigures, type Figures, figuresView, type FigureView, freshFigures, gift } from '../society/figures';
 import { dailyNicknames } from '../society/nicknames';
 import { hash } from '../core/hash';
 import { encounters, hostileNear } from '../society/contact';
@@ -739,6 +740,8 @@ export class People {
   laurels: Laurels = freshLaurels();
   /** Le livre des guerres (voir society/annals.ts). */
   annals: Annals = freshAnnals();
+  /** Les grandes figures, celles que l'on pleure et celles qui commencent (voir society/figures.ts). */
+  figures: Figures = freshFigures();
   /** Le peuple que l'on a choisi, ses ambitions, et l'idée soufflée à celui qui le mène (voir society/chosen.ts). */
   chosen: Chosen = freshChosen();
   carbon = 0;
@@ -1643,6 +1646,7 @@ export function updatePeople(
     dailyDesigns(people, W, rng, chronicle, tick, Math.floor(day));
     dailyDaughters(people, world, rng, chronicle, tick, Math.floor(day));
     dailyAnnals(people, chronicle, tick);
+    dailyFigures(people, chronicle, tick, Math.floor(day));
     dailyCulture(people, world, chronicle, tick);
   }
 
@@ -1846,7 +1850,7 @@ function perform(people: People, i: number, act: Action, world: World, climate: 
       // Un épieu durci au feu, puis l'arc, qui tue de loin ; encore faut-il avoir le sien (voir society/arms.ts).
       const band = people.tribes[people.tribe[i]];
       const weapon = (people.know.spear[i] >= KNOWS ? 1 + 0.25 * band.speared : 1) * (people.know.bow[i] >= KNOWS ? 1 + 0.4 * band.bowed : 1) * (people.know.bronze[i] >= KNOWS ? 1.25 : people.know.copper[i] >= KNOWS ? 1.1 : 1);
-      const chance = climate.game[tile] * 0.25 * (1 + 0.5 * (hunters - 1)) * (0.7 + 0.6 * (1 - people.caution[i])) * (1 + 0.5 * tool) * weapon * (1 + 0.25 * pack(band));
+      const chance = climate.game[tile] * 0.25 * (1 + 0.5 * (hunters - 1)) * (0.7 + 0.6 * (1 - people.caution[i])) * (1 + 0.5 * tool) * weapon * (1 + 0.25 * pack(band)) * gift(people, band, 'chasseur', 0.15);
       if (rng.chance(chance)) {
         let food = 1.2 * (1 + 0.3 * tool);
         // La pierre polie s'émousse moins, le métal encore moins.
@@ -2370,6 +2374,8 @@ export interface PeopleView {
   concert: ConcertView;
   /** Le livre des guerres, de la plus vieille à la plus récente. */
   wars: War[];
+  /** Les grandes figures, en vie ou non. */
+  figures: FigureView[];
   marvels: MarvelView[];
   laurels: LaurelsView;
   torch: Uint8Array;
@@ -2649,6 +2655,7 @@ export function packPeople(p: People, detail?: number, tick = 0, kept?: Kept): P
     nations: p.nations,
     concert: concertView(p, tick),
     wars: p.annals.wars,
+    figures: figuresView(p),
     marvels: marvelViews(p),
     laurels: laurelsView(p),
     family: [],

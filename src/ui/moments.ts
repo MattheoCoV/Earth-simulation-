@@ -4,6 +4,8 @@ import { dateLabel, escapeHtml } from './chronicle';
 import { STYLES, type StyleId } from './album/styles';
 import { icon } from './icons';
 import { modernKind } from './modern-moments';
+import type { FigureView } from '../society/figures';
+import { medal } from './figures';
 
 /** Ce qu'un événement raconte : son icône, son ton, et combien il compte (pour choisir quand il en arrive dix à la fois). */
 export interface MomentKind {
@@ -84,6 +86,8 @@ const PLAIN: MomentKind = { icon: 'book-open', tone: '', weight: 3 };
 export const WORTH_A_CARD = 3;
 
 export const momentKind = (text: string): MomentKind => modernKind(text) ?? KINDS.find(([re]) => re.test(text))?.[1] ?? PLAIN;
+/** Une phrase sur une grande figure porte le signe de ce qu'elle fait ; les autres se devinent à leurs mots. */
+export const kindOf = (e: Pick<ChronicleEvent, 'text' | 'about'>): MomentKind => (e.about ? { icon: e.about.sign, tone: 'doux', weight: 6 } : momentKind(e.text));
 
 interface Card {
   icon: string;
@@ -92,8 +96,11 @@ interface Card {
   text: string;
   tribe: number;
   weight: number;
-  /** Où mène la carte, quand ce n'est ni à une tribu ni au carnet. */
+  /** Où mène la carte, quand ce n'est ni à une tribu ni au carnet ; et ce que dit alors son bouton. */
   go?: () => void;
+  see?: string;
+  /** Un visage, à la place du signe. */
+  face?: string;
 }
 
 const SHOWN_MS = 8000;
@@ -108,6 +115,8 @@ export class Moments {
   /** Aller voir la tribu concernée. */
   onSee: ((tribe: number) => void) | null = null;
   onCarnet: (() => void) | null = null;
+  /** Lire la vie d'une grande figure. */
+  onFigure: ((who: number) => void) | null = null;
   /** Une carte arrive : de quoi l'accompagner d'un son. */
   onShow: ((icon: string, tone: string) => void) | null = null;
   private next: Card | null = null;
@@ -131,9 +140,9 @@ export class Moments {
   }
 
   /** (Les nouvelles du peuple que l'on a choisi, `own`, passent devant les autres.) */
-  add(events: ChronicleEvent[], tribes: TribeView[], own = -1): void {
+  add(events: ChronicleEvent[], tribes: TribeView[], own = -1, figures: FigureView[] = []): void {
     for (const e of events) {
-      const kind = momentKind(e.text);
+      const kind = kindOf(e), who = e.about ? figures.find((f) => f.who === e.about!.who) : undefined;
       if (kind.weight < WORTH_A_CARD) continue;
       const t = tribes[e.tribe];
       this.offer({
@@ -142,7 +151,8 @@ export class Moments {
         head: `${dateLabel(e.tick)}${t ? ` · <span class="mark" style="background:rgb(${t.color.join(',')})"></span>${escapeHtml(t.city || t.name)}` : ''}`,
         text: escapeHtml(e.text),
         tribe: t && t.population > 0 ? e.tribe : -1,
-        weight: kind.weight + (own >= 0 && e.tribe === own ? 2.5 : 0),
+        weight: kind.weight + (own >= 0 && e.tribe === own ? 2.5 : 0) + (who ? who.rank - 1 : 0),
+        ...(who ? { face: medal(who, tribes[who.tribe], 44), go: () => this.onFigure?.(who.who), see: who.died < 0 ? 'Qui est-ce ?' : 'Sa vie' } : {}),
       });
     }
   }
@@ -174,7 +184,7 @@ export class Moments {
       this.next = null;
       this.shownAt = now;
       this.el.className = `moment ${c.tone}`;
-      this.el.innerHTML = `<span class="sign">${icon(c.icon, 20)}</span><div><p class="head">${c.head}</p><p>${c.text.replace(/ ([:;!?»])/g, '\u00a0$1')}</p>${c.tribe >= 0 || c.tone === 'page' ? `<button class="see">${c.tribe >= 0 ? 'Aller voir' : 'Ouvrir le carnet'}</button>` : ''}</div><button class="shut" aria-label="Fermer">${icon('x', 16)}</button>`;
+      this.el.innerHTML = `${c.face ?? `<span class="sign">${icon(c.icon, 20)}</span>`}<div><p class="head">${c.head}</p><p>${c.text.replace(/ ([:;!?»])/g, '\u00a0$1')}</p>${c.see || c.tribe >= 0 || c.tone === 'page' ? `<button class="see">${c.see ?? (c.tribe >= 0 ? 'Aller voir' : 'Ouvrir le carnet')}</button>` : ''}</div><button class="shut" aria-label="Fermer">${icon('x', 16)}</button>`;
       this.el.hidden = false;
       this.onShow?.(c.icon, c.tone);
       // Redémarre l'entrée en scène.

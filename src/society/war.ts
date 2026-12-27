@@ -36,6 +36,7 @@ import { stoppedAtRiver } from './bridges';
 import { opensGate, putBack } from './factions';
 import { burnLair, heldAtSea, meetAtSea, navalBattles, sinkShips } from './piracy';
 import { itsLeader, shake, will } from './polity';
+import { faced, standingAs } from './figures';
 import { honor } from './prestige';
 import { canRule, conquers, conquestFor, followers, netOf, roadBetween, submit } from './realm';
 import { goesBySea, sails, rigOf } from './seafaring';
@@ -494,7 +495,10 @@ function levy(p: People, world: World, A: Tribe, target: Tribe, share: number, l
   // Un chef hardi marche devant ; un prudent confie l'armée à quelqu'un que l'on respecte.
   const leads = chief >= 0 && able.includes(chief) && p.caution[chief] < 0.45;
   if (leads && !men.includes(chief)) men[men.length - 1] = chief;
-  const captain = leads ? chief : men.reduce((a, b) => (p.prestige[b] + fighter(p, b) > p.prestige[a] + fighter(p, a) ? b : a));
+  // (Quand on a une grande figure de la guerre, on ne se demande pas longtemps à qui confier l'armée.)
+  const great = able.find((i) => standingAs(p, i, 'capitaine') > 0);
+  if (great !== undefined && !men.includes(great)) men[men.length - 2] = great;
+  const captain = great ?? (leads ? chief : men.reduce((a, b) => (p.prestige[b] + fighter(p, b) > p.prestige[a] + fighter(p, a) ? b : a)));
   const route = routeTo(p, world, A, target);
   if (!route) return null;
   const sea = route.path.some((s) => s.sea), air = route.path.some((s) => s.air);
@@ -568,7 +572,7 @@ function garrison(p: People, B: Tribe, enemy: Tribe, tick: number, W: number): A
   const armed = Math.min(men.length, B.arms), mounted = uniformOf(B) === 'treillis' ? 0 : Math.min(men.length, B.horses), kit = takeKit(B, men.length, true);
   B.arms -= armed;
   B.horses -= mounted;
-  const a: Army = { id, tribe: B.id, enemy: enemy.id, target: B.id, aid: false, lead: id, men, size: men.length, captain: men.includes(chief) ? chief : men.reduce((x, y) => (p.prestige[y] > p.prestige[x] ? y : x)), armed, mounted, kit, path: [], gone: 0, x: B.campX, y: B.campY, side: 0, state: 'garnison', since: tick, food: 0, loot: noLoot(), captives: [], patience: 0, routed: -1 };
+  const a: Army = { id, tribe: B.id, enemy: enemy.id, target: B.id, aid: false, lead: id, men, size: men.length, captain: men.find((i) => standingAs(p, i, 'capitaine') > 0) ?? (men.includes(chief) ? chief : men.reduce((x, y) => (p.prestige[y] > p.prestige[x] ? y : x))), armed, mounted, kit, path: [], gone: 0, x: B.campX, y: B.campY, side: 0, state: 'garnison', since: tick, food: 0, loot: noLoot(), captives: [], patience: 0, routed: -1 };
   enlist(p, a);
   return a;
 }
@@ -808,7 +812,7 @@ function might(p: People, armies: Army[], foes?: Army[]): number {
     let own = 0, n = 0;
     // Un chevalier arrêté devant les piques n'est plus qu'un homme à pied, lourd et bien armé.
     for (const i of a.men) if (fit(p, i)) (own += fighter(p, i) * (pikes > 1 && p.job[i] === Job.Knight ? 0.6 : 1) * (1 - 0.4 * p.hunger[i])), n++;
-    const lead = p.alive[a.captain] ? 1 + 0.05 * Math.min(3, p.prestige[a.captain]) : 1;
+    const lead = p.alive[a.captain] ? (1 + 0.05 * Math.min(3, p.prestige[a.captain])) * (1 + 0.16 * standingAs(p, a.captain, 'capitaine')) : 1;
     s += own * equipment(p.tribes[a.tribe], n, a.armed, a.mounted * (1 - 0.5 * pikes)) * kitPower(loaded(p.tribes[a.tribe], a.kit), n, pikes) * firepower(p.tribes[a.tribe]) * steel(p.tribes[a.tribe]) * valour(p.tribes[a.tribe]) * lead;
   }
   return s;
@@ -1059,7 +1063,7 @@ function fight(p: People, b: Battle, world: World, rng: Rng, chronicle: Chronicl
     const fell = captain >= 0 && (!p.alive[captain] || p.health[captain] <= 0);
     // Qui a voté la guerre, ou défend une cité qui est la sienne, tient plus longtemps.
     const free = armies[0] && p.tribes[armies[0].tribe].rule === 'citoyens';
-    return 0.24 + (c >= 0 ? 0.2 * (1 - p.caution[c]) : 0) + (home ? 0.08 : 0) + (free ? 0.05 : 0) - (fell ? 0.12 : 0);
+    return 0.24 + (c >= 0 ? 0.2 * (1 - p.caution[c]) : 0) + (home ? 0.08 : 0) + (free ? 0.05 : 0) + 0.08 * (fell ? 0 : standingAs(p, c, 'capitaine')) - (fell ? 0.12 : 0);
   };
   const lostA = 1 - muster(p, sideA) / Math.max(1, b.startA), lostB = 1 - muster(p, sideB) / Math.max(1, b.startB);
   const brokenA = lostA >= nerve(sideA, false, before.a), brokenB = lostB >= nerve(sideB, true, before.b);
@@ -1153,6 +1157,7 @@ function settle(p: People, b: Battle, A: Tribe, B: Tribe, sideA: Army[], sideB: 
   ransomed(p, winners, b.won ? sideB : sideA, b.won ? A : B, chronicle, tick);
   const hero = winners[0]?.captain ?? -1;
   if (hero >= 0 && p.health[hero] > 0) honor(p, hero, 0.5, b.won ? 'a gagné une bataille' : 'a repoussé une armée');
+  faced(p, b.won ? was.a : was.b, b.won ? was.b : was.a, chronicle, tick);
   // Les premiers rangs aussi se font un nom.
   for (const o of winners) for (const i of o.men) if (fit(p, i)) honor(p, i, 0.03);
   const fallen = (c: number) => (c >= 0 && p.health[c] <= 0 ? ` ${p.names[c]} ${p.sex[c] ? 'est tombé' : 'est tombée'} à la tête des siens.` : '');

@@ -1,3 +1,4 @@
+import { namedAbove } from '../render/figures';
 import { drawTribeMarks, type TribeMark } from '../render/tribeMarks';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -759,7 +760,7 @@ export class View3D {
         marks.push({ x: pt.x, y: pt.y, text: tag(t), color: t.color, weight: t.population, first: t.id === focus });
       }
     drawTribeMarks(ctx, marks);
-    if (f.selectedPerson >= 0 && z >= PEOPLE_ZOOM) {
+    if (f.selectedPerson >= 0 && z >= PEOPLE_ZOOM && !namedAbove(v.figures, z).has(f.selectedPerson)) {
       const k = v.id.indexOf(f.selectedPerson);
       if (k >= 0 && k < f.x.length) {
         const x = this.wrapX(f.x[k], f.cam.cx);

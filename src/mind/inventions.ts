@@ -19,6 +19,7 @@ import { singed } from '../society/cityfire';
 import { KNOWS, learn, skill, teach, type Skill } from './learning';
 import { describeTraits } from './personality';
 import { crowned } from '../society/laurels';
+import { gift } from '../society/figures';
 import { heeded } from '../society/wishes';
 import { lateAge } from '../events/telling';
 
@@ -876,7 +877,7 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
     c ??= { p, i, tribe, world, climate, tile, tick, W: world.width };
     const w = d.where(c);
     if (w <= 0) continue;
-    if (rng.chance(d.rate * w * hours * (0.3 + p.curiosity[i]) * boost(tribe, 'savoir', 0.2) * crowned(p, tribe, 'livre', 0.1) * heeded(p, tribe, 'apprendre', 0.15))) discover(p, i, tribe, d, chronicle, tick, rng);
+    if (rng.chance(d.rate * w * hours * (0.3 + p.curiosity[i]) * boost(tribe, 'savoir', 0.2) * crowned(p, tribe, 'livre', 0.1) * gift(p, tribe, 'savant', 0.16) * heeded(p, tribe, 'apprendre', 0.15))) discover(p, i, tribe, d, chronicle, tick, rng);
   }
 }
 

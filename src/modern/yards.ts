@@ -1,3 +1,4 @@
+import { gift } from '../society/figures';
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -249,7 +250,7 @@ export const crewOf = (t: Tribe) => Math.max(4, Math.min(30, Math.round(t.popula
 /** Le mois écoulé sur un chantier : des heures, et ce qu'il a fallu poser. */
 export function raise(p: People, t: Tribe, b: Building, chronicle: Chronicle, tick: number): void {
   const e = EDIFICES[b.works.id], w = b.works;
-  let step = Math.min(1 - b.built, (w.hours * (1 + t.modern.fx.batir)) / (e.days * DAY_HOURS));
+  let step = Math.min(1 - b.built, (w.hours * (1 + t.modern.fx.batir) * gift(p, t, 'batisseur', 0.25)) / (e.days * DAY_HOURS));
   w.hours = 0;
   w.stop = step > 0 ? '' : 'bras';
   for (const [s, n] of Object.entries(e.cost) as [Load, number][]) {

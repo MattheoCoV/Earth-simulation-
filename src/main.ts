@@ -38,6 +38,7 @@ import { MAP_MODES, faithZones, landColors, regions, tribeTag, type MapMode } fr
 import { renderMapKey } from './ui/map-key';
 import { AGES } from './mind/inventions';
 import { drawVeins, veinAt } from './render/veins';
+import { drawFigures, figureAt } from './render/figures';
 import { renderVein } from './ui/veins';
 import { drawTerritory, territoryOutlines, type Outline } from './render/territoryLayer';
 import { BattleBanner } from './ui/battle-banner';
@@ -52,7 +53,7 @@ import { MiniMap, cornersOf } from './ui/minimap';
 import { unhurried } from './render/building-sprites';
 import { Album } from './ui/album/album';
 import { Spyglass, sightsOf, type Sight } from './ui/spyglass';
-import { Moments, momentKind } from './ui/moments';
+import { kindOf, Moments } from './ui/moments';
 import { CarnetPanel } from './ui/carnet';
 import { PowersBar } from './ui/powers-bar';
 import { Director, type Shot } from './ui/director';
@@ -506,7 +507,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     for (const w of warWatch.look(msg.people.wars, first)) settleAccounts(w, msg.people.tribes);
     for (const s of ageWatch.look(msg.people.tribes, first)) celebrate(s, msg.people.tribes[s.tribe], msg.tick, now);
     if (!first) for (const e of big) callOnMap(e, msg.people.tribes, now);
-    if (!first) moments.add(big, msg.people.tribes, chosen.view?.tribe);
+    if (!first) moments.add(big, msg.people.tribes, chosen.view?.tribe, msg.people.figures);
     if (first) void album.open(planets.current, msg.tick, cards);
     else album.hear(big, msg.people, chosen.view?.tribe ?? -1);
     director.hear(big, msg.people);
@@ -527,6 +528,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     }
     history.addEvents(msg.events);
     history.record(msg.tick, msg.people.tribes);
+    lore.own = chosen.view && !chosen.view.gone ? chosen.view.tribe : -1;
     lore.update(msg.people, msg.tick);
     renderTribes();
     if (mapTribe >= 0 && !msg.people.tribes[mapTribe]?.population) mapTribe = -1;
@@ -661,7 +663,7 @@ function settleAccounts(w: War, tribes: TribeView[]) {
 
 /** Ce qui compte vraiment fait signe sur la petite carte. */
 function callOnMap(e: ChronicleEvent, tribes: TribeView[], now: number) {
-  const t = tribes[e.tribe], kind = momentKind(e.text);
+  const t = tribes[e.tribe], kind = kindOf(e);
   if (!t || t.population <= 0 || kind.weight < 6) return;
   minimap.ping(t.campX, t.campY, kind.tone === 'rude', now);
   // (La lunette ne se dérange que pour les grandes nouvelles, ou pour celles de notre peuple.)
@@ -824,7 +826,7 @@ function onTap(sx: number, sy: number) {
   if (!camera || !world) return;
   if (director.on) return stopCinema();
   if (powers.chosen) return act(sx, sy);
-  if (tapVein(sx, sy)) return;
+  if (tapVein(sx, sy) || tapFigure(sx, sy)) return;
   selectedVein = -1;
   // Carte à thème : on touche d'abord le repère d'une tribu, sinon ses terres.
   if (mapMode !== 'normal' && latest) {
@@ -1245,6 +1247,27 @@ inspectorEl.addEventListener('click', (e) => {
   }
 });
 
+/** Aller voir quelqu'un, et ouvrir sa fiche. */
+function seePerson(id: number) {
+  const k = latest?.people.id.indexOf(id) ?? -1;
+  if (k < 0 || !camera) return;
+  aiPanelOpen = false;
+  follow(-1);
+  watching = selectedTribe = selectedVein = -1;
+  selected = null;
+  selectedPerson = id;
+  showPerson(k);
+  inspectorEl.scrollTop = 0;
+  comeClose(id);
+  dirty = true;
+}
+/** Le médaillon d'une grande figure se touche plus facilement qu'elle. */
+function tapFigure(sx: number, sy: number): boolean {
+  if (!camera || !latest || mapMode !== 'normal') return false;
+  const v3 = mode3d ? view3d : null, { figures, id } = latest.people, who = figureAt(v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, figures, id, motion.x, motion.y, sx, sy), k = who < 0 ? -1 : id.indexOf(who);
+  if (k >= 0) applyHit({ kind: 'person', k });
+  return k >= 0;
+}
 /** S'approche assez d'une personne pour la suivre des yeux. */
 function comeClose(id: number) {
   const k = latest?.people.id.indexOf(id) ?? -1;
@@ -1449,6 +1472,8 @@ lore.onPick = (id) => {
   focusTribe(id, true);
   openTribe(id);
 };
+lore.onPerson = (id) => seePerson(id);
+chronicle.onFigure = moments.onFigure = (who) => lore.openFigure(who);
 const historyBtn = document.querySelector<HTMLButtonElement>('#history-btn')!;
 historyBtn.innerHTML = `${icon('chart-line', 20)}<span class="label">Histoire</span>`;
 historyBtn.addEventListener('click', () => history.toggle());
@@ -1840,6 +1865,7 @@ function draw(now: number) {
   drawPlanet(now);
   const v3 = mode3d ? view3d : null;
   if (latest?.people && mapMode === 'normal') drawBanners(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, latest.people.tribes, visualTime);
+  if (latest?.people && mapMode === 'normal') drawFigures(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, latest.people.figures, latest.people.id, motion.x, motion.y, canvas.clientWidth, canvas.clientHeight);
   if (family.view && latest && mapMode === 'normal') drawKin(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, family.view, latest.people.id, motion.x, motion.y);
   gestures.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, now);
   parties.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world?.width ?? 1, now);

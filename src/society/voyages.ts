@@ -14,6 +14,7 @@ import { foundAcross } from './family';
 import { silverAt } from './money';
 import { ORE_NAMES, findLodes, missingOre, type Ore } from './ores';
 import { title } from './polity';
+import { gift } from './figures';
 import { honor } from './prestige';
 import { knowsArt } from './scholars';
 import { foundColony } from './seafaring';
@@ -445,7 +446,7 @@ function lose(p: People, e: Expedition, who: number[]): void {
 
 function perils(p: People, t: Tribe, e: Expedition, rng: Rng, chronicle: Chronicle, tick: number): void {
   // La tempête prend un navire, et ceux qui sont dessus.
-  if (rng.chance(0.0006 * (t.found.includes('compass') ? 1 : 1.8) * (knowsArt(t, 'ciel', 2) ? 0.7 : 1) * Math.min(3, e.ships) * (1 - 0.75 * useOf(t, 'bateauvapeur')) * (1 - 0.6 * useOf(t, 'radio')))) {
+  if (rng.chance(0.0006 * (t.found.includes('compass') ? 1 : 1.8) * (knowsArt(t, 'ciel', 2) ? 0.7 : 1) * Math.min(3, e.ships) * (1 - 0.75 * useOf(t, 'bateauvapeur')) * (1 - 0.6 * useOf(t, 'radio')) * gift(p, t, 'voyageur', -0.35))) {
     const n = Math.ceil(e.crew.length / e.ships), aboard = e.crew.filter((i) => i !== e.lead).slice(0, e.ships === 1 ? e.crew.length : n);
     e.ships--;
     lose(p, e, e.ships ? aboard : [...e.crew]);
@@ -454,7 +455,7 @@ function perils(p: People, t: Tribe, e: Expedition, rng: Rng, chronicle: Chronic
   }
   // Le scorbut, puis la faim.
   if (e.stale > FRESH && !t.lemons && useOf(t, 'conserves') < 0.3) {
-    const bad = 0.0021 * Math.min(3, (e.stale - FRESH) / 25), gone = e.crew.filter((i) => i !== e.lead && rng.chance(bad));
+    const bad = 0.0021 * gift(p, t, 'voyageur', -0.35) * Math.min(3, (e.stale - FRESH) / 25), gone = e.crew.filter((i) => i !== e.lead && rng.chance(bad));
     for (const i of e.crew) p.health[i] = Math.max(0.35, p.health[i] - 0.004);
     if (gone.length) {
       e.scurvy += gone.length;
@@ -597,7 +598,8 @@ function comeHome(p: People, t: Tribe, e: Expedition, world: World, rng: Rng, ch
     [p.targetX[i], p.targetY[i]] = [t.campX, t.campY];
     p.health[i] = Math.min(1, p.health[i] + 0.2);
     p.boredom[i] = p.loneliness[i] = 0;
-    honor(p, i, 0.2, 'est allé au bout de la mer'.replace('allé', p.sex[i] ? 'allé' : 'allée'));
+    // (Qui commandait a droit à mieux, plus bas.)
+    if (i !== L) honor(p, i, 0.2, 'est allé au bout de la mer'.replace('allé', p.sex[i] ? 'allé' : 'allée'));
   }
   const atlas = atlasOf(p, world, t);
   for (let i = 0; i < atlas.length; i++) atlas[i] |= e.log[i];

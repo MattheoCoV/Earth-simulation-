@@ -7,6 +7,7 @@ import { marvelsOf } from '../modern/wonders';
 import { atPlace } from '../veins/kinds';
 import { RATION } from './ration';
 import { isVillage } from './cohesion';
+import { renownOf } from './figures';
 import { LAUREL_IDS, LAURELS, holds } from './laurels';
 import { monumentsOf } from './monuments';
 import { vassalsOf } from './realm';
@@ -70,7 +71,7 @@ const inEra = (k: number) => (era(k).startsWith('le ') ? `au ${era(k).slice(3)}`
 
 export const AMBITION_IDS = [
   'feu', 'village', 'bouches', 'nom', 'pain', 'rempart', 'amies', 'terres', 'bannieres', 'trouvailles', 'premiere', 'rattraper', 'couronne', 'siecle', 'gisement',
-  'mer', 'rails', 'pierres', 'merveille', 'paix', 'victoire', 'liberte', 'coffres', 'ciel', 'exploit', 'genie', 'fille',
+  'mer', 'rails', 'pierres', 'merveille', 'paix', 'victoire', 'liberte', 'coffres', 'ciel', 'exploit', 'genie', 'fille', 'figure',
 ] as const;
 export type AmbitionId = (typeof AMBITION_IDS)[number];
 
@@ -247,6 +248,15 @@ export const AMBITIONS: Record<AmbitionId, Ambition> = {
     title: () => 'Une ville qui parle notre langue', about: () => 'Quand les rues se serrent, des familles partent bâtir plus loin. Il faut une ville nombreuse, en paix, des greniers pleins, et une terre à personne.',
     offer: (p, t) => (isVillage(t) && t.population >= 300 && t.age >= 6 && t.overlord < 0 && t.cradle < 0 ? { to: coloniesOf(p, t).length + 1 } : null), value: (p, t) => coloniesOf(p, t).length,
     tales: [(c) => `Une lettre arrive à ${c}, écrite dans une ville qui n’existait pas l’an dernier. On y demande des graines, des clous, et des nouvelles du chat.`, (c) => `Loin de ${c}, des enfants jouent dans une rue qui porte le même nom que la nôtre. Ils croient que la leur est la vraie.`],
+  },
+  figure: {
+    kind: 'monde', icon: 'users', years: 35, breath: 3, unit: '% du chemin',
+    title: () => 'Quelqu’un que l’on connaît partout', about: () => 'Un capitaine, une savante, un peintre : il faut avoir fait plusieurs choses dont on parle, et vivre assez longtemps pour en faire une de plus.',
+    offer: (_, t) => (t.population >= 40 && t.age >= 4 ? { to: 100 } : null), value: renownOf,
+    tales: [
+      (c) => `Un voyageur demande à ${c} la maison de quelqu’un, sans dire de qui. Tout le monde lui montre la même porte.`,
+      (c) => `« Vous êtes de ${c} ? Alors vous connaissez… » On les connaît tous, maintenant, ceux qui commencent ainsi. Et l’on répond oui, même quand c’est faux.`,
+    ],
   },
   exploit: {
     kind: 'savoir', icon: 'rocket', years: 30, breath: 4, unit: 'exploits',

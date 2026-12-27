@@ -8,6 +8,7 @@ import type { Chronicle } from '../events/chronicle';
 import { describeTraits } from './personality';
 import { GUILD, INVENTION_IDS } from './invention-ids';
 import type { World } from '../world/world';
+import { feat } from '../society/figures';
 import { ELDER } from '../society/lifespan';
 import { TICKS_PER_DAY } from '../core/time';
 import { worthTelling } from '../events/news';
@@ -107,7 +108,8 @@ export function learn(p: People, i: number, s: Skill, amount: number): void {
   if (before < KNOWS && k[i] >= KNOWS && DEED[s]) {
     const alone = !(p.members[p.tribe[i]] ?? []).some((j) => j !== i && p.alive[j] && k[j] >= KNOWS);
     p.prestige[i] += alone ? 0.4 : 0.05;
-    if (alone) p.fame[i] = DEED[s]!;
+    // (Le feu que l'on fait soi-même vaut une vie entière.)
+    if (alone) (p.fame[i] = DEED[s]!), feat(p, i, s === 'make' ? 2.2 : 0.5, DEED[s]!);
   }
 }
 

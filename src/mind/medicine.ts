@@ -6,6 +6,7 @@ import type { World } from '../world/world';
 import { KNOWS, learn } from './learning';
 import { describeTraits } from './personality';
 import { honor } from '../society/prestige';
+import { gift } from '../society/figures';
 
 /**
  * Les plantes qui soignent (lois du monde) :
@@ -56,12 +57,13 @@ export function dailyMedicine(p: People, chronicle: Chronicle, tick: number, W: 
       continue;
     }
     const patients = members.filter((i) => p.health[i] > 0 && (p.sick[i] > 0 || p.health[i] < 0.6) && dist(p.x[i], p.y[i], t.campX, t.campY, W) < CAMP_RADIUS * 2);
+    const care = gift(p, t, 'guerisseur', 0.6);
     let k = 0;
     for (const h of healers) {
       for (let n = 0; n < 3 && k < patients.length; n++, k++) {
         const j = patients[k];
         if (j === h) continue;
-        const skill = p.kHeal[h];
+        const skill = p.kHeal[h] * care;
         p.health[j] = Math.min(1, p.health[j] + 0.06 * skill + 0.02);
         if (p.sick[j] > 0) p.sick[j] = Math.max(0.01, p.sick[j] - 0.1 * skill);
         learn(p, h, 'heal', 0.004);

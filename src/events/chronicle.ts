@@ -8,6 +8,8 @@ export interface ChronicleEvent {
   text: string;
   /** Tribu concernée (pour la couleur), ou -1. */
   tribe: number;
+  /** La grande figure dont on parle, et le signe de ce qu'elle fait (voir society/figures.ts). */
+  about?: { who: number; sign: string };
 }
 
 export class Chronicle {
@@ -15,8 +17,8 @@ export class Chronicle {
   readonly events: ChronicleEvent[] = [];
   private readonly max = 500;
 
-  add(tick: number, text: string, tribe = -1): void {
-    this.events.push({ id: this.nextId++, tick, text: elide(retell(this, text)), tribe });
+  add(tick: number, text: string, tribe = -1, about?: ChronicleEvent['about']): void {
+    this.events.push({ id: this.nextId++, tick, text: elide(retell(this, text)), tribe, ...(about ? { about } : {}) });
     if (this.events.length > this.max) this.events.shift();
   }
 

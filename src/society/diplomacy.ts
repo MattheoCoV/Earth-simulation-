@@ -22,6 +22,7 @@ import { warOfNeed } from './needs';
 import { dailyFeuds } from './feuds';
 import { travelTales } from './contact';
 import { understanding } from './speech';
+import { gift } from './figures';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
 import { callRealm, conquers, demandSubmission, followersRest, guardian, hegemony, realmDistance, sameRealm, submit, vassalHelp } from './realm';
@@ -191,7 +192,7 @@ export function strength(p: People, t: Tribe): number {
     counted?.set(t.id, count);
   }
   const [s, n] = count;
-  return s * equipment(t, n) * kitPower(loaded(t, t.kit), n) * firepower(t) * steel(t) * valour(t) * heeded(p, t, 'armer', 0.1) * heeded(p, t, 'commercer', -0.05) * heeded(p, t, 'apaiser', -0.07);
+  return s * equipment(t, n) * kitPower(loaded(t, t.kit), n) * firepower(t) * steel(t) * valour(t) * heeded(p, t, 'armer', 0.1) * heeded(p, t, 'commercer', -0.05) * heeded(p, t, 'apaiser', -0.07) * gift(p, t, 'capitaine', 0.06);
 }
 
 /** Force avec les alliés (qui viendraient en partie aider). */

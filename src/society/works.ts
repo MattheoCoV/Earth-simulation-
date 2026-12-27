@@ -1,3 +1,4 @@
+import { gift } from './figures';
 import { boost } from './genius';
 import type { People, Tribe } from '../agents/people';
 import { LATER } from '../modern/later';
@@ -103,7 +104,7 @@ export function raiseWork(p: People, t: Tribe, chronicle: Chronicle, tick: numbe
   const m = p.monuments[t[slot]];
   if (!m) return void (t[slot] = -1);
   const kind = m.kind as WorkKind;
-  m.built = Math.min(1, m.built + HOURS[kind] * boost(t, 'pierre', 0.25));
+  m.built = Math.min(1, m.built + HOURS[kind] * boost(t, 'pierre', 0.25) * gift(p, t, 'batisseur', 0.25));
   t.grain = Math.max(0, t.grain - GRAIN[kind]);
   if (m.built < 1) return;
   t[slot] = -1;

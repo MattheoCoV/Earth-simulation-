@@ -6,6 +6,7 @@ import { bygone, eraSeen, shutIn, useOf } from '../modern/state';
 import { atWar, remember, traded } from '../society/diplomacy';
 import { metalOf } from '../society/ores';
 import { will } from '../society/polity';
+import { gift, promise } from '../society/figures';
 import { honor } from '../society/prestige';
 import { sameRealm } from '../society/realm';
 import { goesBySea, wayTo } from '../society/seafaring';
@@ -126,7 +127,7 @@ function dig(p: People, world: World, v: Vein, chronicle: Chronicle, tick: numbe
   v.wall = Math.min(1, v.wall + (t.atWar.length || tick - v.fought < 6 * YEAR ? 0.03 : 0.006));
   if (p.land && v.lord < 0 && p.land.holder(v.tile) < 0) holdLand(p.land, world, t.id, v.tile);
   const have = t.veins.hoard[v.kind] ?? 0, want = wantOf(t, v.kind), full = have > 30 * want + 8;
-  v.dug = tick < v.cut ? 0 : Math.min(v.left, PACE[v.size] * v.hands * skill(t) * boost(t, 'mine', 0.33) * (full ? 0.25 : 1));
+  v.dug = tick < v.cut ? 0 : Math.min(v.left, PACE[v.size] * v.hands * skill(t) * boost(t, 'mine', 0.33) * gift(p, t, 'prospecteur', 0.12) * (full ? 0.25 : 1));
   v.left -= v.dug;
   let mine = v.dug;
   const lord = v.lord >= 0 ? p.tribes[v.lord] : null;
@@ -209,7 +210,7 @@ function search(p: People, world: World, t: Tribe, rng: Rng, chronicle: Chronicl
       if (v.kind !== kind || v.left <= 0 || v.known.includes(t.id)) continue;
       let dx = Math.abs(v.x - t.campX);
       dx = Math.min(dx, world.width - dx);
-      if (Math.hypot(dx, v.y - t.campY) > ring || !rng.chance(0.18) || wayToVein(p, world, t, v, reach) === Infinity) continue;
+      if (Math.hypot(dx, v.y - t.campY) > ring || !rng.chance(0.18 * gift(p, t, 'prospecteur', 0.8)) || wayToVein(p, world, t, v, reach) === Infinity) continue;
       find(p, v, t, rng, chronicle, tick);
       break;
     }
@@ -223,7 +224,9 @@ export function find(p: People, v: Vein, t: Tribe, rng: Rng, chronicle: Chronicl
   v.found = tick;
   record(v, 'trouve', tick, t.id);
   const f = VEINS[v.kind], place = t.city || `la tribu ${t.name}`, first = !p.lodes.list.some((o) => o !== v && o.kind === v.kind && o.found >= 0);
-  const adults = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 14 && p.age[i] < 60 && p.army[i] < 0), who = adults.length ? adults[rng.int(adults.length)] : -1;
+  const adults = (p.members[t.id] ?? []).filter((i) => p.alive[i] && p.age[i] >= 14 && p.age[i] < 60 && p.army[i] < 0);
+  // Qui en a déjà trouvé un sait où regarder : une fois sur deux, c'est encore lui.
+  const known = adults.filter((i) => promise(p, i, 'prospecteur') > 0), pool = known.length && rng.chance(0.5) ? known : adults, who = pool.length ? pool[rng.int(pool.length)] : -1;
   const name = who >= 0 ? p.names[who] : 'Un éclaireur';
   if (who >= 0) honor(p, who, 0.3, `a trouvé le gisement ${ofPlace(v.name)}`);
   if (v.size === 3 || first) v.rush = tick;

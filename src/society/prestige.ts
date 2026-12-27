@@ -6,6 +6,7 @@ import { isFree } from './bondage';
 import { hasLaw, wrong } from './laws';
 import { shake, vacancy } from './polity';
 import { anew } from '../events/news';
+import { feat } from './figures';
 
 /**
  * Le prestige : ce qui fait qu'une tribu écoute quelqu'un.
@@ -20,7 +21,9 @@ export const famed = (fame: string | undefined) => (!fame ? '' : /^(a|protège) 
 /** Quelqu'un gagne du prestige ; un grand geste reste ce pour quoi on le connaît. */
 export function honor(p: People, i: number, amount: number, why?: string): void {
   p.prestige[i] += amount;
-  if (why && amount >= 0.1) p.fame[i] = why;
+  if (!why || amount < 0.1) return;
+  p.fame[i] = why;
+  feat(p, i, amount, why);
 }
 
 /** Ce qui fait l'autorité d'une personne (le chef en place garde un avantage : on ne change pas de chef sans raison). */
