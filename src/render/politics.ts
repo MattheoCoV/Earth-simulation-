@@ -116,7 +116,7 @@ export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: Tr
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const A of tribes) {
     if (!A.population) continue;
-    for (const [B, state] of roadsFrom(A, tribes)) {
+    for (const [B, state] of roadsFrom(A, tribes, W)) {
       const path = roadPath(A, B, W, water);
       const ox = screenX(cam, A.campX, W) - A.campX * z, oy = cam.viewH / 2 - cam.cy * z;
       const wide = roadWidths(A, B, state, path.length);

@@ -16,7 +16,7 @@ import type { Chronicle } from '../events/chronicle';
 import { learn, KNOWS } from '../mind/learning';
 import { Biome } from '../world/biomes';
 import { landPath } from '../world/paths';
-import { roadPath } from '../world/roads';
+import { roadThrough } from '../world/network';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
 import { isVillage } from './cohesion';
@@ -35,7 +35,7 @@ import { opensGate, putBack } from './factions';
 import { burnLair, heldAtSea, meetAtSea, navalBattles, sinkShips } from './piracy';
 import { itsLeader, shake, will } from './polity';
 import { honor } from './prestige';
-import { canRule, conquers, conquestFor, followers, roadBetween, submit } from './realm';
+import { canRule, conquers, conquestFor, followers, netOf, roadBetween, submit } from './realm';
 import { goesBySea, sails, rigOf } from './seafaring';
 import { lootArt } from './patrons';
 import { banish, holyTruce, takeRelic } from './cloister';
@@ -397,8 +397,8 @@ export function routeTo(p: People, world: World, A: Tribe, B: Tribe): { path: St
     }
   };
   // S'il y a une route, elle la suit, et passe donc par ses ponts.
-  const [lo, hi] = A.id < B.id ? [A, B] : [B, A], road = roadBetween(A, B) >= MARCHED ? roadPath(lo, hi, W, waterways(world)) : [];
-  const near = road.length ? (lo === A ? road : [...road].reverse()) : landPath(world, A.campX, A.campY, B.campX, B.campY);
+  const road = roadBetween(A, B) >= MARCHED ? roadThrough(netOf(p, W), p.tribes, A.id, B.id, W, waterways(world)) : [];
+  const near = road.length ? road : landPath(world, A.campX, A.campY, B.campX, B.campY);
   if (sails(A) && !shutIn(A) && p.sea && B.harbour >= 0 && (goesBySea(p, A, B, W) || !near.length)) {
     const lane = p.sea.path(A.harbour, B.harbour, rigOf(p, A, B));
     if (lane.length) {
@@ -457,8 +457,12 @@ const defenders = (p: People, B: Tribe, W: number) =>
     (i) =>
       p.alive[i] && p.army[i] < 0 && !isApart(p.tribes[p.tribe[i]], i) && !isCaptive(p, i) && p.health[i] >= 0.5 && p.age[i] >= 15 && p.age[i] <= 50 && p.pregnantSince[i] < 0 &&
       (p.sex[i] === 1 || p.job[i] === Job.Guard || p.job[i] === Job.Soldier || (B.wall >= 0.3 && p.caution[i] < 0.4)) &&
-      dist(p.x[i], p.y[i], B.campX, B.campY, W) < 1.2,
+      dist(p.x[i], p.y[i], B.campX, B.campY, W) < (bygone(B) ? SIREN : 1.2),
   );
+/** Les sirènes s'entendent jusqu'aux dernières usines : ceux qui y travaillent rentrent défendre la ville. */
+const SIREN = 4;
+/** Une grande ville moderne ne se rend pas parce qu'on lui montre plus de monde qu'elle : il faut l'avoir prise. */
+const proud = (t: Tribe) => bygone(t) && t.population >= 300;
 
 /** Ce qu'un guetteur compte de forces en face, vassaux et mercenaires présents compris. */
 function holding(p: People, B: Tribe, W: number): number {
@@ -811,13 +815,13 @@ function confront(p: People, a: Army, B: Tribe, world: World, rng: Rng, chronicl
   const host = party(p, a.id).filter((o) => o.state === 'attente');
   const home = garrison(p, B, A, tick, world.width);
   const sa = might(p, host), sb = home ? might(p, [home]) * 1.1 : 0;
-  if (!home || sb < 0.15 * sa) return capture(p, a, B, sa, sb, 'sans combat', rng, chronicle, tick);
+  if (!home || sb < (proud(B) ? 0.04 : 0.15) * sa) return capture(p, a, B, sa, sb, 'sans combat', rng, chronicle, tick);
   const dug = digs(B, A), wall = Math.max(B.wall >= 0.3 ? B.wall : 0, keepWorth(B), dug);
   const cb = leaderOf(p, B);
   const careful = will(p, B).caution;
   // Des secours en route donnent du courage à ceux qui attendent derrière leurs murs.
   // Et qui a grandi avec le chant d'un héros de chez soi n'ouvre pas si vite.
-  const hope = (p.armies.some((o) => o.aid && o.target === B.id) ? 1.4 : 1) * (stirring(p, B) ? 1.15 : 1);
+  const hope = (p.armies.some((o) => o.aid && o.target === B.id) ? 1.4 : 1) * (stirring(p, B) ? 1.15 : 1) * (proud(B) ? 2.5 : 1);
   const ratio = sa / Math.max(1, sb * (1 + wall) * hope);
   if (canRule(A) && (ratio - 1) * (0.3 + careful) - 0.25 * balance(B, A).grief > 0.45) {
     submit(p, B, A, 'conquête', tick);

@@ -1,3 +1,4 @@
+import { EDIFICES } from './edifices';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
@@ -40,7 +41,7 @@ const COLD = 0.35;
 /** Au-delà de tant de jours de route, une armée n'arrive pas. */
 const MARCH = 45;
 
-export type Cause = 'mines' | 'frontiere' | 'armes' | 'mers' | 'regime' | 'rancune' | 'taille';
+export type Cause = 'mines' | 'frontiere' | 'armes' | 'mers' | 'regime' | 'rancune' | 'taille' | 'merveille';
 /** Pourquoi elles s'en veulent, pour l'écran : « Elles… ». */
 export const CAUSE_WORDS: Record<Cause, string> = {
   mines: 'il leur faut les mêmes mines',
@@ -50,6 +51,7 @@ export const CAUSE_WORDS: Record<Cause, string> = {
   regime: 'on n’y est pas gouverné de la même façon',
   rancune: 'de vieux comptes ne sont pas réglés',
   taille: 'l’une des deux devient trop grande',
+  merveille: 'elles bâtissent la même merveille, et il n’y en aura qu’une',
 };
 
 export type CrisisId = 'carte' | 'filon' | 'cargo' | 'protege' | 'espion' | 'attentat' | 'avion' | 'fusees' | 'match';
@@ -151,6 +153,8 @@ export function causesOf(p: People, A: Tribe, B: Tribe, W: number, tick: number)
   const grief = balance(A, B).grief + balance(B, A).grief, a = domain(p, A), b = domain(p, B);
   let all = 0;
   for (const t of p.tribes) all += Math.max(0, t.population);
+  const dream = (t: Tribe) => p.monuments.find((m) => m.tribe === t.id && m.works && m.built < 1 && !m.ruin && EDIFICES[m.works.id].wonder)?.works!.id;
+  const mine = dream(A);
   return ([
     ['mines', Math.min(0.34, ore)],
     ['frontiere', 0.22 * clamp(1 - near / 20)],
@@ -158,6 +162,7 @@ export function causesOf(p: People, A: Tribe, B: Tribe, W: number, tick: number)
     ['mers', far(A) && far(B) ? 0.08 : 0],
     ['regime', one && two && FREE.has(one) !== FREE.has(two) ? (Math.min(A.age, B.age) >= 13 ? 0.22 : 0.14) : 0],
     ['rancune', 0.24 * Math.min(1.4, grief)],
+    ['merveille', mine && mine === dream(B) ? 0.12 : 0],
     ['taille', Math.max(a, b) > 0.42 * all && Math.max(a, b) > 1.4 * Math.min(a, b) ? 0.14 : 0],
   ] as [Cause, number][]).sort((x, y) => y[1] - x[1]);
 }

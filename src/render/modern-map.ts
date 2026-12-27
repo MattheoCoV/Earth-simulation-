@@ -249,7 +249,7 @@ export function traffic(v: PeopleView, W: number, waters: Waterways, time: numbe
   // Sur les routes d'avant, à mesure que les gens ont des voitures.
   for (const t of v.tribes)
     if (t.population > 0 && t.modern.cars > 0.12)
-      for (const [o, use] of roadsFrom(t, v.tribes)) {
+      for (const [o, use] of roadsFrom(t, v.tribes, W)) {
         const track = use > 0.15 ? roadTrack(t, o, W, waters) : null;
         if (track) add(track, carsOn(track, t.id * 71 + o.id, time, 2.2 * t.modern.cars * use * (o.modern.open ? 1 : 0.5), 0.011, 0.38), true);
       }
@@ -291,9 +291,44 @@ export function drawWorksSmoke(ctx: CanvasRenderingContext2D, s: Map2D): void {
   }
 }
 
-/** Les avions, et leur ombre. */
+/** Le câble de l'échelle du ciel, bien plus haut que le dessin du bâtiment : jusqu'où on le voit (en cases), et où en sont ses cabines (0 en bas, 1 là-haut). */
+export const CABLE = 9;
+export const cabins = (time: number): number[] => [0, 1, 2].map((k) => {
+  const a = (time / 60000 + k / 3) % 1;
+  return k === 1 ? 1 - a : a;
+});
+function skyCables(ctx: CanvasRenderingContext2D, s: Map2D): void {
+  const { cam, v, worldW: W } = s, z = cam.zoom;
+  if (z < 12) return;
+  for (const m of v.monuments) {
+    if (m.works?.id !== 'echelle' || m.built < 1 || m.ruin) continue;
+    const size = sizeOfMonument(m) * z, x = sx(cam, m.x, W), foot = sy(cam, m.y) - 2.1 * UP * size, high = CABLE * UP * z;
+    if (x < -z || x > cam.viewW + z || foot < 0 || foot - high > cam.viewH) continue;
+    const g = ctx.createLinearGradient(0, foot, 0, foot - high);
+    g.addColorStop(0, 'rgba(236,234,226,0.95)');
+    g.addColorStop(0.5, 'rgba(236,234,226,0.55)');
+    g.addColorStop(1, 'rgba(236,234,226,0)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = Math.max(1, 0.03 * size);
+    ctx.beginPath();
+    ctx.moveTo(x, foot);
+    ctx.lineTo(x, foot - high);
+    ctx.stroke();
+    if (m.works.run < 0.08) continue;
+    const c = v.tribes[m.tribe].color, r = Math.max(1.2, 0.07 * size);
+    for (const a of cabins(s.time)) {
+      ctx.fillStyle = `rgba(${c.join()},${Math.min(1, 1.7 * (1 - a))})`;
+      ctx.beginPath();
+      ctx.ellipse(x, foot - a * high, r, 1.5 * r, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+/** Les avions et leur ombre, et le câble de l'échelle du ciel. */
 export function drawFlights(ctx: CanvasRenderingContext2D, s: Map2D): void {
   const { cam, v, worldW: W } = s, z = cam.zoom;
+  skyCables(ctx, s);
   if (z < 10) return;
   for (const f of flights(v.monuments, W, s.time)) drawPlane(ctx, s, f, f.jet ? 'rgb(240,240,238)' : css(paintOf(f.tone)), f.jet ? 'rgb(206,210,214)' : 'rgb(222,204,164)');
 }

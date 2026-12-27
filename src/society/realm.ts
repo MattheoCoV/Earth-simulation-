@@ -5,6 +5,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { troops, worthTelling } from '../events/news';
 import { named } from '../events/nations';
+import { network, type Network } from '../world/network';
 import type { World } from '../world/world';
 import { riverEase } from './bridges';
 import { isVillage, scribes } from './cohesion';
@@ -109,6 +110,13 @@ export function topOf(p: People, t: Tribe): Tribe {
 /** Les deux tribus obéissent-elles au même chef suprême ? */
 export const sameRealm = (p: People, A: Tribe, B: Tribe) => (A.overlord >= 0 || B.overlord >= 0) && topOf(p, A) === topOf(p, B);
 
+/** Au temps des gazettes, un village sous la main d'une ville ne fait plus la guerre tout seul : voici la ville qui en décide pour lui. */
+export function guardian(p: People, t: Tribe): Tribe | null {
+  if (t.overlord < 0 || bygone(t)) return null;
+  const L = topOf(p, t);
+  return bygone(L) ? L : null;
+}
+
 /** Tout le domaine de cette tribu, elle comprise. */
 export function realmOf(p: People, t: Tribe): Tribe[] {
   const out = [t];
@@ -144,6 +152,8 @@ export function conquestFor(p: People, A: Tribe, B: Tribe): Tribe {
   return lead.find((X) => sameRealm(p, A, X)) ?? lead.sort((x, y) => strength(p, y) - strength(p, x))[0] ?? A;
 }
 
+/** Le réseau des chemins de tous les peuples (voir world/network.ts). */
+export const netOf = (p: People, W: number): Network => network(p.tribes, (id) => Object.entries(p.tribes[id].roads).map(([o, use]) => [Number(o), use] as const), W);
 export const roadBetween = (A: Tribe, B: Tribe) => (A.id < B.id ? A.roads[B.id] : B.roads[A.id]) ?? 0;
 
 /** Distance ressentie : une bonne route la réduit presque de moitié, des relais et des chevaux encore plus, et des navires passent par la mer. */
@@ -226,7 +236,7 @@ export function free(V: Tribe): void {
  * Renvoie vrai si quelque chose s'est passé.
  */
 export function demandSubmission(p: People, A: Tribe, B: Tribe, W: number, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number): boolean {
-  if (!canRule(A) || !isVillage(B) || B.population < 15 || !inReach(p, A, B, W) || allied(A, B) || atWar(A, B) || sameRealm(p, A, B)) return false;
+  if (!canRule(A) || !isVillage(B) || B.population < 15 || !inReach(p, A, B, W) || allied(A, B) || atWar(A, B) || sameRealm(p, A, B) || guardian(p, A)) return false;
   if (A.atWar.length || tick < (A.truce[B.id] ?? -1e9) || tick - (A.demanded[B.id] ?? -1e9) < 8 * YEAR) return false;
   // Un pays tout neuf : le monde entier regarde.
   if (tick - B.modern.freed < 15 * YEAR) return false;

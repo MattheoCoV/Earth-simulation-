@@ -6,7 +6,7 @@ import type { Chronicle } from '../events/chronicle';
 import { worthTelling } from '../events/news';
 import { KNOWS } from '../mind/learning';
 import { inland, seaward } from '../modern/outport';
-import { shutIn } from '../modern/state';
+import { bygone, shutIn } from '../modern/state';
 import { type Rig, SAIL_RANGE } from '../world/sea';
 import { waterways } from '../world/waterways';
 import { lighthouse } from './monuments';
@@ -229,7 +229,11 @@ function seaPower(p: People, t: Tribe, chronicle: Chronicle, tick: number, W: nu
   for (const v of vassalsOf(p, t)) if (goesBySea(p, t, v, W)) tied.add(v.id);
   for (const o of p.tribes) if (o !== t && o.population > 0 && laneBetween(t, o) >= SEA_LANE) tied.add(o.id);
   const name = t.city || `la tribu ${t.name}`;
-  if (!t.seaPower && tied.size >= SEA_POWER && t.found.includes('sail')) {
+  // Quelques voiles ne font plus une puissance quand des vapeurs et des murs de fer passent au large.
+  if (!bygone(t) && p.tribes.some((o) => o.population > 0 && bygone(o) && o.harbour >= 0)) {
+    if (t.seaPower && worthTelling(p, t)) chronicle.add(tick, `Les navires de ${name} vont toujours de port en port. Mais ce qui passe au large fume, et ne se penche plus dans le vent : personne n’appelle encore cela une puissance de la mer.`, t.id);
+    t.seaPower = false;
+  } else if (!t.seaPower && tied.size >= SEA_POWER && t.found.includes('sail')) {
     t.seaPower = true;
     chronicle.add(tick, `Des voiles de ${name} dans chaque port : ses navires relient ${tied.size} autres rivages. C'est une puissance de la mer.`, t.id);
   } else if (t.seaPower && tied.size < SEA_POWER / 2) {

@@ -21,7 +21,7 @@ function table(): [string, MomentKind][] {
   for (const e of ERAS) add(e.text(HOLE), { icon: 'milestone', tone: '', weight: 10 });
   for (const f of FEATS) add(f.tale(HOLE, HOLE, (m) => m), { icon: 'trophy', tone: 'doux', weight: 10 });
   for (const d of Object.values(TECHS)) add(d.tale(HOLE, HOLE), { icon: FIELD_ICON[d.field], tone: d.field === 'armée' ? 'rude' : 'doux', weight: 9 });
-  for (const e of Object.values(EDIFICES)) add(e.first(HOLE), { icon: e.district === 'industrie' || e.district === 'mine' ? 'factory' : 'landmark', tone: '', weight: 7 });
+  for (const e of Object.values(EDIFICES)) add(e.first(HOLE), e.wonder ? { icon: 'landmark', tone: 'doux', weight: 11 } : { icon: e.district === 'industrie' || e.district === 'mine' ? 'factory' : 'landmark', tone: '', weight: 7 });
   for (const l of Object.values(LINES)) add(l.first(HOLE, HOLE), { icon: 'train', tone: 'doux', weight: 9 }), add(l.then(HOLE, HOLE), { icon: 'train', tone: '', weight: 5 });
   // (Un talent se gagne à tout âge : sa ligne aussi porte son récit.)
   for (const g of Object.values(GENII)) add(g.first(HOLE), { icon: 'flag', tone: 'doux', weight: 9 }), add(g.again(HOLE), { icon: 'flag', tone: 'doux', weight: 8 }), add(g.gone(HOLE), { icon: 'flag', tone: '', weight: 7 });
@@ -32,6 +32,7 @@ const MORE: [RegExp, MomentKind][] = [
   [/dans une salle toute en miroirs|les canons s’arrêtent, et l’on entend les oiseaux/, { icon: 'handshake', tone: 'doux', weight: 11 }],
   [/Sur la septième|on arrache les piquets des autres|machines à coudre ont un canon|Une lettre sans signature arrive|posait beaucoup de questions et ne savait pas compter|Deux coups de feu\.|et il n’y a pas un nuage dessus|six fusées debout|et l’arbitre dit non/, { icon: 'triangle-alert', tone: 'rude', weight: 9 }],
   [/est indépendante depuis onze minutes|devient un pays\. Il lui manque|On danse trois jours\. Le quatrième/, { icon: 'flag', tone: 'doux', weight: 9 }],
+  [/perd six mois de travail\. Sous une bâche/, { icon: 'flame', tone: 'rude', weight: 9 }],
   [/ferme le port/, { icon: 'ship', tone: 'rude', weight: 10 }],
   [/deux flottes ne se sont jamais vues|remettre de l’essence sur un pont|Deux lignes de fumée se croisent|les amiraux passent la nuit à deviner|vident leurs soutes à obus/, { icon: 'ship', tone: 'rude', weight: 11 }],
   [/dans le port de .+On l’applaudit comme une actrice|Les dockers ont oublié où|ne ferme plus rien\./, { icon: 'ship', tone: 'doux', weight: 8 }],

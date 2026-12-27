@@ -3,6 +3,7 @@ import type { FeatDone } from '../modern/feats';
 import type { First } from '../events/ledger';
 import { dailyWarfare, type Blast, type Raid } from '../modern/warfare';
 import { dailyNavy } from '../modern/navy';
+import { type Marvel, type MarvelView, marvelViews } from '../modern/wonders';
 import { type Concert, type ConcertView, concertView, dailyConcert, freshConcert } from '../modern/concert';
 import { MILLS, SCHOOL_AGE, millFor, benchOf, craftWords, schoolFor, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
@@ -713,6 +714,8 @@ export class People {
   nations = -1;
   /** Ce que les grandes puissances ont les unes contre les autres (voir modern/concert.ts). */
   concert: Concert = freshConcert();
+  /** Les merveilles des temps modernes, finies ou en chantier (voir modern/wonders.ts). */
+  marvels: Marvel[] = [];
   carbon = 0;
   /** Le virus qui fait le tour du monde, depuis quand il n'y en a plus, et depuis quand on a promis de moins salir le ciel (voir modern/today.ts). */
   virus: Virus | null = null;
@@ -2326,6 +2329,7 @@ export interface PeopleView {
   accord: number;
   nations: number;
   concert: ConcertView;
+  marvels: MarvelView[];
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
   clothes: Uint8Array;
@@ -2548,6 +2552,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     accord: p.accord,
     nations: p.nations,
     concert: concertView(p, tick),
+    marvels: marvelViews(p),
     family: [],
     knows: [],
     fame: [],

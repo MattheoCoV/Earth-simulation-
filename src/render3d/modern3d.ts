@@ -7,7 +7,7 @@ import { sizeOfMonument } from '../render/civic';
 import { BLADE, YARD_TURN, bladeTurn } from '../render/mills';
 import { bursts, mushroom, warFlights } from '../modern/battlefield';
 import { SCAR_YEARS } from '../modern/warfare';
-import { alive, paintOf, traffic } from '../render/modern-map';
+import { CABLE, alive, cabins, paintOf, traffic } from '../render/modern-map';
 import { TURBINES, ventsOf } from '../render/modern-shapes';
 import { villagePlan } from '../render/village';
 import type { Waterways } from '../world/waterways';
@@ -316,6 +316,11 @@ export class Modern3D {
             this.q.setFromAxisAngle(this.up, YARD_TURN).multiply(this.spin.setFromAxisAngle(this.face, bladeTurn(k, run < 0.05, time)));
             this.rotor.add(this.m.compose(this.p.set(px, base + ty * 0.9 * size, py), this.q, this.s.setScalar(size * 0.9)), 242, 244, 246);
           });
+        if (m.works.id === 'echelle') {
+          // Le câble de l'échelle du ciel : on n'en voit pas le bout.
+          this.crate(x, base + 2.1 * size, m.y, 1, 0, 0.026, 3 * CABLE, 0.026, [236, 234, 226]);
+          if (run >= 0.08) for (const a of cabins(time)) this.crate(x, base + 2.1 * size + a * CABLE, m.y, c, -n, 0.05, 0.08, 0.05, v.tribes[m.tribe].color);
+        }
         if (run >= 0.08)
           ventsOf(m.culture.tradition, m.works.id).forEach(([px, h, pz, force], j) => {
             if (!force) return;

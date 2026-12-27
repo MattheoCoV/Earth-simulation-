@@ -36,6 +36,8 @@ export const EDIFICE_IDS = [
   'derrick', 'raffinerie', 'usineauto', 'aerodrome', 'cinema', 'usinechimique', 'barrage', 'antenne', 'bureaux', 'electromenager',
   'recherche', 'nucleaire', 'aeroport', 'supermarche', 'terminal', 'silo', 'basespatiale',
   'fabpuces', 'serveurs', 'solaire', 'eoliennes', 'usineauto2', 'reacteur', 'aspirateurs', 'serrehaute', 'tri',
+  // Les merveilles : une seule de chaque au monde (voir wonders.ts)
+  'palaisverre', 'tourfer', 'geante', 'tournuages', 'voiles', 'oreille', 'anneau', 'foretverre', 'echelle',
 ] as const;
 export type EdificeId = (typeof EDIFICE_IDS)[number];
 

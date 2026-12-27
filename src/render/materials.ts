@@ -71,8 +71,10 @@ export enum Tint {
   Red,
   Yellow,
   Asphalt,
+  /** Le cuivre resté longtemps dehors. */
+  Copper,
 }
-export const TINT_COUNT = 19;
+export const TINT_COUNT = 20;
 export type RGB = [number, number, number];
 export type Palette = RGB[];
 
@@ -127,7 +129,7 @@ function palette(culture: Culture, color: RGB, biome: Biome, tiled: boolean): Pa
 export const FIXED: [Tint, RGB][] = [
   [Tint.Dark, [34, 24, 18]], [Tint.Pale, [228, 218, 196]], [Tint.Green, [92, 124, 54]], [Tint.Water, [66, 98, 112]],
   [Tint.Brick, [158, 82, 60]], [Tint.Slate, [86, 92, 100]], [Tint.Steel, [128, 134, 140]], [Tint.Concrete, [184, 180, 168]], [Tint.Glass, [84, 116, 134]],
-  [Tint.White, [236, 234, 226]], [Tint.Red, [184, 58, 44]], [Tint.Yellow, [226, 176, 62]], [Tint.Asphalt, [74, 72, 72]],
+  [Tint.White, [236, 234, 226]], [Tint.Red, [184, 58, 44]], [Tint.Yellow, [226, 176, 62]], [Tint.Asphalt, [74, 72, 72]], [Tint.Copper, [112, 160, 140]],
 ];
 
 /** Les palettes des toits de tuiles : avec elles, la paille d'une forme devient de la tuile (voir building dans buildings.ts). */

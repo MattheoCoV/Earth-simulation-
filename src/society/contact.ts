@@ -10,6 +10,7 @@ import { GUILD } from '../mind/invention-ids';
 import { isApart } from './roamers';
 import { isVillage } from './cohesion';
 import { knowsArt } from './scholars';
+import { guardian } from './realm';
 import { trespass } from './territory';
 import { catchDisease } from './disease';
 import { wayTo } from './seafaring';
@@ -198,8 +199,8 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   }
 
   // Hostiles et affamés, deux téméraires peuvent en venir aux mains.
-  // Entre deux pays qui ont des douaniers et des gendarmes, on se bat moins, et à coups de poing : on n'en meurt pas.
-  const bold = (1 - p.caution[i]) * (1 - p.caution[j]), policed = bygone(A) && bygone(B);
+  // Là où l'un des deux a des douaniers, des gendarmes et un hôpital, on se bat moins, et à coups de poing : on n'en meurt pas.
+  const bold = (1 - p.caution[i]) * (1 - p.caution[j]), policed = [A, B].some((t) => bygone(t) || guardian(p, t));
   if (next < -0.25 && rng.chance((policed ? 0.045 : 0.15) * bold * (0.3 + Math.max(p.hunger[i], p.hunger[j]) + intrusion))) {
     const loser = rng.chance(0.5) ? i : j;
     if (policed) p.health[loser] = Math.max(Math.min(p.health[loser], 0.25), p.health[loser] - 0.05 - rng.next() * 0.15);

@@ -572,6 +572,16 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - À l’écran, en 2D et en 3D : cuirassés, porte-avions et sous-marins, cordon de navires gris devant un port fermé, ligne « port fermé par » dans l’écran Puissances et dans la fiche, un exploit, moments filmés.
     - Une armée qui arrive par la mer débarque sur une plage ; avant, elle attendait ses alliés debout dans l’eau. Une ville moderne qui a deux ans de grain ne fait plus la guerre pour manger.
     - Vu en partie libre (graine 77, an 284 à 291) : Tartur ouvre Vianvair, y mène le train, lance son premier cuirassé ; Vetchat ouvre Etchat ; Vetchat ferme le port de Chiate, et une bataille coule quatre navires au large.
+124. **Des chemins qui se rejoignent, des villes lisibles** (`world/network.ts`). Autour d’une grande ville, chaque paire de villages avait sa propre route : 238 traits autour de Tartur, et des centaines de points de couleur par-dessus les toits.
+    - **Un réseau** : si passer par le village d’à côté n’allonge pas trop (moins de 28 %), on ne trace pas de route directe, et le passage use l’autre. Il en reste 81. Caravanes, pèlerins, armées et ponts prennent ces chemins-là ; un pont qui ne sert plus est démonté.
+    - **Les passants** rapetissent dans une grande ville : on voit de nouveau les toits.
+    - **La sirène** : une ville moderne attaquée rappelle ses ouvriers à quatre cases à la ronde, et ne se rend plus « sans combat » parce qu’ils étaient à l’usine.
+    - **Le juge** : les villages protégés par une ville moderne ne se font plus de petites guerres. Elle envoie quelqu’un tracer la borne. En six ans de partie libre, deux guerres au lieu d’une vingtaine.
+125. **Les merveilles modernes** (`modern/wonders.ts`, dessins dans `render/wonder-shapes.ts`). Neuf bâtiments dont il n’existera qu’un exemplaire au monde : palais de verre, tour de fer, géante du port, tour des nuages, opéra aux voiles, grande oreille, grand anneau, forêt sous verre, échelle du ciel.
+    - **Une course** : seule une grande ville libre, en paix et bien nourrie s’y lance, à l’âge où cela se fait. Une autre peut commencer la même. On se surveille, on se fâche, et une rivale vraiment détestée peut mettre le feu aux échafaudages.
+    - **Une seule gagne.** L’autre revend la moitié de l’acier et transforme son chantier en gare, en bureaux ou en antenne, ou laisse une carcasse.
+    - **Un vrai usage** : chacune a ses employés et ses effets (savoir, trésor, air plus propre, port…). Des visiteurs paient, des familles choisissent cette ville, et les autres peuples l’aiment un peu plus.
+    - **À l’écran** : dans les six styles, en 2D et en relief ; le câble de l’échelle du ciel monte plus haut que l’écran. Page « Puissances » : qui a fini quoi, et où en sont les chantiers.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

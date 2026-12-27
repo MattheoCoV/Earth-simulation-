@@ -1,6 +1,7 @@
 import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { TechId } from '../modern/ids';
+import { network, type Network } from '../world/network';
 import type { Kind } from './buildings';
 import type { LaterTrade } from './later-shapes';
 import type { ModernHeart, ModernHome } from './modern-shapes';
@@ -83,9 +84,16 @@ export function quarterOf(t: TribeView): TribeView {
   return { ...t, id: QUARTER + t.id, campX: o.x, campY: o.y, reach: o.r, population: Math.max(20, f?.people ?? 0) };
 }
 const QUARTER = 100_000;
+const nets = new WeakMap<TribeView[], Network>();
+/** Le réseau des chemins, tel que l'affichage le voit. */
+export function netView(tribes: TribeView[], W: number): Network {
+  let net = nets.get(tribes);
+  if (!net) nets.set(tribes, (net = network(tribes, (id) => tribes[id].realm.roads, W)));
+  return net;
+}
 /** Où mènent ses routes, et à quel point elles servent : chez ses voisins, et jusqu'à ses quais. */
-export function roadsFrom(t: TribeView, tribes: TribeView[]): [TribeView, number][] {
-  const out = t.realm.roads.map(([id, use]): [TribeView, number] => [tribes[id], use]).filter(([o]) => o?.population > 0);
+export function roadsFrom(t: TribeView, tribes: TribeView[], W: number): [TribeView, number][] {
+  const out = netView(tribes, W).links.filter(([a]) => a === t.id).map(([, b, use]): [TribeView, number] => [tribes[b], use]);
   if (t.sea.out && t.sea.out.built > 0.2) out.push([quarterOf(t), 0.4 + 0.6 * t.sea.out.built]);
   return out;
 }

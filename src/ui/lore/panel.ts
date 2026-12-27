@@ -201,7 +201,7 @@ export class LorePanel {
       tree.scrollLeft = treeHome(l.t, this.small, tree.clientWidth);
       this.homed = true;
     }
-    this.draw(l.t);
+    this.draw(l);
   }
 
   /** Remplace un morceau du panneau, seulement s'il a changé, sans perdre l'endroit où l'on était. */
@@ -221,14 +221,16 @@ export class LorePanel {
     if (on && row) row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - on.offsetWidth) / 2;
   }
 
-  /** Les bâtiments, dessinés comme sur la carte, à la façon du peuple choisi. */
-  private draw(t: TribeView): void {
+  /** Les bâtiments, dessinés comme sur la carte, à la façon du peuple choisi (ou de celui de `data-of`). */
+  private draw(l: Lore): void {
     for (const c of this.panel.querySelectorAll<HTMLCanvasElement>('canvas[data-draw]')) {
+      const t = l.v.tribes[Number(c.dataset.of)] ?? l.t;
       if (c.dataset.done === String(t.id)) continue;
       c.dataset.done = String(t.id);
       const ctx = c.getContext('2d')!, id = c.dataset.draw as EdificeId;
       ctx.clearRect(0, 0, c.width, c.height);
-      const size = Math.min(c.width * 0.5, c.height * 0.72) * Math.min(1, 0.75 + EDIFICES[id].wide * 0.35);
+      // Une merveille monte bien plus haut qu'une usine : on recule pour la voir entière.
+      const size = EDIFICES[id].wonder ? Math.min(c.width * 0.42, c.height * 0.45) : Math.min(c.width * 0.5, c.height * 0.72) * Math.min(1, 0.75 + EDIFICES[id].wide * 0.35);
       drawBuilding(ctx, t.culture, id, tribePalette({ culture: t.culture, color: t.color }, Biome.Grassland, true), c.width / 2, c.height * 0.74, size, 0.35, 1);
     }
   }

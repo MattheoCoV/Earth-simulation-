@@ -9,7 +9,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import { hash } from '../core/hash';
 import { bygone } from '../modern/state';
 import type { Chronicle } from '../events/chronicle';
-import { CAUSE_WORDS } from '../modern/concert';
+import { CAUSE_WORDS, anew } from '../modern/concert';
 import { worthTelling } from '../events/news';
 import { named } from '../events/nations';
 import { isVillage } from './cohesion';
@@ -24,7 +24,7 @@ import { travelTales } from './contact';
 import { understanding } from './speech';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
-import { callRealm, conquers, demandSubmission, followersRest, hegemony, realmDistance, sameRealm, submit, vassalHelp } from './realm';
+import { callRealm, conquers, demandSubmission, followersRest, guardian, hegemony, realmDistance, sameRealm, submit, vassalHelp } from './realm';
 import { goesBySea, wayTo } from './seafaring';
 import { tellOnce } from '../veins/state';
 import { aiCouncil, askCouncil, type CouncilKind } from './council-ai';
@@ -417,6 +417,11 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
         continue;
       }
       if (war > 1.2 && rng.chance(0.5)) {
+        const L = guardian(p, A);
+        if (L && L !== B) {
+          settle(p, A, B, L, chronicle, tick);
+          continue;
+        }
         declareWar(p, A, B, chief, warWhy(), alive, chronicle, tick);
         if (holyFear(p, A, B)) banish(p, A, `prend les armes contre la tribu ${B.name}, qui prie comme les siens, malgré la paix jurée`, chronicle, tick, 0.35, rng);
         continue;
@@ -614,13 +619,34 @@ function applyAnswers(p: People, alive: Tribe[], chronicle: Chronicle, tick: num
   }
 }
 
+/** Un village sous la main d'une ville moderne ne prend pas les armes contre celui-là tant qu'elle ne le fait pas. */
+const heldFor = (p: People, t: Tribe, enemy: Tribe): boolean => {
+  const L = guardian(p, t);
+  return !!L && L !== enemy && !atWar(L, enemy);
+};
+/** Deux villages en seraient venus aux armes. La ville dont dépend le premier envoie quelqu'un, et l'on se fâche à moitié moins. */
+function settle(p: People, A: Tribe, B: Tribe, L: Tribe, chronicle: Chronicle, tick: number): void {
+  for (const [X, Y] of [[A, B], [B, A]]) for (const m of X.memory[Y.id] ?? []) if (m.w < 0) m.w *= 0.5;
+  A.truce[B.id] = Math.max(A.truce[B.id] ?? -1e9, tick + 360 * TICKS_PER_DAY);
+  if (!tellOnce(L, 'juge', tick, 6)) return;
+  chronicle.add(
+    tick,
+    anew(p, 'juge', [
+      `La tribu ${A.name} aiguisait déjà ses haches contre la tribu ${B.name}. La ville de ${L.city || L.name} envoie un juge, deux gendarmes et une carte : on déplace une borne de trente pas, et chacun rentre chez soi.`,
+      `Entre les tribus ${A.name} et ${B.name}, il allait y avoir des morts pour un pré. Le fonctionnaire venu de ${L.city || L.name} écoute tout le monde pendant trois jours, puis coupe le pré en deux. Personne n’est content, et personne ne se bat.`,
+      `« Ici, c’est moi qui déclare les guerres », rappelle ${L.city || L.name} à la tribu ${A.name}, qui voulait marcher sur la tribu ${B.name}. On rend les fusils. On gardera les insultes.`,
+    ]),
+    A.id,
+  );
+}
+
 /** A entre en guerre contre B : ses alliés suivent… ou non. */
 function callAllies(p: People, A: Tribe, B: Tribe, alive: Tribe[], chronicle: Chronicle, tick: number) {
   const joined: Tribe[] = [], absent: Tribe[] = [];
   for (const id of [...A.allies]) {
     const C = p.tribes[id];
     // On ne prend pas les armes contre sa propre suzeraine, ni contre sa vassale.
-    if (C.population <= 0 || C === B || atWar(C, B) || sameRealm(p, C, B)) continue;
+    if (C.population <= 0 || C === B || atWar(C, B) || sameRealm(p, C, B) || heldFor(p, C, B)) continue;
     const chief = leaderOf(p, C);
     if (chief < 0) continue;
     const loyalty = ledger(C, A).good;
@@ -650,7 +676,7 @@ function callFriends(p: People, A: Tribe, B: Tribe, chronicle: Chronicle, tick: 
   const joined: Tribe[] = [], absent: Tribe[] = [];
   for (const id of [...B.allies]) {
     const C = p.tribes[id];
-    if (C.population <= 0 || C === A || atWar(C, A) || allied(C, A) || sameRealm(p, C, A) || leaderOf(p, C) < 0) continue;
+    if (C.population <= 0 || C === A || atWar(C, A) || allied(C, A) || sameRealm(p, C, A) || heldFor(p, C, A) || leaderOf(p, C) < 0) continue;
     const soul = will(p, C), own = strength(p, C) + 0.6 * strength(p, B);
     const heart = ledger(C, B).good + 0.4 * ledger(C, A).grief - 0.5 * ledger(C, A).good + 0.25;
     if (heart * (0.4 + (1 - soul.caution)) - soul.caution * Math.max(0, strength(p, A) / Math.max(1, own) - 0.8) > 0.5) {

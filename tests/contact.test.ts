@@ -38,7 +38,7 @@ describe('rencontres entre tribus', () => {
     expect(p.health[i] + p.health[j]).toBeLessThan(h0);
   });
 
-  it('entre deux pays modernes, une bagarre de frontière ne tue plus personne', () => {
+  it('aux portes d’un pays moderne, une bagarre de frontière ne tue plus personne', () => {
     const blows = () => {
       p.health[i] = p.health[j] = 1;
       p.woundedAt[i] = p.woundedAt[j] = -1e9;
@@ -53,10 +53,13 @@ describe('rencontres entre tribus', () => {
     };
     const before = blows();
     expect(Math.min(p.health[i], p.health[j])).toBeLessThan(0);
-    for (const t of [A, B]) (t.modern.open = true), (t.age = 13);
-    const after = blows();
-    expect(after).toBeGreaterThan(0);
-    expect(after).toBeLessThan(0.6 * before);
-    expect(Math.min(p.health[i], p.health[j])).toBeGreaterThan(0.2);
+    // Un seul pays moderne suffit : il a des gendarmes et un hôpital.
+    for (const t of [A, B]) {
+      (t.modern.open = true), (t.age = 13);
+      const after = blows();
+      expect(after).toBeGreaterThan(0);
+      expect(after).toBeLessThan(0.6 * before);
+      expect(Math.min(p.health[i], p.health[j])).toBeGreaterThan(0.2);
+    }
   });
 });

@@ -6,7 +6,7 @@ import { eraSeen, useOf } from '../modern/state';
 import { allied, atWar, balance, declareWar, remember, strength } from '../society/diplomacy';
 import { gain } from '../society/pacts';
 import { title, will } from '../society/polity';
-import { sameRealm } from '../society/realm';
+import { guardian, sameRealm } from '../society/realm';
 import type { World } from '../world/world';
 import { atPlace, capital, many, ofPlace, VEINS, VEIN_KINDS, wordsAt, type VeinKind } from './kinds';
 import { reachOf, wayToVein, worldOf } from './land';
@@ -269,7 +269,7 @@ function choose(p: People, world: World, t: Tribe, alive: Tribe[], rng: Rng, chr
     if (tick - v.rush < YEAR && tellOnce(t, `ruee-${c.vein}`, tick, 50) && v.past.length < 2) chronicle.add(tick, `À ${t.city || 'l’aube'}, on charge des pioches et des tentes : ${nameOf(t)} part pour ${v.name}, en espérant être la première.`, t.id);
   } else if (c.way === 'concession') askLease(p, world, t, p.tribes[c.with], v, chronicle, tick);
   else if (c.way === 'ultimatum') threaten(p, world, t, p.tribes[c.with], v, c.vein, alive, rng, chronicle, tick);
-  else if (c.way === 'guerre' && rng.chance(0.4)) march(p, t, p.tribes[c.with], c.vein, [`il nous faut ${f.the}, et ${v.name} ${many(v.name) ? 'sont' : 'est'} à eux`], alive, chronicle, tick);
+  else if (c.way === 'guerre' && !guardian(p, t) && rng.chance(0.4)) march(p, t, p.tribes[c.with], c.vein, [`il nous faut ${f.the}, et ${v.name} ${many(v.name) ? 'sont' : 'est'} à eux`], alive, chronicle, tick);
 }
 
 /** Laisse-nous creuser chez toi, et prends ta part. */
@@ -308,6 +308,8 @@ function askLease(p: People, world: World, t: Tribe, B: Tribe, v: Vein, chronicl
 function threaten(p: People, world: World, A: Tribe, B: Tribe, v: Vein, k: number, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number): void {
   A.veins.asked[B.id] = tick;
   A.veins.quest = null;
+  // Menacer est l'affaire de la ville dont on dépend.
+  if (guardian(p, A)) return;
   const f = VEINS[v.kind], soul = will(p, B), ratio = strength(p, A) / Math.max(1, strength(p, B)), ally = B.allies.map((id) => p.tribes[id]).filter((o) => o.population > 0 && !allied(o, A) && !atWar(o, A)).sort((a, b) => strength(p, b) - strength(p, a))[0];
   const speech = `« ${capital(f.the)} ${ofPlace(v.name)}, ou la guerre »`;
   const yield_ = 0.45 * Math.min(2, ratio) + 0.6 * soul.caution - 0.35 * (1 - soul.caution) - (ally ? 0.25 : 0) - 0.5 * v.wall * 0.4 + 0.2 * (rng.next() - 0.5);

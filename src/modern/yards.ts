@@ -4,8 +4,9 @@ import type { Chronicle } from '../events/chronicle';
 import { note } from '../events/ledger';
 import { farmRadius } from '../society/homes';
 import { dressOf } from '../society/monuments';
-import { roadBetween } from '../society/realm';
+import { netOf, roadBetween } from '../society/realm';
 import type { World } from '../world/world';
+import { direct } from '../world/network';
 import { roadPath } from '../world/roads';
 import { waterways } from '../world/waterways';
 import { EDIFICES, YARD, yardOf, type District, type Edifice } from './edifices';
@@ -18,6 +19,7 @@ import { later } from './research';
 import { seamsNear } from './seams';
 import { buildingsOf, useOf, type Building } from './state';
 import { STUFF } from './stuff';
+import { crown } from './wonders';
 
 /**
  * Les chantiers des temps modernes.
@@ -136,13 +138,14 @@ export function plot(p: People, world: World, t: Tribe, e: Edifice): [number, nu
   const waters = waterways(world), W = world.width, S = 0.86, half = e.wide * YARD, TAU = Math.PI * 2;
   // Les chantiers de la mer se serrent autour des quais, même quand les quais sont loin de la ville.
   const out = e.district === 'port' && seaward(t) ? t.farms.find((f) => f.tile === t.modern.outport.tile) : undefined, cx = out?.x ?? t.campX, cy = out?.y ?? t.campY, R = out ? farmRadius(out) : t.reach;
-  const others = p.monuments.filter((m) => dist(m.x, m.y, cx, cy, W) < R + 4);
+  const others = p.monuments.filter((m) => dist(m.x, m.y, cx, cy, W) < R + (e.wonder ? 6.5 : 4));
   const towns = p.tribes.filter((o) => o !== t && o.population > 0 && dist(o.campX, o.campY, cx, cy, W) < 8);
   const spring = t.springAt, long = spring ? Math.hypot(spring.x, spring.y) : 0;
   // Les routes, les fermes et le moulin étaient là avant.
   const kept: [number, number, number][] = [...t.farms.filter((f) => f !== out).map((f): [number, number, number] => [f.x, f.y, Math.max(0.24, farmRadius(f))]), ...t.hamlets.map((h): [number, number, number] => [h.x, h.y, 0.24])];
   if (t.millAt) kept.push([t.campX + t.millAt.x, t.campY + t.millAt.y, 0.14]);
-  for (const o of towns) if (roadBetween(t, o)) for (const [x, y] of roadPath(...((t.id < o.id ? [t, o] : [o, t]) as [Tribe, Tribe]), W, waters)) kept.push([x, y, 0.03]);
+  const net = netOf(p, W);
+  for (const o of towns) if (roadBetween(t, o) && direct(net, t.id, o.id)) for (const [x, y] of roadPath(...((t.id < o.id ? [t, o] : [o, t]) as [Tribe, Tribe]), W, waters)) kept.push([x, y, 0.03]);
   // Tant que les remparts en étoile sont là, avec leur fossé, on bâtit au-delà.
   const gap = out ? 0 : t.wall > 0.1 && t.bastions ? 0.36 : t.wall > 0.1 ? 0.12 : 0.05;
   const ok = (x: number, y: number, quay = false) => {
@@ -174,6 +177,11 @@ export function plot(p: People, world: World, t: Tribe, e: Edifice): [number, nu
     }
     return null;
   };
+  // Une merveille prend toute la place qu'il lui faut, même s'il faut marcher un peu : on fera la route pour la voir.
+  if (e.wonder) {
+    const near = R + 0.1 + half, quay = e.district === 'port';
+    return (quay ? sweep(0, TAU, near, R + 4.5, true) : null) ?? sweep(0, TAU, near + (e.district === 'campagne' ? 1 : 0), R + 5.5);
+  }
   switch (e.district as District) {
     case 'mine': {
       const seams = seamsNear(world, t).filter((s) => e.seam?.includes(s.seam));
@@ -200,7 +208,7 @@ export function startYards(p: People, world: World, t: Tribe, pulls: Record<Pull
   if (t.besieged >= 0 || t.grain < 6 * t.population || open.length >= 1 + Math.floor(t.population / 350)) return;
   let best: EdificeId | '' = '', top = 0.45, from: Building | null = null;
   for (const id of EDIFICE_IDS) {
-    if (open.some((b) => b.works.id === id)) continue;
+    if (EDIFICES[id].wonder || open.some((b) => b.works.id === id)) continue;
     const { score, old } = wish(world, t, id, mine, pulls);
     if (!score) continue;
     const s = score * (0.7 + 0.6 * rng.next()) * reachable(t, id);
@@ -227,7 +235,7 @@ export function begin(p: People, world: World, t: Tribe, id: EdificeId, old: Bui
   }
   // Une friche de la bonne taille, dans le bon quartier : on rase et l'on recommence. Sauf là où un réacteur a brûlé.
   const lot = p.monuments.find((m) => m.tribe === t.id && m.ruin && m.works && m.works.id !== 'nucleaire' && EDIFICES[m.works.id].district === e.district && EDIFICES[m.works.id].wide >= e.wide && !e.coast && !e.river && !e.seam);
-  if (lot) return Object.assign(lot, { form: id, built: 0, began: tick, done: 0, name, works, ruin: false, culture: dressOf(id, t.culture) }) as Building;
+  if (lot) return Object.assign(lot, { form: id, built: 0, began: tick, done: 0, name, works, ruin: false, wonder: false, culture: dressOf(id, t.culture) }) as Building;
   const at = plot(p, world, t, e);
   if (!at) return null;
   const b: Building = { kind: 'edifice', form: id, tribe: t.id, x: at[0], y: at[1], built: 0, began: tick, done: 0, name, who: -1, culture: dressOf(id, t.culture), wonder: false, closed: false, ruin: false, works };
@@ -256,7 +264,8 @@ export function raise(p: People, t: Tribe, b: Building, chronicle: Chronicle, ti
   w.stop = '';
   w.men = Object.keys(e.staff).map(() => 0);
   const first = !p.monuments.some((o) => o !== b && o.works?.id === w.id && o.done > 0), place = placeOf(t);
-  if (first) (note(p, 'batiment', w.id, tick, t.id, -1), chronicle.add(tick, e.first(place), t.id));
+  if (e.wonder) (first && note(p, 'batiment', w.id, tick, t.id, -1), crown(p, t, b, chronicle, tick));
+  else if (first) (note(p, 'batiment', w.id, tick, t.id, -1), chronicle.add(tick, e.first(place), t.id));
   else if (TOLD.has(w.id) && !t.modern.told.includes(w.id)) chronicle.add(tick, `${place[0].toUpperCase()}${place.slice(1)} a maintenant ${e.names[1]}.`, t.id);
   if (!t.modern.told.includes(w.id)) t.modern.told.push(w.id);
 }

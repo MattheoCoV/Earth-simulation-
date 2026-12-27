@@ -2,7 +2,8 @@ import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
-import { roadPath } from '../world/roads';
+import { roadThrough } from '../world/network';
+import { netView } from './ages';
 import { villagePlan } from './village';
 
 /**
@@ -67,7 +68,7 @@ export function caravans(tribes: TribeView[], W: number, time: number, water: Wa
     for (const [id, use] of A.realm.roads) {
       const B = tribes[id];
       if (!B?.population || use < LINK || Math.max(A.money.market, B.money.market) < 0.08 || A.atWar.includes(id)) continue;
-      const path = roadPath(A, B, W, water), along = [0];
+      const path = roadThrough(netView(tribes, W), tribes, A.id, id, W, water), along = [0];
       for (let k = 1; k < path.length; k++) along.push(along[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
       const total = along[along.length - 1];
       const n = Math.min(3, 1 + Math.floor(use * 1.5 + total / 6));
@@ -94,7 +95,7 @@ export function caravans(tribes: TribeView[], W: number, time: number, water: Wa
     for (const id of A.cloister.pilgrims) {
       const B = tribes[id];
       if (!B?.population || !A.population) continue;
-      const [from, to] = A.id < B.id ? [A, B] : [B, A], path = roadPath(from, to, W, water), along = [0], toA = to === A;
+      const [from, to] = A.id < B.id ? [A, B] : [B, A], path = roadThrough(netView(tribes, W), tribes, from.id, to.id, W, water), along = [0], toA = to === A;
       for (let k = 1; k < path.length; k++) along.push(along[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
       const total = along[along.length - 1], n = 5, loop = total + 0.8;
       const at = (time * SPEED * 0.8 + hash(A.id * 17 + id, 3) * loop) % loop;

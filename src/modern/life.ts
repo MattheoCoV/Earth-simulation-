@@ -32,6 +32,7 @@ import { borrowed, reach } from './countryside';
 import { renew } from './renewal';
 import { seekCoast } from './outport';
 import { widen } from './worldwide';
+import { dareWonders } from './wonders';
 import { startYards, wideOf } from './yards';
 
 /**
@@ -85,6 +86,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     if (!m.open) continue;
     govern(p, t, pulls, regimeOf(p, t), heat, rng, chronicle, tick);
     startYards(p, world, t, pulls, rng, tick);
+    dareWonders(p, world, t, pulls, rng, chronicle, tick);
     renew(p, t, rng, chronicle, tick);
     employ(p, t, tick);
     callingOf(p, t, buildingsOf(p, t), chronicle, tick);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Simulation } from '../src/core/simulation';
 import { Rng } from '../src/core/rng';
 import { leaderOf } from '../src/agents/people';
+import { guardian } from '../src/society/realm';
 import { barter, dailyDiplomacy, remember, ties, traded } from '../src/society/diplomacy';
 
 describe('échanges et conflits', () => {
@@ -53,6 +54,30 @@ describe('échanges et conflits', () => {
     expect(B.allies).toEqual([]);
     expect(sim.chronicle.events.some((e) => e.text.includes('elle est oubliée'))).toBe(true);
     expect(A.broken).toBe(0);
+  });
+
+  it('un village sous la main d’une ville moderne ne part plus en guerre tout seul : elle envoie un juge', () => {
+    const L = p.tribes[2], saved = p.caution[leaderOf(p, A)];
+    const quarrel = () => {
+      (A.allies = []), (B.allies = []), (A.memory[B.id] = []), (B.memory[A.id] = []);
+      p.caution[leaderOf(p, A)] = p.generosity[leaderOf(p, A)] = 0;
+      remember(A, B, 'pille', -1.5, 'ils ont pillé notre camp', 700 * 24);
+      remember(A, B, 'tue', -1, 'ils ont tué Untel', 700 * 24);
+      days(30, 700);
+      return A.atWar.includes(B.id);
+    };
+    (L.modern.open = true), (L.age = 13), (A.overlord = L.id);
+    expect(guardian(p, A)).toBe(L);
+    expect(guardian(p, L)).toBeNull();
+    expect(quarrel()).toBe(false);
+    expect(sim.chronicle.events.some((e) => /aiguisait déjà ses haches/.test(e.text))).toBe(true);
+    // Il garde moins de rancune, et une trêve.
+    expect(A.memory[B.id].reduce((s, m) => s + m.w, 0)).toBeGreaterThan(-1.6);
+    expect(A.truce[B.id]).toBeGreaterThan(700 * 24);
+    (L.modern.open = false), (L.age = 3), (A.overlord = -1);
+    expect(guardian(p, A)).toBeNull();
+    delete A.truce[B.id];
+    p.caution[leaderOf(p, A)] = saved;
   });
 
   it('un chef téméraire et rancunier déclare la guerre, en donnant ses raisons', () => {

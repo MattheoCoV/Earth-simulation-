@@ -38,6 +38,8 @@ function outbreak(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: num
   const first = members[rng.int(members.length)];
   if (first === undefined) return;
   p.sick[first] = 1;
+  // Dans un monde peuplé, une fièvre dans un hameau n'est plus une nouvelle ; ses morts, si.
+  if (!worthTelling(p, t)) return;
   chronicle.add(
     tick,
     from

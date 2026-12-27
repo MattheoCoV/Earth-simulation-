@@ -426,7 +426,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     }
 
   const figures = z >= FIGURE_ZOOM;
-  const r = Math.max(2.5, Math.min(5, z * 0.08));
+  const wide = Math.max(2.5, Math.min(5, z * 0.08));
   for (let k = 0; k < v.id.length; k++) {
     // En mer, on ne voit que les navires ; chez soi, que les fenêtres (voir streets.ts).
     if (v.gear[k] & (Gear.Aboard | Gear.Indoors)) continue;
@@ -434,6 +434,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     if (offscreen(cam, sx, sy, 30)) continue;
     const t = v.tribes[v.tribe[k]];
     if (!figures) {
+      const r = wide * (Math.hypot(sx - screenX(cam, t.campX, worldW), sy - screenY(cam, t.campY)) < (t.reach + 0.1) * z ? pinch(t) : Math.max(0.6, pinch(t)));
       items.push({
         y: sy,
         draw: () => {
@@ -442,8 +443,8 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
           ctx.arc(sx, sy, r * small, 0, Math.PI * 2);
           ctx.fillStyle = rgb(t.color, v.action[k] === Action.Sleep || v.action[k] === Action.Fallen ? 0.55 : 1);
           ctx.fill();
-          ctx.lineWidth = 1;
-          ctx.strokeStyle = 'rgba(10,14,28,0.9)';
+          ctx.lineWidth = Math.min(1, r * 0.4);
+          ctx.strokeStyle = `rgba(10,14,28,${r < 2.5 ? 0.6 : 0.9})`;
           ctx.stroke();
           if (v.torch[k]) torches.push({ x: sx + r, y: sy - r, size: Math.max(3, r * 0.9) });
         },
@@ -457,6 +458,9 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
   for (const it of items) it.draw();
   return torches;
 }
+
+/** Vus de haut, les gens d'un hameau se comptent ; dans les rues d'une grande ville, ils ne doivent pas cacher les toits. */
+const pinch = (t: TribeView) => Math.max(0.34, Math.min(1, Math.sqrt(140 / Math.max(1, t.population))));
 
 /** Un chantier : la charpente nue, en attendant les murs et le toit. */
 function framework(ctx: CanvasRenderingContext2D, x: number, y: number, w: number): void {

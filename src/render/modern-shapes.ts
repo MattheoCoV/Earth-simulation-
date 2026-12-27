@@ -3,6 +3,7 @@ import type { Tradition } from '../society/culture';
 import { Mat } from './materials';
 import { MANNERS, ball, barn, block, car, crane, floor, heap, jitter, lamp, lattice, manor, plane, rails, rod, sawtooth, sign, tank, tower, train, tree, vault, type Manner } from './modern-parts';
 import { A, B, C, D, F, G, H, K, L, M, N, O, P, S, T, W, X, Y, E, type Shape } from './shape';
+import { WONDER_SHAPES } from './wonder-shapes';
 
 /**
  * Les bâtiments des temps modernes, et les maisons d'une ville qui a grandi (voir modern/edifices.ts, qui dit à quoi ils servent).
@@ -702,6 +703,7 @@ export const EDIFICE_SHAPES: Record<EdificeId, (m: Manner) => Shape> = {
     s.drum(0.55, 0, 0.0, 0.05, 0.06, 9, D, Mat.Plain).pole([0.55, 0.06, 0.0], [0.62, 0.34, -0.06], 0.022, F).pole([0.62, 0.34, -0.06], [0.76, 0.26, -0.2], 0.016, F);
     return m.pride(s, -0.45, 0.42, -0.02, 0.13), s;
   },
+  ...WONDER_SHAPES,
 };
 /** Où se dressent les éoliennes : [x, hauteur de l'essieu, z]. */
 export const TURBINES: [number, number, number][] = [[-0.55, 1.225, -0.35], [0.1, 1.225, -0.05], [0.65, 1.225, -0.45]];

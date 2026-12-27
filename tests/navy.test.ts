@@ -195,7 +195,7 @@ describe('l’avant-port', () => {
     const v = packPeople(p, sim.tick), q = quays(world, v.tribes).find((k) => k.tribe.id === A.id)!;
     expect(dist(q.x, q.y, o.x, o.y, W)).toBeLessThan(2.4);
     expect(water.inSea(q.x, q.y)).toBe(true);
-    expect(roadsFrom(v.tribes[A.id], v.tribes).some(([t]) => t.campX === o.x)).toBe(true);
+    expect(roadsFrom(v.tribes[A.id], v.tribes, W).some(([t]) => t.campX === o.x)).toBe(true);
     // Les chantiers de la mer vont à l'avant-port, pas en ville.
     const at = plot(p, world, A, EDIFICES.chantier)!;
     expect(dist(at[0], at[1], o.x, o.y, W)).toBeLessThan(3.4);

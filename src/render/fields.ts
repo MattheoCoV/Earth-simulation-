@@ -11,7 +11,8 @@ import { yardOf } from '../modern/edifices';
 import { NO_MILL } from '../society/mills';
 import type { Monument } from '../society/monuments';
 import { NO_WATER } from '../society/water';
-import { quarterOf } from './ages';
+import { direct } from '../world/network';
+import { netView, quarterOf } from './ages';
 import { HAMLET_RADIUS, farmPlan } from './hamlets';
 import { FLAT, outerHomes, type Lane } from './village';
 
@@ -328,7 +329,7 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
     for (const f of o.farms) beside(f.x, f.y, f.homes * PER_HOME, farmRadius(f));
     for (const h of o.hamlets) beside(h.x, h.y, 9, HAMLET_RADIUS + 0.03);
     if (o.id === t.id) continue;
-    if (o.realm.roads.some(([id]) => id === t.id) || t.realm.roads.some(([id]) => id === o.id)) linked.push(o);
+    if ((o.realm.roads.some(([id]) => id === t.id) || t.realm.roads.some(([id]) => id === o.id)) && (t.id < 0 || direct(netView(tribes, W), t.id, o.id))) linked.push(o);
   }
   // La route de l'avant-port traverse aussi les champs.
   if (t.id >= 0 && t.sea?.out && t.sea.out.built > 0.2 && tribes[t.id]) linked.push(quarterOf(tribes[t.id]));

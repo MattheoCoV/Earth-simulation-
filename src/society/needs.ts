@@ -5,6 +5,7 @@ import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { worthTelling } from '../events/news';
+import { anew } from '../modern/concert';
 import { learn } from '../mind/learning';
 import { nearestStone } from '../mind/tools';
 import { waterways } from '../world/waterways';
@@ -592,7 +593,17 @@ function trade(p: People, A: Tribe, need: Need, a: Answer, world: World, climate
   }
   if (tell(A, need, a, tick) && worthTelling(p, A, B)) {
     const terms = paid ? `contre ${paid}` : sameRealm(p, A, B) ? 'au nom du lien qui les unit' : 'à crédit, parce qu’on se fait confiance';
-    chronicle.add(tick, `Il manque ${what(A, need)} à la tribu ${A.name}. Plutôt que de se battre, elle s'entend avec la tribu ${B.name}, qui lui en donne ${terms}.`, A.id);
+    const it = what(A, need);
+    chronicle.add(
+      tick,
+      anew(p, 'troc', [
+        `Il manque ${it} à la tribu ${A.name}. Plutôt que de se battre, elle s'entend avec la tribu ${B.name}, qui lui en donne ${terms}.`,
+        `La tribu ${A.name} cherche ${it}. Elle s'entend avec la tribu ${B.name}, qui lui en cède ${terms}.`,
+        `Chez la tribu ${A.name}, on compte ce qui reste, et l’on envoie quelqu’un voir la tribu ${B.name}. Il s'entend avec elle, et revient avec ${it}, ${terms}.`,
+        `Se battre pour ${it} ? Chez la tribu ${A.name}, personne n’en a envie. On s'entend avec la tribu ${B.name}, et l’affaire se fait ${terms}.`,
+      ]),
+      A.id,
+    );
   }
   A.trades[B.id] ??= 0;
   B.trades[A.id] ??= 0;

@@ -1,10 +1,11 @@
 import type { TribeView } from '../../agents/people';
 import { CAUSE_WORDS, CRISES, type Page, type RivalryView } from '../../modern/concert';
 import { REGIMES } from '../../modern/regimes';
+import { WONDER_IDS, type MarvelView } from '../../modern/wonders';
 import { escapeHtml } from '../chronicle';
 import { icon } from '../icons';
 import { cap } from './model';
-import { num, placeName, year, type Lore } from './sheets';
+import { edificeRef, num, placeName, year, type Lore } from './sheets';
 
 /**
  * La page « Puissances » : qui compte, qui s'en veut et pourquoi, ce qui peut mettre le feu ce mois-ci,
@@ -42,9 +43,26 @@ function rivals(l: Lore, r: RivalryView): string {
     ${past.length ? `<ul class="past">${past.map((o) => `<li><time>An ${year(o.tick)}</time>${ending(l, o)}</li>`).join('')}</ul>` : ''}</li>`;
 }
 
+/** Une seule de chaque au monde : qui l'a finie, qui la bâtit encore, et qui est arrivée trop tard. */
+function wonders(l: Lore): string {
+  const list = l.v.marvels, tribes = l.v.tribes, left = WONDER_IDS.length - list.length;
+  if (!list.length) return '';
+  const late = (m: MarvelView) => m.lost.map((k) => tribes[k]).filter(Boolean).map(placeName);
+  const row = (m: MarvelView) => {
+    const owner = tribes[m.by], lost = late(m), of = owner ?? tribes[m.sites[0]?.[0]];
+    const pic = `<canvas data-draw="${m.id}" data-of="${of?.id ?? ''}" width="176" height="176" aria-hidden="true"${owner && !m.fallen ? '' : ' class="dim"'}></canvas>`;
+    return owner
+      ? `<li>${pic}<div>${edificeRef(m.id)}<div class="who">${swatch(owner)}</div><p>${m.fallen ? `Finie en l’an ${year(m.done)}, et tombée depuis.` : `Finie en l’an ${year(m.done)}.`}${lost.length ? ` ${lost.length > 1 ? `${lost.slice(0, -1).join(', ')} et ${lost.at(-1)} sont arrivées` : `${lost[0]} est arrivée`} trop tard.` : ''}</p></div></li>`
+      : `<li>${pic}<div>${edificeRef(m.id)}${m.sites.length ? `<div class="race">${m.sites.map(([k, built]) => `${swatch(tribes[k])}<span class="bar" role="img" aria-label="Chantier fait à ${width(built).replace('%', ' pour cent')}"><i style="width:${width(built)}"></i></span>`).join('')}</div><p>${m.sites.length > 1 ? 'Il n’y en aura qu’une au monde : la deuxième changera ses plans.' : `Commencée en l’an ${year(m.began)}. Personne d’autre n’ose, pour l’instant.`}</p>` : '<p>Commencée, puis abandonnée. La place est libre.</p>'}</div></li>`;
+  };
+  return `<h4>Les merveilles <small>une seule de chaque au monde</small></h4>
+    <ul class="wonders">${[...list].sort((a, b) => Number(a.by >= 0) - Number(b.by >= 0) || b.done - a.done).map(row).join('')}</ul>
+    ${left ? `<p class="sub">${left > 1 ? `Il en reste ${left} que personne n’a encore osé commencer.` : 'Il en reste une que personne n’a encore osé commencer.'}</p>` : ''}`;
+}
+
 export function powersPage(l: Lore): string {
   const { powers, pairs, wars } = l.v.concert, tribes = l.v.tribes;
-  if (!powers.length) return '<p class="sub">Personne ne pèse encore sur toute la planète. Une grande puissance, c’est une ville libre d’après la Renaissance, avec au moins trois cents personnes derrière elle, les siennes et celles des villages qui lui obéissent.</p>';
+  if (!powers.length) return wonders(l) + '<p class="sub">Personne ne pèse encore sur toute la planète. Une grande puissance, c’est une ville libre d’après la Renaissance, avec au moins trois cents personnes derrière elle, les siennes et celles des villages qui lui obéissent.</p>';
   const most = Math.max(...powers.map((o) => o.folk)), strong = Math.max(1, ...powers.map((o) => o.might));
   const dreams = tribes.filter((t) => t.population > 0 && t.realm.overlord >= 0 && t.modern.flag > 0.15).sort((a, b) => b.modern.flag - a.modern.flag).slice(0, 8);
   return `<h4>Celles qui comptent <small>avec tous ceux qui leur obéissent</small></h4>
@@ -55,6 +73,7 @@ export function powersPage(l: Lore): string {
     }).join('')}</ul>
     <p class="key"><span class="folk">habitants</span><span class="army">force de combat</span></p>
     ${pairs.length ? `<h4>Entre elles</h4><ol class="rivals">${[...pairs].sort((a, b) => Number(b.war >= 0) - Number(a.war >= 0) || Number(!!b.crisis) - Number(!!a.crisis) || b.heat - a.heat).map((r) => rivals(l, r)).join('')}</ol>` : '<p class="sub">Elle est seule de sa taille : personne n’ose lui dire non.</p>'}
+    ${wonders(l)}
     ${dreams.length ? `<h4>Celles qui rêvent de partir</h4><ul class="goods dreams">${dreams.map((t) => `<li>${swatch(t)}<span class="bar"><i style="width:${width(t.modern.flag)}"></i></span><span class="n">${width(t.modern.flag).replace('%', '\u00a0%')}</span><span class="flow">obéit à ${tribes[t.realm.overlord] ? placeName(tribes[t.realm.overlord]) : 'une autre'}</span></li>`).join('')}</ul>` : ''}
     ${wars.length ? `<h4>Les guerres que tout le monde a faites</h4><ul class="past">${[...wars].reverse().map((w) => `<li><time>An ${year(w.tick)}</time>${cap(w.name)}, ${w.cities} villes, derrière ${tribes[w.a] ? placeName(tribes[w.a]) : '?'} et ${tribes[w.b] ? placeName(tribes[w.b]) : '?'}${w.end < 0 ? ', en ce moment' : `, finie en l’an ${year(w.end)}`}</li>`).join('')}</ul>` : ''}`;
 }

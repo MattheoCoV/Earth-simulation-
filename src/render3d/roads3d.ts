@@ -27,14 +27,14 @@ export class Roads3D {
     let key = '';
     // La route change quand le village grandit nettement.
     const size = (t: TribeView) => `${t.reach.toFixed(2)}/${Math.round(Math.sqrt(t.population) / 2)}`;
-    for (const t of tribes) if (t.population) for (const [o, s] of roadsFrom(t, tribes)) key += `${t.id}-${o.id}-${Math.round(s * 12)}-${t.campX}-${t.campY}-${o.campX}-${o.campY}-${size(t)}-${size(o)}-${roadLook(t, o)};`;
+    for (const t of tribes) if (t.population) for (const [o, s] of roadsFrom(t, tribes, W)) key += `${t.id}-${o.id}-${Math.round(s * 12)}-${t.campX}-${t.campY}-${o.campX}-${o.campY}-${size(t)}-${size(o)}-${roadLook(t, o)};`;
     if (key !== this.key) {
       this.key = key;
       this.clear();
       changed = [];
       for (const t of tribes) {
         if (!t.population) continue;
-        for (const [o, s] of roadsFrom(t, tribes)) {
+        for (const [o, s] of roadsFrom(t, tribes, W)) {
           const path = roadPath(t, o, W, this.water);
           this.group.add(new THREE.Mesh(this.ribbon(path, roadWidths(t, o, s, path.length)), this.mats[roadLook(t, o)]));
           if (s > 0.3) changed.push(...path);
