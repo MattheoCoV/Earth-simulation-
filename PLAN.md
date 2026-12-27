@@ -631,6 +631,11 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - **Le Grand Feu** (`People.wildfires`) : le premier camp brûlé est raconté, les autres d’un coup quand le feu est éteint, avec leur nombre et la durée. Un village de l’âge du cuivre ou plus qui a déjà brûlé garde une bande de terre nue autour de lui : un feu moyen passe au large, et la chronique le dit.
     - **Plusieurs façons de le dire** (`anew`, qui les prend l’une après l’autre) : foyers éteints, orages, sécheresses, élections, successions, vivres envoyés, forges, toits de tuiles, villages. Les vassaux d’un même seigneur jurent en une seule phrase. Un peuple en retard n’annonce plus « le premier métal » quand ses voisins impriment des livres. On n’écrit une élection qu’une année sur trois ou quatre.
     - **Une mort déjà racontée** (`toldDeath`) n’a plus de deuxième ligne : le bandit dont « on raconte qu’il s’est échappé » ne meurt plus « de ses blessures » juste après.
+136. **La lunette** (`ui/spyglass.ts`). Une petite image en direct au-dessus de la petite carte, comme la vue dans la vue d’Empire Earth 2.
+    - *Elle s’ouvre seule* quand il se passe quelque chose ailleurs : bataille, combat de navires, siège, ville qui brûle, émeute, raid d’avions, de fusées ou de drones, grande nouvelle. Le plus grave passe devant, et ce qui touche notre peuple encore avant. On la touche pour y aller, une croix la referme.
+    - *Elle ne papillonne pas* (`Lookout`) : elle reste un peu après la fin, se repose avant de se rouvrir, ne change que pour bien plus grave, et se ferme si l’on regarde déjà l’endroit ou si une page le recouvre.
+    - *« Garder à l’œil »*, dans la fiche d’un peuple : sa ville reste dans la lunette quand il ne se passe rien d’autre.
+    - Dessinée avec la carte à plat, même quand la grande vue est en relief, dix fois par seconde au plus et jamais plus d’un dixième du temps de l’appareil. Une case des réglages la coupe. Rien dans la sauvegarde, rien dans le hasard.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

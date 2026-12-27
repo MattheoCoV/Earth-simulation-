@@ -133,7 +133,7 @@ function raid(p: People, A: Tribe, W: number, rng: Rng, chronicle: Chronicle, ti
     : by.kind === 'fusées' ? anew(p, 'nuit-fusees', [
       `Des fusées parties de ${here} tombent sur ${there}, plus vite que le bruit qu’elles font : ${toll}.`,
       `À ${here}, un technicien tourne une clef, puis va dîner. Onze minutes plus tard, une rue de ${there} n’a plus de numéros pairs : ${toll}.`,
-      `Le ciel de ${there} s’éclaire en plein après-midi. On a le temps de lever la tête, pas celui de courir. Les fusées viennent de ${here} : ${toll}.`,
+      `Le ciel de ${there} s’éclaire tout d’un coup. On a le temps de lever la tête, pas celui de courir. Les fusées viennent de ${here} : ${toll}.`,
     ])
     : by.kind === 'drones' ? anew(p, 'nuit-drones', [
       `Un bourdonnement de tondeuse au-dessus des toits de ${there}, puis des vitres qui tombent. ${cap(here)} a envoyé ses drones : ${toll}.`,

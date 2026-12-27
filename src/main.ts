@@ -8,7 +8,7 @@ import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
 import { blazing, forgetBlazes, noteBlazes } from './render/cityfire';
 import { drawScars, drawWarSky } from './render/modern-war';
-import { drawAvenues, drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke } from './render/modern-map';
+import { drawAvenues, drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke, type Map2D } from './render/modern-map';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
 import { shortName } from './events/nations';
@@ -16,7 +16,7 @@ import { Sharpness } from './render/sharpness';
 import { Streets } from './render/streets';
 import { WeatherLayer, showerAt } from './render/weather';
 import { drawAnimals } from './render/animals';
-import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
+import { FIGURE_ZOOM, PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
 import { renderInspector, renderLegend, renderPerson, renderTribe, type Tab } from './ui/inspector';
@@ -45,6 +45,7 @@ import { LorePanel } from './ui/lore/panel';
 import { AgeWatch, NewAgePage, type Step } from './ui/new-age';
 import { AgeParties } from './render/age-party';
 import { MiniMap, cornersOf } from './ui/minimap';
+import { Spyglass, sightsOf, type Sight } from './ui/spyglass';
 import { Moments, momentKind } from './ui/moments';
 import { CarnetPanel } from './ui/carnet';
 import { PowersBar } from './ui/powers-bar';
@@ -267,7 +268,7 @@ function updateViewButtons() {
 // --- Les réglages : la vue, son style, sa qualité, et les aides. ---
 const settingsEl = document.querySelector<HTMLElement>('#settings')!;
 function showSettings() {
-  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ volume: sound.level, webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, mini: minimap.on, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
+  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ volume: sound.level, webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, mini: minimap.on, spy: spyglass.on, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
 }
 // Le son : fabriqué sur place, à partir de ce que l'on regarde. Il attend le premier geste, comme l'exigent les navigateurs.
 const sound = new Soundscape(VOLUMES.find(([v]) => v === stored('son'))?.[0] ?? 'doux');
@@ -354,6 +355,10 @@ settingsEl.addEventListener('change', (e) => {
     showFps = box.checked;
     fpsEl.hidden = !showFps;
     store('images', showFps ? 'oui' : 'non');
+  } else if (box.matches('[data-spy]')) {
+    spyglass.on = box.checked;
+    store('lunette', box.checked ? 'oui' : 'non');
+    dirty = true;
   } else if (box.matches('[data-mini]')) {
     minimap.on = box.checked;
     store('petite-carte', box.checked ? 'oui' : 'non');
@@ -414,6 +419,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     burnt = undefined;
     forgetBlazes();
     minimap.clear();
+    spyglass.lookout.clear();
     parties.clear();
     newAge.close();
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
@@ -571,6 +577,7 @@ function showTribe(id: number, force = false) {
     world,
     tab: tribeTab,
     mine: chosen.view?.tribe === id && (chosen.view.goal?.title ?? true),
+    spied: spyglass.lookout.pinned === id,
     followingChief: following >= 0 && chief >= 0 && following === chief,
   });
   if (tmp.innerHTML === tribeHtml && !inspectorEl.hidden) return;
@@ -631,7 +638,10 @@ function celebrate(s: Step, t: TribeView, tick: number, now: number) {
 /** Ce qui compte vraiment fait signe sur la petite carte. */
 function callOnMap(e: ChronicleEvent, tribes: TribeView[], now: number) {
   const t = tribes[e.tribe], kind = momentKind(e.text);
-  if (t && t.population > 0 && kind.weight >= 6) minimap.ping(t.campX, t.campY, kind.tone === 'rude', now);
+  if (!t || t.population <= 0 || kind.weight < 6) return;
+  minimap.ping(t.campX, t.campY, kind.tone === 'rude', now);
+  // (La lunette ne se dérange que pour les grandes nouvelles, ou pour celles de notre peuple.)
+  if (kind.weight >= (t.id === chosen.view?.tribe ? 6 : 8)) spyglass.lookout.hear(t, e.text, kind.weight, now);
 }
 
 function openTribe(id: number, tab?: Tab) {
@@ -1186,6 +1196,8 @@ inspectorEl.addEventListener('click', (e) => {
     } else if (act.dataset.act === 'land') {
       follow(-1);
       showLand(id);
+    } else if (act.dataset.act === 'spy') {
+      spyglass.lookout.pinned = spyglass.lookout.pinned === id ? -1 : id;
     } else if (act.dataset.act === 'mine') {
       // Déjà le nôtre : on ouvre sa page. Sinon on le choisit, et l'on voit tout de suite ce qu'il pourrait vouloir.
       if (chosen.view?.tribe !== id) send({ type: 'choose', tribe: id });
@@ -1962,6 +1974,70 @@ minimap.onGo = (x, y, drag) => {
   if (drag) (flight.stop(), (camera.cx = x), (camera.cy = y), camera.panBy(0, 0), (dirty = true));
   else fly(x, y, camera.zoom);
 };
+
+const spyglass = new Spyglass(document.querySelector<HTMLElement>('#spyglass')!);
+spyglass.on = stored('lunette') !== 'non';
+spyglass.onGo = (s) => {
+  follow(-1);
+  fly(s.x, s.y, closeUp(0.62 * s.span));
+};
+let spyCam: Camera | null = null, spyWorld: World | null = null;
+/** Une autre caméra, la même planète : ce que l'on voit dans la lunette (toujours la carte à plat). */
+spyglass.paint = (ctx, s, w, h) => {
+  if (!world || !latest || motion.x.length !== latest.people.id.length) return;
+  if (!spyCam || spyWorld !== world) (spyCam = new Camera(world.width, world.height)), (spyWorld = world);
+  const cam = spyCam, v = latest.people, W = world.width, waters = waterways(world);
+  // (Assez près, même sur un téléphone, pour voir des gens et non des points.)
+  cam.zoom = Math.max(FIGURE_ZOOM, Math.round(w / s.span));
+  cam.setViewport(w, h);
+  (cam.cx = s.x), (cam.cy = s.y), cam.panBy(0, 0);
+  // Le paysage de la lunette ne doit pas faire oublier celui que la grande carte n'a pas fini de préparer.
+  const waiting = detail.pending;
+  mapView.drawTerrain(ctx, cam);
+  detail.draw(ctx, cam, Math.min(2, globalThis.devicePixelRatio || 1));
+  detail.pending ||= waiting;
+  mapView.drawOverlay(ctx, cam);
+  const map: Map2D = { cam, v, worldW: W, waters, time: visualTime };
+  const scene: PeopleScene = { ...map, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, biomeAt: (x, y) => world!.biome[tileIndex(world!, x, y)] as Biome, selectedId: -1, things: war.camps(v.tribes, (x, y) => waters.inSea(x, y)), now: performance.now(), tick: motion.tick };
+  drawRoads(ctx, cam, v.tribes, W, waters);
+  drawGroves(ctx, cam, v.tribes, W);
+  drawAvenues(ctx, map);
+  drawTracks(ctx, map);
+  drawBridges(ctx, cam, v.bridges, W);
+  const lag = motion.tick - latest.tick;
+  drawSea(ctx, cam, world, v.tribes, herdTime, false, [...voyageShips(v.voyages, v.tribes, herdTime, lag), ...war.ships(v.tribes, herdTime), ...fleets(v.seaFights, v.tribes, motion.tick, herdTime)]);
+  drawScars(ctx, map, motion.tick);
+  drawCampGrounds(ctx, scene);
+  drawTraffic(ctx, map);
+  const torches = drawStanding(ctx, scene);
+  drawSmoke(ctx, scene);
+  drawWorksSmoke(ctx, map);
+  drawFlights(ctx, map);
+  drawWarSky(ctx, map, motion.tick);
+  mapView.drawFireSmoke(ctx, cam, performance.now());
+  // La nuit y tombe aussi, en plus clair : on veut voir.
+  const dark = night.darknessAt(s.x, s.y);
+  if (dark > 0.05) {
+    ctx.fillStyle = `rgba(14,18,46,${0.55 * dark})`;
+    ctx.fillRect(0, 0, w, h);
+    drawCityLights(ctx, map, (x, y) => night.darknessAt(x, y));
+  }
+  mapView.drawFires(ctx, cam, latest.fire ?? null, performance.now());
+  drawGlows(ctx, scene, torches);
+};
+let sights: Sight[] = [], sightsAt = -1;
+function drawSpy(now: number) {
+  if (!camera || !world || !latest) return;
+  if (sightsAt !== latest.tick) (sights = sightsOf(latest.people, latest.tick, chosen.view?.tribe ?? -1)), (sightsAt = latest.tick);
+  const v3 = mode3d ? view3d : null, project = v3 && mapMode !== 'connu' ? (x: number, y: number) => v3.screenOf(x, y) : flat(camera), w = canvas.clientWidth, h = canvas.clientHeight, W = world.width, cam = camera;
+  // On le voit déjà : au milieu de l'écran, et d'assez près.
+  const seen = (s: Sight) => {
+    const p = project(s.x - Math.round((s.x - cam.cx) / W) * W, s.y);
+    return !!p && p[0] > 0.04 * w && p[0] < 0.96 * w && p[1] > 0.08 * h && p[1] < 0.92 * h && cam.zoom * s.span > 150;
+  };
+  spyglass.update(sights, latest.people.tribes, seen, now);
+}
+
 let miniView = '';
 function drawMini(now: number) {
   if (!camera || !world || !latest || seed3d !== currentSeed && mode3d) return;
@@ -2035,6 +2111,7 @@ function frame(now: number) {
     dirty = false;
     draw(now);
     drawMini(now);
+    if (!director.on && !film.open) drawSpy(now);
     // (La vue en relief a sa propre qualité, dans les réglages.)
     if (!mode3d && drewLast && sharpness.frame(realDt)) resize();
     drewLast = true;

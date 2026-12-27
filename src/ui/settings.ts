@@ -15,6 +15,7 @@ export interface SettingsState {
   fps: boolean;
   /** La petite carte du monde, dans le coin. */
   mini: boolean;
+  spy: boolean;
   /** Peut-on installer le jeu comme une application ? */
   install: Installable;
   /** En plein écran, ou non ; null si l'appareil ne sait pas faire (ou si l'application l'est déjà). */
@@ -45,6 +46,7 @@ export function renderSettings(s: SettingsState): string {
     <h3>Son</h3>${seg('son', s.volume, VOLUMES)}<p class="sub">La mer, le vent, les oiseaux, les villages. De près, chaque peuple qui connaît la musique joue un air à lui.</p>
     <label class="choice"><input type="checkbox" data-battles ${s.slowForBattles ? 'checked' : ''}>Ralentir quand une bataille commence</label>
     <label class="choice"><input type="checkbox" data-mini ${s.mini ? 'checked' : ''}>Montrer la petite carte du monde</label>
+    <label class="choice"><input type="checkbox" data-spy ${s.spy ? 'checked' : ''}>Ouvrir la lunette quand il se passe quelque chose ailleurs</label>
     <label class="choice"><input type="checkbox" data-fps ${s.fps ? 'checked' : ''}>Afficher les images par seconde</label>
     ${s.install === 'à la main' ? '<p class="sub">Pour installer le jeu : bouton Partager de Safari, puis « Sur l’écran d’accueil ». Il s’ouvre ensuite en plein écran, même sans réseau.</p>' : ''}
     <ul class="links">
