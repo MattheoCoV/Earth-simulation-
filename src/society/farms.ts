@@ -103,7 +103,7 @@ function foundVillage(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chron
   for (let k = 0; k < 20 && used(f.name); k++) f.name = t.language.word(rng, 2, 3);
   if (t.villageTold) return;
   t.villageTold = true;
-  const who = `une ferme de la tribu ${t.name}`, alone = `${t.city ? `${t.city} n'est` : "Le bourg n'est"} plus seul dans son pays.`;
+  const who = `une ferme de la tribu ${t.name}`, alone = `${t.city ? `${t.city} n'est plus seule` : "Le bourg n'est plus seul"} dans son pays.`;
   const ways = [
     `Quatre familles, un puits, bientôt une cinquième : ${who} est devenue un petit village. On l'appelle ${f.name}. ${alone}`,
     `Un frère, puis un beau-frère, puis un forgeron qui cherchait du calme : ${who} compte assez de toits pour que l’on se dispute le soir. Un petit village est né, ${f.name}.`,

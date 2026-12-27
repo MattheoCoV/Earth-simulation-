@@ -50,7 +50,7 @@ import { sailing } from './daughters';
 import { isApart } from './roamers';
 import { SERVICE_DUE, holdsOut, keepWorth, mounted, paysToStay, sackCastle, takeKnights } from './castles';
 import { cutAqueduct, pipedWater } from './water';
-import { troops } from '../events/news';
+import { anew, troops } from '../events/news';
 
 /**
  * Le fer, les chevaux et les armées.
@@ -281,7 +281,11 @@ export function dailyWar(p: People, world: World, climate: Climate, rng: Rng, ch
     dailyHorses(t, world, rng, chronicle, tick);
     if (metalOf(t) === 'iron' && !(t.warTold & TOLD_IRON) && t.arms >= 10 && !bygone(t)) {
       t.warTold |= TOLD_IRON;
-      chronicle.add(tick, `Il y a du minerai de fer au bord de chaque marais : les forges de la tribu ${t.name} n'attendent plus l'étain de personne pour armer les siens.`, t.id);
+      chronicle.add(tick, anew(p, 'fer', [
+        `Il y a du minerai de fer au bord de chaque marais : la tribu ${t.name} n'attend plus l'étain de personne pour armer les siens.`,
+        `Une épée de bronze coûtait un voyage, deux marchands et leurs mensonges. Celle-ci vient du marais d'à côté : la tribu ${t.name} se bat maintenant avec du fer.`,
+        `Le fer est laid, il rouille, et il y en a partout. Chez la tribu ${t.name}, même les cadets ont une lance avec une vraie pointe.`,
+      ]), t.id);
     }
   }
   for (const A of alive) if (A.atWar.length) maybeCampaign(p, A, world, climate, rng, chronicle, tick);

@@ -71,7 +71,7 @@ export function updateFamilies(people: People, world: World, climate: Climate, r
     if (tribe.population < BAND_SIZE) continue;
     if (tribe.population >= BIG_VILLAGE && isVillage(tribe) && !(tribe.fireFirsts & FireFirst.BigVillage)) {
       tribe.fireFirsts |= FireFirst.BigVillage;
-      chronicle.add(tick, `Plus de ${BIG_VILLAGE} personnes vivent ensemble chez la tribu ${tribe.name} : son village est devenu un grand village.`, tribe.id);
+      chronicle.add(tick, `Plus de ${BIG_VILLAGE} personnes vivent ensemble chez la tribu ${tribe.name}. On ne connaît plus tout le monde par son nom : c'est maintenant un grand village.`, tribe.id);
     }
     const why = splitReason(people, tribe);
     if (why) splitTribe(people, tribe, world, rng, chronicle, tick, day, why);

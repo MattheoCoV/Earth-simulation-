@@ -8,6 +8,9 @@ import type { People, Tribe } from '../agents/people';
 const CROWDED = 12, NOTABLE = 60;
 export const worthTelling = (p: People, ...who: Tribe[]): boolean => who.some((t) => t.population >= NOTABLE || !!t.city) || p.tribes.filter((t) => t.population > 0).length <= CROWDED;
 
+/** Une ville que d'autres viennent de fonder : elle refait ce que sa mère savait déjà faire. Ses « premières fois » n'en sont pas. */
+export const reborn = (p: People, t: Tribe, tick: number): boolean => t.cradle > tick && t.metropolis >= 0 && !!p.tribes[t.metropolis];
+
 /** « polir la pierre, faire des roues ni chasser à l’arc » ou « polir la pierre, à faire des roues et à chasser à l’arc ». */
 export const chain = (items: string[], last: string, each = ''): string =>
   items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(`, ${each}`)} ${last} ${each}${items[items.length - 1]}`;

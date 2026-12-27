@@ -64,7 +64,8 @@ function dispute(p: People, t: Tribe, old: number, next: number, chronicle: Chro
   shake(t, 0.25);
   t.grudge = Math.min(1, t.grudge + 0.3);
   p.prestige[next] *= 0.7;
-  chronicle.add(tick, `${p.names[rival]}${childOf(p, rival, old) ? `, ${p.sex[rival] ? 'frère' : 'sœur'} de ${p.names[next]},` : ''} conteste la succession : la tribu ${t.name} est divisée.`, t.id);
+  const name = p.names[rival], who = name.split(' ')[0] === p.names[old].split(' ')[0] ? `${name}, qui porte le nom du mort,` : name;
+  chronicle.add(tick, `${who}${childOf(p, rival, old) ? `, ${p.sex[rival] ? 'frère' : 'sœur'} de ${p.names[next]},` : ''} conteste la succession : la tribu ${t.name} est divisée.`, t.id);
 }
 
 /** Une fois par jour : le prestige s'efface un peu, et la tribu suit la personne qu'elle respecte le plus. */
@@ -85,7 +86,8 @@ export function dailyPrestige(p: People, chronicle: Chronicle, tick: number): vo
     t.dynasty = heir ? t.dynasty + 1 : 0;
     if (old < 0 || tick < 24 * 2) continue; // le tout premier chef n'est pas raconté
     const male = p.sex[next] === 1, gone = !p.alive[old] || p.tribe[old] !== t.id;
-    const feat = famed(p.fame[next]);
+    // (Dans un pays de bourgs et de marchés, on ne se choisit plus un chef parce qu'il court après les cerfs.)
+    const feat = t.age >= 7 && /^grande? chasseu/.test(p.fame[next] ?? '') ? '' : famed(p.fame[next]);
     const why = feat ? `, ${feat}${feat.startsWith('qui ') && gone ? '' : ','}` : p.age[next] >= 45 ? `, ${male ? 'un ancien' : 'une ancienne'},` : `, ${describeTraits(p.traitsOf(next), male)[0]},`;
     const role = male ? 'chef' : 'cheffe';
     if (heir) {
@@ -112,6 +114,8 @@ export function dailyPrestige(p: People, chronicle: Chronicle, tick: number): vo
           `Il faut quelqu’un, et vite, après ${over}. La ${turn}`,
           `On a parlé jusqu’au matin de ce que l’on ferait après ${over}. La ${turn}`,
           `Personne ne voulait s’asseoir à la place vide. Après ${over}, la ${turn}`,
+          `On pose le bâton de ${p.names[old]} devant ${p.names[next]}${why} et l’on attend. ${male ? 'Il' : 'Elle'} le regarde toute la soirée, puis le ramasse : la tribu ${t.name} a un${male ? '' : 'e'} ${role}.`,
+          `Trois veillées, deux disputes, et un silence : ${over} laisse un grand vide. À la fin, la tribu ${t.name} se lève derrière ${p.names[next]}${why} et personne ne demande plus qui commande.`,
         ])
         : `${p.names[next]}${why} est désormais plus écouté${male ? '' : 'e'} que ${p.names[old]} : ${male ? 'il' : 'elle'} devient ${role} de la tribu ${t.name}.`,
       t.id,

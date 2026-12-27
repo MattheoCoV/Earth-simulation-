@@ -1,6 +1,7 @@
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
+import { anew } from '../events/news';
 import { remember } from '../society/diplomacy';
 import { bringScourge, sameWorld } from '../society/exchange';
 import { buildingsOf, knows, useOf } from './state';
@@ -52,5 +53,10 @@ export function widen(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick:
   if (!known) m.told.push('bout du monde');
   chronicle.add(tick, wings
     ? `Perdu au-dessus des nuages, un avion de ${here} descend, cherche un pré, et trouve une ville que personne n’avait mise sur une carte : ${there}. On apporte du lait à l’aviateur, et l’on touche les ailes du bout des doigts pour voir si elles sont chaudes.`
+    : known ? anew(p, 'côte-blanche', [
+      `Un vapeur de ${here} remonte une côte que ses cartes laissaient en blanc. Au bout de la baie, des toits, des champs, des gens qui courent : ${there}, ${o.population} habitants. On échange des cadeaux, puis des catalogues.`,
+      `Le géographe de ${here} avait écrit « rien » sur cette côte que ses cartes laissaient en blanc. ${o.population} personnes y habitent, une ville entière : ${there}. Il demande à réimprimer, et l’on fait semblant de ne pas avoir entendu.`,
+      `Une fumée à l’horizon, des deux côtés. À ${there}, ${o.population} habitants montent sur les toits pour voir arriver le navire. À bord, on n’en revient pas non plus : ${here} ajoute un point sur une côte que ses cartes laissaient en blanc.`,
+    ])
     : `Un vapeur de ${here} remonte une côte que ses cartes laissaient en blanc. Au bout de la baie, des toits, des champs, des gens qui courent : ${there}, ${o.population} habitants, qui croyait elle aussi être seule au monde. On échange des cadeaux, puis des catalogues.`, t.id);
 }

@@ -8,6 +8,7 @@ import { direct } from '../world/network';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
 import { isVillage } from './cohesion';
+import { anew } from '../events/news';
 import { atWar, remember } from './diplomacy';
 import { STONY, around } from './materials';
 import { will } from './polity';
@@ -92,7 +93,12 @@ export function dailyBridges(p: People, world: World, rng: Rng, chronicle: Chron
     if (spring(tick, b.y, H) && rng.chance((b.stone ? FLOOD_STONE : FLOOD_WOOD) * (1 + 4 * b.span))) {
       for (const t of [A, B]) t.washed++;
       // Un tronc emporté de plus n'étonne plus personne.
-      if (used >= FAINT && (b.stone || ((A.city || B.city) && Math.max(A.washed, B.washed) === 1))) chronicle.add(tick, `La rivière monte plus haut que d'habitude et emporte le pont ${b.stone ? 'de pierre' : 'de bois'} entre ${name(A)} et ${name(B)}.${!b.stone && builder(A, B, world) ? ' On parle d’en bâtir un en pierre.' : ''}`, A.id);
+      const what = `le pont ${b.stone ? 'de pierre' : 'de bois'} entre ${name(A)} et ${name(B)}`;
+      if (used >= FAINT && (b.stone || ((A.city || B.city) && Math.max(A.washed, B.washed) === 1))) chronicle.add(tick, `${anew(p, 'crue', [
+        `La rivière monte plus haut que d'habitude et emporte ${what}.`,
+        `Il a plu neuf jours en amont. La dixième nuit, on entend un craquement, puis plus rien : la rivière est passée, et ${what} avec elle.`,
+        `Un arbre entier descend la rivière, les racines devant, et se met en travers. Au matin, il ne reste que les deux bouts : la crue a pris ${what}.`,
+      ])}${!b.stone && builder(A, B, world) ? ' On parle d’en bâtir un en pierre.' : ''}`, A.id);
       return false;
     }
     // Tout le monde passe maintenant par le village d'à côté : on reprend les pierres.
@@ -148,7 +154,11 @@ function work(p: People, b: Bridge, A: Tribe, B: Tribe, chronicle: Chronicle, ti
   chronicle.add(
     tick,
     b.stone
-      ? `Une arche de pierre enjambe maintenant la rivière entre ${name(A)} et ${name(B)}. Deux charrettes chargées y passent l'une derrière l'autre, et l'eau peut monter.`
+      ? anew(p, 'arche', [
+        `Une arche de pierre enjambe maintenant la rivière entre ${name(A)} et ${name(B)}. Deux charrettes chargées y passent l'une derrière l'autre, et l'eau peut monter.`,
+        `On retire le bois qui tenait les pierres, et tout le monde recule d'un pas. Rien ne tombe : ${name(A)} et ${name(B)} ont entre elles un pont de pierre. Le maçon le traverse le premier, parce qu'on le lui a demandé.`,
+        `Entre ${name(A)} et ${name(B)}, le passeur vend sa barque. Le nouveau pont de pierre a trois arches, un banc au milieu, et déjà des gens qui s'y attardent.`,
+      ])
       : `Un pont de troncs passe la rivière entre ${name(A)} et ${name(B)}. Au printemps, quand l'eau est haute, les marchands n'attendent plus sur la rive.`,
     A.id,
   );

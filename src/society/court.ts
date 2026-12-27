@@ -14,6 +14,7 @@ import { honor } from './prestige';
 import { vassalsOf } from './realm';
 import { Job } from './trades';
 import { bygone } from '../modern/state';
+import { anew } from '../events/news';
 import { toldDeath } from '../events/telling';
 
 /**
@@ -234,7 +235,11 @@ function guard(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   chronicle.add(tick, first
     ? `Le soir, une cloche sonne à ${t.city} : il faut couvrir les braises, fermer sa porte et ne plus sortir sans lumière. Des habitants, chacun son tour, marchent dans le noir avec une lanterne et crient l’heure.${burnt ? ' On n’a pas oublié le dernier incendie.' : ''}`
     : bygone(t) ? `${t.city} a maintenant sa police : un képi à chaque carrefour, une cellule, et un registre où l’on écrit tout, même les chats perdus.`
-    : `${t.city} a maintenant son guet : la nuit, des lanternes font le tour des rues.`, t.id);
+    : anew(p, 'guet', [
+      `${t.city} a maintenant son guet : la nuit, des lanternes font le tour des rues.`,
+      `« Dormez, bonnes gens, tout va bien. » On le crie toutes les heures sous les fenêtres de ${t.city}, et cela réveille tout le monde. La ville a maintenant son guet.`,
+      `Une lanterne, un chien, un bâton, et un tour de rôle que chacun essaie de vendre à son voisin : ${t.city} a maintenant son guet.`,
+    ]), t.id);
 }
 
 export const WATCHING = 'fait le guet, une lanterne à la main';

@@ -5,6 +5,7 @@ import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { anew } from '../events/news';
 import type { World } from '../world/world';
 import { Status, isFree, isHired, moveTo } from './bondage';
 import { REACH, worldLink } from '../modern/worldwide';
@@ -246,7 +247,11 @@ function coinage(p: People, t: Tribe, links: [Tribe, number][], rng: Rng, chroni
     const n = coinUsers(p, from).length;
     if (!(t.moneyTold & TOLD_ADOPT) && from !== t) {
       t.moneyTold |= TOLD_ADOPT;
-      chronicle.add(tick, `Les marchands de la tribu ${t.name} acceptent ${MARKS[from.mark].name} de ${nameOf(from)} : elle circule maintenant dans ${n} villages.`, t.id);
+      chronicle.add(tick, anew(p, 'monnaie-reçue', [
+        `Les marchands de la tribu ${t.name} acceptent ${MARKS[from.mark].name} de ${nameOf(from)} : elle circule maintenant dans ${n} villages.`,
+        `Chez la tribu ${t.name}, on ne pèse plus l’argent, on regarde le dessin : ${MARKS[from.mark].name} de ${nameOf(from)} suffit. ${n} villages la prennent les yeux fermés.`,
+        `Une vieille de la tribu ${t.name} mord ${MARKS[from.mark].name} de ${nameOf(from)}, réfléchit, et rend la monnaie. C’est le ${n}e village où elle passe de main en main.`,
+      ]), t.id);
     }
     return;
   }

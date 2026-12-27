@@ -72,13 +72,13 @@ import { type Union, dailyLords, freshLords } from '../society/lords';
 import { dailyPlough, freshPlough } from '../society/plough';
 import { type TownView, NO_TOWN, apprenticeWords, dailyCharter, freshCharter, townView } from '../society/charter';
 import { dailyChivalry, freshChivalry, joustHour } from '../society/chivalry';
-import { type FarLand, type VoyageState, type VoyageView, type VoyagesView, NO_VOYAGES, dailyVoyages, freshVoyages, voyageViews, voyagesView } from '../society/voyages';
+import { type FarLand, type VoyageState, type VoyageView, type VoyagesView, NO_VOYAGES, dailyVoyages, freshVoyages, isAboard, voyageViews, voyagesView } from '../society/voyages';
 import { type ExchangeState, type ExchangeView, NO_EXCHANGE, dailyExchange, exchangeView, freshExchange } from '../society/exchange';
 import { type PatronState, type PatronView, NO_PATRONS, dailyPatrons, freshPatrons, patronView } from '../society/patrons';
 import { type ReformState, type ReformView, NO_REFORM, dailyReform, freshReform, reformView } from '../society/reform';
 import { type FirearmState, dailyFirearms, freshFirearms } from '../society/firearms';
 import { type RoamView, type Roamer, NO_ROAM, apartHour, dailyRoamers, freshRoamers, isApart, isLeper, roamView } from '../society/roamers';
-import { type Convoy, type ConvoyView, convoyViews, dailyDaughters, freshDaughters } from '../society/daughters';
+import { type Convoy, type ConvoyView, convoyViews, dailyDaughters, freshDaughters, inConvoy } from '../society/daughters';
 import { type Design, type DesignView, dailyDesigns, designView, freshDesigns } from '../society/designs';
 import { type IntrigueView, NO_INTRIGUE, type Plot, dailyIntrigue, freshIntrigue, intrigueView } from '../society/intrigue';
 import { NO_TABLE, type Survey, type TableView, dailyTable, freshTable, tableView } from '../society/table';
@@ -244,7 +244,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Birth]: 'en donnant la vie',
   [Cause.Fire]: 'dans un incendie',
   [Cause.Fight]: 'de ses blessures après un affrontement',
-  [Cause.Fever]: "de la fièvre qui frappe la tribu",
+  [Cause.Fever]: 'de la fièvre',
   [Cause.Sea]: 'en mer',
   [Cause.Pest]: 'de la peste',
   [Cause.Far]: 'd’un mal venu de loin',
@@ -1341,6 +1341,8 @@ export function updatePeople(
     const wildHeat = fire.active.length && fire.maybeNear(people.x[i], people.y[i]) ? fire.heatAt(tile) : 0;
     const heat = Math.max(wildHeat, campHeat(people, i, tribe, W));
     felt += heat * 18;
+    // En route pour longtemps, on emporte de quoi ne pas geler : un poêle dans l'entrepont, des couvertures et un feu au milieu des charrettes.
+    if ((tribe.expeditions.length && isAboard(tribe, i)) || (tribe.convoys.length && inConvoy(tribe, i))) felt = Math.max(felt, bygone(tribe) ? 5 : 1);
     // Avoir chaud près du feu, c'est une expérience qu'on retient.
     if (heat > 0.2 && (night || people.cold[i] > 0.05)) learn(people, i, 'warm', 0.02 * hours);
     // Une grosse branche enflammée se consume en un jour et demi, la pluie l'éteint ; on peut la raviver avec du bois.

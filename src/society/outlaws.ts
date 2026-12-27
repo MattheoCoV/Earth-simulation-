@@ -15,6 +15,7 @@ import type { MonumentForm } from './monuments';
 import { title, will } from './polity';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
+import { anew } from '../events/news';
 import { toldDeath } from '../events/telling';
 
 /**
@@ -110,7 +111,7 @@ function flee(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle,
   for (const i of band) p.post[i] = -1;
   camp(p, t, world, tick);
   const first = !p.tribes.some((o) => o !== t && o.outlawAt > 0);
-  const why = unpaid ? 'n’a pas touché sa solde depuis des mois, et a pris ce qu’on lui devait' : t.chase >= 0 && hunger > 0.3 ? 'a tué un cerf dans la forêt du seigneur' : hunger > 0.4 ? 'a vidé une grange, l’hiver, pour nourrir les siens' : t.grudge > 0.3 ? 'a frappé un collecteur, et le collecteur est mort' : CAUSES[(lead + Math.floor(tick / 24)) % CAUSES.length];
+  const why = unpaid ? 'n’a pas touché sa solde depuis des mois, et a pris ce qu’on lui devait' : t.chase >= 0 && hunger > 0.3 ? 'a tué un cerf dans la forêt du seigneur' : hunger > 0.4 ? 'a vidé une grange, l’hiver, pour nourrir les siens' : t.grudge > 0.3 ? 'a frappé un collecteur, et le collecteur est mort' : anew(p, 'hors-la-loi', CAUSES);
   chronicle.add(tick, `${p.names[lead]} ${why}. ${him(p, lead, 'Il', 'Elle')} n’attend pas le juge : au matin, ${band.length} personnes manquent à ${nameOf(t)}${first ? '. On crie leurs noms trois fois sur la place, et personne ne répond. Les voilà hors la loi : n’importe qui peut les tuer, s’il ose entrer dans la forêt' : ' et une fumée monte de la forêt'}.`, t.id);
 }
 

@@ -12,7 +12,7 @@ import { goesBySea, wayTo } from '../society/seafaring';
 import { holdLand } from '../society/territory';
 import type { World } from '../world/world';
 import { advanceTreks, claims } from './claims';
-import { worthTelling } from '../events/news';
+import { anew, worthTelling } from '../events/news';
 import { atPlace, capital, many, ofPlace, PACE, SIZE_WORDS, VEINS, VEIN_KINDS, wordsAt, type VeinKind } from './kinds';
 import { knowWorld, reachOf, settleCountries, sow, wayToVein } from './land';
 import { crowned, holdings, PLAIN, record, supplyOf, tellOnce, wantOf, type Vein } from './state';
@@ -229,12 +229,21 @@ export function find(p: People, v: Vein, t: Tribe, rng: Rng, chronicle: Chronicl
   if (v.size === 3 || first) v.rush = tick;
   const how = [
     `${name} cherchait une chèvre`, `${name} s’assied pour retirer un caillou de sa chaussure`, `${name} regarde ce que la pluie a mis à nu`, `${name} suit un ruisseau d’une drôle de couleur`, `${name} creuse pour planter un piquet`,
-  ][rng.int(5)];
+    `${name} se trompe de chemin deux fois`, `${name} gratte une paroi en attendant la fin de l’averse`, `${name} parie qu’il n’y a rien là-haut`, `${name} soulève une pierre pour caler sa marmite`, `${name} suit un blaireau jusque dans son trou`,
+  ][rng.int(10)];
   // Tout le monde l'apprend quand c'est énorme : on ne cache pas une montagne.
   if (v.rush === tick) for (const o of p.tribes) if (o !== t && o.population > 0 && o.relations[t.id] !== undefined && VEINS[v.kind].use(o) > 0.05 && !v.known.includes(o.id)) v.known.push(o.id);
   if (v.size === 3) chronicle.add(tick, `${how}, et trouve ${f.some}. Pas une poignée : une montagne. On l’appelle ${v.name}, et la nouvelle court plus vite que les chevaux. Avant la fin du mois, chacun compte ses pioches, puis ses lances. C’est la ruée.`, t.id);
   else if (first) chronicle.add(tick, `${how}, et trouve ${f.some} : un vrai gisement, le premier que l’on connaisse au monde. ${capital(v.name)} ${many(v.name) ? 'donneront' : 'donnera'} ${wordsAt(v.kind, eraSeen(t)).makes}. ${capital(place)} n’est déjà plus la seule à le savoir : la ruée commence.`, t.id);
-  else chronicle.add(tick, `${how}, et trouve ${f.some}. Le gisement est ${SIZE_WORDS[v.size]} ; on le nomme ${v.name}, et l’on se promet de n’en parler à personne.`, t.id);
+  else {
+    const it = `${how}, et trouve ${f.some}. Le gisement est ${SIZE_WORDS[v.size]}`;
+    chronicle.add(tick, anew(p, 'filon', [
+      `${it} ; on le nomme ${v.name}, et l’on se promet de n’en parler à personne.`,
+      `${it}. On l’appelle ${v.name}, parce qu’il faut bien l’appeler, et l’on rebouche le trou avec des branches.`,
+      `${it}. Le soir, chez la tribu ${t.name}, tout le monde a déjà un avis sur ${v.name}, et personne n’y est encore allé.`,
+      `${it} ; ce sera ${v.name}. On en rapporte plein ses poches, et les poches n’y survivent pas.`,
+    ]), t.id);
+  }
 }
 
 /** Les nouvelles voyagent : par les marchands et les alliés, moins vite par les espions. */

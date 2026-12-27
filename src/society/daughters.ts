@@ -1,8 +1,9 @@
-import { Action, dist, leaderOf, type People, type Tribe } from '../agents/people';
+import { Action, FireFirst, dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
-import { anew } from '../events/news';
+import { anew, chain } from '../events/news';
+import { jobNames } from '../modern/oldjobs';
 import { bygone } from '../modern/state';
 import { tellOnce } from '../veins/state';
 import { landPath } from '../world/paths';
@@ -16,6 +17,7 @@ import { foundAcross } from './family';
 import { isKin } from './lords';
 import { honor } from './prestige';
 import { RATION } from './ration';
+import { JOB_NAMES, JOBS_TOLD, Job, TOLD_GRANARY } from './trades';
 import { families } from './voyages';
 import { heeds } from './wishes';
 
@@ -210,11 +212,35 @@ export function dailyDaughters(p: People, world: World, rng: Rng, chronicle: Chr
       continue;
     }
     if (t.convoys.length) t.convoys = t.convoys.filter((c) => march(p, t, c, world, rng, chronicle, tick));
+    if (t.cradle >= 0 && Math.floor((tick - (t.cradle - CRADLE)) / TICKS_PER_DAY) === 360) firstYear(p, t, chronicle, tick);
     if ((day + t.id * 17) % 30) continue;
     if (t.cradle >= 0) welcome(p, t, world, rng, tick);
     leave(p, t, world, rng, chronicle, tick);
     outgrow(p, t, chronicle, tick);
   }
+}
+
+/** Un an après le premier feu, on compte : tout ce que l'on a refait, d'un coup, au lieu d'une ligne par métier. */
+function firstYear(p: People, d: Tribe, chronicle: Chronicle, tick: number): void {
+  const t = p.tribes[d.metropolis];
+  if (!t || d.population < 12) return;
+  const folk = (p.members[d.id] ?? []).filter((i) => p.alive[i]), born = folk.filter((i) => p.age[i] < 1).length, n = d.population;
+  const crafts = new Map<Job, string>(), apart = [Job.None, Job.Guard, Job.Soldier, Job.Knight, Job.Monk, Job.Worker];
+  for (const i of folk) {
+    const job = p.job[i] as Job;
+    if (apart.includes(job) || crafts.has(job)) continue;
+    const [m, f] = jobNames(job, d.age) ?? JOB_NAMES[job];
+    crafts.set(job, p.sex[i] ? `un ${m}` : `une ${f}`);
+  }
+  const has = [...crafts.values()].slice(0, 4);
+  if (d.granary >= 1) has.push('un grenier');
+  const all = has.length ? chain(has, 'et') : 'des bras et de la patience', cradles = born > 1 ? `${born} berceaux` : born ? 'un berceau' : 'pas encore de berceau';
+  chronicle.add(tick, anew(p, 'premier-an', [
+    `Un an a passé depuis le premier feu. Chez la tribu ${d.name}, on compte : ${n} personnes, ${cradles}, ${all}. Personne n’a rien inventé. On a tout refait comme chez la tribu ${t.name}, en plus petit, et avec la porte de l’autre côté.`,
+    `Premier anniversaire de la tribu ${d.name}. ${n} personnes, ${cradles}, ${all}. Le soir, quand quelqu’un dit « chez nous », il faut maintenant lui demander où.`,
+    `Chez la tribu ${d.name}, on a planté un arbre le premier jour. Un an a passé, il arrive au genou. Autour, il y a ${n} personnes, ${cradles}, ${all}. On a cessé de dire « là-bas » en parlant d’ici.`,
+    `Un an a passé, et une lettre part chez la tribu ${t.name} : « Nous sommes ${n}. Nous avons ${all}. Envoyez des clous, et surtout ne vous inquiétez pas. » Il a fallu trois jours pour se mettre d’accord sur la dernière phrase.`,
+  ]), d.id);
 }
 
 /** Le jour où la fille est plus grande que sa mère, on ne la regarde plus de la même façon. */
@@ -307,11 +333,15 @@ function trouble(p: People, t: Tribe, c: Convoy, sea: boolean, chronicle: Chroni
     ? anew(p, 'convoi-mer', [
       `Trois jours de vent contraire. Ceux qui ont quitté ${the(t)} derrière ${who} jettent par-dessus bord une armoire, une enclume et un cinquième du grain. On garde les poules, à cause des enfants.`,
       `Une vague plus haute que les autres entre dans la cale. Le convoi parti de ${the(t)} arrivera avec du grain mouillé, et ${who} apprend à tout le monde à faire de la bière.`,
+      `On n’a pas vu la terre depuis neuf jours, et une chèvre a mangé la carte. ${who}, qui mène ceux de ${the(t)}, dit que cela ne change rien. On rationne le grain quand même.`,
     ])
     : anew(p, 'convoi-gue', [
       `Au gué, une charrette du convoi de ${who} part avec le courant, et le grain avec elle. On repêche la vache, qui n’a pas l’air surprise.`,
       `Un essieu casse, puis un autre. ${who} fait brûler la charrette pour cuire la soupe, et ceux de ${the(t)} portent le reste sur le dos.`,
       `Une nuit, des loups tournent autour du convoi de ${who}. Au matin il manque deux chèvres et un sac, que les loups n’ont sûrement pas pris.`,
+      `Le convoi de ${who} suit la rivière pendant trois jours, puis s’aperçoit que c’est la mauvaise. On fait demi-tour. Personne ne parle, sauf un enfant, qui l’avait dit.`,
+      `Une roue, puis la pluie, puis une vache qui ne veut plus. ${who} s’assied sur une caisse et rit tout seul. Le grain est à moitié mouillé, mais ceux de ${the(t)} rient aussi.`,
+      `Un village demande un sac de grain pour laisser passer le convoi de ${who}, le suivant deux. Au troisième, ceux de ${the(t)} font le tour par la colline.`,
     ]), t.id);
 }
 
@@ -325,6 +355,12 @@ function found(p: People, t: Tribe, c: Convoy, world: World, x: number, y: numbe
   d.crops = { ...t.crops };
   d.lemons = t.lemons;
   d.cradle = tick + CRADLE;
+  // Un premier potier, un premier grenier, une première moisson : là d'où ils viennent, ce n'est plus une nouvelle depuis longtemps.
+  d.fireFirsts |= t.fireFirsts & (FireFirst.Kept | FireFirst.Stores | FireFirst.Harvest | FireFirst.Herd | FireFirst.Land | FireFirst.Healed);
+  d.told |= t.told & (JOBS_TOLD | TOLD_GRANARY);
+  d.kitTold |= t.kitTold;
+  d.warTold |= t.warTold;
+  d.feastTold ||= t.feastTold;
   if (t.campFire > 0) d.campFire = t.campFire;
   // Ils savent ce que leur ville savait, et bâtissent comme on y bâtit ; mais une usine ne tient pas dans une charrette.
   if (bygone(t) || t.modern.lent) d.modern.lent = Math.max(t.modern.lent, t.age >= 11 ? Math.max(11, t.age - 1) : 0);
@@ -411,10 +447,12 @@ function join(p: People, t: Tribe, d: Tribe, c: Convoy, chronicle: Chronicle, ti
   d.grain += c.grain;
   d.arrivals += n;
   t.departures += n;
-  if (first || n >= 14) chronicle.add(tick, anew(p, 'rejoindre', [
+  if ((first || n >= 14) && tellOnce(d, 'rejoindre', tick, first ? 0 : 3)) chronicle.add(tick, anew(p, 'rejoindre', [
     `« Il reste de la place ? » ${n} personnes de ${the(t)} descendent de leurs charrettes chez la tribu ${d.name}. On leur montre un pré, et on leur prête une scie.`,
     `Chez la tribu ${d.name}, on a compté les bols pour l’hiver. Il en manque ${n} : ${who} arrive de ${the(t)} avec toute une rue.`,
     `${who} et ${n - 1} autres, partis de ${the(t)}, trouvent la tribu ${d.name} au bout du chemin. C’est plus petit que dans la lettre.`,
+    `${n} personnes de ${the(t)} arrivent chez la tribu ${d.name} un jour de pluie. On leur dit que ce n’est pas toujours comme cela. ${who} répond que là-bas non plus, et l’on rit.`,
+    `Un cousin, puis le cousin du cousin : ${n} personnes de ${the(t)} rejoignent la tribu ${d.name}, et chacune connaît quelqu’un. ${who} a planté ses choux avant d’avoir un toit.`,
   ]), d.id);
 }
 

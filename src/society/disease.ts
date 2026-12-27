@@ -2,7 +2,7 @@ import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
-import { worthTelling } from '../events/news';
+import { anew, worthTelling } from '../events/news';
 import { barked } from './exchange';
 import { knowsArt } from './scholars';
 import { nursed } from './suburb';
@@ -82,7 +82,11 @@ export function dailyDisease(p: People, rng: Rng, chronicle: Chronicle, tick: nu
       const n = t.plagueDeaths;
       if (n > 0) witness(t, 'ancetres', Math.min(2, n * 0.3));
       // (Un hameau qui guérit sans perdre personne : une nouvelle quand le monde compte six tribus, plus quand il en compte cinquante.)
-      if (n || worthTelling(p, t)) chronicle.add(tick, n ? `La fièvre quitte la tribu ${t.name}. Elle a emporté ${n} ${n > 1 ? 'personnes' : 'personne'}.` : `La fièvre quitte la tribu ${t.name} sans faire de morts.`, t.id);
+      if (n || worthTelling(p, t)) chronicle.add(tick, n ? `La fièvre quitte la tribu ${t.name}. Elle a emporté ${n} ${n > 1 ? 'personnes' : 'personne'}.` : anew(p, 'guéris', [
+        `La fièvre quitte la tribu ${t.name} sans faire de morts.`,
+        `Chez la tribu ${t.name}, on rouvre les portes et l’on brûle les paillasses. La fièvre est partie, et tout le monde est là pour le dire.`,
+        `Le dernier malade de la tribu ${t.name} demande à manger, puis se plaint de la soupe. La fièvre est finie, et personne n’en est mort.`,
+      ]), t.id);
     }
   }
 }

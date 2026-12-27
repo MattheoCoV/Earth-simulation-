@@ -11,7 +11,7 @@ import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { honor } from '../society/prestige';
 import { GUILD, INVENTION_IDS, type Invention } from './invention-ids';
-import { chain, worthTelling } from '../events/news';
+import { chain, reborn, worthTelling } from '../events/news';
 import { trafficOf } from '../society/seafaring';
 import { meadow } from '../society/war';
 import { dryness } from '../society/water';
@@ -1073,6 +1073,8 @@ export function dailyInventions(p: People, chronicle: Chronicle, tick: number): 
       t.age = age;
       // Quand d'autres en sont à l'imprimerie, le cuivre d'un village n'est plus « le premier métal ».
       const ahead = p.tribes.reduce((a, b) => (b.population > 0 && b.age > a.age ? b : a), t);
+      // Une ville fondée par une autre refait en deux saisons le chemin de sa mère : ce n'est une nouvelle que si elle va plus loin qu'elle.
+      if (reborn(p, t, tick) && p.tribes[t.metropolis].age >= age) continue;
       if (ahead.age < age + 3) chronicle.add(tick, AGE_STEPS[age].text(t.name), t.id);
       else if (worthTelling(p, t)) chronicle.add(tick, lateAge(p, t, age, ahead), t.id);
     } else if (age < t.age) t.age = age;

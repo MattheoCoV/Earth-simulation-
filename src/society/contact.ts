@@ -291,6 +291,9 @@ export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tr
   // Un hameau qui apprend un geste de plus, dans un monde plein, n'est une nouvelle que si c'est le feu.
   if (learnt.length < 3 && !learnt.includes(VERB.make!) && !worthTelling(p, To)) return;
   const rest = learnt.length - 4, said = rest > 0 ? `${learnt.slice(0, 4).join(', à ')}, et ${rest > 1 ? `${rest} autres choses encore` : 'une autre chose encore'}` : chain(learnt, 'et', 'à ');
+  // Dix hameaux apprennent la même chose de la même ville : on ne le dit qu'une fois tous les dix ans.
+  if (learnt.length > 1 && tick - (p.concert.told[`leçon ${learnt.join()}`] ?? -1e9) < 10 * 360 * TICKS_PER_DAY) return;
+  if (learnt.length > 1) p.concert.told[`leçon ${learnt.join()}`] = tick;
   const word = !theirs ? '' : learnt.length > 1 ? ', avec les mots de là-bas' : ` (et l'appelle comme eux : « ${theirs} »)`;
   chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${said}${word}.`, To.id);
 }

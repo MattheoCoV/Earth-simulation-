@@ -164,7 +164,7 @@ export function traded(A: Tribe, B: Tribe, what: string, chronicle: Chronicle, t
   remember(A, B, 'troc', 0.08, 'nous faisons du troc', tick, 0.8);
   remember(B, A, 'troc', 0.08, 'nous faisons du troc', tick, 0.8);
   if (quiet || A.trades[B.id] !== 1 || (bygone(A) && bygone(B))) return;
-  if (!bygone(A) && !bygone(B)) return void chronicle.add(tick, `Premier troc entre les tribus ${A.name} et ${B.name} : ${names[0]} et ${names[1]} échangent ${what}.`, A.id);
+  if (!bygone(A) && !bygone(B)) return void chronicle.add(tick, `Premier troc entre les tribus ${A.name} et ${B.name} : ${names[0] === `la tribu ${A.name}` ? 'elles' : `${names[0]} et ${names[1]}`} échangent ${what}.`, A.id);
   const between = `Premier échange entre la tribu ${A.name} et la tribu ${B.name}`, [a, b] = names;
   const ways = [
     `${between} : ${a} et ${b} troquent des allumettes et un miroir contre trois peaux. Chacun est sûr d’avoir roulé l’autre.`,

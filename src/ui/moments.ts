@@ -14,13 +14,13 @@ export interface MomentKind {
 const KINDS: [RegExp, MomentKind][] = [
   // Ce qui revient sans cesse : dans la chronique, jamais sur une carte.
   [/^Menée par .+ part vers|a maintenant un mot pour|quitte les cendres|considère désormais le pays|envoie du grain à son alliée/, { icon: 'book-open', tone: '', weight: 1 }],
-  [/ se tourne vers .+ devient (son|sa) chef|est désormais plus écoutée? |\) apprend d(e |')| ne se voient plus guère/, { icon: 'users', tone: '', weight: 2 }],
+  [/ se tourne vers .+ devient (son|sa) chef|^On pose le bâton de |^Trois veillées, deux disputes|est désormais plus écoutée? |\) apprend d(e |')| ne se voient plus guère/, { icon: 'users', tone: '', weight: 2 }],
   [/C’est la ruée|la ruée commence/, { icon: 'pickaxe', tone: 'doux', weight: 9 }],
   [/pose une pioche brisée|apporte trois mots à|avant le jour et emportent/, { icon: 'swords', tone: 'rude', weight: 9 }],
   [/est épuisé\. Le dernier mineur|le gisement s’épuise|les canons .+ muets/, { icon: 'pickaxe', tone: 'rude', weight: 8 }],
   [/on dit « la couronne|ne vendra plus|jure de ne plus rien lui acheter|une erreur de calcul/, { icon: 'coins', tone: '', weight: 8 }],
   [/attaquent .+ à l’aube|reprend .+, que creusaient|ferment .+ et rendent leurs pioches|Le convoi qui descendait|des chariots .+ n’arrivent pas/, { icon: 'swords', tone: 'rude', weight: 7 }],
-  [/part pour .+ en espérant être la première|plante son signe|avec leurs pioches|creuser .+, contre|rallume les lampes|l’on se promet de n’en parler|plus vieux mineurs/, { icon: 'pickaxe', tone: '', weight: 6 }],
+  [/part pour .+ en espérant être la première|plante (?:son signe|un drapeau)|avec leurs pioches|creuser .+, contre|rallume les lampes|l’on se promet de n’en parler|Le gisement est |plus vieux mineurs/, { icon: 'pickaxe', tone: '', weight: 6 }],
   [/âge de glace|La mer a gelé/, { icon: 'mountain-snow', tone: 'rude', weight: 9 }],
   [/par l’(est|ouest) après en être|La Terre est ronde : on ne le calcule plus|« Terre ! »|Sur la carte d|toutes seules, ou presque/, { icon: 'sailboat', tone: 'doux', weight: 9 }],
   [/venu de la mer|jamais vu ces taches/, { icon: 'biohazard', tone: 'rude', weight: 9 }],

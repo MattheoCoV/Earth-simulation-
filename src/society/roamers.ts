@@ -202,7 +202,7 @@ function arrive(p: People, t: Tribe, T: Tribe, r: Roamer, rng: Rng, chronicle: C
   remember(T, t, 'voyageur', 0.06, 'un des leurs a vécu chez nous', tick, 0.3);
   remember(t, T, 'voyageur', 0.06, 'on nous a raconté leur ville', tick, 0.3);
   for (const s of T.found) if (r.learned.length < 4 && !t.found.includes(s) && !r.learned.includes(s) && rng.chance(0.35)) r.learned.push(s);
-  if (r.seen.length === 5) chronicle.add(tick, `Quatre villes, trois langues, une fièvre et deux voleurs plus tard, ${p.names[i]} arrive à ${nameOf(T)}. On ${him(p, i, 'le', 'la')} croyait mor${him(p, i, 't', 'te')} depuis longtemps à ${nameOf(t)}.`, t.id);
+  if (r.seen.length === 5) chronicle.add(tick, `Quatre villes, trois langues, une fièvre et deux voleurs plus tard, ${p.names[i]} arrive chez la tribu ${T.name}. On ${him(p, i, 'le', 'la')} croyait mor${him(p, i, 't', 'te')} depuis longtemps à ${nameOf(t)}.`, t.id);
 }
 
 function comeHome(p: People, t: Tribe, r: Roamer, chronicle: Chronicle, tick: number, rng: Rng): boolean {
