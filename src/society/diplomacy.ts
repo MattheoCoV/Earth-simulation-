@@ -6,6 +6,7 @@ import { exchangeCaptives, isCaptive } from './bondage';
 import { head, leaderWords, title, will } from './polity';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
+import { hash } from '../core/hash';
 import { bygone } from '../modern/state';
 import type { Chronicle } from '../events/chronicle';
 import { worthTelling } from '../events/news';
@@ -159,9 +160,15 @@ export function traded(A: Tribe, B: Tribe, what: string, chronicle: Chronicle, t
   remember(A, B, 'troc', 0.08, 'nous faisons du troc', tick, 0.8);
   remember(B, A, 'troc', 0.08, 'nous faisons du troc', tick, 0.8);
   if (quiet || A.trades[B.id] !== 1 || (bygone(A) && bygone(B))) return;
-  chronicle.add(tick, bygone(A) || bygone(B)
-    ? `Premier échange entre la tribu ${A.name} et la tribu ${B.name} : ${names[0]} et ${names[1]} troquent des allumettes et un miroir contre trois peaux. Chacun est sûr d’avoir roulé l’autre.`
-    : `Premier troc entre les tribus ${A.name} et ${B.name} : ${names[0]} et ${names[1]} échangent ${what}.`, A.id);
+  if (!bygone(A) && !bygone(B)) return void chronicle.add(tick, `Premier troc entre les tribus ${A.name} et ${B.name} : ${names[0]} et ${names[1]} échangent ${what}.`, A.id);
+  const between = `Premier échange entre la tribu ${A.name} et la tribu ${B.name}`, [a, b] = names;
+  const ways = [
+    `${between} : ${a} et ${b} troquent des allumettes et un miroir contre trois peaux. Chacun est sûr d’avoir roulé l’autre.`,
+    `${between} : une casserole contre un sac de noix. ${a} et ${b} n’ont pas un mot en commun, et marchandent pourtant pendant deux heures.`,
+    `${between}. ${a} et ${b} ont posé leurs affaires sur une couverture, sans rien dire. Des aiguilles d’acier sont parties contre du miel, et l’on s’est serré la main.`,
+    `${between} : ${a} et ${b} échangent un couteau d’usine contre une peau tannée comme plus personne ne sait le faire en ville. Des deux côtés, on trouve que l’autre ne connaît pas le prix des choses.`,
+  ];
+  chronicle.add(tick, ways[Math.floor(hash(A.id * 97 + B.id, 163) * ways.length)], A.id);
 }
 
 /** Force de combat : les adultes en bonne santé et présents, mieux armés, à cheval, plus hardis (voir war.ts). */

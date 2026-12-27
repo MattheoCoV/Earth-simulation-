@@ -8,6 +8,7 @@ import { shake, title } from './polity';
 import { honor } from './prestige';
 import { foretells } from './scholars';
 import { recall } from './war';
+import { troops } from '../events/news';
 
 /**
  * La nuit en plein jour.
@@ -81,7 +82,7 @@ export function dailySky(p: People, world: World, chronicle: Chronicle, tick: nu
       honor(p, seer, 0.8, 'a annoncé la nuit en plein jour');
       if (chief >= 0) honor(p, chief, 0.3);
       t.grudge *= 0.7;
-      chronicle.add(tick, `${p.names[seer]} l'avait annoncé depuis des mois, tablettes en main : ce jour-là, le soleil disparaîtrait. À ${t.city || `la tribu ${t.name}`}, tout le monde est monté sur les toits. Le ciel noircit à l'heure dite, puis la lumière revient, et l'on regarde ${p.names[seer]} autrement.`.replace('À la tribu', 'Dans la tribu'), t.id);
+      chronicle.add(tick, `${p.names[seer]} l'avait annoncé depuis des mois, ${t.age >= 9 ? 'calculs' : 'tablettes'} en main : ce jour-là, le soleil disparaîtrait. À ${t.city || `la tribu ${t.name}`}, tout le monde est monté sur les toits. Le ciel noircit à l'heure dite, puis la lumière revient, et l'on regarde ${p.names[seer]} autrement.`.replace('À la tribu', 'Dans la tribu'), t.id);
       told = true;
       continue;
     }
@@ -117,8 +118,8 @@ function halt(p: People, e: Eclipse, W: number, chronicle: Chronicle, tick: numb
     chronicle.add(
       tick,
       wise
-        ? `Les guerriers de la tribu ${A.name} savaient que le soleil s'éteindrait ce jour-là. Ceux de la tribu ${B.name}, non : ils jettent leurs armes et demandent la paix.`
-        : `Les guerriers des tribus ${A.name} et ${B.name} se font face quand le jour devient nuit. Les armes tombent des mains. Personne ne veut se battre contre le ciel : on fait la paix sur place, et chacun rentre chez soi.`,
+        ? `Les ${troops(A)} de la tribu ${A.name} savaient que le soleil s'éteindrait ce jour-là. Ceux de la tribu ${B.name}, non : ils jettent leurs armes et demandent la paix.`
+        : `Les ${troops(A)} des tribus ${A.name} et ${B.name} se font face quand le jour devient nuit. Les armes tombent des mains. Personne ne veut se battre contre le ciel : on fait la paix sur place, et chacun rentre chez soi.`,
       A.id,
     );
     if (wise) B.silver *= 0.7;

@@ -1,3 +1,4 @@
+import { catchUpArms } from '../modern/catchup';
 import { Language } from '../agents/names';
 import { People, type Tribe } from '../agents/people';
 import { Anomalies } from '../climate/anomaly';
@@ -317,6 +318,7 @@ export function complete(sim: Simulation): void {
   // Les armes emportées par une armée partie avant que l'on sache en faire d'autres.
   for (const a of p.armies) (addMissing(a.kit, noKit()), addMissing(a.loot.kit, noKit()));
   addMissing(sim, fresh);
+  catchUpArms(sim.people, sim.tick);
   // Les vieilles planètes avaient des bâtiments dans la mer.
   for (const t of sim.people.tribes) if (t.population > 0) bringAshore(sim.people, sim.world, t);
 }

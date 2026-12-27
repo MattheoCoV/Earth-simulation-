@@ -1,4 +1,5 @@
 import { leaderOf, type People, type Tribe } from '../agents/people';
+import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { eraSeen, useOf } from '../modern/state';
@@ -11,6 +12,7 @@ import { atPlace, capital, many, ofPlace, VEINS, VEIN_KINDS, wordsAt, type VeinK
 import { reachOf, wayToVein, worldOf } from './land';
 import { hunger, open, priceOf } from './monthly';
 import { holdings, record, tellOnce, type Quest, type Trek, type Vein } from './state';
+import { troops } from '../events/news';
 
 /**
  * Ce qui manque ici est là-bas : que fait-on ?
@@ -26,6 +28,10 @@ const YEAR = 360 * 24;
 const DAY = 24;
 const nameOf = (t: Tribe) => t.city || `la tribu ${t.name}`;
 const Name = (t: Tribe) => capital(nameOf(t));
+/** « 31 soldats de Tartur » : les mots de leur temps. */
+const party = (t: Tribe, men: number) => `${men} ${troops(t)} de ${nameOf(t)}`;
+/** Une prise de mine se raconte de plusieurs façons : il y en a beaucoup dans une guerre. */
+const oneOf = (v: Vein, tick: number, ways: string[]) => ways[Math.floor(hash(v.tile, tick) * ways.length)];
 
 // --- En route ---
 
@@ -103,7 +109,11 @@ function storm(p: People, world: World, A: Tribe, v: Vein, k: Trek, rng: Rng, ch
     record(v, 'defendu', tick, B.id, A.id);
     remember(A, B, 'repousse', -0.2, `ils nous ont chassés ${ofPlace(v.name)}`, tick, 1);
     v.cut = Math.max(v.cut, tick + 40 * DAY);
-    chronicle.add(tick, `${k.men} guerriers de ${nameOf(A)} attaquent ${atPlace(v.name)} à l’aube. Les mineurs de ${nameOf(B)} se battent à la pioche et tiennent ${wall} : ${toll}. Le gisement ne change pas de main.`, B.id);
+    chronicle.add(tick, `${party(A, k.men)} attaquent ${atPlace(v.name)} à l’aube. ${oneOf(v, tick, [
+      `Les mineurs de ${nameOf(B)} se battent à la pioche et tiennent ${wall} : ${toll}. Le gisement ne change pas de main.`,
+      `Ceux de ${nameOf(B)} avaient entendu les chiens, et les attendaient : ${toll}. On retourne creuser le même jour.`,
+      `${capital(wall)} tient, et ceux de ${nameOf(B)} aussi : ${toll}. Il faudra revenir plus nombreux, ou ne pas revenir.`,
+    ])}`, B.id);
     return;
   }
   gain(A, B, 0.9);
@@ -112,7 +122,12 @@ function storm(p: People, world: World, A: Tribe, v: Vein, k: Trek, rng: Rng, ch
   A.veins.hoard[v.kind] = (A.veins.hoard[v.kind] ?? 0) + load;
   take(p, world, v, A, B, tick, 'pris');
   remember(B, A, 'gisement', -0.5, `ils nous ont pris ${v.name}`, tick, 1.6);
-  chronicle.add(tick, `${k.men} guerriers de ${nameOf(A)} tombent sur ${v.name} avant le jour et emportent ${wall}. ${capital(toll)}. À midi, un autre signe flotte au-dessus de la mine, et l’on demande aux mêmes mineurs de continuer.`, A.id);
+  chronicle.add(tick, `${party(A, k.men)} tombent sur ${v.name} avant le jour et emportent ${wall}. ${capital(toll)}. ${oneOf(v, tick, [
+    `À midi, un autre ${A.age >= 9 ? 'drapeau' : 'signe'} flotte au-dessus de la mine, et l’on demande aux mêmes mineurs de continuer.`,
+    `Les mineurs de ${nameOf(B)} rentrent chez eux à pied, avec leurs lampes, et racontent.`,
+    `Ce qui était déjà sorti du sol change aussi de main : trois jours de chariots.`,
+    `On compte les pioches, on répare la porte, et l’on creuse avant la nuit.`,
+  ])}`, A.id);
 }
 
 function take(p: People, world: World, v: Vein, A: Tribe, B: Tribe, tick: number, what: 'pris' | 'cede' | 'confisque'): void {
@@ -300,7 +315,7 @@ function threaten(p: People, world: World, A: Tribe, B: Tribe, v: Vein, k: numbe
   if (yield_ > 0.85) {
     if (v.owner === B.id) oblige(B, A, v.kind, 0.4 * Math.max(1, v.dug), 10, tick), record(v, 'tribut', tick, A.id, B.id);
     else (open(p, world, v, A, tick), v.past.pop(), record(v, 'cede', tick, A.id, B.id));
-    chronicle.add(tick, `Un messager de ${nameOf(A)} pose une pioche brisée sur la table : ${speech}. ${title(p, B)} compte ses guerriers, puis ceux d’en face. ${v.owner === B.id ? `Pendant dix ans, ${nameOf(B)} enverra une part ${f.of} à qui l’a demandée si gentiment.` : `${Name(B)} regarde ailleurs pendant que ${nameOf(A)} s’installe ${atPlace(v.name)}.`}`, A.id);
+    chronicle.add(tick, `Un messager de ${nameOf(A)} pose une pioche brisée sur la table : ${speech}. ${title(p, B)} compte ses ${troops(B)}, puis ceux d’en face. ${v.owner === B.id ? `Pendant dix ans, ${nameOf(B)} enverra une part ${f.of} à qui l’a demandée si gentiment.` : `${Name(B)} regarde ailleurs pendant que ${nameOf(A)} s’installe ${atPlace(v.name)}.`}`, A.id);
     return;
   }
   // On a fait le fier. Il faut maintenant aller au bout, ou ravaler sa pioche.
@@ -328,7 +343,11 @@ function landlords(p: People, world: World, t: Tribe, rng: Rng, chronicle: Chron
     take(p, world, v, t, D, tick, 'confisque');
     remember(D, t, 'gisement', -0.45, `ils nous ont repris ${v.name}`, tick, 1.4);
     chronicle.add(tick, war
-      ? `La guerre met fin aux politesses : ${nameOf(t)} reprend ${v.name}, que creusaient les gens de ${nameOf(D)}.`
+      ? oneOf(v, tick, [
+        `La guerre met fin aux politesses : ${nameOf(t)} reprend ${v.name}, que creusaient les gens de ${nameOf(D)}.`,
+        `On ne creuse pas chez son ennemi : les gens de ${nameOf(D)} ont une heure pour quitter ${v.name}, et ${nameOf(t)} garde les outils.`,
+        `${Name(t)} avait loué ${v.name} aux gens de ${nameOf(D)}. Le bail ne parlait pas de guerre ; il est déchiré quand même.`,
+      ])
       : `${Name(t)} a fini par comprendre ce que valaient ces cailloux. Un matin, ses gardes ferment ${v.name} et rendent leurs pioches aux mineurs de ${nameOf(D)}, avec un reçu. On appelle cela reprendre son bien.`, t.id);
   }
 }

@@ -548,6 +548,13 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - On la voit : cape et panache à bout blanc, puis plumet, écharpe et béret, en 2D et en 3D, à la guerre comme sur la place en temps de paix. Fiche (« Son génie », « Sa troupe »), écran Savoirs, chronique, deux pages de carnet, légende.
     - Une planète d’avant s’ouvre sans rien perdre : on y reconnaît en un an ou deux les talents que ses peuples avaient déjà.
     - Mesuré sur trois parties laissées seules (an 131 à 141, 218 à 226, 271 à 276) : 3 peuples connus sur 4, 5 sur 10 et 9 sur 26, les dix talents jamais tous réunis, population dans la lignée des parties d’avant.
+121. **De vraies armées après la poudre** (`mind/inventions.ts`, `modern/catchup.ts`, `society/arms.ts`, `render3d/crowd.ts`). Mesuré en laissant vivre des planètes : le mousquet n’était jamais inventé, nulle part. Il attendait la pique, et la pique attendait une charge de chevaliers que personne n’avait jamais vue. Sans mousquet, pas de fusil, donc ni régiments, ni artillerie, ni mitrailleuse, ni char, ni arsenal, ni caserne : des villes éclairées à l’électricité se battaient avec des arcs.
+    - Le mousquet et le fusil n’attendent plus que l’arquebuse ; un soldat qui craint les chevaux du voisin peut trouver la pique à l’exercice. Un test vérifie qu’aucune technologie n’attend un savoir né seulement au combat.
+    - Une planète d’avant reçoit en s’ouvrant ce que son âge savait déjà, daté du même temps, sans le raconter.
+    - La poudre met les vieilles armes au grenier, une par une : fronde et char à la Renaissance, bouclier et arbalète au siècle des sciences, arc aux Lumières. Plus de bélier ni de trébuchet dans une armée à canons, plus d’archers sur les quais, plus de « guerriers » au temps des soldats (`troops` dans `events/news.ts`).
+    - En relief, on ne dessinait que les 1 500 premiers habitants inscrits sur la planète : les batailles des villes récentes étaient presque vides. On montre maintenant les plus proches de ce que l’on regarde.
+    - Une armée débarquée cherche la plage pour planter ses tentes, au lieu de les perdre dans l’eau.
+    - Planètes laissées libres avec ces changements : en l’an 276, Tartur (1 813 habitants) a 706 fusils et des régiments en capote ; en l’an 291, les six grandes villes ont toutes régiments, artillerie et chars, et la planète compte 8 754 habitants, comme avant.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

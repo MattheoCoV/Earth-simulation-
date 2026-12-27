@@ -8,6 +8,7 @@ import { PER_HOME, addHomes } from './homes';
 import { FARM_HOMES, type Farm } from './farms';
 import type { Hamlet } from './needs';
 import { Job } from './trades';
+import { troops } from '../events/news';
 
 /**
  * La campagne : qui vit dans les fermes et les hameaux, loin du village.
@@ -206,6 +207,6 @@ export function ravage(A: Tribe, B: Tribe, W: number, rng: Rng, chronicle: Chron
   addHomes(B, -burnt);
   const told = (B.memory[A.id] ?? []).some((m) => m.key === 'ravage' && tick - m.tick < 120 * 24);
   remember(B, A, 'ravage', -0.35, 'ils ont brûlé nos fermes', tick, 1.2);
-  if (!told) chronicle.add(tick, `Les guerriers de la tribu ${A.name} vident les greniers des fermes de la tribu ${B.name} et y mettent le feu. ${B.wall >= 0.3 ? 'Du haut du rempart, les paysans regardent monter la fumée.' : 'Du village, les paysans regardent monter la fumée.'}`, B.id);
+  if (!told) chronicle.add(tick, `Les ${troops(A)} de la tribu ${A.name} vident les greniers des fermes de la tribu ${B.name} et y mettent le feu. ${B.wall >= 0.3 ? 'Du haut du rempart, les paysans regardent monter la fumée.' : 'Du village, les paysans regardent monter la fumée.'}`, B.id);
   return burnt * LARDER;
 }

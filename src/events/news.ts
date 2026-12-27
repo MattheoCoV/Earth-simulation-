@@ -11,3 +11,6 @@ export const worthTelling = (p: People, ...who: Tribe[]): boolean => who.some((t
 /** « polir la pierre, faire des roues ni chasser à l’arc » ou « polir la pierre, à faire des roues et à chasser à l’arc ». */
 export const chain = (items: string[], last: string, each = ''): string =>
   items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(`, ${each}`)} ${last} ${each}${items[items.length - 1]}`;
+
+/** Ceux qui se battent : des guerriers tant qu'ils ont des lances, des soldats dès qu'ils ont de la poudre. */
+export const troops = (t: Pick<Tribe, 'age'>): string => (t.age >= 9 ? 'soldats' : 'guerriers');

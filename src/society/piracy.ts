@@ -302,7 +302,8 @@ function shipyard(p: People, t: Tribe, alive: Tribe[], world: World, chronicle: 
   if (Math.floor(t.galleys) === before || t.pirateTold & TOLD_GALLEY) return;
   t.pirateTold |= TOLD_GALLEY;
   if (!t.city && p.tribes.some((o) => o !== t && o.pirateTold & TOLD_GALLEY)) return;
-  chronicle.add(tick, `${place(t)[0].toUpperCase()}${place(t).slice(1)} met à l'eau un navire qui ne portera jamais de grain : une coque étroite, des rameurs sur toute la longueur et une poutre à l'avant pour crever les autres. C'est son premier navire de guerre${t.preyed > 0.15 ? ', contre les pirates' : ''}.`, t.id);
+  const hull = t.age >= 12 ? 'une coque de fer, des tourelles, et une cheminée que l’on voit de très loin' : t.age >= 9 ? 'deux ponts de canons, et des sabords que l’on ouvre tous ensemble' : "une coque étroite, des rameurs sur toute la longueur et une poutre à l'avant pour crever les autres";
+  chronicle.add(tick, `${place(t)[0].toUpperCase()}${place(t).slice(1)} met à l'eau un navire qui ne portera jamais de grain : ${hull}. C'est son premier navire de guerre${t.preyed > 0.15 ? ', contre les pirates' : ''}.`, t.id);
 }
 
 /** Le repaire est pris : on brûle ses navires, et il se passe des années avant que quelqu'un ose recommencer. */
@@ -415,7 +416,7 @@ export function meetAtSea(p: People, A: Tribe, T: Tribe, a: Landing, rng: Rng, t
   if (db) remember(T, A, 'noyés', -0.35, 'ils ont coulé nos navires', tick, 1);
   const count = (n: number, d: number, who: string) => (n ? `${who} perd ${n > 1 ? `${n} navires` : 'un navire'}${d ? ` et ${d > 1 ? `${d} noyés` : 'un noyé'}` : ''}` : `${who} ne perd aucun navire`);
   f.tale =
-    `Bataille en mer devant ${place(T)}. ${a.ships > 1 ? `Les ${a.ships} navires` : 'Le navire'} de la tribu ${A.name} ${a.ships > 1 ? 'arrivent chargés' : 'arrive chargé'} de soldats ; ${p.names[captain]} mène ${ships > 1 ? `${ships} navires` : 'un navire'} à leur rencontre${T.kit.bows >= 6 ? ', et des archers tirent depuis la rive' : ''}. ${count(lostA, da, `La tribu ${A.name}`)}, ${count(lostB, db, `la tribu ${T.name}`)}. ${won ? 'Les autres débarquent' : 'Ceux qui restent font demi-tour'}.`;
+    `Bataille en mer devant ${place(T)}. ${a.ships > 1 ? `Les ${a.ships} navires` : 'Le navire'} de la tribu ${A.name} ${a.ships > 1 ? 'arrivent chargés' : 'arrive chargé'} de soldats ; ${p.names[captain]} mène ${ships > 1 ? `${ships} navires` : 'un navire'} à leur rencontre${T.age >= 10 && T.found.includes('powder') ? ', et les canons du port tirent par-dessus leurs têtes' : T.kit.bows >= 6 ? ', et des archers tirent depuis la rive' : ''}. ${count(lostA, da, `La tribu ${A.name}`)}, ${count(lostB, db, `la tribu ${T.name}`)}. ${won ? 'Les autres débarquent' : 'Ceux qui restent font demi-tour'}.`;
   return f;
 }
 

@@ -98,7 +98,15 @@ function foundVillage(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chron
   for (let k = 0; k < 20 && used(f.name); k++) f.name = t.language.word(rng, 2, 3);
   if (t.villageTold) return;
   t.villageTold = true;
-  chronicle.add(tick, `Quatre familles, un puits, bientôt une cinquième : une ferme de la tribu ${t.name} est devenue un petit village. On l'appelle ${f.name}. ${t.city ? `${t.city} n'est` : "Le bourg n'est"} plus seul dans son pays.`, t.id);
+  const who = `une ferme de la tribu ${t.name}`, alone = `${t.city ? `${t.city} n'est` : "Le bourg n'est"} plus seul dans son pays.`;
+  const ways = [
+    `Quatre familles, un puits, bientôt une cinquième : ${who} est devenue un petit village. On l'appelle ${f.name}. ${alone}`,
+    `Un frère, puis un beau-frère, puis un forgeron qui cherchait du calme : ${who} compte assez de toits pour que l’on se dispute le soir. Un petit village est né, ${f.name}.`,
+    `On disait « là-bas, chez les gens de la ferme ». Il a fallu un nom le jour où deux enfants de deux maisons s’y sont mariés : ce sera ${f.name}, petit village de la tribu ${t.name}. ${alone}`,
+    `Un four commun, une place où tourner les charrettes, un banc pour les vieux : ${who} n’est plus une ferme. ${f.name} est un petit village.`,
+    `Le collecteur de la tribu ${t.name} s’arrête, compte les cheminées, recompte et sort une page neuve : l’ancienne ferme paiera désormais comme un village. Les habitants ont au moins choisi le nom, ${f.name}.`,
+  ];
+  chronicle.add(tick, ways[Math.floor(hash(f.tile, 97) * ways.length)], t.id);
 }
 
 /** On quitte une ferme quand un voisin en a pris la terre, ou quand il n'y a plus assez de monde. */

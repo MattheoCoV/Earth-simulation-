@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { dressOf } from '../render/modern-war';
 import { Action, type PeopleView } from '../agents/people';
 import { Batch } from './batch';
+import { inSight } from './crowd';
 import { Heights, hash } from './heights';
 import { Gear, facingOf } from '../society/war';
 import { bodyColor } from '../render/civic';
@@ -18,6 +19,8 @@ const HAIR: [number, number, number][] = [[36, 28, 22], [58, 40, 26], [24, 20, 1
 
 /** Au-delà de ce déplacement (cases entre deux états), un combattant charge, et un soldat regarde où il marche. */
 const CHARGE = 0.012;
+/** Les points que l'on voit de loin : un par personne, même quand la planète en compte dix mille. */
+const DOTS = 16000;
 /** Un dormeur qui se déplace plus vite que cela rentre encore chez lui. */
 const HOMEWARD = 0.008;
 
@@ -140,8 +143,8 @@ export class People3D {
     this.ring.visible = false;
     this.group.add(this.ring);
 
-    this.dotPos = new Float32Array(capacity * 3);
-    this.dotCol = new Float32Array(capacity * 3);
+    this.dotPos = new Float32Array(DOTS * 3);
+    this.dotCol = new Float32Array(DOTS * 3);
     const dg = new THREE.BufferGeometry();
     dg.setAttribute('position', new THREE.BufferAttribute(this.dotPos, 3).setUsage(THREE.DynamicDrawUsage));
     dg.setAttribute('color', new THREE.BufferAttribute(this.dotCol, 3).setUsage(THREE.DynamicDrawUsage));
@@ -154,7 +157,6 @@ export class People3D {
   update(f: PeopleFrame): void {
     const { v, cx, zoom } = f;
     const W = this.worldW;
-    const n = Math.min(v.id.length, f.x.length, this.capacity);
     const figures = zoom >= 22;
     const dotAlpha = zoom < 10 ? 0 : zoom < 70 ? 1 : Math.max(0, 1 - (zoom - 70) / 50);
     for (const b of this.batches) b.begin();
@@ -166,32 +168,33 @@ export class People3D {
     const B = new THREE.Matrix4(), Hf = new THREE.Matrix4(), T = new THREE.Matrix4(), M = new THREE.Matrix4(), R = new THREE.Matrix4(), X = new THREE.Matrix4();
     const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const seen = new Set<number>();
-    for (let k = 0; k < n; k++) {
-      let dx = f.x[k] - cx;
-      if (dx > W / 2) dx -= W;
-      if (dx < -W / 2) dx += W;
-      const x = cx + dx, y = f.y[k];
-      const gear = v.gear[k];
-      // En mer, on ne voit que les navires.
-      if (gear & (Gear.Aboard | Gear.Indoors)) continue;
-      if (Math.abs(dx) > range || Math.abs(y - f.cy) > range) continue;
-      const id = v.id[k];
-      const ground = Math.max(0.004, this.heights.at(x, y));
-      const tribe = v.tribes[v.tribe[k]], rank = Math.max(tribe.ageRank, tribe.modern.era);
-      const age = v.age[k];
-      const size = PERSON_HEIGHT * (age < 16 ? 0.45 + 0.55 * (age / 16) : 1) * (v.sex[k] ? 1 : 0.95);
-      if (dotAlpha > 0 && dots < this.capacity) {
+    const wrapped = (k: number) => {
+      const dx = f.x[k] - cx;
+      return cx + (dx > W / 2 ? dx - W : dx < -W / 2 ? dx + W : dx);
+    };
+    const sizeOf = (k: number) => PERSON_HEIGHT * (v.age[k] < 16 ? 0.45 + 0.55 * (v.age[k] / 16) : 1) * (v.sex[k] ? 1 : 0.95);
+    // De près, des silhouettes, les plus proches d'abord ; de loin, un point par personne, et tout le monde a le sien.
+    const crowd = figures ? inSight(v, f.x, f.y, cx, f.cy, range, W, this.capacity) : [];
+    for (const k of dotAlpha > 0 ? inSight(v, f.x, f.y, cx, f.cy, range, W, DOTS) : crowd) {
+      const x = wrapped(k), y = f.y[k], ground = Math.max(0.004, this.heights.at(x, y)), size = sizeOf(k);
+      if (dotAlpha > 0) {
+        const c = v.tribes[v.tribe[k]].color;
         this.dotPos.set([x, ground + size * 1.2, y], dots * 3);
-        col.setRGB(tribe.color[0] / 255, tribe.color[1] / 255, tribe.color[2] / 255, THREE.SRGBColorSpace);
+        col.setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
         this.dotCol.set([col.r, col.g, col.b], dots * 3);
         dots++;
       }
-      if (id === f.selectedId) {
+      if (v.id[k] === f.selectedId) {
         this.ring.visible = true;
         this.ring.position.set(x, ground + 0.002, y);
         this.ring.scale.setScalar(Math.max(size * 0.9, (f.dist / 60) * 1));
       }
-      if (!figures) continue;
+    }
+    for (const k of crowd) {
+      const x = wrapped(k), y = f.y[k], gear = v.gear[k], id = v.id[k];
+      const ground = Math.max(0.004, this.heights.at(x, y));
+      const tribe = v.tribes[v.tribe[k]], rank = Math.max(tribe.ageRank, tribe.modern.era);
+      const age = v.age[k], size = sizeOf(k);
       seen.add(id);
 
       const speed = Math.hypot(f.vx[k], f.vy[k]);
@@ -339,7 +342,7 @@ export class People3D {
       }
     }
     for (const b of this.batches) b.end();
-    if (this.heading.size > n * 3 + 200) for (const id of this.heading.keys()) if (!seen.has(id)) this.heading.delete(id);
+    if (this.heading.size > crowd.length * 3 + 200) for (const id of this.heading.keys()) if (!seen.has(id)) this.heading.delete(id);
 
     const g = this.dots.geometry;
     g.setDrawRange(0, dots);

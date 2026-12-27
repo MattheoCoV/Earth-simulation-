@@ -45,6 +45,7 @@ import { isOutlaw } from './outlaws';
 import { isApart } from './roamers';
 import { SERVICE_DUE, holdsOut, keepWorth, mounted, paysToStay, sackCastle, takeKnights } from './castles';
 import { cutAqueduct, pipedWater } from './water';
+import { troops } from '../events/news';
 
 /**
  * Le fer, les chevaux et les armées.
@@ -328,7 +329,7 @@ function maybeCampaign(p: People, A: Tribe, world: World, climate: Climate, rng:
     const many = main.size + joined.reduce((s, t) => s + armyOf(p, t)!.size, 0);
     chronicle.add(
       tick,
-      `${many} personnes en armes marchent contre la tribu ${B.name}. ${p.names[c]}${led ? `, ${led},` : ''} mène celles de la tribu ${A.name}${main.mounted >= 4 ? `, dont ${Math.floor(main.mounted)} à cheval` : ''}${joined.length ? ` ; ${joined.length > 1 ? 'les tribus' : 'la tribu'} ${list(joined.map((t) => t.name))} ${joined.length > 1 ? 'envoient' : 'envoie'} aussi des guerriers` : ''}${main.path.some((s) => s.sea) ? '. Une flotte prend la mer' : ''}.`,
+      `${many} personnes en armes marchent contre la tribu ${B.name}. ${p.names[c]}${led ? `, ${led},` : ''} mène celles de la tribu ${A.name}${main.mounted >= 4 ? `, dont ${Math.floor(main.mounted)} à cheval` : ''}${joined.length ? ` ; ${joined.length > 1 ? 'les tribus' : 'la tribu'} ${list(joined.map((t) => t.name))} ${joined.length > 1 ? 'envoient' : 'envoie'} aussi des ${A.age >= 9 ? 'soldats' : 'guerriers'}` : ''}${main.path.some((s) => s.sea) ? '. Une flotte prend la mer' : ''}.`,
       A.id,
     );
     return;
@@ -1022,7 +1023,7 @@ function fight(p: People, b: Battle, world: World, rng: Rng, chronicle: Chronicl
 
 /** La première bataille où les arquebuses comptent : ce n'est plus la même guerre. */
 function tellShot(p: People, kit: Kit, by: Tribe, side: Army[], chronicle: Chronicle, tick: number): void {
-  if (by.warTold & TOLD_SHOT || !by.found.includes('matchlock') || kit.arquebuses + kit.muskets < 5) return;
+  if (by.warTold & TOLD_SHOT || !by.found.includes('matchlock') || kit.arquebuses + kit.muskets < 5 || uniformOf(by)) return;
   by.warTold |= TOLD_SHOT;
   const hit = side.flatMap((a) => a.men).find((i) => p.job[i] === Job.Knight && p.woundedAt[i] === tick), first = !p.tribes.some((o) => o !== by && o.warTold & TOLD_SHOT);
   chronicle.add(tick, first
@@ -1035,7 +1036,7 @@ const drilled = (p: People, side: Army[]) => side.some((o) => p.tribes[o.tribe].
 
 /** La première fois qu'un inconnu à pied abat un chevalier de loin, tout le monde en parle. */
 function tellBolts(p: People, side: Army[], by: Tribe, chronicle: Chronicle, tick: number): void {
-  if (by.warTold & TOLD_BOLT || !by.found.includes('crossbow')) return;
+  if (by.warTold & TOLD_BOLT || !by.found.includes('crossbow') || by.age >= 10) return;
   const hit = side.flatMap((a) => a.men).find((i) => p.job[i] === Job.Knight && p.woundedAt[i] === tick && p.health[i] <= 0.3);
   if (hit === undefined) return;
   by.warTold |= TOLD_BOLT;
@@ -1227,7 +1228,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   const books = burnBooks(B, A, 0.6);
   takeRelic(p, B, A, chronicle, tick);
   lootArt(B, A, chronicle, tick);
-  if (hasWork(p, B, 'monastere') || hasWork(p, B, 'sanctuaire')) banish(p, A, `a laissé ses guerriers forcer le sanctuaire de ${B.city || `la tribu ${B.name}`}`, chronicle, tick, 0.5, rng);
+  if (hasWork(p, B, 'monastere') || hasWork(p, B, 'sanctuaire')) banish(p, A, `a laissé ses ${troops(A)} forcer le sanctuaire de ${B.city || `la tribu ${B.name}`}`, chronicle, tick, 0.5, rng);
   B.wall *= 0.6;
   B.granary *= 0.6;
   wreckShops(B, 0.4, 'pillage', rng, chronicle, tick);
@@ -1495,7 +1496,7 @@ export function armyViews(p: People, tick: number): ArmyView[] {
       days: Math.floor((tick - a.since) / TICKS_PER_DAY),
       fleet,
       sail: p.tribes[a.tribe].found.includes('sail'),
-      ram: p.tribes[a.tribe].found.includes('ram'),
+      ram: p.tribes[a.tribe].found.includes('ram') && p.tribes[a.tribe].age < 10,
       engine: !!a.engine,
       guns: a.guns ?? 0,
       dress: uniformOf(p.tribes[a.tribe]),

@@ -133,6 +133,22 @@ describe('la mer disputée', () => {
     expect(fleets(views, tribes, f.end + 4, 0).length).toBeLessThan(f.shipsA + f.shipsB);
   });
 
+  it('au temps des canons, le port tire avec les siens, et plus avec des arcs', () => {
+    const tale = (age: number) => {
+      const { sim, p, temper, A, C } = strait();
+      temper(C, 0.1, 0.5);
+      Object.assign(C, { galleys: 4, age });
+      C.kit.bows = 20;
+      C.found.push('powder');
+      startWar(A, C, 0);
+      const men = p.members[A.id].filter((i) => p.age[i] > 15).slice(0, 24);
+      return meetAtSea(p, A, C, { id: 77, men, might: 6, ships: 2, x: C.campX, y: C.campY, dx: 1, dy: 0 }, sim.rng, 100)!.tale;
+    };
+    expect(tale(8)).toContain('des archers tirent depuis la rive');
+    expect(tale(11)).toContain('les canons du port');
+    expect(tale(11)).not.toContain('archers');
+  });
+
   it('le repaire pris, ses navires brûlent, les prisonniers rentrent et la tribu ne recommence pas de sitôt', () => {
     const { sim, p, temper, days, A, B, C } = strait();
     temper(C, 0.1, 0.1);

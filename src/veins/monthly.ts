@@ -348,6 +348,12 @@ function crowns(p: People, alive: Tribe[], chronicle: Chronicle, tick: number): 
     // Le seul filon connu ne fait pas un roi : il faut des rivaux.
     if (p.lodes.list.filter((v) => v.kind === kind && v.found >= 0).length < 2 || !tellOnce(t, `couronne-${kind}`, tick, 30)) continue;
     if (chief >= 0 && p.alive[chief]) honor(p, chief, 0.4);
-    chronicle.add(tick, `Personne ne tire du sol autant ${VEINS[kind].of} que ${t.city || `la tribu ${t.name}`}. Sur les marchés, on dit « la couronne ${ofPlace(VEINS[kind].the)} », et l’on ne le dit pas en souriant.`, t.id);
+    // (Une guerre fait changer dix couronnes de tête : on raconte la première de chaque ressource, puis une par an.)
+    const known = p.tribes.some((o) => o !== t && o.veins.told[`couronne-${kind}`] !== undefined);
+    if (known && !tellOnce(t, 'couronnes', tick, 1)) continue;
+    const who = t.city || `la tribu ${t.name}`, crown = `la couronne ${ofPlace(VEINS[kind].the)}`;
+    chronicle.add(tick, known
+      ? `« ${capital(crown)} » change de tête : c’est ${who} qui en tire le plus du sol, maintenant. Les marchands ont déjà changé de sourire.`
+      : `Personne ne tire du sol autant ${VEINS[kind].of} que ${who}. Sur les marchés, on dit « ${crown} », et l’on ne le dit pas en souriant.`, t.id);
   }
 }

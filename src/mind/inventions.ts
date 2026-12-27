@@ -64,6 +64,8 @@ interface Def {
   deed: string;
   /** La chronique, la première fois dans une tribu. */
   first: (who: string, tribe: string) => string;
+  /** La même chose apprise très tard, quand la poudre est déjà là : on ne raconte plus un tronc pendu à des cordes. */
+  late?: (who: string, tribe: string) => string;
   lost: string;
 }
 
@@ -356,6 +358,7 @@ export const INVENTIONS: Def[] = [
     rate: 1.2e-05,
     deed: 'a construit le premier bélier',
     first: (w, t) => `Las d'attendre devant un rempart, ${w} fait pendre un tronc à des cordes et frappe la porte avec : l'armée de la tribu ${t} a son premier bélier.`,
+    late: (w, t) => `Las d’attendre devant un rempart, ${w} fait couper cent échelles à la même hauteur et remplir mille sacs de terre pour combler le fossé. L’armée de la tribu ${t} sait maintenant passer par-dessus un mur.`,
     lost: 'construire des béliers',
   },
   {
@@ -599,9 +602,11 @@ export const INVENTIONS: Def[] = [
     verb: 'tenir une haie de piques',
     thing: 'des piquiers en rangs serrés',
     needs: ['spear', 'iron'],
-    during: ['Defend', 'Fight'],
-    // Il faut avoir vu venir des chevaux, à pied, et n'avoir nulle part où courir.
-    where: (c) => (c.p.armies.some((a) => a.tribe !== c.tribe.id && c.tribe.atWar.includes(a.tribe) && a.mounted >= 4 && a.men.some((i) => c.p.job[i] === KNIGHT)) ? 1 : 0),
+    during: ['Defend', 'Fight', 'Work'],
+    // Il faut avoir vu venir des chevaux, à pied, et n'avoir nulle part où courir. Ou bien être soldat dans une ville où l'on en parle encore,
+    // et s'exercer tous les jours contre ceux du voisin. (Sans cela, personne n'inventait jamais la pique, ni rien de ce qui la suit.)
+    where: (c) => (c.p.armies.some((a) => a.tribe !== c.tribe.id && c.tribe.atWar.includes(a.tribe) && a.mounted >= 4 && a.men.some((i) => c.p.job[i] === KNIGHT)) ? 1
+      : c.p.job[c.i] === SOLDIER && c.tribe.city && c.tribe.age >= 8 && c.p.tribes.some((o) => o !== c.tribe && o.population > 0 && o.horses >= 6) ? 0.15 : 0),
     rate: 3e-05,
     deed: 'a appris aux siens à tenir devant les chevaux',
     first: (w, t) => `Un cheval ne se jette pas sur une pointe. ${w} fait couper des hampes deux fois plus longues, les plante en terre, épaule contre épaule, et interdit de reculer : les gens à pied de la tribu ${t} peuvent maintenant attendre des chevaliers.`,
@@ -613,7 +618,7 @@ export const INVENTIONS: Def[] = [
     thing: 'des trébuchets',
     needs: ['ram', 'build'],
     during: ['Besiege'],
-    where: (c) => (knownHere(c, 'iron') ? 1 : 0) * (knownHere(c, 'wheel') ? 1 : 0.3) * (c.tribe.age >= 7 ? 1 : 0.1) * learned(c),
+    where: (c) => (knownHere(c, 'iron') ? 1 : 0) * (knownHere(c, 'wheel') ? 1 : 0.3) * (c.tribe.age >= 7 ? 1 : 0.1) * learned(c) * (c.tribe.age >= 9 && c.tribe.found.includes('powder') ? 0 : 1),
     rate: 1.5e-05,
     deed: 'a bâti le premier trébuchet',
     first: (w, t) => `${w} regarde un puits à balancier, puis le rempart. Un long bras, une caisse pleine de terre d'un côté, une fronde de l'autre : l'armée de la tribu ${t} a son premier trébuchet.`,
@@ -740,10 +745,10 @@ export const INVENTIONS: Def[] = [
     id: 'musket',
     verb: 'faire des mousquets',
     thing: 'des mousquets',
-    needs: ['matchlock', 'pike'],
+    needs: ['matchlock'],
     during: ['Work'],
     where: (c) => (c.p.job[c.i] === SMITH ? 1 : 0) * (c.tribe.kit.arquebuses >= 8 ? 1 : 0.1) * (c.tribe.atWar.length || c.tick - c.tribe.attackedAt < 24 * 360 * 20 ? 1 : 0.4),
-    rate: 5e-06,
+    rate: 1.2e-05,
     deed: 'a forgé le premier mousquet',
     first: (w, t) => `Un canon plus long, une balle deux fois plus lourde, et une fourche plantée en terre pour porter le tout. ${w} tire sur la meilleure armure de la tribu ${t}, à cent pas. On voit le jour à travers : c'est le mousquet.`,
     lost: 'faire des mousquets',
@@ -838,7 +843,7 @@ function discover(p: People, i: number, tribe: Tribe, d: Def, chronicle: Chronic
   // Déjà connu ailleurs sans que le registre le dise : une vieille planète. On ne lui invente pas de premier.
   if (!p.tribes.some((o) => o !== tribe && o.found.includes(d.id))) note(p, 'savoir', d.id, tick, tribe.id, i);
   honor(p, i, 0.4, d.deed);
-  chronicle.add(tick, d.first(who(p, i), tribe.name), tribe.id);
+  chronicle.add(tick, ((tribe.age >= 9 && d.late) || d.first)(who(p, i), tribe.name), tribe.id);
 }
 
 /**

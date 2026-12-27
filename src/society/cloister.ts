@@ -15,6 +15,7 @@ import { roadBetween, vassalsOf } from './realm';
 import { Job, countJob } from './trades';
 import { beginWork, hasWork, worksOf } from './works';
 import { bygone, over } from '../modern/state';
+import { troops } from '../events/news';
 
 /**
  * La foi au Moyen Âge : monastères, grands sanctuaires, reliques, paix de Dieu, exclusion, universités.
@@ -159,7 +160,7 @@ export function takeRelic(p: People, B: Tribe, A: Tribe, chronicle: Chronicle, t
   if (!A.relic) robbedOf(B, A, what);
   remember(B, A, 'relique', -0.6, `ils ont pris ${what}`, tick, 1);
   if (!A.relic) A.relic = what;
-  chronicle.add(tick, `Dans le sanctuaire ouvert, les guerriers de la tribu ${A.name} trouvent ${what}. « Ce n’est pas un vol », jurent-ils en repartant avec, « c’est une mise à l’abri. »`, A.id);
+  chronicle.add(tick, `Dans le sanctuaire ouvert, les ${troops(A)} de la tribu ${A.name} trouvent ${what}. « Ce n’est pas un vol », jurent-ils en repartant avec, « c’est une mise à l’abri. »`, A.id);
   giveBack(p, A, B);
 }
 
@@ -193,7 +194,10 @@ function peace(p: People, f: Faith, rng: Rng, chronicle: Chronicle, tick: number
   f.peace = tick;
   const host = houses.reduce((a, b) => (b.population > a.population ? b : a));
   for (const A of all) for (const m of Object.values(A.memory).flat()) if (m.w < 0 && m.key !== 'relique') m.w *= 0.85;
-  chronicle.add(tick, `Tous les prêtres ${f.form === 'dieu' ? `de ${f.name}` : `qui suivent la parole de ${f.name}`} se retrouvent dans un pré, près ${host.city ? `de ${host.city}` : `de la tribu ${host.name}`}, devant une foule immense qui crie « Paix ! ». Entre gens de même foi, on ne se battra plus ni l’hiver, ni aux semailles, ni pendant les fêtes, et jamais contre un paysan, un marchand ou un moine. Qui jurera et mentira sera exclu.`, host.id);
+  const priests = `Tous les prêtres ${f.form === 'dieu' ? `de ${f.name}` : `qui suivent la parole de ${f.name}`}`, by = host.city ? `de ${host.city}` : `de la tribu ${host.name}`;
+  chronicle.add(tick, bygone(host)
+    ? `${priests} arrivent à pied, en charrette, à dos d’âne, dans un champ près ${by}. Une foule immense les y attend et crie « Paix ! » jusqu’à ce que les ministres présents baissent les yeux. Entre gens de même foi, on ne se battra plus qu’au cœur de l’été, et jamais contre ceux qui ne portent pas d’arme. Qui jurera et mentira sera exclu.`
+    : `${priests} se retrouvent dans un pré, près ${by}, devant une foule immense qui crie « Paix ! ». Entre gens de même foi, on ne se battra plus ni l’hiver, ni aux semailles, ni pendant les fêtes, et jamais contre un paysan, un marchand ou un moine. Qui jurera et mentira sera exclu.`, host.id);
 }
 
 /** Ces deux-là ont juré la même paix ; `day` : il ne reste pour se battre que le cœur de l'été. */

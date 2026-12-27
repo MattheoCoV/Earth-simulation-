@@ -105,14 +105,14 @@ export const TECHS: Record<TechId, Tech> = {
     earth: 'Les Gobelins (1662) ; Adam Smith et son épingle en dix-huit gestes (1776)',
   },
   platine: {
-    name: 'le fusil à silex', era: 10, field: 'armée', needs: [], found: ['musket', 'wheellock'], effort: 70, pull: { guerre: 1.2 },
+    name: 'le fusil à silex', era: 10, field: 'armée', needs: [], found: ['matchlock'], effort: 70, pull: { guerre: 1.2 },
     gives: { armes: 0.1 },
     tale: (w, c) => `Un silex pincé dans une mâchoire, une plaque d’acier, un ressort : la même étincelle que l’on tire d’une pierre depuis toujours, mais au bon endroit. ${w} tire sous la pluie devant tout ${c}. Neuf fois sur dix, le coup part.`,
     why: 'Plus de mèche qui brille la nuit et s’éteint sous l’averse. Un soldat tire trois coups par minute.',
     earth: 'Marin Le Bourgeoys (vers 1610)',
   },
   baionnette: {
-    name: 'la baïonnette', era: 10, field: 'armée', needs: ['platine'], found: ['pike'], effort: 40, pull: { guerre: 1.2 },
+    name: 'la baïonnette', era: 10, field: 'armée', needs: ['platine'], effort: 40, pull: { guerre: 1.2 },
     gives: { armes: 0.1 },
     tale: (w, c) => `À court de poudre, un garde de ${c} enfonce le manche de son couteau dans le canon de son arme, et tient en respect un cheval. ${w} fait souder une douille : le fusil devient une pique, et la pique disparaît des armées.`,
     why: 'Celui qui tire n’a plus besoin que quelqu’un le protège. Une armée entière porte la même arme.',

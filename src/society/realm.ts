@@ -3,7 +3,7 @@ import { dist, leaderOf, tileAt, type People, type Tribe } from '../agents/peopl
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
-import { worthTelling } from '../events/news';
+import { troops, worthTelling } from '../events/news';
 import { named } from '../events/nations';
 import type { World } from '../world/world';
 import { riverEase } from './bridges';
@@ -263,8 +263,8 @@ function follow(p: People, X: Tribe, enemy: Tribe, chronicle: Chronicle, tick: n
     } else remember(X, V, 'lache', -0.3, 'ils n’ont pas répondu à notre appel', tick, 0.8);
   }
   // Un empire appelle dix villages d'un coup : une seule phrase suffit.
-  if (came.length > 2) chronicle.add(tick, `La tribu ${X.name} appelle ses vassaux, et ${came.length} viennent avec leurs guerriers : ${named(came)}.`, X.id);
-  else for (const V of came) chronicle.add(tick, `La tribu ${V.name} envoie ses guerriers auprès de sa suzeraine, la tribu ${X.name}.`, V.id);
+  if (came.length > 2) chronicle.add(tick, `La tribu ${X.name} appelle ses vassaux, et ${came.length} viennent avec leurs ${troops(X)} : ${named(came)}.`, X.id);
+  else for (const V of came) chronicle.add(tick, `La tribu ${V.name} envoie ses ${troops(V)} auprès de sa suzeraine, la tribu ${X.name}.`, V.id);
   for (const V of came) follow(p, V, enemy, chronicle, tick);
 }
 
@@ -483,7 +483,7 @@ function empire(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
   }
   t.peak = Math.max(t.peak, realm);
   if (t.overlord < 0 && realm >= EMPIRE_SIZE / 2) return;
-  chronicle.add(tick, `L'empire de ${t.empire} s'est effondré : de ses ${t.peak} villages, ${realm ? `il lui en reste ${realm}` : 'aucun ne lui obéit plus'}.`, t.id);
+  chronicle.add(tick, `L'empire de ${t.empire} s'est effondré : ${realm > 0.7 * t.peak && t.overlord >= 0 ? `ses villages obéissent toujours à la tribu ${t.name}, mais la tribu ${t.name} obéit maintenant à la tribu ${p.tribes[t.overlord].name}` : `de ses ${t.peak} villages, ${realm ? `il lui en reste ${realm}` : 'aucun ne lui obéit plus'}`}.`, t.id);
   t.empire = '';
   t.peak = 0;
 }

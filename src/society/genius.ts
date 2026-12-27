@@ -33,8 +33,9 @@ export interface GeniusFacts {
   gone: (c: string) => string;
   /** Sa troupe : dans l'Antiquité, au Moyen Âge, au temps de la poudre, des usines, puis de l'atome. */
   corps: readonly [string, string, string, string, string];
-  /** Ce qu'elle a fait, le soir d'une victoire. */
+  /** Ce qu'elle a fait, le soir d'une victoire ; et au temps des moteurs, quand cela ne se fait plus. */
   feat: string;
+  late?: string;
 }
 
 const per = (n: number, t: Tribe) => (100 * n) / Math.max(1, t.population);
@@ -63,7 +64,7 @@ export const GENII: Record<GeniusId, GeniusFacts> = {
     first: (c) => `Dans ${c}, on reconnaît une bonne roche au bruit qu’elle fait sous le doigt. Les gens y ont la peau pâle et les mains larges, et ils se saluent en tapant deux fois sur la table. On les appelle le peuple des mineurs.`,
     again: (c) => `Dans ${c}, il y a maintenant plus de rues dessous que dessus. Encore un peuple de mineurs.`,
     gone: (c) => `Les galeries de ${c} se remplissent d’eau, et plus personne ne sait lire la roche. Le talent est resté au fond.`,
-    corps: ['Frondeurs des carrières', 'Mineurs de siège', 'Sapeurs', 'Sapeurs', 'Démineurs'], feat: 'avaient creusé toute la nuit, et la terre s’est ouverte au bon endroit',
+    corps: ['Frondeurs des carrières', 'Mineurs de siège', 'Sapeurs', 'Sapeurs', 'Démineurs'], feat: 'avaient creusé toute la nuit, et la terre s’est ouverte au bon endroit', late: 'avaient ouvert le chemin dans la nuit, un piège après l’autre',
   },
   terre: {
     name: 'Peuple de laboureurs', gives: 'un sac de grain de plus tous les douze',
@@ -87,7 +88,7 @@ export const GENII: Record<GeniusId, GeniusFacts> = {
     first: (c) => `Dans ${c}, on compte les distances en chevaux fatigués. Un enfant y monte avant de courir, et l’on n’y dit jamais « je pars » mais « je selle ». Le peuple des cavaliers, disent les autres, en regardant la poussière retomber.`,
     again: (c) => `On entend les chevaux de ${c} avant de voir ses toits : encore un peuple de cavaliers.`,
     gone: (c) => `Les écuries de ${c} servent de granges. On y trouve encore un fer, de temps en temps, et l’on fait un vœu.`,
-    corps: ['Archers à cheval', 'Lanciers', 'Hussards', 'Dragons', 'Éclaireurs'], feat: 'ont tourné la colline au galop, et tout s’est joué là',
+    corps: ['Archers à cheval', 'Lanciers', 'Hussards', 'Dragons', 'Éclaireurs'], feat: 'ont tourné la colline au galop, et tout s’est joué là', late: 'sont revenus avant l’aube avec la place de chaque canon, et tout s’est joué là',
   },
   savoir: {
     name: 'Peuple de savants', gives: 'il trouve et il invente un cinquième plus vite',
@@ -103,7 +104,7 @@ export const GENII: Record<GeniusId, GeniusFacts> = {
     first: (c) => `Dans ${c}, un mur de travers empêche tout le quartier de dormir. On y plante un échafaudage comme ailleurs un cerisier, en pensant aux petits-enfants. On les appelle le peuple des bâtisseurs.`,
     again: (c) => `${c} se voit maintenant de trois jours de marche. Un autre peuple de bâtisseurs.`,
     gone: (c) => `Dans ${c}, on admire les vieux murs sans savoir comment ils tiennent. Le dernier maître n’a pas eu d’élève.`,
-    corps: ['Gardes du rempart', 'Gardes des tours', 'Gardes des bastions', 'Gardes des forts', 'Gardes des dômes'], feat: 'avaient dressé une palissade en une nuit, et l’ennemi s’est cassé dessus',
+    corps: ['Gardes du rempart', 'Gardes des tours', 'Gardes des bastions', 'Gardes des forts', 'Gardes des dômes'], feat: 'avaient dressé une palissade en une nuit, et l’ennemi s’est cassé dessus', late: 'avaient coulé le béton pendant la nuit, et rien n’est passé',
   },
   troupeau: {
     name: 'Peuple de bergers', gives: 'ses bêtes se multiplient plus vite',
@@ -119,7 +120,7 @@ export const GENII: Record<GeniusId, GeniusFacts> = {
     first: (c) => `Dans ${c}, on se tait à la même heure, et même les chiens le savent. Des pèlerins y arrivent à pied, y laissent leurs cailloux et repartent plus légers. Partout, on dit : le peuple de la prière.`,
     again: (c) => `Les cloches de ${c} règlent maintenant jusqu’aux querelles. Un autre peuple de prière.`,
     gone: (c) => `Dans ${c}, on ne se tait plus à l’heure dite. On ne sait pas quel jour cela s’est arrêté.`,
-    corps: ['Veilleurs', 'Frères d’armes', 'Dévoués', 'Brancardiers', 'Casques blancs'], feat: 'chantaient en avançant, et cela faisait plus peur que des cris',
+    corps: ['Veilleurs', 'Frères d’armes', 'Dévoués', 'Brancardiers', 'Casques blancs'], feat: 'chantaient en avançant, et cela faisait plus peur que des cris', late: 'sont allés chercher les blessés des deux côtés, sans demander la permission',
   },
 };
 
@@ -240,7 +241,7 @@ export function corpsFought(p: People, armies: readonly { tribe: number }[], won
     g.won = Math.min(3, g.won + (won ? 1 : -0.5));
     if (g.corps < 0) continue;
     g.fame = Math.max(0, Math.min(1, g.fame + (won ? 0.2 : -0.1)));
-    if (won && !said) said = ` ${cap(corpsName(t, corpsEra(t.age)))} de la tribu ${t.name} ${wall === 'dehors' ? 'sont passés les premiers' : wall ? 'n’ont pas lâché un seul créneau' : GENII[g.has[0].id].feat}.`;
+    if (won && !said) said = ` ${cap(corpsName(t, corpsEra(t.age)))} de la tribu ${t.name} ${wall === 'dehors' ? 'sont passés les premiers' : wall ? 'n’ont pas lâché un seul pas de rempart' : (t.age >= 13 && GENII[g.has[0].id].late) || GENII[g.has[0].id].feat}.`;
   }
   return said;
 }
