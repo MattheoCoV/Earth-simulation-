@@ -1,7 +1,7 @@
 import type { Tradition } from '../society/culture';
 import { Mat, type Tint } from './materials';
 import { MANNERS, lattice, rod } from './modern-parts';
-import { B, C, D, F, G, H, L, M, N, O, P, R, S, T, W, type Shape, type V3 } from './shape';
+import { B, C, D, F, G, H, M, N, O, P, R, S, T, W, type Shape, type V3 } from './shape';
 
 /**
  * Ce que l'on bâtit au bout d'un pays pour voir venir (voir borders/ranks.ts) : une plate-forme sur quatre troncs, une tour de pierre,
@@ -46,7 +46,11 @@ const guet = (t: Tradition): Shape => {
   else if (t === 'feutre') s.cone(0, y + 0.48, 0, 0.44, 0.34, 8, O, Mat.Felt, 0.01).lathe(0, y + 0.48, 0, [[0.445, 0], [0.445, 0.05]], 8, T, Mat.Plain);
   else if (t === 'terrasse') s.poly([[-0.4, y + 0.46, 0.36], [0.4, y + 0.46, 0.36], [0.4, y + 0.58, -0.36], [-0.4, y + 0.58, -0.36]], [0, 0, 0], O, Mat.Hide).poly([[-0.4, y + 0.45, 0.36], [0.4, y + 0.45, 0.36], [0.4, y + 0.57, -0.36], [-0.4, y + 0.57, -0.36]], [0, 3, 0], O, Mat.Hide);
   else if (t === 'pilotis') s.frustum(0, y + 0.48, 0, 0.92, 0.3, 0.92, 0.14, 0.14, R, Mat.Leaf);
-  else s.gable(0, y + 0.48, 0, 0.76, 0.84, 0.32, R, TOP[t], { end: null, thick: 0.04 });
+  else if (t === 'tertre') {
+    // Des pieux taillés en pointe tout autour, et l'herbe du toit presque jusqu'à eux.
+    s.gable(0, y + 0.46, 0, 0.8, 0.86, 0.46, R, TOP[t], { end: [B, Mat.Planks], thick: 0.05 });
+    for (const e of [-1, 1]) for (let k = 0; k < 5; k++) s.pole([e * 0.345, y - 0.04, -0.28 + k * 0.14], [e * 0.37, y + 0.3, -0.28 + k * 0.14], 0.022);
+  } else s.gable(0, y + 0.48, 0, 0.76, 0.84, 0.32, R, TOP[t], { end: null, thick: 0.04 });
   s.ladder([-0.14, 0, 0.72], [-0.14, y + 0.06, 0.34], 0.15);
   return pile(basket(s, BEACON[0], [0.26, y + 0.3, 0.1]), 0.1, -0.02);
 };
@@ -108,6 +112,29 @@ const tour = (t: Tradition): Shape => {
   return pile(s, -0.6, 0.36, 2);
 };
 
+/** Où dort la garnison d'une redoute. */
+const barracks = (s: Shape, t: Tradition): void => {
+  const holes = (z: number, ...at: number[]) => { for (const x of at) s.box(x, 0.09, z, 0.08, 0.11, 0.015, D, Mat.Plain); };
+  if (t === 'ronde') {
+    for (const [x, z, r] of [[-0.16, -0.08, 0.2], [0.19, -0.02, 0.16]] as const) s.drum(x, 0.02, z, r, 0.22, 10, W, Mat.Adobe).cone(x, 0.24, z, r * 1.25, r * 1.2, 10, R, Mat.Thatch, 0.02).box(x, 0.02, z + r, 0.09, 0.15, 0.02, D, Mat.Plain);
+  } else if (t === 'terrasse') {
+    s.box(-0.08, 0, -0.08, 0.4, 0.24, 0.32, W, Mat.Adobe).box(0.2, 0, -0.04, 0.2, 0.36, 0.26, W, Mat.Adobe).box(-0.08, 0.24, -0.08, 0.44, 0.03, 0.36, W, Mat.Plain).box(0.2, 0.36, -0.04, 0.24, 0.03, 0.3, W, Mat.Plain).ladder([-0.02, 0.02, 0.2], [-0.02, 0.3, 0.08], 0.08);
+    for (const x of [-0.24, -0.14]) s.pole([x, 0.2, 0.04], [x, 0.2, 0.13], 0.014);
+    holes(0.085, -0.2);
+  } else if (t === 'pilotis') {
+    for (const x of [-0.24, 0, 0.24]) for (const z of [-0.2, 0.08]) s.pole([x, 0, z], [x, 0.12, z], 0.02);
+    s.box(0, 0.12, -0.06, 0.6, 0.03, 0.38, B, Mat.Planks).box(0, 0.15, -0.06, 0.48, 0.16, 0.26, W, Mat.Sticks).gable(0, 0.31, -0.06, 0.4, 0.6, 0.22, R, Mat.Leaf, { end: [W, Mat.Sticks], thick: 0.03, flare: 0.05 }).box(0, 0.15, 0.072, 0.1, 0.13, 0.015, D, Mat.Plain);
+  } else if (t === 'feutre') {
+    for (const [x, z, r] of [[-0.18, -0.08, 0.19], [0.19, -0.02, 0.16]] as const) s.drum(x, 0.02, z, r, 0.16, 12, O, Mat.Felt).dome(x, 0.18, z, r * 1.03, r * 0.55, 12, O, Mat.Felt, 3).box(x, 0.02, z + r, 0.09, 0.14, 0.02, T, Mat.Plain);
+  } else if (t === 'tertre') {
+    s.frustum(0, 0, -0.08, 0.66, 0.3, 0.42, 0.36, 0.14, G, Mat.Turf).box(0, 0, 0.1, 0.36, 0.22, 0.05, P, Mat.Stone);
+    holes(0.13, -0.1, 0.1);
+  } else {
+    s.box(0, 0, -0.06, 0.52, 0.28, 0.3, W, Mat.Daub).gable(0, 0.28, -0.06, 0.38, 0.62, 0.2, R, Mat.Tiles, { end: [W, Mat.Daub], thick: 0.03 }).box(0.16, 0.28, -0.08, 0.07, 0.28, 0.07, P, Mat.Stone);
+    holes(0.095, -0.15, 0.15);
+  }
+};
+
 /** Basse, en étoile, de la terre sur la pierre, des canons qui dépassent et un mât. */
 const redoute = (t: Tradition): Shape => {
   const [tint, mat] = SOLID[t], s = S(), h = 0.34, star: [number, number][] = [], n = 4;
@@ -122,10 +149,8 @@ const redoute = (t: Tradition): Shape => {
     s.poly([[ax * u, 0.02, az * u], [bx * u, 0.02, bz * u], [bx * u, h * 0.82, bz * u], [ax * u, h * 0.82, az * u]], [ax * 2, 0, az * 2], tint, Mat.Plain);
   }
   s.box(0, 0.005, 0, 0.98, 0.02, 0.98, P, Mat.Daub);
-  // La caserne, basse et trapue ; la poterne, du côté de chez soi.
-  s.box(0, 0, -0.06, 0.52, 0.3, 0.3, W, Mat.Daub);
-  if (t === 'terrasse' || t === 'ronde') s.box(0, 0.3, -0.06, 0.58, 0.05, 0.36, W, Mat.Plain); else s.gable(0, 0.3, -0.06, 0.38, 0.62, 0.16, R, t === 'pilotis' ? Mat.Leaf : Mat.Tiles, { end: [W, Mat.Daub], thick: 0.03 });
-  for (const x of [-0.15, 0.15]) s.box(x, 0.1, 0.095, 0.08, 0.1, 0.015, D, Mat.Plain);
+  // La caserne, basse et trapue, comme on fait les maisons chez soi ; la poterne, du même côté.
+  barracks(s, t);
   s.box(0, 0, 0.66, 0.24, 0.27, 0.06, O, Mat.Stone).box(0, 0, 0.7, 0.13, 0.2, 0.03, D, Mat.Plain);
   for (const a of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
     const x = Math.sin(a), z = Math.cos(a);
@@ -157,7 +182,10 @@ const fort = (t: Tradition): Shape => {
 const radar = (t: Tradition): Shape => {
   const m = MANNERS[t], s = S().box(0, 0, 0, 1.5, 0.015, 1.2, N, Mat.Slab);
   lattice(s, 0, 0, -0.1, 0.46, 0.2, 1.16, 4, M, 0.016).box(0, 1.16, -0.1, 0.3, 0.04, 0.3, H, Mat.Plain);
-  s.box(-0.44, 0, 0.2, 0.44, 0.24, 0.34, m.wall[0], Mat.Plain).box(-0.44, 0.24, 0.2, 0.5, 0.03, 0.4, L, Mat.Slab).box(-0.44, 0.02, 0.375, 0.1, 0.17, 0.01, D, Mat.Plain).box(-0.3, 0.27, 0.12, 0.1, 0.06, 0.1, M, Mat.Sheet);
+  // L'abri suit la manière du pays ; le reste est le même partout.
+  s.box(-0.44, 0, 0.2, 0.44, 0.24, 0.34, m.wall[0], Mat.Plain);
+  m.roof(s, -0.44, 0.24, 0.2, 0.44, 0.34);
+  m.gate(s, -0.44, 0.372, 0.1, 0.16);
   // Un camion bâché, des fûts, et une clôture qui ne ferme pas les canards dehors.
   s.box(0.46, 0.05, 0.24, 0.15, 0.17, 0.3, G, Mat.Plain).box(0.46, 0.04, 0.46, 0.14, 0.13, 0.1, G, Mat.Plain);
   for (let k = 0; k < 3; k++) rod(s, [0.56 - k * 0.09, 0, -0.42], [0.56 - k * 0.09, 0.1, -0.42], 0.037, k % 2 ? F : M, Mat.Plain, 8);

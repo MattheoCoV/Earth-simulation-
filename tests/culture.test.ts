@@ -66,8 +66,9 @@ describe('les bâtiments', () => {
         expect(homeWords(tradition, kind)).toBeTruthy();
       }
       // Contre les canons, les murs bas en étoile ont eu le même tracé partout ; seule la matière change.
-      // (Un fossé plein d'eau, un ouvrage avancé et une statue sur son socle, de même ; et un derrick n'est qu'une charpente.)
-      if (!['glacis', 'bastion', 'ravelin', 'douve', 'statue', 'derrick'].includes(kind)) expect(seen.size).toBe(TRADITIONS.length);
+      // (Un fossé plein d'eau, un ouvrage avancé et une statue sur son socle, de même ; et un derrick n'est qu'une charpente,
+      // une antenne de radar une grille, et la terre rapportée sous une redoute, de la terre.)
+      if (!['glacis', 'bastion', 'ravelin', 'douve', 'statue', 'derrick', 'posteantenne', 'posteassise'].includes(kind)) expect(seen.size).toBe(TRADITIONS.length);
     }
   }, 20_000);
 
