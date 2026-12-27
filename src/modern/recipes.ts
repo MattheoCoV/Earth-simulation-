@@ -1,3 +1,4 @@
+import type { VeinKind } from '../veins/kinds';
 import type { Craft, EdificeId, Stuff, TechId } from './ids';
 
 /**
@@ -29,6 +30,8 @@ export interface Recipe {
   needs?: TechId;
   /** Il faut que le gisement soit sous les pieds. */
   seam?: 'charbon' | 'petrole' | 'uranium' | 'fer';
+  /** Le grand gisement dont dépend cette chaîne (voir veins/kinds.ts) : sans lui, elle tourne au ralenti. */
+  vein?: VeinKind;
   /** Le courant qu'elle consomme à chaque fois. */
   power?: number;
   /** Fait du courant au lieu d'une matière : tant par fois. */
@@ -57,7 +60,7 @@ export const RECIPES: Record<string, Recipe> = {
   gaz: { at: 'gazometre', craft: 'chimiste', takes: { charbon: 1 }, gives: { gaz: 4 }, pace: 14, keep: 0.4, smoke: 0.6 },
   courant: { at: 'centrale', craft: 'electricien', takes: { charbon: 1 }, gives: {}, pace: 25, current: 9, keep: 1, smoke: 1.4 },
   barrage: { at: 'barrage', craft: 'electricien', takes: {}, gives: {}, pace: 25, current: 8, keep: 1 },
-  atome: { at: 'nucleaire', craft: 'physicien', takes: { uranium: 0.02 }, gives: {}, pace: 25, current: 22, keep: 1 },
+  atome: { at: 'nucleaire', craft: 'physicien', takes: { uranium: 0.02 }, gives: {}, pace: 25, vein: 'uranium', current: 22, keep: 1 },
   soleil: { at: 'solaire', craft: 'technicien', takes: {}, gives: {}, pace: 25, current: 14, keep: 1 },
   vent: { at: 'eoliennes', craft: 'technicien', takes: {}, gives: {}, pace: 25, current: 15, keep: 1 },
   etoile: { at: 'reacteur', craft: 'physicien', takes: {}, gives: {}, pace: 25, current: 60, keep: 1 },
@@ -73,10 +76,14 @@ export const RECIPES: Record<string, Recipe> = {
   essence: { at: 'raffinerie', craft: 'raffineur', takes: { petrole: 1 }, gives: { carburant: 0.9 }, pace: 30, keep: 0.6, smoke: 0.7 },
   autos: { at: 'usineauto', craft: 'monteur', takes: { acier: 1.5, machines: 0.05 }, gives: { automobiles: 1 }, pace: 0.7, keep: 0.02, smoke: 0.4, power: 6 },
   autos2: { at: 'usineauto2', craft: 'technicien', takes: { acier: 1.2, plastique: 0.6, puces: 0.5 }, gives: { automobiles: 1 }, pace: 2.6, keep: 0.02, power: 10 },
-  avions: { at: 'usineauto', craft: 'mecanicien', takes: { acier: 4, machines: 0.6 }, gives: { avions: 1 }, pace: 0.05, needs: 'avion', keep: 0.01, power: 20 },
+  avions: { at: 'usineauto', craft: 'mecanicien', takes: { acier: 4, machines: 0.6 }, gives: { avions: 1 }, pace: 0.05, vein: 'bauxite', needs: 'avion', keep: 0.01, power: 20 },
   appareils: { at: 'electromenager', craft: 'monteur', takes: { acier: 0.2 }, gives: { appareils: 1 }, pace: 2.5, keep: 0.04, power: 3 },
   appareils2: { at: 'electromenager', craft: 'monteur', takes: { acier: 0.1, plastique: 0.3 }, gives: { appareils: 1 }, pace: 4, needs: 'plastique', keep: 0.05, power: 3 },
-  puces: { at: 'fabpuces', craft: 'technicien', takes: { plastique: 0.05, machines: 0.01 }, gives: { puces: 1 }, pace: 14, keep: 0.12, power: 4 },
+  puces: { at: 'fabpuces', craft: 'technicien', takes: { plastique: 0.05, machines: 0.01 }, gives: { puces: 1 }, pace: 14, vein: 'terresrares', keep: 0.12, power: 4 },
+  // Ce qui sort des poubelles : jamais autant qu'il en faudrait, mais sans charbon, sans pétrole et sans personne au fond.
+  ferraille: { at: 'tri', craft: 'technicien', takes: {}, gives: { acier: 1 }, pace: 14, keep: 0.4, power: 1.5 },
+  bouteilles: { at: 'tri', craft: 'technicien', takes: {}, gives: { plastique: 1 }, pace: 12, keep: 0.2, power: 1 },
+  vieuxtelephones: { at: 'tri', craft: 'technicien', takes: {}, gives: { puces: 1 }, pace: 5, keep: 0.1, power: 1 },
   ordinateurs: { at: 'electromenager', craft: 'technicien', takes: { puces: 2, plastique: 0.4 }, gives: { ordinateurs: 1 }, pace: 3, needs: 'puce', keep: 0.05, power: 2 },
 };
 export const RECIPE_IDS = Object.keys(RECIPES);

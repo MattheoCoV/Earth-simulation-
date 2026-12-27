@@ -1,3 +1,4 @@
+import { RATION } from './ration';
 import type { People, Tribe } from '../agents/people';
 import { type Kit, addKit, noKit } from './arms';
 import { missingOre, type Ore } from './ores';
@@ -10,8 +11,6 @@ import { grainRoom } from './trades';
  * On ne fait que compter ce que la simulation suit déjà : rien n'est décidé ici.
  */
 
-/** Nourriture qu'une personne mange par jour, dans la même mesure que les réserves. */
-const RATION = 0.16;
 /** L'âge où l'on porte un outil et une arme. */
 const GROWN = 12;
 

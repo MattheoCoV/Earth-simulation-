@@ -4,6 +4,7 @@ import type { Chronicle } from '../events/chronicle';
 import { isVillage } from './cohesion';
 import type { Cost } from './materials';
 import { Job, countJob } from './trades';
+import { anew, worthTelling } from '../events/news';
 
 /**
  * Les ateliers : à partir d'une certaine époque, un métier ne se fait plus au coin du feu.
@@ -155,8 +156,16 @@ export function raiseShop(p: People, t: Tribe, chronicle: Chronicle, tick: numbe
   t.shopTold |= bit(s);
   const first = !p.tribes.some((o) => o !== t && o.shopTold & bit(s));
   // Une forge ou une fonderie de plus se raconte partout ; le reste, seulement la première fois.
-  if (first || s === 'forge' || s === 'armurerie' || s === 'fonderie') chronicle.add(tick, cap(SHOP[s][first ? 'first' : 'then'](nameOf(t))), t.id);
+  if (first) chronicle.add(tick, cap(SHOP[s].first(nameOf(t))), t.id);
+  else if ((s === 'forge' || s === 'armurerie' || s === 'fonderie') && worthTelling(p, t)) chronicle.add(tick, cap(s === 'forge' ? anew(p, 'forge', FORGES.map((say) => say(nameOf(t)))) : SHOP[s].then(nameOf(t))), t.id);
 }
+/** Une forge de plus. */
+const FORGES: ((place: string) => string)[] = [
+  SHOP.forge.then,
+  (o) => `${o} achève sa forge, un peu à l’écart, à cause des étincelles. Les enfants y sont du matin au soir.`,
+  (o) => `Le premier coup de marteau réveille tout le monde, et personne ne se plaint : ${o} achève sa forge.`,
+  (o) => `${o} achève sa forge. On n’ira plus supplier le forgeron des voisins pour une houe fendue.`,
+];
 
 /** Le feu ou les pillards en prennent une partie : à chaque atelier sa chance. */
 export function wreckShops(t: Tribe, chance: number, why: 'feu' | 'pillage', rng: Rng, chronicle: Chronicle, tick: number): void {

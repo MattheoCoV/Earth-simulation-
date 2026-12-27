@@ -146,14 +146,16 @@ export class ArmyTracker {
       const T = tribes[a.target];
       const toward = Math.atan2(T.campY - a.y, T.campX - a.x);
       const n = Math.max(2, Math.min(14, Math.ceil(a.men / 5)));
-      for (let k = 0; k < n; k++) {
+      const from = out.length;
+      // Débarquée d'un navire, une armée plante ses tentes sur la plage, pas sur les vagues : on cherche plus loin la place qui manque.
+      for (let k = 0, up = 0; up < n && k < 5 * n; k++) {
         const r = 0.058 * Math.sqrt(k + 0.6), ang = k * 2.4 + a.id;
+        if (sea?.(a.x + Math.cos(ang) * r * 1.15, a.y + Math.sin(ang) * r)) continue;
+        up++;
         out.push({ kind: 'tente', x: a.x + Math.cos(ang) * r * 1.15, y: a.y + Math.sin(ang) * r, angle: toward + (hash(a.id, k) - 0.5) * 0.6, tribe: a.tribe, seed: a.id * 31 + k });
         if (k % 4 === 1) out.push({ kind: 'feu', x: a.x + Math.cos(ang + 1) * r * 1.15, y: a.y + Math.sin(ang + 1) * r, angle: 0, tribe: a.tribe, seed: a.id * 17 + k });
       }
-      const from = out.length;
       modernCamp(out, a, T, toward);
-      if (sea) for (let k = out.length - 1; k >= from; k--) if (sea(out[k].x, out[k].y)) out.splice(k, 1);
       const assault = a.state === 'bataille' && [...this.battles.values()].some((b) => b.live && b.view.kind === 'assaut' && b.view.a === a.tribe);
       if (a.state === 'siège' && a.guns && !a.dug && T.better?.bastions) {
         // Devant un fort en étoile, on creuse : un zigzag qui avance de quelques pas chaque nuit, et une parallèle à chaque étape.
@@ -175,6 +177,7 @@ export class ArmyTracker {
         out.push({ kind: 'trébuchet', x: T.campX - Math.cos(toward) * r - Math.sin(toward) * side, y: T.campY - Math.sin(toward) * r + Math.cos(toward) * side, angle: toward - side / r, tribe: a.tribe, seed: a.id });
       }
       if (a.ram && !a.dress && (a.state === 'siège' || assault)) out.push({ kind: 'bélier', x: T.campX - Math.cos(toward) * (T.reach + 0.1), y: T.campY - Math.sin(toward) * (T.reach + 0.1), angle: toward, tribe: a.tribe, seed: a.id });
+      if (sea) for (let k = out.length - 1; k >= from; k--) if (sea(out[k].x, out[k].y)) out.splice(k, 1);
     }
     // Une ville où l'on se bat entre soi : des charrettes renversées en travers de trois rues.
     for (const t of tribes)
@@ -277,7 +280,7 @@ export function drawArmies(ctx: CanvasRenderingContext2D, project: Project, cam:
 
   if (z < CLOSE)
     for (const s of tracker.armies.values()) {
-      if (s.left || s.view.state === 'bataille' || (s.view.fleet.length && z >= 7)) continue;
+      if (s.left || s.view.state === 'bataille' || ((s.view.fleet.length || s.view.air) && z >= 7)) continue;
       const at = project(wrap(s.x), s.y);
       if (!at) continue;
       const [r, g, b] = tribes[s.view.tribe].color;

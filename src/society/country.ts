@@ -5,8 +5,11 @@ import { isBound } from './bondage';
 import { isVillage } from './cohesion';
 import { remember } from './diplomacy';
 import { PER_HOME, addHomes } from './homes';
-import type { Farm } from './farms';
+import { FARM_HOMES, type Farm } from './farms';
 import type { Hamlet } from './needs';
+import { Job } from './trades';
+import { troops } from '../events/news';
+import { openTown } from '../modern/state';
 
 /**
  * La campagne : qui vit dans les fermes et les hameaux, loin du village.
@@ -29,6 +32,8 @@ export function freshCountry() {
   return {
     /** L'ennemi approche : personne ne reste dans les fermes. */
     refuge: false,
+    /** La chronique a raconté son premier petit village (voir farms.ts). */
+    villageTold: false,
   };
 }
 
@@ -42,6 +47,8 @@ const HANDS_PER_HOME = 1.6, HANDS_PER_HAMLET = 4;
 const VISIT_EVERY = 120, VISIT_DAYS = 9;
 /** Une armée à moins de tant de cases : on ne dort plus dans une ferme. */
 const DANGER = 6;
+/** À cet âge, on ne porte plus les gerbes ; la ville et ses fumées fatiguent, et le jardin manque. */
+const OLD = 60;
 /** Rations qu'une armée trouve dans une maison de paysans. */
 const LARDER = 45;
 
@@ -67,11 +74,13 @@ export function atHome(p: People, i: number, t: Tribe, W: number, radius = CAMP_
   return !!place && dist(p.x[i], p.y[i], place.x, place.y, W) < radius;
 }
 
-/** Sa mère est-elle trop loin pour qu'un tout-petit la suive : à la guerre, en voyage, ou partie vivre ailleurs ? On le garde alors à la maison. */
+/** Sa mère est-elle trop loin pour qu'un tout-petit la suive : à la guerre, en voyage, partie vivre ailleurs, ou à la mine toute la semaine ? On le garde alors à la maison. */
 const APART = 1.2;
 export function motherAway(p: People, i: number, W: number): boolean {
   const m = p.mother[i];
-  return p.army[m] >= 0 || p.tribe[m] !== p.tribe[i] || dist(p.x[i], p.y[i], p.x[m], p.y[m], W) > APART;
+  if (p.army[m] >= 0 || p.tribe[m] !== p.tribe[i] || dist(p.x[i], p.y[i], p.x[m], p.y[m], W) > APART) return true;
+  const t = p.tribes[p.tribe[i]];
+  return p.job[m] === Job.Worker && !atHome(p, m, t, W, Math.max(CAMP_RADIUS, t.reach));
 }
 
 /** Pourquoi il est en route. */
@@ -144,6 +153,7 @@ export function settleCountry(p: People, t: Tribe, W: number, rng: Rng): void {
   let away = 0;
   for (const r of rolls.values()) {
     away += r.people;
+    if ('homes' in r.place) r.place.people = r.people;
     const full = 'need' in r.place ? HANDS_PER_HAMLET : (HANDS_PER_HOME * r.place.homes) / (1 + 2 * t.modern.fx.bras);
     r.place.hands += (Math.min(1, r.hands / full) - r.place.hands) * 0.5;
   }
@@ -164,8 +174,11 @@ export function settleCountry(p: People, t: Tribe, W: number, rng: Rng): void {
   }
 }
 
-/** Rien ne le retient au village : ni métier, ni charge, ni maître. */
-const free = (p: People, t: Tribe, i: number) => !p.job[i] && !isBound(p, i) && i !== t.ruler && i !== t.chief && p.age[i] < 60;
+/**
+ * Rien ne le retient au village : ni métier, ni charge, ni maître. Autrefois on restait près des siens pour vieillir ; quand la ville
+ * embauche tous les jeunes, ce sont les vieux qui tiennent les villages.
+ */
+const free = (p: People, t: Tribe, i: number) => !p.job[i] && !isBound(p, i) && i !== t.ruler && i !== t.chief && (p.age[i] < OLD || openTown(t));
 
 /** Quelqu'un, la personne avec qui il vit, et leurs enfants. */
 function household(p: People, t: Tribe, i: number): number[] {
@@ -174,13 +187,14 @@ function household(p: People, t: Tribe, i: number): number[] {
   return [...parents, ...(p.members[t.id] ?? []).filter((k) => p.alive[k] && p.age[k] < 14 && (parents.includes(p.mother[k]) || (parents.includes(p.father[k]) && !p.alive[p.mother[k]])))];
 }
 
-/** Une jeune famille du village prête à partir : un couple si possible, sinon quelqu'un de seul. */
+/** Une jeune famille du village prête à partir : un couple si possible, sinon quelqu'un de seul. Dans une ville d'usines, deux fois sur trois ce sont des anciens. */
 function findFamily(p: People, t: Tribe, members: number[], rng: Rng): number[] | null {
   const start = rng.int(Math.max(1, members.length));
+  const [from, to] = openTown(t) && rng.chance(0.67) ? [OLD - 4, 78] : [16, 40];
   let alone = -1;
   for (let k = 0; k < members.length; k++) {
     const i = members[(start + k) % members.length];
-    if (p.post[i] !== AT_VILLAGE || p.army[i] >= 0 || p.age[i] < 16 || p.age[i] > 40 || p.sick[i] > 0 || !free(p, t, i)) continue;
+    if (p.post[i] !== AT_VILLAGE || p.army[i] >= 0 || p.age[i] < from || p.age[i] > to || p.sick[i] > 0 || !free(p, t, i)) continue;
     const mate = p.partner[i];
     if (mate >= 0 && p.alive[mate]) {
       if (p.tribe[mate] === t.id && p.army[mate] < 0 && free(p, t, mate)) return household(p, t, i);
@@ -193,10 +207,13 @@ function findFamily(p: People, t: Tribe, members: number[], rng: Rng): number[] 
 export function ravage(A: Tribe, B: Tribe, W: number, rng: Rng, chronicle: Chronicle, tick: number): number {
   if (!B.farms.length || !rng.chance(0.3)) return 0;
   const near = B.farms.reduce((x, y) => (dist(y.x, y.y, B.campX, B.campY, W) < dist(x.x, x.y, B.campX, B.campY, W) ? y : x));
-  B.farms = B.farms.filter((f) => f !== near);
-  addHomes(B, -near.homes);
+  // Une ferme isolée disparaît d'un coup ; d'un village, il reste des murs et des gens.
+  const burnt = Math.min(near.homes, FARM_HOMES);
+  near.homes -= burnt;
+  if (!near.homes) B.farms = B.farms.filter((f) => f !== near);
+  addHomes(B, -burnt);
   const told = (B.memory[A.id] ?? []).some((m) => m.key === 'ravage' && tick - m.tick < 120 * 24);
   remember(B, A, 'ravage', -0.35, 'ils ont brûlé nos fermes', tick, 1.2);
-  if (!told) chronicle.add(tick, `Les guerriers de la tribu ${A.name} vident les greniers des fermes de la tribu ${B.name} et y mettent le feu. ${B.wall >= 0.3 ? 'Du haut du rempart, les paysans regardent monter la fumée.' : 'Du village, les paysans regardent monter la fumée.'}`, B.id);
-  return near.homes * LARDER;
+  if (!told) chronicle.add(tick, `Les ${troops(A)} de la tribu ${A.name} vident les greniers des fermes de la tribu ${B.name} et y mettent le feu. ${B.wall >= 0.3 ? 'Du haut du rempart, les paysans regardent monter la fumée.' : 'Du village, les paysans regardent monter la fumée.'}`, B.id);
+  return burnt * LARDER;
 }

@@ -1,17 +1,24 @@
 import type { People, Tribe, TribeView } from '../agents/people';
-import { openTown } from '../modern/state';
 import type { Chronicle } from './chronicle';
 
 /**
  * Quand une tribu devient un pays.
- * « La tribu Bialial entre dans la révolution industrielle » : à ce moment-là, plus personne ne dit cela. On dit Tartur, comme on dit un pays par
- * sa capitale. Les phrases de la chronique sont écrites une fois pour toutes les époques ; ici, on y remplace les noms de tribu par ceux des villes.
+ * Dès que son village est une cité et qu'il a un nom, la carte, les fiches et la chronique ne disent plus « la tribu Bialial » : elles disent Tartur,
+ * comme on dit un pays par sa capitale. Sinon, on chercherait en vain sur la carte la tribu dont parle le carnet.
+ * Les phrases de la chronique sont écrites une fois pour toutes les époques ; ici, on y remplace les noms de tribu par ceux des villes.
  */
 const peoples = new WeakMap<Chronicle, People>();
 /** Appelé à chaque heure : la chronique sait de quel monde elle parle. Rien de tout cela ne se garde avec la planète. */
 export const listen = (chronicle: Chronicle, p: People): void => void (peoples.get(chronicle) !== p && peoples.set(chronicle, p));
 
-const isNation = (t: Tribe) => t.population > 0 && !!t.city && openTown(t);
+const isNation = (t: Tribe) => t.population > 0 && !!t.city;
+
+/** « la tribu A », « les tribus A, B et C », « les tribus A, B, C et 4 autres ». */
+export function named(list: readonly { name: string }[]): string {
+  if (list.length === 1) return `la tribu ${list[0].name}`;
+  const few = list.slice(0, list.length > 4 ? 3 : 4).map((t) => t.name), rest = list.length - few.length;
+  return `les tribus ${rest ? `${few.join(', ')} et ${rest} autres` : `${few.slice(0, -1).join(', ')} et ${few.at(-1)}`}`;
+}
 
 export function nationWords(text: string, nations: ReadonlyMap<string, string>): string {
   if (!nations.size || !/[Tt]ribu|\(/.test(text)) return text;
@@ -51,19 +58,22 @@ export function nationWords(text: string, nations: ReadonlyMap<string, string>):
 /** Les mêmes noms à l'écran : la fiche d'une ville, le bandeau d'une bataille. */
 export function nationsOf(tribes: readonly TribeView[]): Map<string, string> {
   const out = new Map<string, string>();
-  for (const t of tribes) if (t.population > 0 && t.city && t.modern.open && t.ageRank >= 12 && !tribes.some((o) => o !== t && o.city === t.city && o.population > t.population)) out.set(t.name, t.city);
+  for (const t of tribes) if (t.population > 0 && t.city && !tribes.some((o) => o !== t && o.city === t.city && o.population > t.population)) out.set(t.name, t.city);
   return out;
 }
-/** Le nom court d'un peuple : sa ville, si c'est un pays. */
-export const shortName = (t: { name: string; city?: string; population: number; ageRank?: number; modern?: { open: boolean } } | undefined): string =>
-  !t ? '' : t.population > 0 && t.city && t.modern?.open && (t.ageRank ?? 0) >= 12 ? t.city : t.name;
+/** Le nom court d'un peuple : sa ville, s'il en a une. */
+export const shortName = (t: { name: string; city?: string; population: number } | undefined): string =>
+  !t ? '' : t.population > 0 && t.city ? t.city : t.name;
+
+/** « À Tartur, on dort tout habillé », mais « Chez la tribu Vewe, on dort tout habillé » : on est à une ville, et chez des gens. */
+const athome = (text: string) => text.replace(/(^|[.!?»…] )À (?=la tribu \p{Lu}\p{L}*,)/gu, '$1Chez ');
 
 /** Ce que la chronique écrit vraiment. */
 export function retell(chronicle: Chronicle, text: string): string {
   const p = peoples.get(chronicle);
-  if (!p) return text;
+  if (!p) return athome(text);
   let nations: Map<string, string> | null = null;
   // (Une vieille planète peut avoir deux villes du même nom : seule la plus grande se passe de sa tribu.)
   for (const t of p.tribes) if (isNation(t) && !p.tribes.some((o) => o !== t && o.city === t.city && o.population > t.population)) (nations ??= new Map()).set(t.name, t.city);
-  return nations ? nationWords(text, nations) : text;
+  return athome(nations ? nationWords(text, nations) : text);
 }

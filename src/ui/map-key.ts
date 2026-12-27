@@ -1,17 +1,20 @@
 import type { PeopleView, TribeView } from '../agents/people';
 import { elide } from '../core/french';
-import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, crownColorOf, crowns, faithZones, realmTitle, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
+import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, crownColorOf, crowns, faithZones, mainTies, realmTitle, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
 import { seenBy, type Atlas } from '../render/chart';
 import { oreSign, seamsAsked } from '../render/ores';
 import { GOOD_COLOR, GOOD_NAMES, imports, LANES, traded, type Ware } from '../render/trade';
 import { STUFF } from '../modern/stuff';
 import { MARKS } from '../society/money';
 import { ORES, ORE_NAMES } from '../society/ores';
+import { kindsSeen, veinSign } from '../render/veins';
+import { VEINS } from '../veins/kinds';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
 
 const STATUS_NAMES: Record<Status, [string, string]> = {
   'en guerre': ['guerre', 'guerres'],
+  rivale: ['rivalité', 'rivalités'],
   suzeraine: ['vassale', 'vassales'],
   vassale: ['vassale', 'vassales'],
   liguée: ['lien de ligue', 'liens de ligue'],
@@ -20,7 +23,7 @@ const STATUS_NAMES: Record<Status, [string, string]> = {
   méfiante: ['méfiance', 'méfiances'],
   neutre: ['neutre', 'neutres'],
 };
-const DASH: Partial<Record<Status, string>> = { 'en guerre': '6 5', méfiante: '1 5' };
+const DASH: Partial<Record<Status, string>> = { 'en guerre': '6 5', rivale: '9 3 2 3', méfiante: '1 5' };
 
 const sw = (c: number[]) => `<span class="sw" style="background:rgb(${c.join(',')})"></span>`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -103,6 +106,15 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
       const n = f ? Math.floor(f.modern.stock[s] ?? 0) : alive.filter((t) => (t.modern.made[s] ?? 0) > 0).length;
       rows.push(`<li class="${n ? '' : 'none'}">${oreSign(s)}${cap(STUFF[s].the.replace(/^(le |la |l’)/, ''))}<b>${n || ''}</b></li>`);
     }
+    const kinds = people ? kindsSeen(people) : [];
+    if (kinds.length && people) {
+      const all = people.lodes.veins, big = kinds.map((k) => {
+        const list = all.filter((o) => o.kind === k && (!f || o.owner === f.id)), row = f?.veins.rows.find((r) => r.kind === k), free = list.filter((o) => o.owner < 0 && o.left > 0).length;
+        const state = f ? (row ? `${Math.round(Math.min(1, row.supply) * 100)} %` : '') : `${list.filter((o) => o.owner >= 0).length || ''}${free ? `<i>${free} libre${free > 1 ? 's' : ''}</i>` : ''}`;
+        return `<li class="${row && row.supply < 0.4 ? 'lack' : state ? '' : 'none'}">${veinSign(k, 18)}${cap(VEINS[k].name)}<b>${state}</b></li>`;
+      });
+      return `<h2>${f ? `${sw(SELF_COLOR)}Ressources de ${escapeHtml(f.city || f.name)}` : 'Grands gisements'}</h2><ul class="veins">${big.join('')}</ul><p>${f ? 'La part de ses besoins qu’elle arrive à couvrir. En rouge, ce qui lui manque.' : 'Touchez un signe : son anneau dit à qui il est, et ce qu’il en reste. Les petits points sont les mines de tous les jours.'}</p>${acts}`;
+    }
     const note = f ? 'Les nombres disent ce qu’elle garde en réserve.' : 'Les nombres disent combien de tribus en ont près de chez elles, ou en extraient. Le fer se montre de plus près.';
     return `<h2>${f ? `${sw(SELF_COLOR)}Mines de ${escapeHtml(f.name)}` : 'Ressources'}</h2><ul>${rows.join('')}</ul><p>${note}</p>${acts}`;
   }
@@ -121,5 +133,6 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
     if (!n && (s === 'vassale' || s === 'liguée')) return '';
     return `<li class="${n ? '' : 'none'}">${line(s === 'vassale' ? 'suzeraine' : s)}${STATUS_NAMES[s][n > 1 ? 1 : 0].replace(/^./, (c) => c.toUpperCase())}<b>${n}</b></li>`;
   });
-  return `<h2>Diplomatie</h2><ul>${rows.join('')}</ul><p>Touchez une tribu pour voir le monde à travers elle.</p>${acts}`;
+  const some = mainTies(pairs, tribes).length < pairs.length;
+  return `<h2>Diplomatie</h2><ul>${rows.join('')}</ul><p>${some ? 'La carte ne trace que les guerres et les liens des plus grandes. Touchez une tribu pour voir tous les siens.' : 'Touchez une tribu pour voir le monde à travers elle.'}</p>${acts}`;
 }

@@ -2,7 +2,7 @@ import { Action, type PeopleView, type TribeView } from '../agents/people';
 import { localHour } from '../climate/sun';
 import { hash } from '../core/hash';
 import type { Waterways } from '../world/waterways';
-import { GRANARY, villagePlan } from './village';
+import { villagePlan } from './village';
 
 /**
  * Où sont les chiens et les chats d'un camp (voir society/companions.ts). La même scène sert à la carte et à la vue en relief.
@@ -97,7 +97,7 @@ export function pets(scene: PetScene, near: (x: number, y: number) => boolean): 
     }
     for (let k = 0; k < Math.min(MOST_CATS, t.pets.cats); k++) {
       const s = t.id * 67 + k, home = plan.homes[Math.floor(hash(s, 1) * plan.homes.length)];
-      const under = k === 0 || !home, bed: [number, number] = under ? [GRANARY[0] - 0.035, GRANARY[1] + 0.012] : [home.x + Math.sin(home.rot) * 0.055 + 0.012, home.y + Math.cos(home.rot) * 0.055];
+      const under = k === 0 || !home, bed: [number, number] = under ? [plan.granary[0] - 0.035, plan.granary[1] + 0.012] : [home.x + Math.sin(home.rot) * 0.055 + 0.012, home.y + Math.cos(home.rot) * 0.055];
       const prowl = night ? time / 9000 + hash(s, 2) * 6 : 0;
       out.push({
         x: t.campX + bed[0] + (prowl ? Math.cos(prowl) * 0.05 : 0),

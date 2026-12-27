@@ -1,3 +1,4 @@
+import { catchUpArms } from '../modern/catchup';
 import { Language } from '../agents/names';
 import { People, type Tribe } from '../agents/people';
 import { Anomalies } from '../climate/anomaly';
@@ -9,6 +10,7 @@ import { Noise3 } from '../world/noise';
 import { Waterways } from '../world/waterways';
 import { Territory } from '../society/territory';
 import { noKit } from '../society/arms';
+import { bringAshore } from '../society/monuments';
 import { Rng } from './rng';
 import { Simulation } from './simulation';
 
@@ -307,6 +309,7 @@ export function complete(sim: Simulation): void {
   const newborn = q.tribes[0] as unknown as Record<string, unknown>;
   for (const t of p.tribes as (Tribe & Record<string, unknown>)[]) {
     addMissing(t, newborn);
+    for (const f of t.farms) (f.name ??= ''), (f.people ??= 0);
     // Les petites tables d'une tribu (ses manques, ses réserves…) peuvent aussi avoir une ligne de plus.
     for (const [k, v] of Object.entries(newborn)) if (isTable(v) && isTable(t[k])) addMissing(t[k] as object, v as object);
     // Les temps modernes tiennent dans un seul champ, qui a lui-même ses tables (une matière, un effet de plus).
@@ -315,6 +318,17 @@ export function complete(sim: Simulation): void {
   // Les armes emportées par une armée partie avant que l'on sache en faire d'autres.
   for (const a of p.armies) (addMissing(a.kit, noKit()), addMissing(a.loot.kit, noKit()));
   addMissing(sim, fresh);
+  catchUpArms(sim.people, sim.tick);
+  recount(sim.people);
+  // Les vieilles planètes avaient des bâtiments dans la mer.
+  for (const t of sim.people.tribes) if (t.population > 0) bringAshore(sim.people, sim.world, t);
+}
+
+/** Des enfants morts le jour où leur mère partait se marier étaient encore du voyage : quelques peuples se croyaient plus ou moins nombreux. */
+function recount(p: Simulation['people']): void {
+  const n = new Array<number>(p.tribes.length).fill(0);
+  for (let i = 0; i < p.count; i++) if (p.alive[i]) n[p.tribe[i]]++;
+  for (const t of p.tribes) t.population = n[t.id];
 }
 
 const isTable = (v: unknown) => !!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;

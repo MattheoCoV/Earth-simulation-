@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { TribeView } from '../src/agents/people';
 import '../src/agents/people'; // d'abord : inventions.ts et people.ts s'importent l'un l'autre
 import { AGES } from '../src/mind/inventions';
-import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, realmTitle, regions, tiePairs } from '../src/render/mapModes';
+import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, mainTies, realmTitle, regions, tiePairs } from '../src/render/mapModes';
+import { banner, hits, settle, type Box } from '../src/render/labels';
+import { drawQuarters } from '../src/render/quarters';
 import { placeMarks, type TribeMark } from '../src/render/tribeMarks';
 import { TRIBE_COLORS, pickColor, type Rgb } from '../src/society/colors';
 import { legs, specialty, traded } from '../src/render/trade';
@@ -64,6 +66,43 @@ describe('cartes à thème', () => {
     expect(pairs[0].status === 'suzeraine' ? pairs[0].b.id : pairs[0].a.id).toBe(0);
   });
 
+  it('diplomatie : deux empires en guerre ne font qu’un trait, sauf si l’on regarde l’un de leurs vassaux', () => {
+    const realm = (overlord: number, vassals: number[]) => ({ overlord, vassals, empire: '' }) as unknown as TribeView['realm'];
+    const foes = (...ids: number[]) => ids.map((id) => ({ id, status: 'en guerre' as const, why: '' }));
+    const tribes = [tribe(0, { realm: realm(-1, [1]), ties: foes(2, 3) }), tribe(1, { realm: realm(0, []), ties: foes(2, 3) }), tribe(2, { realm: realm(-1, [3]), ties: foes(0, 1) }), tribe(3, { realm: realm(2, []), ties: foes(0, 1) })];
+    expect(tiePairs(tribes, false).map((p) => [p.a.id, p.b.id])).toEqual([[0, 2]]);
+    expect(tiePairs(tribes, false, 1)).toHaveLength(2);
+  });
+
+  it('diplomatie : tant que le monde est petit on trace tout, ensuite seulement les guerres et les liens des grandes', () => {
+    const realm = (overlord: number, vassals: number[]) => ({ overlord, vassals, empire: '' }) as unknown as TribeView['realm'];
+    /** `n` tribus toutes alliées ; les trois premières sont des villes, la 3 obéit à la 0, et les deux dernières se battent. */
+    const world = (n: number) => Array.from({ length: n }, (_, a) => tribe(a, {
+      color: TRIBE_COLORS[a % 24], population: a < 3 ? 900 - a : 20 + a, realm: a === 0 ? realm(-1, [3]) : realm(a === 3 ? 0 : -1, []),
+      ties: Array.from({ length: n }, (_, b) => b).filter((b) => b !== a).map((b) => ({ id: b, status: a + b === 2 * n - 3 ? ('en guerre' as const) : ('alliée' as const), why: '' })),
+    }));
+    const small = tiePairs(world(6), false);
+    expect(mainTies(small, world(6))).toHaveLength(small.length);
+    const tribes = world(20), all = tiePairs(tribes, false), drawn = mainTies(all, tribes, 3);
+    expect(all).toHaveLength(190);
+    expect(drawn.map((p) => [p.a.id, p.b.id].sort((x, y) => x - y).join()).sort()).toEqual(['0,1', '0,2', '1,2', '18,19']);
+    // Une vassale ne compte pas parmi les grandes, même peuplée : c'est sa suzeraine que l'on regarde.
+    tribes[3].population = 5000;
+    expect(mainTies(all, tribes, 3).some((p) => p.a.id === 3 || p.b.id === 3)).toBe(false);
+    // Avec une tribu choisie, tous les siens.
+    expect(tiePairs(tribes, false, 7)).toHaveLength(19);
+  });
+
+  it('les noms de la carte se partagent la place, glissent un peu, et ne s’écrivent pas sous le bandeau', () => {
+    const taken: Box[] = [banner(400)];
+    expect(settle(taken, 10, 40, 80, 14)).toBeNull();
+    expect(settle(taken, 10, 100, 80, 14)).toEqual([10, 100, 80, 14]);
+    expect(settle(taken, 50, 104, 80, 14)).toBeNull();
+    expect(settle(taken, 50, 104, 80, 14, [0, -20, 20])).toEqual([50, 84, 80, 14]);
+    expect(settle(taken, 50, 104, 80, 14, [0, -20, 20])).toEqual([50, 124, 80, 14]);
+    expect(taken).toHaveLength(4);
+  });
+
   it('âges : une couleur par âge, jusqu’à l’Antiquité', () => {
     expect(AGE_COLORS.length).toBe(AGES.length);
     expect(landColors('ages', [tribe(0, { age: 'Antiquité' })], -1, AGES).get(0)).toEqual(AGE_COLORS[AGES.indexOf('Antiquité')]);
@@ -114,5 +153,28 @@ describe('histoire en grand', () => {
 
   it('gradue avec des pas ronds', () => {
     expect([0.3, 1.5, 12, 23, 70].map(niceStep)).toEqual([1, 2, 20, 50, 100]);
+  });
+});
+
+describe('les noms de la carte, à plat comme en relief', () => {
+  /** Une feuille qui ne dessine rien, mais note ce que l'on écrit, et où. */
+  function written(tribes: TribeView[], zoom: number) {
+    const out: { text: string; box: Box }[] = [], taken: Box[] = [];
+    const ctx = new Proxy({ measureText: (s: string) => ({ width: s.length * 8 }), fillText: (text: string) => out.push({ text, box: taken[taken.length - 1] }) } as Record<string, unknown>, { get: (o, k) => o[k as string] ?? (() => {}), set: () => true });
+    drawQuarters(ctx as unknown as CanvasRenderingContext2D, (x, y) => [400 + x * zoom, 300 + y * zoom], zoom, tribes, [], 1000, [800, 600], (t) => `${t.name} · ${t.population}`, taken);
+    return out;
+  }
+
+  it('la ville s’écrit d’abord, les petites tribus autour, et rien ne se chevauche', () => {
+    const near = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => tribe(k, { reach: 1, farms: [], campX: (k % 3) * 0.4, campY: k * 0.1 }));
+    const names = written([...near, tribe(9, { reach: 2, farms: [], city: 'Brolgat', population: 900 })], 34);
+    expect(names[0].text).toBe('BROLGAT');
+    expect(names.length).toBeGreaterThan(2);
+    expect(names.length).toBeLessThan(9);
+    for (const [i, a] of names.entries()) for (const b of names.slice(0, i)) expect(hits(a.box, b.box)).toBe(false);
+  });
+
+  it('avant les villes, chaque tribu a déjà son nom sur la carte', () => {
+    expect(written([tribe(1, { reach: 1, farms: [] }), tribe(2, { reach: 1, farms: [], campX: 9 })], 34).map((n) => n.text)).toEqual(['T1 · 20', 'T2 · 20']);
   });
 });

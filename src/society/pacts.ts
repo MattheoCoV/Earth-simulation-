@@ -1,3 +1,4 @@
+import { scored } from '../modern/concert';
 import { dist, leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
@@ -17,6 +18,7 @@ import { honor } from './prestige';
 import { canRule, moveHome, sameRealm, submit, vassalsOf } from './realm';
 import { wayTo } from './seafaring';
 import { understanding } from './speech';
+import { settleVeins } from '../veins/claims';
 import { needsArms } from './war';
 
 /**
@@ -32,7 +34,7 @@ import { needsArms } from './war';
  * - deux ennemis qui ont le même ami peuvent lui demander de trancher ;
  * - à force de vivre sous la même autorité, vainqueurs et vaincus parlent la même langue et ne sont plus qu'un peuple.
  */
-export type Aim = 'terres' | 'gisement' | 'tribut' | 'serment' | 'vengeance' | 'pirates' | 'butin' | 'aide' | 'défense';
+export type Aim = 'terres' | 'gisement' | 'tribut' | 'serment' | 'vengeance' | 'pirates' | 'butin' | 'aide' | 'défense' | 'puissance';
 
 /** Ce que veut chacun, en mots, pour la fiche. */
 const AIM_TEXT: Record<Aim, string> = {
@@ -45,6 +47,7 @@ const AIM_TEXT: Record<Aim, string> = {
   butin: 'pour ce qu’elle possède',
   aide: 'pour aider une alliée',
   défense: 'pour se défendre',
+  puissance: 'pour savoir laquelle des deux commande',
 };
 
 export interface Hostage {
@@ -65,6 +68,8 @@ export function freshPacts() {
     /** À quel point elle ne fait plus qu'un avec celle qui la commande (0..1). */
     blend: 0,
     sentAt: -1e9,
+    /** La dernière fois que l'on a raconté qu'on l'aidait dans sa guerre. */
+    helpedAt: -1e9,
   };
 }
 
@@ -89,8 +94,9 @@ export function aimOf(A: Tribe, B: Tribe, given?: Aim): Aim {
 }
 
 /** A vient de l'emporter sur B (une bataille, un siège, un raid). */
-export function gain(A: Tribe, B: Tribe, v: number): void {
+export function gain(p: People, A: Tribe, B: Tribe, v: number): void {
   if (!atWar(A, B)) return;
+  scored(p, A, B, v);
   A.tally[B.id] = Math.max(-5, Math.min(5, (A.tally[B.id] ?? 0) + v));
   B.tally[A.id] = -A.tally[B.id];
 }
@@ -147,11 +153,14 @@ function giveHostage(p: People, W: Tribe, L: Tribe, tick: number): string {
 export function terms(p: People, W: Tribe, L: Tribe, aim: Aim, s: number, width: number, tick: number): string {
   if (s < 0.75) return '';
   const part = Math.min(1, s / 3), out: string[] = [];
+  // La mine que l'on se disputait change de main, ou paie (voir veins/claims.ts).
+  const vein = settleVeins(p, W, L, s, tick);
+  if (vein) out.push(vein);
   const ruled = (aim === 'tribut' || aim === 'serment') && s >= 1.5 && canRule(W) && isVillage(L) && L.overlord < 0 && !sameRealm(p, W, L);
   if (ruled) {
     submit(p, L, W, 'conquête', tick);
     out.push(L.bond === 'alliance' ? 'enverra désormais des soldats au vainqueur' : `versera désormais ${Math.round(L.tribute * 100)} % de ses récoltes`);
-  } else if (aim === 'terres' || aim === 'gisement') {
+  } else if (aim === 'terres' || (aim === 'gisement' && !vein)) {
     const n = cedeLand(p, W, L, 0.3 * part, width);
     // Le hameau s'installera sur la terre qui portait ce qui manquait (voir spoils dans needs.ts).
     W.wonOver = L.id;
@@ -175,6 +184,12 @@ export function adopt(p: People, A: Tribe, B: Tribe, most: number, tick: number)
   const who = (p.members[B.id] ?? []).filter((i) => p.alive[i] && p.army[i] < 0);
   if (who.length < B.population) return 0;
   for (const i of who) moveHome(p, i, B, A);
+  inherit(p, A, B, tick);
+  return who.length;
+}
+
+/** Ce que B possédait passe à A : B n'est plus un peuple à part, ses guerres et ses alliances finissent avec elle. */
+export function inherit(p: People, A: Tribe, B: Tribe, tick: number): void {
   A.grain += B.grain;
   A.store += B.store;
   A.herd += B.herd;
@@ -186,7 +201,6 @@ export function adopt(p: People, A: Tribe, B: Tribe, most: number, tick: number)
   for (const id of [...B.atWar]) endWar(B, p.tribes[id], tick);
   B.allies = [];
   for (const t of p.tribes) t.allies = t.allies.filter((id) => id !== B.id);
-  return who.length;
 }
 
 // --- S'allier contre le plus fort ---
@@ -245,9 +259,12 @@ export function sendHelp(p: People, A: Tribe, B: Tribe, rng: Rng, chronicle: Chr
   }
   if (!parts.length) return;
   A.sentAt = tick;
+  // Dix alliées qui envoient du grain le même mois : la première suffit à la chronique.
+  const news = tick - B.helpedAt > YEAR / 3;
+  if (news) B.helpedAt = tick;
   remember(B, A, 'aide', 0.5, 'ils nous ont aidés pendant la guerre', tick, 1.2);
   remember(A, B, 'donne', 0.1, 'nous les avons aidés', tick, 0.4);
-  chronicle.add(tick, `La tribu ${A.name} envoie ${parts.join(', et ')} à son alliée, la tribu ${B.name}, qui est en guerre.`, A.id);
+  if (news) chronicle.add(tick, `La tribu ${A.name} envoie ${parts.join(', et ')} à son alliée, la tribu ${B.name}, qui est en guerre.`, A.id);
 }
 
 // --- Demander à un ami commun de trancher ---
@@ -361,7 +378,7 @@ export const NO_PACT: PactView = { wars: [], held: [], given: [], broken: 0, ble
 
 export function pactView(p: People, t: Tribe): PactView {
   return {
-    wars: t.atWar.filter((id) => p.tribes[id].population > 0).map((id) => ({ id, aim: AIM_TEXT[t.aims[id] ?? 'défense'], score: t.tally[id] ?? 0 })),
+    wars: t.atWar.filter((id) => p.tribes[id].population > 0).map((id) => ({ id, aim: p.lodes.list[t.veins.aim[id]] ? `pour ${p.lodes.list[t.veins.aim[id]].name}` : AIM_TEXT[t.aims[id] ?? 'défense'], score: t.tally[id] ?? 0 })),
     held: t.hostages.map((h) => ({ name: p.names[h.who], who: h.who, from: h.from })),
     given: p.tribes.flatMap((o) => o.hostages.filter((h) => h.from === t.id).map((h) => ({ name: p.names[h.who], who: h.who, at: o.id }))),
     broken: t.broken,

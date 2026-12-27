@@ -221,6 +221,8 @@ describe('les quartiers', () => {
     a.modern.flats = 40;
     const rows = flatRooms(a);
     know(a, 'ciment', 'beton');
+    // (Des tours, mais pas avant l'âge atomique.)
+    a.age = 14;
     expect(flatRooms(a)).toBeGreaterThan(1.5 * rows);
     expect(EDIFICE_IDS.length + CRAFT_IDS.length).toBeGreaterThan(70);
   });

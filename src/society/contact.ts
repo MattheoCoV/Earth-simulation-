@@ -1,7 +1,8 @@
-import { bygone } from '../modern/state';
+import { bygone, eraSeen } from '../modern/state';
 import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
+import { chain, worthTelling } from '../events/news';
 import { KNOWS, SKILLS, skillTables, type Skill } from '../mind/learning';
 import { INVENTIONS } from '../mind/inventions';
 import { SKILL_CONCEPT, borrowWord, understanding } from './speech';
@@ -9,6 +10,7 @@ import { GUILD } from '../mind/invention-ids';
 import { isApart } from './roamers';
 import { isVillage } from './cohesion';
 import { knowsArt } from './scholars';
+import { guardian } from './realm';
 import { trespass } from './territory';
 import { catchDisease } from './disease';
 import { wayTo } from './seafaring';
@@ -136,12 +138,17 @@ export function encounters(p: People, rng: Rng, chronicle: Chronicle, tick: numb
       if (!near[b].folk.length) continue;
       const A = tribes[a], B = tribes[b];
       if (dist(A.campX, A.campY, B.campX, B.campY, W) > 9) continue;
-      let meetings = 0;
+      // Les carreaux de A d'où l'on aperçoit des gens de B : le plus souvent aucun, et l'on passe au peuple suivant sans compter les habitants.
       const facing = new Map<number, number[]>();
+      for (const c of near[a].cells.keys()) {
+        const others = around(near[b].cells, c);
+        if (others.length) facing.set(c, others);
+      }
+      if (!facing.size) continue;
+      let meetings = 0;
       for (let n = 0; n < near[a].folk.length && meetings < 4; n++) {
-        const i = near[a].folk[n], c = near[a].at[n];
-        let others = facing.get(c);
-        if (!others) facing.set(c, (others = around(near[b].cells, c)));
+        const i = near[a].folk[n], others = facing.get(near[a].at[n]);
+        if (!others) continue;
         for (const j of others) {
           // On se voit de loin dans la plaine (une case fait des dizaines de km : c'est « dans les parages »).
           if (Math.abs(p.x[j] - p.x[i]) > SIGHT || Math.abs(p.y[j] - p.y[i]) > SIGHT) continue;
@@ -192,17 +199,19 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   }
 
   // Hostiles et affamés, deux téméraires peuvent en venir aux mains.
-  const bold = (1 - p.caution[i]) * (1 - p.caution[j]);
-  if (next < -0.25 && rng.chance(0.15 * bold * (0.3 + Math.max(p.hunger[i], p.hunger[j]) + intrusion))) {
+  // Là où l'un des deux a des douaniers, des gendarmes et un hôpital, on se bat moins, et à coups de poing : on n'en meurt pas.
+  const bold = (1 - p.caution[i]) * (1 - p.caution[j]), policed = [A, B].some((t) => bygone(t) || guardian(p, t));
+  if (next < -0.25 && rng.chance((policed ? 0.045 : 0.15) * bold * (0.3 + Math.max(p.hunger[i], p.hunger[j]) + intrusion))) {
     const loser = rng.chance(0.5) ? i : j;
-    p.health[loser] -= 0.25 + rng.next() * 0.5;
+    if (policed) p.health[loser] = Math.max(Math.min(p.health[loser], 0.25), p.health[loser] - 0.05 - rng.next() * 0.15);
+    else p.health[loser] -= 0.25 + rng.next() * 0.5;
     p.woundedAt[loser] = tick;
     p.woundedBy[loser] = loser === i ? B.id : A.id;
     const hurtTribe = loser === i ? A : B;
-    rememberTribe(hurtTribe, hurtTribe === A ? B : A, 'coups', -0.25, `ils ont blessé ${p.names[loser]}`, tick, 1);
+    rememberTribe(hurtTribe, hurtTribe === A ? B : A, 'coups', policed ? -0.1 : -0.25, `ils ont blessé ${p.names[loser]}`, tick, 1);
     next -= 0.15;
     // Entre deux pays qui ont des gazettes, une bagarre de frontière ne fait plus une ligne de l'histoire.
-    if (!(bygone(A) && bygone(B)) && (A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
+    if (!policed && (A.fightTold[B.id] ?? -1e9) < tick - 24 * 90) {
       A.fightTold[B.id] = tick;
       const why = home && intrusion > 0.2 ? ` La tribu ${home.name} défend son territoire.` : '';
       chronicle.add(tick, `Affrontement entre ${p.names[i]} (${A.name}) et ${p.names[j]} (${B.name}) : ${p.names[loser]} est blessé${p.sex[loser] ? '' : 'e'}.${why}`, A.id);
@@ -219,7 +228,7 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
     // Troc : ce qu'on a en trop contre ce qui nous manque.
     const what = barter(p, i, j);
     if (what) {
-      traded(A, B, what, chronicle, tick, [p.names[i], p.names[j]]);
+      traded(A, B, what, chronicle, tick, [p.names[i], p.names[j]], !worthTelling(p, A, B));
       next += 0.03;
       setRelation(A, B, next);
     }
@@ -230,7 +239,10 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
 
 /** j (de la tribu To) apprend de i (tribu From) ce que i sait mieux que lui. */
 export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tribe, u: number, chronicle: Chronicle, tick: number) {
-  const all = skillTables(p).all;
+  // Entre deux pays qui ont leurs écoles, on ne s'apprend plus à tresser une corde : les inventions voyagent par les livres et les machines (voir modern/research.ts).
+  if (bygone(From) && bygone(To)) return;
+  const all = skillTables(p).all, learnt: string[] = [];
+  let theirs = '';
   for (let n = 0; n < SKILLS.length; n++) {
     const s = SKILLS[n], k = all[n];
     if (k[i] < KNOWS || k[j] >= k[i]) continue;
@@ -244,10 +256,17 @@ export function shareSkills(p: People, i: number, j: number, From: Tribe, To: Tr
       const c = SKILL_CONCEPT[s];
       const word = c && To.words[c] === undefined ? From.words[c] : undefined;
       if (c && word) To.words[c] = word;
-      // En ville, personne ne raconte plus que quelqu'un a appris à tresser une corde.
-      if (!(bygone(To) || bygone(From))) chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${verb}${word ? ` (et l'appelle comme eux : « ${word} »)` : ''}.`, To.id);
+      learnt.push(verb);
+      theirs ||= word ?? '';
     }
   }
+  // Une seule visite, une seule phrase. (En ville, personne ne raconte plus que quelqu'un a appris à tresser une corde.)
+  if (!learnt.length || bygone(To) || eraSeen(From)) return;
+  // Un hameau qui apprend un geste de plus, dans un monde plein, n'est une nouvelle que si c'est le feu.
+  if (learnt.length < 3 && !learnt.includes(VERB.make!) && !worthTelling(p, To)) return;
+  const rest = learnt.length - 4, said = rest > 0 ? `${learnt.slice(0, 4).join(', à ')}, et ${rest > 1 ? `${rest} autres choses encore` : 'une autre chose encore'}` : chain(learnt, 'et', 'à ');
+  const word = !theirs ? '' : learnt.length > 1 ? ', avec les mots de là-bas' : ` (et l'appelle comme eux : « ${theirs} »)`;
+  chronicle.add(tick, `${p.names[j]} (${To.name}) apprend de la tribu ${From.name} à ${said}${word}.`, To.id);
 }
 
 /** Pour déplacer un camp : se tenir loin des tribus hostiles. */

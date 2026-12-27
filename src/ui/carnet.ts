@@ -3,6 +3,7 @@ import { DEEDS } from '../society/deeds';
 import { tickToDate } from '../core/time';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
+import type { ChosenPanel } from './chosen';
 import type { Trials } from './trials';
 
 const GROUPS: [DeedGroup, string][] = [
@@ -31,16 +32,16 @@ export class CarnetPanel {
   private seen = 0;
   /** Une planète toute prête : ce qui s'y est passé avant cette heure n'est pas à nous. */
   private since = 0;
-  /** Les pages de cette planète, ou les défis. */
-  private tab: 'pages' | 'defis' = 'pages';
+  /** Les pages de cette planète, le peuple choisi, ou les défis. */
+  private tab: 'pages' | 'peuple' | 'defis' = 'pages';
   onPick: ((tribe: number) => void) | null = null;
 
-  constructor(private readonly panel: HTMLElement, readonly trials: Trials) {
+  constructor(private readonly panel: HTMLElement, readonly trials: Trials, readonly chosen: ChosenPanel) {
     panel.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
-      const tab = target.closest<HTMLElement>('[data-tab]')?.dataset.tab as 'pages' | 'defis' | undefined;
+      const tab = target.closest<HTMLElement>('[data-tab]')?.dataset.tab as CarnetPanel['tab'] | undefined;
       if (tab) this.tab = tab;
-      if (this.trials.click(target) || tab) this.render(!!tab);
+      if (this.trials.click(target) || this.chosen.click(target) || tab) this.render(!!tab);
       if (target.closest('.close')) this.panel.hidden = true;
       const t = target.closest<HTMLElement>('[data-tribe]');
       if (t) this.onPick?.(Number(t.dataset.tribe));
@@ -91,6 +92,17 @@ export class CarnetPanel {
     this.render(true);
   }
 
+  /** Ouvre l'onglet du peuple choisi. */
+  showChosen(): void {
+    this.tab = 'peuple';
+    this.panel.hidden = false;
+    this.render(true);
+  }
+
+  refreshChosen(): void {
+    if (!this.panel.hidden && this.tab === 'peuple') this.render();
+  }
+
   /** Le défi en cours a avancé d'une ligne. */
   refreshTrial(): void {
     if (!this.panel.hidden && this.tab === 'defis') this.render();
@@ -101,9 +113,9 @@ export class CarnetPanel {
     const ever = DEEDS.filter((d) => this.best[d.id] !== undefined).length;
     const top = fresh ? 0 : this.panel.scrollTop;
     const tab = (key: string, label: string) => `<button data-tab="${key}" aria-pressed="${this.tab === key}">${label}</button>`;
-    const head = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Carnet</h2><div class="filter" role="group" aria-label="Que montrer">${tab('pages', 'Pages')}${tab('defis', 'Défis')}</div>`;
-    if (this.tab === 'defis') {
-      this.panel.innerHTML = head + this.trials.render();
+    const head = `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Carnet</h2><div class="filter" role="group" aria-label="Que montrer">${tab('pages', 'Pages')}${tab('peuple', 'Mon peuple')}${tab('defis', 'Défis')}</div>`;
+    if (this.tab !== 'pages') {
+      this.panel.innerHTML = head + (this.tab === 'defis' ? this.trials.render() : `<div class="chosen">${this.chosen.render()}</div>`);
       this.panel.scrollTop = top;
       return;
     }

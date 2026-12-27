@@ -1,6 +1,7 @@
 import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import { seaOf } from '../world/sea';
+import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
 import type { Camera } from './camera';
 import { drawSteamer, isSteamer, type Steamer } from './steamers';
@@ -57,7 +58,7 @@ export const rigOf = (t: TribeView, k: number): Rig | Steamer | undefined => ((t
 /** Longueur d'un navire à voile et d'une pirogue, en cases, et longueur du ponton. */
 export const SHIP = 0.15;
 /** Un navire de haute mer est plus long qu'une barque. */
-export const lengthOf = (s: Ship) => (s.rig === 'cargo' ? 2.5 : s.rig === 'cuirassé' ? 2 : s.rig === 'vapeur' ? 1.8 : s.rig === 'galion' ? 1.7 : s.rig ? 1.3 : 1) * (s.sail ? SHIP : CANOE);
+export const lengthOf = (s: Ship) => (s.rig === 'porteavions' ? 3 : s.rig === 'cargo' ? 2.5 : s.rig === 'cuirassé' ? 2 : s.rig === 'sousmarin' ? 1.25 : s.rig === 'vapeur' ? 1.8 : s.rig === 'galion' ? 1.7 : s.rig ? 1.3 : 1) * (s.sail ? SHIP : CANOE);
 export const CANOE = 0.085;
 export const QUAY = 0.2;
 /** Vitesse d'un navire, en cases par heure de jeu (ralentie en accéléré, comme les troupeaux). */
@@ -65,11 +66,17 @@ const SPEED = 0.11;
 
 const paths = new WeakMap<World, Map<string, { path: [number, number][]; along: number[] }>>();
 
+/** Le ponton part de la ville, ou du petit port qu'elle est allée bâtir sur la côte. */
+function quayFor(world: World, t: TribeView): { x: number; y: number; dx: number; dy: number } {
+  const o = t.sea.out;
+  return o ? seaOf(world).quay(o.x, o.y, t.sea.harbour, o.r) : seaOf(world).quay(t.campX, t.campY, t.sea.harbour, t.reach);
+}
+
 export function quays(world: World, tribes: TribeView[]): Quay[] {
   const out: Quay[] = [];
   for (const t of tribes) {
     if (!t.population || t.sea.port < 0.1 || t.sea.harbour < 0) continue;
-    out.push({ tribe: t, ...seaOf(world).quay(t.campX, t.campY, t.sea.harbour, t.reach), built: t.sea.port });
+    out.push({ tribe: t, ...quayFor(world, t), built: t.sea.port });
   }
   return out;
 }
@@ -85,7 +92,7 @@ export function lanes(world: World, tribes: TribeView[]): Lane[] {
       const b = tribes[id];
       if (!b?.population || a.sea.harbour < 0 || b.sea.harbour < 0) continue;
       const sail = a.sea.sail || b.sea.sail;
-      const key = `${a.campX},${a.campY},${b.campX},${b.campY},${sail}${a.sea.caravel || b.sea.caravel},${a.reach.toFixed(1)},${b.reach.toFixed(1)}`;
+      const key = `${a.campX},${a.campY},${b.campX},${b.campY},${sail}${a.sea.caravel || b.sea.caravel},${(a.sea.out?.r ?? a.reach).toFixed(1)},${(b.sea.out?.r ?? b.reach).toFixed(1)}`;
       let p = known.get(key);
       if (!p) {
         const sea = seaOf(world);
@@ -94,7 +101,7 @@ export function lanes(world: World, tribes: TribeView[]): Lane[] {
           // De la case de mer au bout de chaque ponton.
           const W = world.width;
           for (const [t, first] of [[a, true], [b, false]] as const) {
-            const q = sea.quay(t.campX, t.campY, t.sea.harbour, t.reach);
+            const q = quayFor(world, t);
             const near = path[first ? 0 : path.length - 1];
             const x = q.x + q.dx * QUAY, y = q.y + q.dy * QUAY;
             const end: [number, number] = [x - Math.round((x - near[0]) / W) * W, y];
@@ -127,7 +134,8 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
   const away = new Map<number, number>();
   for (const l of lanes(world, tribes)) {
     const total = l.along[l.along.length - 1];
-    const n = Math.max(1, Math.min(4, Math.round(l.use * 3 + total / 25)));
+    // Un port fermé : plus rien n'en part et rien n'y vient.
+    const n = l.a.modern.navy.by >= 0 || l.b.modern.navy.by >= 0 ? 0 : Math.max(1, Math.min(4, Math.round(l.use * 3 + total / 25)));
     for (let k = 0; k < n; k++) {
       // Chacun part d'un des deux ports, et fait escale quelques heures à chaque bout.
       const home = l.b.sea.ships < 1 || (l.a.sea.ships >= 1 && k % 2 === 0) ? l.a : l.b;
@@ -143,11 +151,13 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
   }
   for (const q of quays(world, tribes)) {
     // Les navires à quai, de part et d'autre du ponton.
-    const galleys = Math.min(4, q.tribe.piracy.galleys);
-    const rest = Math.min(6 + galleys, Math.max(0, q.tribe.sea.ships - (away.get(q.tribe.id) ?? 0)) + galleys);
+    // (Ceux qui sont partis fermer un port ne sont pas à quai ; deux sous-marins au plus se laissent voir.)
+    const navy = q.tribe.modern.navy, subs = Math.min(2, navy.subs);
+    const galleys = Math.min(4, Math.max(0, q.tribe.piracy.galleys - navy.out)) + subs;
+    const rest = Math.min((navy.by >= 0 ? 2 : 6) + galleys, Math.max(0, q.tribe.sea.ships - (away.get(q.tribe.id) ?? 0)) + galleys);
     for (let k = 0; k < rest; k++) {
       const steam = rigOf(q.tribe, 0), iron = steam === 'vapeur' || steam === 'cargo';
-      const rig = k < galleys ? (iron ? 'cuirassé' : undefined) : rigOf(q.tribe, k);
+      const rig = k < galleys ? (k < subs ? 'sousmarin' : k - subs < navy.decks && !navy.out ? 'porteavions' : iron ? 'cuirassé' : undefined) : rigOf(q.tribe, k);
       // Les navires de fer calent trop pour le fond du port : ils mouillent plus au large, et plus écartés.
       const side = k % 2 ? 1 : -1, f = iron ? QUAY * (0.9 + 1.15 * Math.floor(k / 2)) : QUAY * (0.95 - 0.32 * Math.floor(k / 2)), off = (0.035 + 0.02 * hash(q.tribe.id, k)) * (iron ? 1.9 : 1);
       out.push({
@@ -162,6 +172,23 @@ export function ships(world: World, tribes: TribeView[], time: number): Ship[] {
         rig,
       });
     }
+    if (navy.by >= 0 && tribes[navy.by]?.population) out.push(...cordon(world, q, tribes[navy.by], navy.line, time));
+  }
+  return out;
+}
+
+/** Une flotte devant le port de quelqu'un d'autre : une ligne en travers du large, qui va et vient sans se presser. */
+function cordon(world: World, q: Quay, by: TribeView, n: number, time: number): Ship[] {
+  const out: Ship[] = [], water = waterways(world), decks = by.modern.navy.decks;
+  for (let k = 0; k < n; k++) {
+    const row = k - (n - 1) / 2, tack = time * 0.05 + k * 1.3 + q.tribe.id, wide = 0.46 * row + 0.13 * Math.sin(tack), way = Math.cos(tack) >= 0 ? 1 : -1;
+    // Au plus loin que la mer le permet, jamais sur un cap.
+    let far = 1.75 - 0.08 * row * row;
+    const at = (d: number): [number, number] => [q.x + q.dx * d - q.dy * wide, q.y + q.dy * d + q.dx * wide];
+    while (far > 0.35 && !water.inSea(...at(far))) far -= 0.07;
+    const [x, y] = at(far);
+    if (!water.inSea(x, y)) continue;
+    out.push({ x, y, dx: -q.dy * way, dy: q.dx * way, color: by.color, sail: 'hissée', roll: Math.sin(time * 0.6 + k * 2) * 0.6, war: true, rig: k === (n >> 1) && decks > 0 ? 'porteavions' : 'cuirassé' });
   }
   return out;
 }

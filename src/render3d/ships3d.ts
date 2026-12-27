@@ -48,7 +48,7 @@ export class Ships3D {
     for (const x of [-0.3, 0.3]) for (const z of [-0.5, 0.5]) plank.push(box(0.12, 1.1, 0.12, x, 0.2, z, [88, 62, 38]));
     this.plank = new Batch(merge(plank), this.mat, 1024, shadows);
     this.tall = { caravelle: this.rigged(false, shadows), galion: this.rigged(true, shadows) };
-    this.iron = { vapeur: this.steamer('vapeur', shadows), cargo: this.steamer('cargo', shadows), cuirassé: this.steamer('cuirassé', shadows) };
+    this.iron = { vapeur: this.steamer('vapeur', shadows), cargo: this.steamer('cargo', shadows), cuirassé: this.steamer('cuirassé', shadows), porteavions: this.steamer('porteavions', shadows), sousmarin: this.steamer('sousmarin', shadows) };
     this.smoke = new Batch(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.4, depthWrite: false }), 900);
     this.batches = [...Object.values(this.tall).flatMap((t) => Object.values(t)), ...Object.values(this.iron).flatMap((t) => Object.values(t)), this.smoke, this.hull, this.sail, this.band, this.furled, this.canoe, this.galley, this.shields, this.foam, this.crew, this.plank];
     for (const b of this.batches) this.group.add(b.mesh);
@@ -153,12 +153,17 @@ export class Ships3D {
   /** Un navire de fer : une coque droite, des cheminées aux couleurs du pays, et selon le siècle des hublots, des tourelles ou des boîtes. */
   private steamer(kind: Steamer, shadows: boolean) {
     const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: [number, number, number]) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), ...c);
-    const war = kind === 'cuirassé', beam = kind === 'cargo' ? 0.19 : 0.17, side: [number, number, number] = war ? [112, 118, 122] : kind === 'cargo' ? [40, 60, 74] : [42, 40, 44];
+    if (kind === 'sousmarin') return this.submarine(shadows);
+    const deck = kind === 'porteavions', war = kind === 'cuirassé' || deck, beam = kind === 'cargo' ? 0.19 : 0.17, side: [number, number, number] = war ? [112, 118, 122] : kind === 'cargo' ? [40, 60, 74] : [42, 40, 44];
     const mast: [number, number, number] = war ? [98, 102, 104] : [92, 68, 44], pipe: [number, number, number] = war ? [116, 120, 124] : [46, 42, 42];
     const parts = [ironHull(beam, 0.1, side), ironHull(beam * 0.98, 0.03, [136, 52, 42]), box(0.8, 0.012, beam * 0.86, -0.03, 0.1, 0, war ? [150, 154, 156] : [176, 146, 104])], colors: THREE.BufferGeometry[] = [];
     if (kind === 'cargo') {
       for (let k = 0; k < 7; k++) for (const z of [-0.052, 0, 0.052]) for (let h = 0; h < 2 + ((k * 5 + (z > 0 ? 1 : 0)) % 2); h++) parts.push(box(0.088, 0.052, 0.049, -0.2 + k * 0.095, 0.132 + h * 0.055, z, CRATES[(k * 3 + h * 2 + (z > 0 ? 1 : z < 0 ? 4 : 0)) % CRATES.length]));
       parts.push(box(0.12, 0.2, 0.16, -0.38, 0.2, 0, [236, 234, 228]), box(0.124, 0.03, 0.17, -0.38, 0.27, 0, [62, 76, 90]));
+    } else if (deck) {
+      // Une piste qui dépasse de partout, un îlot sur le côté, et des avions aux ailes repliées.
+      parts.push(box(0.8, 0.05, 0.16, 0, 0.13, 0, [98, 104, 108]), box(1.04, 0.022, 0.25, 0.005, 0.166, 0, [72, 74, 78]), box(0.94, 0.003, 0.008, 0, 0.179, -0.03, [214, 206, 180]), box(0.15, 0.12, 0.045, 0.03, 0.235, 0.09, [138, 144, 148]), box(0.12, 0.028, 0.048, 0.03, 0.262, 0.09, [54, 64, 72]));
+      for (const [x, z] of [[-0.42, -0.07], [-0.33, 0.06], [-0.24, -0.07], [-0.15, 0.06], [0.22, 0.07], [0.32, -0.08], [0.41, 0.07]]) parts.push(box(0.075, 0.016, 0.014, x, 0.19, z, [172, 178, 170]), box(0.022, 0.006, 0.075, x + 0.008, 0.193, z, [160, 166, 158])), colors.push(tint(new THREE.BoxGeometry(0.014, 0.024, 0.004).translate(x - 0.032, 0.206, z), 255, 255, 255));
     } else {
       parts.push(box(war ? 0.44 : 0.56, 0.07, 0.1, war ? -0.02 : 0.02, 0.14, 0, war ? [158, 162, 164] : [238, 232, 216]));
       if (!war) for (const z of [-0.052, 0.052]) for (let k = 0; k < 8; k++) parts.push(box(0.03, 0.022, 0.003, -0.22 + k * 0.067, 0.145, z, [62, 58, 56]));
@@ -169,11 +174,20 @@ export class Ships3D {
       }
     }
     for (const [x, top] of FUNNELS[kind]) {
-      parts.push(tint(new THREE.CylinderGeometry(0.027, 0.03, top - 0.12, 9).translate(x, (top + 0.12) / 2, 0), ...pipe));
-      colors.push(tint(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 9).translate(x, top - 0.06, 0), 255, 255, 255));
+      const z = deck ? 0.09 : 0;
+      parts.push(tint(new THREE.CylinderGeometry(0.027, 0.03, top - 0.12, 9).translate(x, (top + 0.12) / 2, z), ...pipe));
+      colors.push(tint(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 9).translate(x, top - 0.06, z), 255, 255, 255));
     }
     colors.push(tint(new THREE.BoxGeometry(0.07, 0.045, 0.004).translate(-0.47, 0.2, 0), 255, 255, 255), tint(new THREE.CylinderGeometry(0.004, 0.004, 0.13, 4).translate(-0.435, 0.16, 0), 235, 230, 220));
     return { hull: new Batch(merge(parts), this.mat, 256, shadows), colors: new Batch(merge(colors), this.mat, 256) };
+  }
+
+  /** Un cigare d'acier dont on ne voit que le dos, et son kiosque aux couleurs du pays. */
+  private submarine(shadows: boolean) {
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: [number, number, number]) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), ...c);
+    const parts = [tint(new THREE.SphereGeometry(0.5, 14, 8).scale(1, 0.12, 0.13), 62, 72, 78), box(0.8, 0.012, 0.05, -0.02, 0.058, 0, [112, 124, 128]), box(0.16, 0.1, 0.05, 0.01, 0.105, 0, [78, 90, 96]), box(0.13, 0.014, 0.014, 0.25, 0.082, 0, [48, 56, 60])];
+    for (const [x, h] of [[0.02, 0.1], [0.05, 0.07]]) parts.push(tint(new THREE.CylinderGeometry(0.006, 0.006, h, 5).translate(x, 0.155 + h / 2, 0), 120, 130, 134));
+    return { hull: new Batch(merge(parts), this.mat, 256, shadows), colors: new Batch(tint(new THREE.BoxGeometry(0.162, 0.024, 0.052).translate(0.01, 0.145, 0), 255, 255, 255), this.mat, 256) };
   }
 
   private at(x: number, y: number, z: number, yaw: number, roll: number, sx: number, sy: number, sz: number, pitch = 0): THREE.Matrix4 {

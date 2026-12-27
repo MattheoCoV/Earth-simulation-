@@ -4,11 +4,13 @@ import { hash } from '../core/hash';
 import type { Line } from '../modern/lines';
 import { flights, poseAt, trackOf, type Flight, type Rolling, type Track } from '../modern/tracks';
 import { sizeOfMonument } from '../render/civic';
+import type { Monument } from '../society/monuments';
 import { BLADE, YARD_TURN, bladeTurn } from '../render/mills';
 import { bursts, mushroom, warFlights } from '../modern/battlefield';
 import { SCAR_YEARS } from '../modern/warfare';
-import { alive, paintOf, traffic } from '../render/modern-map';
+import { CABLE, alive, cabins, paintOf, traffic } from '../render/modern-map';
 import { TURBINES, ventsOf } from '../render/modern-shapes';
+import { avenues, streetLamps } from '../render/avenues';
 import { villagePlan } from '../render/village';
 import type { Waterways } from '../world/waterways';
 import { Batch, drapeGlow, merge, tint } from './batch';
@@ -247,7 +249,7 @@ export class Modern3D {
     if (o.zoom >= 26)
       for (const list of traffic(v, W, o.waters, time)) {
         if (list.old && list.length && list.track) this.causeway(list.track, wrap, near);
-        for (const r of list) if (near(r.x, r.y)) this.vehicle(r, wrap(r.x), list.track ? this.height(list.track, r.d) + 0.004 : 0.01, time, night, puff, halo);
+        for (const r of list) if (near(r.x, r.y)) this.vehicle(r, wrap(r.x), list.track ? this.height(list.track, r.d) + 0.004 : Math.max(0, this.heights.at(wrap(r.x), r.y)) + 0.004, time, night, puff, halo);
       }
 
     // --- Ce qui vole ---
@@ -316,6 +318,11 @@ export class Modern3D {
             this.q.setFromAxisAngle(this.up, YARD_TURN).multiply(this.spin.setFromAxisAngle(this.face, bladeTurn(k, run < 0.05, time)));
             this.rotor.add(this.m.compose(this.p.set(px, base + ty * 0.9 * size, py), this.q, this.s.setScalar(size * 0.9)), 242, 244, 246);
           });
+        if (m.works.id === 'echelle') {
+          // Le câble de l'échelle du ciel : on n'en voit pas le bout.
+          this.crate(x, base + 2.1 * size, m.y, 1, 0, 0.026, 3 * CABLE, 0.026, [236, 234, 226]);
+          if (run >= 0.08) for (const a of cabins(time)) this.crate(x, base + 2.1 * size + a * CABLE, m.y, c, -n, 0.05, 0.08, 0.05, v.tribes[m.tribe].color);
+        }
         if (run >= 0.08)
           ventsOf(m.culture.tradition, m.works.id).forEach(([px, h, pz, force], j) => {
             if (!force) return;
@@ -333,8 +340,9 @@ export class Modern3D {
       if (t.population <= 0 || !g.open || !near(t.campX, t.campY, t.reach)) continue;
       const x = wrap(t.campX), y = t.campY;
       if (g.light > 0.04 && night > 0.05) {
-        this.cityGlow(t, x, night * Math.min(1, g.light), g.electric);
-        if (o.dist < 9) this.lamps(t, x, o.waters, night * Math.min(1, 0.3 + g.light), halo);
+        // De loin, une ville est une tache de lumière ; dans la rue, ce sont les réverbères qui éclairent, et l'on revoit la nuit entre eux.
+        this.cityGlow(t, x, night * Math.min(1, g.light) * Math.min(1, 0.3 + o.dist / 14), g.electric);
+        if (o.dist < 9) this.lamps(t, x, v.tribes, v.monuments, o.waters, night * Math.min(1, 0.3 + g.light), halo);
       }
       // La brume brune des villes à charbon.
       if (g.smog > 0.14 && o.dist < 26)
@@ -362,7 +370,7 @@ export class Modern3D {
 
   /** Un avion : le fuselage, les ailes (deux étages avant les réacteurs), la dérive. */
   private plane(f: Flight, x: number, paint: RGB, wing: RGB, tail: RGB, night: number, time: number, halo: (x: number, h: number, y: number, size: number, k: number, c?: RGB) => void): void {
-    const k = f.jet ? 0.2 : 0.14, h = Math.max(0, this.heights.at(x, f.y)) + 0.05 + f.alt;
+    const k = (f.jet ? 0.2 : 0.14) * (f.big ?? 1), h = Math.max(0, this.heights.at(x, f.y)) + 0.05 + f.alt;
     this.crate(x, h, f.y, f.dx, f.dy, k, k * 0.11, k * 0.11, paint, 0, 0, this.rod);
     if (f.jet) for (const e of [-1, 1]) for (const [a, b, L] of [[0.02, 0.12, 0.2], [-0.06, 0.26, 0.15], [-0.13, 0.4, 0.1]]) this.crate(x, h + k * 0.03, f.y, f.dx, f.dy, k * L, k * 0.02, k * 0.15, wing, a * k, e * b * k);
     else for (const y of [0, 0.13]) this.crate(x, h + y * k, f.y, f.dx, f.dy, k * 0.16, k * 0.018, k * 0.95, wing, 0.1 * k);
@@ -415,21 +423,21 @@ export class Modern3D {
   }
 
   /** Un réverbère de loin en loin, le long des rues. */
-  private lamps(t: TribeView, x: number, waters: Waterways, force: number, halo: (x: number, h: number, y: number, size: number, k: number, c?: RGB) => void): void {
-    const warm: RGB = t.modern.electric ? [255, 196, 118] : [255, 166, 80];
-    villagePlan(t, waters).lanes.forEach((l, k) => {
-      if (k % 2 || l.pts.length < 2) return;
-      const [a, b] = l.pts[1], px = x + a, py = t.campY + b, h = this.heights.at(px, py);
+  private lamps(t: TribeView, x: number, tribes: TribeView[], monuments: Monument[], waters: Waterways, force: number, halo: (x: number, h: number, y: number, size: number, k: number, c?: RGB) => void): void {
+    const warm: RGB = t.modern.electric ? [255, 196, 118] : [255, 166, 80], at: [number, number][] = [];
+    villagePlan(t, waters).lanes.forEach((l, k) => k % 2 === 0 && l.pts.length > 1 && at.push(l.pts[1]));
+    for (const [a, b] of [...at, ...streetLamps(avenues(t, tribes, monuments, waters))]) {
+      const px = x + a, py = t.campY + b, h = this.heights.at(px, py);
       this.crate(px, h, py, 1, 0, 0.004, 0.062, 0.004, [46, 46, 50]);
       this.crate(px, h + 0.06, py, 1, 0, 0.009, 0.01, 0.009, [255, 226, 160]);
       halo(px, h + 0.064, py, 0.12, 0.5 * force, warm);
-    });
+    }
   }
 
   /** Un wagon, une locomotive, une voiture, en quelques caisses. */
   private vehicle(r: Rolling, x: number, h: number, time: number, night: number, puff: (x: number, h: number, y: number, size: number, alpha: number, light: number) => void, halo: (x: number, h: number, y: number, size: number, k: number, c?: RGB) => void): void {
     const { y, dx, dy, tone } = r, put = (L: number, H: number, w: number, c: RGB, lift = 0, along = 0, batch = this.box) => this.crate(x, h + lift, y, dx, dy, L, H, w, c, along, 0, batch);
-    const lamp = (at: number, size = 0.07) => night > 0.15 && halo(x + dx * at, h + 0.02, y + dy * at, size, 0.9 * night, [255, 240, 205]);
+    const lamp = (at: number, size = 0.07) => night > 0.15 && !r.still && halo(x + dx * at, h + 0.02, y + dy * at, size, 0.9 * night, [255, 240, 205]);
     switch (r.kind) {
       case 'auto':
         put(0.036, 0.009, 0.017, paintOf(tone), 0.004);

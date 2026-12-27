@@ -67,6 +67,35 @@ describe('l’armée d’après la Renaissance', () => {
   });
 });
 
+describe('une grande ville moderne ne tombe pas sans se battre', () => {
+  it('les sirènes rappellent ceux qui travaillent aux usines, loin du centre', () => {
+    const falls = (popB: number, modern: boolean) => {
+      const s = front(160, popB), { p, A, B } = s;
+      teach(A, 'regiments', 'fusilraye', 'artillerie');
+      full(A);
+      A.modern.fx.armes = 1.4;
+      if (modern) teach(B, 'regiments'), (B.modern.fx.armes = 0.3), full(B);
+      // Tout le monde ou presque est à l'usine, à deux cases et demie de la grand-place.
+      const away = () => p.members[B.id].forEach((i, k) => k % 12 && (p.x[i] = p.targetX[i] = B.campX + 2.5));
+      away();
+      s.march();
+      let men = 0;
+      s.days(60, () => {
+        const g = p.armies.find((a) => a.tribe === B.id && a.state === 'garnison');
+        if (g) men = Math.max(men, g.size);
+        else away();
+        return !p.armies.some((a) => a.tribe === A.id);
+      });
+      return { men, quiet: s.told(/sans combat/), fought: s.seen.size > 0 };
+    };
+    const old = falls(330, false), now = falls(330, true);
+    expect(old.men).toBeLessThan(40);
+    expect(now.men).toBeGreaterThan(3 * old.men);
+    expect(now.quiet).toBe(false);
+    expect(now.fought).toBe(true);
+  });
+});
+
 describe('la guerre vue d’en haut', () => {
   it('un raid tue, coûte des munitions, se voit dans le ciel quelques heures, et ne se raconte pas chaque nuit', () => {
     const { p, sim, world, A, B } = front(160, 200);

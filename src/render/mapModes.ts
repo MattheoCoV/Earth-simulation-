@@ -1,3 +1,4 @@
+import { VEINS } from '../veins/kinds';
 import { shortName } from '../events/nations';
 import { SEAMS, STUFF } from '../modern/stuff';
 import type { TribeView } from '../agents/people';
@@ -23,7 +24,7 @@ import { specialty } from './trade';
  */
 export type MapMode = 'normal' | 'territoires' | 'diplomatie' | 'royaumes' | 'ages' | 'monnaies' | 'religions' | 'produits' | 'ressources' | 'connu';
 export type Status = TieView['status'];
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 
 export const MAP_MODES: { id: MapMode; label: string; icon: string }[] = [
   { id: 'normal', label: 'Paysage', icon: 'mountain' },
@@ -40,6 +41,7 @@ export const MAP_MODES: { id: MapMode; label: string; icon: string }[] = [
 
 export const STATUS_COLOR: Record<Status, Rgb> = {
   'en guerre': [226, 92, 66],
+  rivale: [214, 122, 58],
   suzeraine: [222, 178, 92],
   vassale: [198, 140, 60],
   liguée: [104, 172, 214],
@@ -48,7 +50,7 @@ export const STATUS_COLOR: Record<Status, Rgb> = {
   méfiante: [230, 170, 70],
   neutre: [150, 142, 128],
 };
-export const STATUS_ORDER: Status[] = ['en guerre', 'suzeraine', 'vassale', 'liguée', 'alliée', 'amicale', 'méfiante', 'neutre'];
+export const STATUS_ORDER: Status[] = ['en guerre', 'rivale', 'suzeraine', 'vassale', 'liguée', 'alliée', 'amicale', 'méfiante', 'neutre'];
 /** La tribu qui regarde, et celles qu'elle n'a jamais rencontrées. */
 export const SELF_COLOR: Rgb = [241, 232, 216];
 export const UNKNOWN_COLOR: Rgb = [92, 86, 78];
@@ -176,6 +178,10 @@ export function tribeTag(mode: MapMode, tribes: TribeView[], focus: number): (t:
     };
   if (mode === 'ressources')
     return (t) => {
+      const rich = tribes.length && t.veins.rows.filter((r) => r.dug > 0).map((r) => VEINS[r.kind].name);
+      if (rich && rich.length) return `${shortName(t)} · ${rich.slice(0, 3).join(', ')}`;
+      const short = t.veins.rows.filter((r) => r.supply < 0.4).map((r) => VEINS[r.kind].name);
+      if (short.length) return `${shortName(t)} · sans ${short.slice(0, 2).join(' ni ')}`;
       const has = [...t.stock.lodes.map((o) => ORE_NAMES[o]), ...SEAMS.filter((s) => (t.modern.made[s] ?? 0) > 0).map((s) => STUFF[s].the.replace(/^(le |la |l’)/, ''))];
       return has.length ? `${shortName(t)} · ${has.join(', ')}` : shortName(t);
     };
@@ -195,7 +201,7 @@ export interface TiePair {
 }
 
 /** Les liens de pouvoir d'abord, puis du plus froid au plus chaud : quand deux tribus ne se voient pas du même œil, on garde l'avis le plus froid. */
-const COLDEST: Status[] = ['en guerre', 'suzeraine', 'vassale', 'liguée', 'méfiante', 'neutre', 'amicale', 'alliée'];
+const COLDEST: Status[] = ['en guerre', 'rivale', 'suzeraine', 'vassale', 'liguée', 'méfiante', 'neutre', 'amicale', 'alliée'];
 
 /**
  * Les liens à dessiner, une fois par paire de tribus vivantes : guerres et alliances, et si on le
@@ -213,7 +219,30 @@ export function tiePairs(tribes: TribeView[], weak: boolean, focus = -1): TiePai
       if (!had || COLDEST.indexOf(status) < COLDEST.indexOf(had.status)) out.set(key, { a, b, status });
     }
   }
-  return [...out.values()].filter((p) => p.status !== 'neutre' && (weak || (p.status !== 'amicale' && p.status !== 'méfiante')));
+  // Quand deux empires se battent, leurs vassaux se battent aussi : un seul trait, entre celles qui commandent, au lieu de cent.
+  const topOf = (t: TribeView) => {
+    for (let k = 0; k < tribes.length && t.realm?.overlord >= 0 && tribes[t.realm.overlord]; k++) t = tribes[t.realm.overlord];
+    return t;
+  };
+  const followers = ({ a, b, status }: TiePair) => {
+    if (focus >= 0 || status !== 'en guerre') return false;
+    const A = topOf(a), B = topOf(b);
+    return (A !== a || B !== b) && A.ties.some((t) => t.id === B.id && t.status === 'en guerre');
+  };
+  return [...out.values()].filter((p) => p.status !== 'neutre' && !followers(p) && (weak || (p.status !== 'amicale' && p.status !== 'méfiante')));
+}
+
+/** Au-delà, la carte devient une pelote : on ne trace plus que l'essentiel. */
+const CROWDED = 24;
+/**
+ * Ce que l'on trace quand aucune tribu n'est choisie. Tant que le monde est petit, tout. Quand soixante villages ont chacun dix amis,
+ * seulement les guerres, les rivalités, et ce qui lie entre elles les plus grandes tribus libres (avec leurs vassales).
+ */
+export function mainTies(pairs: TiePair[], tribes: TribeView[], most = 8): TiePair[] {
+  if (pairs.length <= CROWDED) return pairs;
+  const folk = (t: TribeView, deep = 0): number => t.population + (deep > 6 ? 0 : t.realm.vassals.reduce((s, id) => s + (tribes[id] ? folk(tribes[id], deep + 1) : 0), 0));
+  const great = new Set(tribes.filter((t) => t.population > 0 && t.realm.overlord < 0).map((t) => [folk(t), t] as const).sort((a, b) => b[0] - a[0]).slice(0, most).map(([, t]) => t.id));
+  return pairs.filter((p) => p.status === 'en guerre' || p.status === 'rivale' || (great.has(p.a.id) && great.has(p.b.id)));
 }
 
 /** Les tribus qui vivent dans la même région, de proche en proche (la planète fait le tour), les plus grands groupes d'abord. */

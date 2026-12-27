@@ -3,14 +3,16 @@ import type { Tradition } from '../society/culture';
 import { Mat } from './materials';
 import { MANNERS, ball, barn, block, car, crane, floor, heap, jitter, lamp, lattice, manor, plane, rails, rod, sawtooth, sign, tank, tower, train, tree, vault, type Manner } from './modern-parts';
 import { A, B, C, D, F, G, H, K, L, M, N, O, P, S, T, W, X, Y, E, type Shape } from './shape';
+import { WONDER_SHAPES } from './wonder-shapes';
 
 /**
  * Les bâtiments des temps modernes, et les maisons d'une ville qui a grandi (voir modern/edifices.ts, qui dit à quoi ils servent).
  * Mêmes règles que les monuments : x vers la droite, y vers le haut, la façade vers +z ; au plus 2,2 de large et 2 de haut.
  * Les murs, les toits, les portes et les cheminées viennent du pays (voir MANNERS) ; les machines sont les mêmes partout.
  */
-export type ModernHome = 'rangee' | 'immeuble' | 'residence';
-export const MODERN_HOMES: ModernHome[] = ['rangee', 'immeuble', 'residence'];
+export type ModernHome = 'facade' | 'rangee' | 'immeuble' | 'residence' | 'verre' | 'jardin';
+/** Une par âge, des Lumières aux étoiles. */
+export const MODERN_HOMES: ModernHome[] = ['facade', 'rangee', 'immeuble', 'residence', 'verre', 'jardin'];
 /** Au cœur de la ville : là où l'on commande, et là où l'on garde le grain (voir hallKind et granaryKind dans village.ts). */
 export type ModernHeart = 'mairie' | 'cooperative';
 export const MODERN_HEARTS: ModernHeart[] = ['mairie', 'cooperative'];
@@ -648,11 +650,77 @@ export const EDIFICE_SHAPES: Record<EdificeId, (m: Manner) => Shape> = {
     manor(s, m, -0.72, 0.68, 0.5, 0.26, 0.32, 1);
     return tree(tree(s, -0.1, 0.75), 0.25, 0.78);
   },
+  // Trois murs de ventilateurs face au vent, un dôme, et le tuyau qui descend dans la roche.
+  aspirateurs: (m) => {
+    const s = yard(S(), 2.1, 1.9, G, Mat.Turf);
+    for (let r = 0; r < 3; r++) {
+      const z = -0.68 + r * 0.48;
+      for (const x of [-0.66, 0, 0.66].slice(0, r === 2 ? 2 : 3)) {
+        for (const e of [-0.25, 0.25]) s.box(x + e, 0, z, 0.03, 0.12, 0.2, M, Mat.Plain);
+        s.box(x, 0.12, z, 0.6, 0.4, 0.2, H, Mat.Sheet).box(x, 0.52, z, 0.62, 0.03, 0.22, T, Mat.Plain);
+        for (let k = 0; k < 6; k++) {
+          const fx = x - 0.19 + (k % 3) * 0.19, fy = 0.225 + Math.floor(k / 3) * 0.19;
+          rod(s, [fx, fy, z + 0.09], [fx, fy, z + 0.112], 0.078, D, Mat.Plain, 10);
+          rod(s, [fx, fy, z + 0.112], [fx, fy, z + 0.12], 0.022, H, Mat.Plain, 6);
+        }
+        s.pole([x, 0.05, z - 0.14], [x, 0.05, z - 0.24], 0.02, M);
+      }
+    }
+    s.drum(0.68, 0, 0.36, 0.22, 0.12, 14, N, Mat.Slab).dome(0.68, 0.12, 0.36, 0.22, 0.16, 14, H, Mat.Plain);
+    for (const z of [0.36]) rod(s, [-0.9, 0.06, z], [0.48, 0.06, z], 0.028, Y, Mat.Plain, 7);
+    manor(s, m, -0.5, 0.72, 0.5, 0.24, 0.3, 1);
+    return tree(tree(s, 0.2, 0.78), 0.92, 0.78);
+  },
+  // Une tour de serres : du vert et une lumière violette à chaque étage.
+  serrehaute: (m) => {
+    const s = yard(S(), 1.7, 1.5);
+    s.box(0, 0, -0.1, 0.96, 0.1, 0.8, m.base[0], m.base[1]);
+    for (let k = 0; k < 7; k++) {
+      const y = 0.1 + k * 0.21, w = 0.86 - 0.05 * (k >> 1), d = 0.7 - 0.05 * (k >> 1);
+      s.box(0, y, -0.1, w - 0.06, 0.16, d - 0.06, X, Mat.Curtain).box(0, y + 0.16, -0.1, w, 0.05, d, H, Mat.Plain);
+      // Ce qui déborde des balcons.
+      for (let q = 0; q < 6; q++) s.box(-w / 2 + 0.07 + (q * (w - 0.14)) / 5, y + 0.01, -0.1 + d / 2, 0.1, 0.07 + 0.05 * (jitter(k * 6 + q, 91) + 0.5), 0.06, G, Mat.Leaf);
+      for (let q = 0; q < 4; q++) s.box(w / 2, y + 0.01, -0.36 + q * 0.17, 0.06, 0.07 + 0.05 * (jitter(k * 4 + q, 92) + 0.5), 0.11, G, Mat.Leaf);
+    }
+    m.crown(s, 0, 1.57, -0.1, 0.5);
+    m.gate(s, 0, 0.3, 0.18, 0.22);
+    for (const x of [-0.62, 0.62]) for (let k = 0; k < 3; k++) s.box(x, 0, -0.3 + k * 0.3, 0.24, 0.05, 0.18, B, Mat.Planks).box(x, 0.05, -0.3 + k * 0.3, 0.2, 0.045, 0.14, G, Mat.Leaf);
+    return tree(s, 0.62, 0.62);
+  },
+  // La halle, son tapis roulant, et trois tas de couleurs qui en sortent.
+  tri: (m) => {
+    const s = yard(S(), 2.1, 1.7, A);
+    barn(s, m, -0.45, -0.4, 1.0, 0.42, 0.7);
+    s.box(-0.45, 0.02, -0.04, 0.5, 0.26, 0.02, D, Mat.Plain);
+    s.poly([[0.0, 0.34, -0.36], [0.0, 0.34, -0.22], [0.62, 0.06, -0.22], [0.62, 0.06, -0.36]], [0.3, -1, -0.3], D, Mat.Plain).pole([0.0, 0.33, -0.21], [0.62, 0.05, -0.21], 0.014, Y).pole([0.0, 0.33, -0.37], [0.62, 0.05, -0.37], 0.014, Y);
+    for (const [k, c] of ([M, T, Y] as const).entries()) {
+      const x = -0.62 + k * 0.56;
+      s.box(x - 0.24, 0, 0.42, 0.03, 0.16, 0.44, N, Mat.Slab).box(x, 0, 0.2, 0.5, 0.16, 0.03, N, Mat.Slab);
+      heap(s, x, 0.4, 0.19, 0.2, c);
+      for (let q = 0; q < 7; q++) s.box(x + jitter(k * 7 + q, 93) * 0.3, 0.02 + 0.1 * (jitter(k * 7 + q, 94) + 0.5), 0.42 + jitter(k * 7 + q, 95) * 0.24, 0.05, 0.04, 0.05, [H, C, c][q % 3], Mat.Sheet);
+    }
+    heap(s, 0.76, -0.3, 0.26, 0.24, D);
+    s.drum(0.55, 0, 0.0, 0.05, 0.06, 9, D, Mat.Plain).pole([0.55, 0.06, 0.0], [0.62, 0.34, -0.06], 0.022, F).pole([0.62, 0.34, -0.06], [0.76, 0.26, -0.2], 0.016, F);
+    return m.pride(s, -0.45, 0.42, -0.02, 0.13), s;
+  },
+  ...WONDER_SHAPES,
 };
 /** Où se dressent les éoliennes : [x, hauteur de l'essieu, z]. */
 export const TURBINES: [number, number, number][] = [[-0.55, 1.225, -0.35], [0.1, 1.225, -0.05], [0.65, 1.225, -0.45]];
 
 export const HOME_SHAPES: Record<ModernHome, (m: Manner) => Shape> = {
+  // Le siècle des Lumières : trois étages de hautes fenêtres, une porte cochère, un lanternon à l'huile.
+  facade: (m) => {
+    const s = S();
+    s.box(0, 0, 0, 1.0, 0.24, 0.84, m.base[0], m.base[1]);
+    block(s, 0, 0.24, 0, 0.98, 0.5, 0.82, m.wall, 2, m.base);
+    m.roof(s, 0, 0.74, 0, 0.98, 0.82);
+    m.gate(s, 0, 0.42, 0.15, 0.2);
+    for (const x of [-0.32, 0.32]) s.box(x, 0.05, 0.425, 0.12, 0.14, 0.012, D, Mat.Plain).box(x, 0.2, 0.43, 0.17, 0.02, 0.03, O, Mat.Plain);
+    s.box(0, 0.23, 0.425, 1.02, 0.025, 0.04, O, Mat.Plain).box(0, 0.48, 0.42, 1.0, 0.018, 0.03, O, Mat.Plain).box(0, 0.72, 0.425, 1.02, 0.03, 0.05, O, Mat.Plain);
+    for (const x of [-0.49, 0.49]) s.box(x, 0.24, 0.415, 0.05, 0.5, 0.03, O, Mat.Plain);
+    return s;
+  },
   // Quatre maisons identiques, collées, une cheminée chacune : on y vit à dix, et l'usine est au bout de la rue.
   rangee: (m) => {
     const s = S();
@@ -681,6 +749,29 @@ export const HOME_SHAPES: Record<ModernHome, (m: Manner) => Shape> = {
     m.crown(s, 0, 2.1, -0.1, 0.42);
     s.box(0.2, 0, 0.22, 0.16, 0.16, 0.06, X, Mat.Curtain);
     return car(tree(tree(s, -0.5, 0.4, 0.8), 0.52, 0.3, 0.8), 0.15, 0.46, F, true);
+  },
+  // L'âge numérique : du verre du sol au ciel, un hall éclairé jour et nuit, deux vélos devant.
+  verre: (m) => {
+    const s = floor(S(), 0, 0, 1.2, 1.1, P, Mat.Slab, 0.02);
+    s.box(0, 0, 0, 0.84, 0.16, 0.74, X, Mat.Curtain).box(0, 0.16, 0, 0.9, 0.025, 0.8, H, Mat.Slab);
+    block(s, -0.08, 0.18, 0, 0.56, 1.75, 0.58, [N, Mat.Curtain], 12);
+    block(s, 0.28, 0.18, -0.06, 0.22, 1.35, 0.44, [H, Mat.Facade], 9);
+    m.crown(s, -0.08, 1.93, 0, 0.34);
+    for (const x of [-0.42, -0.34]) for (const e of [-0.03, 0.03]) rod(s, [x + e, 0.045, 0.46], [x + e, 0.045, 0.47], 0.025, D, Mat.Plain, 7);
+    return tree(tree(s, 0.44, 0.42, 0.75), -0.5, -0.36, 0.7);
+  },
+  // L'âge des étoiles : du bois, des terrasses en escalier, des arbres à chaque étage, et le toit fait le courant.
+  jardin: (m) => {
+    const s = floor(S(), 0, 0, 1.25, 1.15, G, Mat.Turf, 0.02);
+    for (let k = 0; k < 5; k++) {
+      const w = 1.0 - k * 0.13, d = 0.86 - k * 0.09, y = k * 0.3, x = (k % 2 ? 1 : -1) * 0.03 * k;
+      block(s, x, y, -0.04, w - 0.08, 0.27, d - 0.1, [B, Mat.Facade], 2, [G, Mat.Turf]);
+      s.box(x, y + 0.27, -0.04, w, 0.03, d, O, Mat.Planks).box(x, y + 0.3, -0.04 + d / 2 - 0.035, w - 0.02, 0.03, 0.06, G, Mat.Turf);
+      if (k < 4) for (const e of [-1, 1]) s.add(tree(S(), 0, 0, 0.5).move(x + e * (w / 2 - 0.06), y + 0.3, -0.04 + d / 2 - 0.07));
+    }
+    s.poly([[-0.16, 1.52, 0.14], [0.3, 1.52, 0.14], [0.3, 1.7, -0.26], [-0.16, 1.7, -0.26]], [0, 0, 0], X, Mat.Cells);
+    m.gate(s, 0, 0.35, 0.17, 0.2);
+    return tree(tree(s, -0.52, 0.46, 0.9), 0.54, 0.44, 0.7);
   },
 };
 
@@ -720,7 +811,7 @@ export const HEART_SHAPES: Record<ModernHeart, (m: Manner) => Shape> = {
 
 const known = new Map<string, Vent[]>();
 /** Une maison moderne prend la place d'une ancienne (voir FOOTPRINT dans village.ts) : on garde sa hauteur, on resserre sa façade. */
-const TIGHT: Record<ModernHome, number> = { rangee: 0.76, immeuble: 0.98, residence: 0.88 };
+const TIGHT: Record<ModernHome, number> = { facade: 0.98, rangee: 0.76, immeuble: 0.98, residence: 0.88, verre: 0.92, jardin: 0.92 };
 function squeeze(s: Shape, kind: ModernHome): Shape {
   const k = TIGHT[kind];
   for (const f of s.faces) f.v = f.v.map(([x, y, z]) => [x * k, y, z * k]);

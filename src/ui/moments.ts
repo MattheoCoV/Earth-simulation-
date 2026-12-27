@@ -13,7 +13,13 @@ export interface MomentKind {
 const KINDS: [RegExp, MomentKind][] = [
   // Ce qui revient sans cesse : dans la chronique, jamais sur une carte.
   [/^Menée par .+ part vers|a maintenant un mot pour|quitte les cendres|considère désormais le pays|envoie du grain à son alliée/, { icon: 'book-open', tone: '', weight: 1 }],
-  [/ se tourne vers .+ devient (son|sa) chef|est désormais plus écoutée? | apprend de la tribu | ne se voient plus guère/, { icon: 'users', tone: '', weight: 2 }],
+  [/ se tourne vers .+ devient (son|sa) chef|est désormais plus écoutée? |\) apprend d(e |')| ne se voient plus guère/, { icon: 'users', tone: '', weight: 2 }],
+  [/C’est la ruée|la ruée commence/, { icon: 'pickaxe', tone: 'doux', weight: 9 }],
+  [/pose une pioche brisée|apporte trois mots à|avant le jour et emportent/, { icon: 'swords', tone: 'rude', weight: 9 }],
+  [/est épuisé\. Le dernier mineur|le gisement s’épuise|les canons .+ muets/, { icon: 'pickaxe', tone: 'rude', weight: 8 }],
+  [/on dit « la couronne|ne vendra plus|jure de ne plus rien lui acheter|une erreur de calcul/, { icon: 'coins', tone: '', weight: 8 }],
+  [/attaquent .+ à l’aube|reprend .+, que creusaient|ferment .+ et rendent leurs pioches|Le convoi qui descendait|des chariots .+ n’arrivent pas/, { icon: 'swords', tone: 'rude', weight: 7 }],
+  [/part pour .+ en espérant être la première|plante son signe|avec leurs pioches|creuser .+, contre|rallume les lampes|l’on se promet de n’en parler|plus vieux mineurs/, { icon: 'pickaxe', tone: '', weight: 6 }],
   [/âge de glace|La mer a gelé/, { icon: 'mountain-snow', tone: 'rude', weight: 9 }],
   [/par l’(est|ouest) après en être|La Terre est ronde : on ne le calcule plus|« Terre ! »|Sur la carte d|toutes seules, ou presque/, { icon: 'sailboat', tone: 'doux', weight: 9 }],
   [/venu de la mer|jamais vu ces taches/, { icon: 'biohazard', tone: 'rude', weight: 9 }],
@@ -35,7 +41,7 @@ const KINDS: [RegExp, MomentKind][] = [
   [/entre dans (un nouvel âge|le (Paléo|Méso|Néo|Chalco)|l'âge du bronze|l'Antiquité|le Moyen Âge|la Renaissance)/, { icon: 'milestone', tone: '', weight: 8 }],
   [/a disparu\./, { icon: 'skull', tone: 'rude', weight: 8 }],
   [/à la guerre contre|^Bataille |assaut|siège|pille/, { icon: 'swords', tone: 'rude', weight: 7 }],
-  [/incendie|en fumée|Le feu s'éteint enfin/, { icon: 'flame', tone: 'rude', weight: 6 }],
+  [/incendie|en fumée|Grand Feu|même feu a|le feu s’est arrêté|Le feu s'éteint enfin/, { icon: 'flame', tone: 'rude', weight: 6 }],
   [/c'est un (duché|comté)|comme (le vrai roi|la vraie reine)/, { icon: 'crown', tone: '', weight: 7 }],
   [/hors la loi|bande de la forêt|la forêt de |pendue? (à|au bord)|hors-la-loi|devant leur porte|les bois|une fumée monte/, { icon: 'target', tone: 'rude', weight: 7 }],
   [/seigneur brigand|chaîne barre|décrocher la chaîne|ligue (de|des) villes|Les milices de/, { icon: 'swords', tone: '', weight: 8 }],
@@ -59,7 +65,7 @@ const KINDS: [RegExp, MomentKind][] = [
   [/charte|guilde|foire|lettre de change|l’air de la ville/, { icon: 'coins', tone: 'doux', weight: 6 }],
   [/moulin à vent|par le vent|achève (le beffroi|la tour du)/, { icon: 'house', tone: 'doux', weight: 6 }],
   [/apprend à entretenir le feu|raconte que la foudre|la viande est cuite|l'esprit des anciens|peint des bêtes|un son en sort/, { icon: 'lightbulb', tone: 'doux', weight: 7 }],
-  [/en guerre contre|prend les armes contre|la guerre entre .+ est finie|attaque le (camp|village)/, { icon: 'swords', tone: 'rude', weight: 6 }],
+  [/en guerre contre|pren(d|nent) les armes contre|la guerre entre .+ est finie|attaque (le (camp|village)|[A-ZÀ-Ý])/, { icon: 'swords', tone: 'rude', weight: 6 }],
   [/fièvre/, { icon: 'biohazard', tone: 'rude', weight: 5 }],
   [/sécheresse|La pluie revient/, { icon: 'thermometer-sun', tone: 'rude', weight: 4 }],
   [/hiver terrible|grand froid/, { icon: 'thermometer-snowflake', tone: 'rude', weight: 4 }],
@@ -68,7 +74,7 @@ const KINDS: [RegExp, MomentKind][] = [
   [/alliées|font la paix|baissent les armes|s'entend avec|troc/, { icon: 'handshake', tone: 'doux', weight: 4 }],
   [/premier village|grand village|monument|achève|temple|rempart|port|pont/, { icon: 'house', tone: 'doux', weight: 5 }],
   [/découvre|remarque|invente|[Pp]remi(er|ère)|Pour la première fois|(sait|connaît) (maintenant|désormais)|La tribu \S+ (sait|connaît) |la tribu \S+ (sait|connaît) |commence à garder des animaux/, { icon: 'lightbulb', tone: 'doux', weight: 5 }],
-  [/ne connaît|ne sait|savoir est perdu/, { icon: 'leaf', tone: 'rude', weight: 3 }],
+  [/ne connaît|ne sait|savoirs? (est|sont) perdu/, { icon: 'leaf', tone: 'rude', weight: 3 }],
   [/devient (son|sa|chef|cheffe)|hérite/, { icon: 'users', tone: '', weight: 2 }],
   [/manque/, { icon: 'wheat', tone: 'rude', weight: 1 }],
 ];
@@ -120,7 +126,8 @@ export class Moments {
     setInterval(() => this.tick(), 250);
   }
 
-  add(events: ChronicleEvent[], tribes: TribeView[]): void {
+  /** (Les nouvelles du peuple que l'on a choisi, `own`, passent devant les autres.) */
+  add(events: ChronicleEvent[], tribes: TribeView[], own = -1): void {
     for (const e of events) {
       const kind = momentKind(e.text);
       if (kind.weight < WORTH_A_CARD) continue;
@@ -131,7 +138,7 @@ export class Moments {
         head: `${dateLabel(e.tick)}${t ? ` · <span class="mark" style="background:rgb(${t.color.join(',')})"></span>${escapeHtml(t.city || t.name)}` : ''}`,
         text: escapeHtml(e.text),
         tribe: t && t.population > 0 ? e.tribe : -1,
-        weight: kind.weight,
+        weight: kind.weight + (own >= 0 && e.tribe === own ? 2.5 : 0),
       });
     }
   }

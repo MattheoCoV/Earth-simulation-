@@ -1,3 +1,4 @@
+import { boost } from '../society/genius';
 import type { People, Tribe } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
@@ -28,13 +29,13 @@ import { TECHS } from './techs';
  * - copier va bien plus vite que trouver. Une idée passe par les marchands, les gazettes, les dépêches, les vassaux et les prisonniers ;
  * - savoir n'est pas se servir. Une nouveauté met des années à entrer dans les ateliers, bien plus là où l'on s'en méfie.
  */
-/** Réglé en laissant vivre des planètes : une quinzaine d'années par âge pour la ville de tête (voir PLAN.md, étape 98). */
+/** Réglé en laissant vivre des planètes : une dizaine d'années par âge pour la ville de tête, le temps que chaque nouveauté entre dans la vie. */
 export const TEMPO = { pace: 0.42 };
 /**
  * Chaque découverte demande plus de monde que la précédente : un curé trouve seul une loi de la nature, un réacteur occupe une ville.
- * Sans cela, des villes toujours plus savantes traversaient tout le XXe siècle en six ans, sans que personne ait le temps de le voir.
+ * Sans cela, des villes toujours plus savantes traversaient tout le XXe siècle en douze ans, sans que personne ait le temps de le voir.
  */
-const HARDER = [1, 1, 1.3, 2.2, 3.3, 3.8, 3.8];
+const HARDER = [1.5, 1.8, 2.6, 7, 9, 20, 24];
 
 /** Ce que vaut un mois de recherche, selon le métier. */
 const WIT: Partial<Record<Craft, number>> = { academicien: 1.3, physicien: 1.7, ingenieur: 1.1, chimiste: 0.35, medecin: 0.3, informaticien: 1.1, agronome: 0.7, astronaute: 0.5, instituteur: 0.15, technicien: 0.1, mecanicien: 0.12, journaliste: 0.1 };
@@ -79,6 +80,8 @@ export function later(id: string, was: string): boolean {
   return false;
 }
 import { STUFF } from './stuff';
+import { crowned } from '../society/laurels';
+import { heeded } from '../society/wishes';
 const STUFF_WORDS = (s: Stuff) => STUFF[s].some.replace(/^du /, 'de ').replace(/^de la /, 'de ').replace(/^de l’/, 'd’').replace(/^des /, 'de ');
 const ART_NAMES: Record<string, string> = { ciel: 'mieux connaître le ciel', nombres: 'plus de mathématiques', corps: 'mieux connaître le corps', terre: 'mieux connaître les pays lointains' };
 const FOUND_NAMES: Record<string, string> = { press: 'l’imprimerie', glasses: 'les lunettes', spyglass: 'la longue-vue', clock: 'l’horloge', weave: 'le tissage', musket: 'le mousquet', wheellock: 'la platine à rouet', pike: 'la pique', rotation: 'les trois champs', iron: 'le fer', powder: 'la poudre', compass: 'la boussole' };
@@ -120,7 +123,7 @@ export function research(p: People, t: Tribe, pulls: Record<Pull, number>, rng: 
   const d = TECHS[m.study];
   // Même sans savant, des artisans finissent par copier ce qu'ils voient passer.
   const copy = copied(teachers, m.study), late = copy > 0 ? latecomer(lead(teachers, m.study) - d.era) * tutored(t, tick) : 1;
-  const wit = minds.reduce((s, k) => s + k.wit, 0) ** 0.85 * (1 + m.fx.savoir) * (0.55 + 0.9 * literacy(p, t)) + (copy > 0 ? 0.6 + 0.0015 * t.population : 0);
+  const wit = minds.reduce((s, k) => s + k.wit, 0) ** 0.85 * (1 + m.fx.savoir) * (0.55 + 0.9 * literacy(p, t)) * boost(t, 'savoir', 0.2) * crowned(p, t, 'livre', 0.1) * heeded(p, t, 'apprendre', 0.15) + (copy > 0 ? 0.6 + 0.0015 * t.population : 0);
   m.done += (TEMPO.pace * wit * (1 + 3.5 * copy * late) * (0.85 + 0.3 * spirit)) / (HARDER[d.era - FIRST_ERA] ?? 1);
   if (m.done < d.effort) return;
   for (const [s, v] of Object.entries(d.tries ?? {})) m.stock[s as Stuff] -= v;

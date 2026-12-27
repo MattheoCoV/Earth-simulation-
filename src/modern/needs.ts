@@ -18,7 +18,7 @@ export function pullsOf(p: People, t: Tribe, tick: number): Record<Pull, number>
     place: clamp(n / 1200) + 0.5 * clamp(t.shelter < 0.85 ? 1 - t.shelter : 0),
     bois: clamp(1 - Math.max(0, t.nearWood) * 1.6),
     mines: 0.35 + (m.lack.includes('charbon') || m.lack.includes('fer') ? 0.6 : 0) + 0.2 * useOf(t, 'usine'),
-    guerre: (t.atWar.length ? 0.9 : tick - t.attackedAt < 5 * year ? 0.5 : 0.15) + clamp(threat),
+    guerre: (t.atWar.length ? 0.9 : tick - t.attackedAt < 5 * year ? 0.5 : 0.15 + 0.4 * m.alarm) + clamp(threat),
     mer: t.harbour >= 0 ? 0.25 + 0.4 * t.port + Math.min(0.3, 0.05 * t.ships) : 0,
     commerce: 0.2 + 0.6 * t.market + 0.04 * links.length,
     maladie: 0.2 + (t.plague || t.pest ? 0.8 : 0) + 0.4 * t.filth + 0.3 * m.smog,

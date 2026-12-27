@@ -2,20 +2,24 @@ import { dist, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { note } from '../events/ledger';
+import { farmRadius } from '../society/homes';
 import { dressOf } from '../society/monuments';
-import { roadBetween } from '../society/realm';
+import { netOf, roadBetween } from '../society/realm';
 import type { World } from '../world/world';
+import { direct } from '../world/network';
 import { roadPath } from '../world/roads';
 import { waterways } from '../world/waterways';
 import { EDIFICES, YARD, yardOf, type District, type Edifice } from './edifices';
 import { EDIFICE_IDS, type Craft, type EdificeId, type Pull, type Stuff } from './ids';
 import { pullOf } from './needs';
+import { seaward } from './outport';
 import { RECIPES, type Load } from './recipes';
 import { drawn } from './renown';
 import { later } from './research';
 import { seamsNear } from './seams';
 import { buildingsOf, useOf, type Building } from './state';
 import { STUFF } from './stuff';
+import { crown } from './wonders';
 
 /**
  * Les chantiers des temps modernes.
@@ -131,18 +135,21 @@ function wish(world: World, t: Tribe, id: EdificeId, mine: Building[], pulls: Re
 
 /** Un terrain pour lui, selon le quartier où il va. */
 export function plot(p: People, world: World, t: Tribe, e: Edifice): [number, number] | null {
-  const waters = waterways(world), W = world.width, R = t.reach, S = 0.86, half = e.wide * YARD, TAU = Math.PI * 2;
-  const others = p.monuments.filter((m) => dist(m.x, m.y, t.campX, t.campY, W) < R + 4);
-  const towns = p.tribes.filter((o) => o !== t && o.population > 0 && dist(o.campX, o.campY, t.campX, t.campY, W) < 8);
+  const waters = waterways(world), W = world.width, S = 0.86, half = e.wide * YARD, TAU = Math.PI * 2;
+  // Les chantiers de la mer se serrent autour des quais, même quand les quais sont loin de la ville.
+  const out = e.district === 'port' && seaward(t) ? t.farms.find((f) => f.tile === t.modern.outport.tile) : undefined, cx = out?.x ?? t.campX, cy = out?.y ?? t.campY, R = out ? farmRadius(out) : t.reach;
+  const others = p.monuments.filter((m) => dist(m.x, m.y, cx, cy, W) < R + (e.wonder ? 6.5 : 4));
+  const towns = p.tribes.filter((o) => o !== t && o.population > 0 && dist(o.campX, o.campY, cx, cy, W) < 8);
   const spring = t.springAt, long = spring ? Math.hypot(spring.x, spring.y) : 0;
   // Les routes, les fermes et le moulin étaient là avant.
-  const kept: [number, number, number][] = [...t.farms, ...t.hamlets].map((f) => [f.x, f.y, 0.24]);
+  const kept: [number, number, number][] = [...t.farms.filter((f) => f !== out).map((f): [number, number, number] => [f.x, f.y, Math.max(0.24, farmRadius(f))]), ...t.hamlets.map((h): [number, number, number] => [h.x, h.y, 0.24])];
   if (t.millAt) kept.push([t.campX + t.millAt.x, t.campY + t.millAt.y, 0.14]);
-  for (const o of towns) if (roadBetween(t, o)) for (const [x, y] of roadPath(...((t.id < o.id ? [t, o] : [o, t]) as [Tribe, Tribe]), W, waters)) kept.push([x, y, 0.03]);
+  const net = netOf(p, W);
+  for (const o of towns) if (roadBetween(t, o) && direct(net, t.id, o.id)) for (const [x, y] of roadPath(...((t.id < o.id ? [t, o] : [o, t]) as [Tribe, Tribe]), W, waters)) kept.push([x, y, 0.03]);
   // Tant que les remparts en étoile sont là, avec leur fossé, on bâtit au-delà.
-  const gap = t.wall > 0.1 && t.bastions ? 0.36 : t.wall > 0.1 ? 0.12 : 0.05;
+  const gap = out ? 0 : t.wall > 0.1 && t.bastions ? 0.36 : t.wall > 0.1 ? 0.12 : 0.05;
   const ok = (x: number, y: number, quay = false) => {
-    if (Math.hypot(x - t.campX - Math.round((x - t.campX) / W) * W, (y - t.campY) / S) < R + gap + half * 0.9) return false;
+    if (Math.hypot(x - cx - Math.round((x - cx) / W) * W, (y - cy) / S) < R + gap + half * 0.9) return false;
     if (y < 1 || y > world.height - 1) return false;
     if (waters.isWet(x, y, 0.05 + half * 0.8)) return false;
     const w = half * 0.85;
@@ -157,7 +164,7 @@ export function plot(p: People, world: World, t: Tribe, e: Edifice): [number, nu
     if (kept.some(([kx, ky, r]) => dist(kx, ky, x, y, W) < half + r)) return false;
     return !towns.some((o) => dist(o.campX, o.campY, x, y, W) < o.reach + 0.35 + half);
   };
-  const at = (a: number, r: number): [number, number] => [(((t.campX + Math.cos(a) * r) % W) + W) % W, t.campY + Math.sin(a) * r * S];
+  const at = (a: number, r: number): [number, number] => [(((cx + Math.cos(a) * r) % W) + W) % W, cy + Math.sin(a) * r * S];
   const sweep = (from: number, to: number, near: number, far: number, quay = false): [number, number] | null => {
     for (let r = near; r <= far; r += 0.16) {
       const n = Math.max(4, Math.round((Math.abs(to - from) * r) / 0.2)), turn = (t.id * 0.37 + r) % 1;
@@ -170,6 +177,11 @@ export function plot(p: People, world: World, t: Tribe, e: Edifice): [number, nu
     }
     return null;
   };
+  // Une merveille prend toute la place qu'il lui faut, même s'il faut marcher un peu : on fera la route pour la voir.
+  if (e.wonder) {
+    const near = R + 0.1 + half, quay = e.district === 'port';
+    return (quay ? sweep(0, TAU, near, R + 4.5, true) : null) ?? sweep(0, TAU, near + (e.district === 'campagne' ? 1 : 0), R + 5.5);
+  }
   switch (e.district as District) {
     case 'mine': {
       const seams = seamsNear(world, t).filter((s) => e.seam?.includes(s.seam));
@@ -196,7 +208,7 @@ export function startYards(p: People, world: World, t: Tribe, pulls: Record<Pull
   if (t.besieged >= 0 || t.grain < 6 * t.population || open.length >= 1 + Math.floor(t.population / 350)) return;
   let best: EdificeId | '' = '', top = 0.45, from: Building | null = null;
   for (const id of EDIFICE_IDS) {
-    if (open.some((b) => b.works.id === id)) continue;
+    if (EDIFICES[id].wonder || open.some((b) => b.works.id === id)) continue;
     const { score, old } = wish(world, t, id, mine, pulls);
     if (!score) continue;
     const s = score * (0.7 + 0.6 * rng.next()) * reachable(t, id);
@@ -223,7 +235,7 @@ export function begin(p: People, world: World, t: Tribe, id: EdificeId, old: Bui
   }
   // Une friche de la bonne taille, dans le bon quartier : on rase et l'on recommence. Sauf là où un réacteur a brûlé.
   const lot = p.monuments.find((m) => m.tribe === t.id && m.ruin && m.works && m.works.id !== 'nucleaire' && EDIFICES[m.works.id].district === e.district && EDIFICES[m.works.id].wide >= e.wide && !e.coast && !e.river && !e.seam);
-  if (lot) return Object.assign(lot, { form: id, built: 0, began: tick, done: 0, name, works, ruin: false, culture: dressOf(id, t.culture) }) as Building;
+  if (lot) return Object.assign(lot, { form: id, built: 0, began: tick, done: 0, name, works, ruin: false, wonder: false, culture: dressOf(id, t.culture) }) as Building;
   const at = plot(p, world, t, e);
   if (!at) return null;
   const b: Building = { kind: 'edifice', form: id, tribe: t.id, x: at[0], y: at[1], built: 0, began: tick, done: 0, name, who: -1, culture: dressOf(id, t.culture), wonder: false, closed: false, ruin: false, works };
@@ -252,11 +264,12 @@ export function raise(p: People, t: Tribe, b: Building, chronicle: Chronicle, ti
   w.stop = '';
   w.men = Object.keys(e.staff).map(() => 0);
   const first = !p.monuments.some((o) => o !== b && o.works?.id === w.id && o.done > 0), place = placeOf(t);
-  if (first) (note(p, 'batiment', w.id, tick, t.id, -1), chronicle.add(tick, e.first(place), t.id));
+  if (e.wonder) (first && note(p, 'batiment', w.id, tick, t.id, -1), crown(p, t, b, chronicle, tick));
+  else if (first) (note(p, 'batiment', w.id, tick, t.id, -1), chronicle.add(tick, e.first(place), t.id));
   else if (TOLD.has(w.id) && !t.modern.told.includes(w.id)) chronicle.add(tick, `${place[0].toUpperCase()}${place.slice(1)} a maintenant ${e.names[1]}.`, t.id);
   if (!t.modern.told.includes(w.id)) t.modern.told.push(w.id);
 }
-const TOLD: ReadonlySet<EdificeId> = new Set(['gare', 'usine', 'centrale', 'parlement', 'hopital', 'nucleaire', 'aeroport', 'basespatiale', 'silo', 'reacteur']);
+const TOLD: ReadonlySet<EdificeId> = new Set(['gare', 'usine', 'centrale', 'parlement', 'hopital', 'nucleaire', 'aeroport', 'basespatiale', 'silo', 'reacteur', 'aspirateurs', 'serrehaute']);
 
 /** Une ville détruite, bombardée ou brûlée : chaque bâtiment a cette chance d'y passer. */
 export function wreck(p: People, t: Tribe, chance: number, rng: Rng, chronicle: Chronicle, tick: number, how: string): number {

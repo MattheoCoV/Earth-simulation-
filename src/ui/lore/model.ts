@@ -121,7 +121,7 @@ export const knowing = (t: TribeView) => t.skills.length + Object.keys(t.modern.
 const FX_WORDS: Record<Fx, string> = {
   champs: 'récoltes', bras: 'bras libérés des champs', garde: 'grain et vivres mieux gardés', savoir: 'recherche', industrie: 'rendement des ateliers', mines: 'rendement des mines', transport: 'marchandises transportées',
   mer: 'commerce par mer', nouvelles: 'vitesse des nouvelles', armes: 'force des armées', sante: 'santé', hygiene: 'propreté de l’eau et des rues', naissances: 'familles plus petites', batir: 'vitesse des chantiers',
-  tresor: 'recettes de la ville', ordre: 'calme dans les rues', confort: 'confort', propre: 'fumées évitées', logis: 'logements en hauteur',
+  tresor: 'recettes de la ville', ordre: 'calme dans les rues', confort: 'confort', propre: 'fumées évitées', logis: 'logements en hauteur', puits: 'carbone repris au ciel',
 };
 export const effectsOf = (g: Effects | undefined): string[] => (Object.entries(g ?? {}) as [Fx, number][]).map(([k, v]) => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)} % ${FX_WORDS[k]}`);
 

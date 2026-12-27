@@ -1,3 +1,4 @@
+import { mayDream } from './freedom';
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -121,7 +122,8 @@ export function farewell(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, ti
 function peers(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
   if (t.overlord < 0 || t.atWar.length || t.besieged >= 0 || t.bond === 'alliance') return;
   const L = p.tribes[t.overlord], place = t.city || `la tribu ${t.name}`, host = L.city || `la tribu ${L.name}`;
-  if (L.population <= 0 || L.atWar.includes(t.id)) return;
+  // Une vraie ville, elle, en rêve d'abord, puis le demande (voir freedom.ts).
+  if (L.population <= 0 || L.atWar.includes(t.id) || (t.bond !== 'fief' && mayDream(t))) return;
   const own = useOf(t, 'droits'), ask = Math.max(own, 0.6 * useOf(t, 'gazette'), t.modern.open ? 0 : 0.5 * useOf(L, 'radio'));
   const grown = Math.min(1.5, t.population / Math.max(1, L.population)), regime = regimeOf(p, L);
   if (ask < PEERS || (!grown && !own)) return;
@@ -134,6 +136,7 @@ function peers(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   if (!t.allies.includes(L.id)) t.allies.push(L.id);
   if (!L.allies.includes(t.id)) L.allies.push(t.id);
   shake(t, 0.05);
+  t.modern.freed = tick;
   if (fief) chronicle.add(tick, once('egaux')
     ? `Autrefois, on s’agenouillait. Cette fois, on s’assied : à ${host}, autour d’une table ronde, les envoyés de ${place} signent un traité d’égal à égal. Il n’y a plus de vassaux entre ces deux villes, seulement des douaniers.`
     : `${place[0].toUpperCase()}${place.slice(1)} ne doit plus de serment à ${host} : un traité entre égaux le remplace.`, t.id);

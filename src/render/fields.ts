@@ -2,14 +2,19 @@ import { SHOPS, type Shop } from '../society/workshops';
 import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Tradition } from '../society/culture';
-import { PER_HOME, farmHomes } from '../society/homes';
+import { PER_HOME, farmHomes, farmRadius } from '../society/homes';
+import { Biome } from '../world/biomes';
 import type { Waterways } from '../world/waterways';
+import { tileIndex } from '../world/world';
 import { roadPath } from '../world/roads';
 import { yardOf } from '../modern/edifices';
 import { NO_MILL } from '../society/mills';
 import type { Monument } from '../society/monuments';
 import { NO_WATER } from '../society/water';
-import { FARM_YARD } from './hamlets';
+import { direct } from '../world/network';
+import { netView, quarterOf } from './ages';
+import { avenues, type Avenues } from './avenues';
+import { HAMLET_RADIUS, farmPlan } from './hamlets';
 import { FLAT, outerHomes, type Lane } from './village';
 
 /**
@@ -27,7 +32,7 @@ const G = 0.05;
 const N = 44;
 const S = 2 * N + 1;
 /** Terre défrichée pour une unité semée (voir fieldMax : 0,6 à 1,5 unité par habitant), en cases carrées. */
-const LAND_PER_UNIT = 0.004;
+export const LAND_PER_UNIT = 0.007;
 
 export interface Plot {
   /** Angle des sillons. */
@@ -57,7 +62,8 @@ export interface Plot {
  *   Aucun atelier n'est là tant qu'on ne l'a pas bâti : voir society/workshops.ts ;
  * - les chasseurs s'installent plus loin, vers le gibier (choix du jeu).
  */
-export type OuterKind = 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'vigne';
+/** Au bord des rues d'une ville moderne, de simples maisons : 'etage' près du bourg, 'village' plus loin (voir lookNow dans ages.ts). */
+export type OuterKind = 'etage' | 'village' | 'ferme' | 'chasse' | 'forge' | 'potier' | 'tannerie' | 'tissage' | 'brasserie' | 'armurerie' | 'fonderie' | 'moulin' | 'vigne';
 export interface Outlying {
   kind: OuterKind;
   x: number;
@@ -75,6 +81,8 @@ export interface FieldPlan {
   outskirts: Outlying[];
   /** Les sentiers qui mènent de la porte à chaque parcelle, plus larges là où ils en desservent plusieurs. */
   lanes: Lane[];
+  /** Terre cultivée qui n'a pas trouvé place ici, dans la même unité que Tribe.tilled. */
+  short: number;
 }
 
 /** Le découpage du pays autour d'un camp : ne dépend que du lieu et du peuple, pas de la population. */
@@ -137,8 +145,8 @@ function spread(starts: number[], effort: (c: number) => number): { cost: Float3
   return { cost, from };
 }
 
-function survey(campX: number, campY: number, tradition: Tradition, waters: Waterways): Country {
-  const effort = new Float32Array(S * S), arable = new Uint8Array(S * S);
+function survey(campX: number, campY: number, tradition: Tradition, waters: Waterways, broad: number): Country {
+  const effort = new Float32Array(S * S), arable = new Uint8Array(S * S), sand = new Uint8Array(S * S);
   const slope = (x: number, y: number): [number, number] => {
     const e = 0.15;
     return [(waters.elevationAt(x + e, y) - waters.elevationAt(x - e, y)) / (2 * e), (waters.elevationAt(x, y + e) - waters.elevationAt(x, y - e)) / (2 * e)];
@@ -152,12 +160,14 @@ function survey(campX: number, campY: number, tradition: Tradition, waters: Wate
     const up = waters.elevationAt(x, y);
     if (up < 1 || (up < 12 && up < 0.3 * steep) || lake < 0.02) effort[c] = Infinity;
     else effort[c] = (r < 0.01 ? 7 : r < 0.3 ? 0.65 : 1) + steep / 500 + 0.8 * (1 - waters.fertility(x, y));
+    // Le sable de la côte ne se laboure qu'en dernier, faute de mieux.
+    sand[c] = waters.world.biome[tileIndex(waters.world, x, y)] === Biome.Beach ? 1 : 0;
     arable[c] = effort[c] < Infinity && r > 0.03 && lake > 0.04 && steep < 1600 ? 1 : 0;
   }
   const { cost } = spread([cellOf(0, 0)], (c) => effort[c]);
 
   // Les parcelles : chacune autour d'un point semé au hasard, étirée selon le terrain.
-  const [long, gap] = HABIT[tradition], seed = Math.round(campX * 91) * 1009 + Math.round(campY * 91);
+  const long = HABIT[tradition][0], gap = HABIT[tradition][1] * broad, seed = Math.round(campX * 91) * 1009 + Math.round(campY * 91);
   const rnd = (k: number, n: number) => hash(seed + k * 17, n);
   const M = Math.ceil((N * G) / gap) + 1, side = 2 * M + 1;
   const px: number[] = [], py: number[] = [], angle: number[] = [], stretch: number[] = [];
@@ -191,9 +201,14 @@ function survey(campX: number, campY: number, tradition: Tradition, waters: Wate
     // Une lisière sépare les voisines ; quelques parcelles restent en bosquet.
     if (d2 - d1 > G * 0.8 && rnd(best, 5) > 0.1) plot[c] = best;
   }
+  // Au loin, les champs s'arrêtent où ils peuvent, pas au bord d'un carré : ni coins, ni parcelles coupées net.
+  const far = new Set<number>(), R = N * G;
+  for (let k = 0; k < px.length; k++) if (Math.abs(px[k] / R) ** 3 + Math.abs(py[k] / R) ** 3 > 0.55 + 0.35 * rnd(k, 7)) far.add(k);
+  for (let k = 0; k < S; k++) for (const c of [k, S * (S - 1) + k, S * k, S * k + S - 1]) far.add(plot[c]);
   const start = new Map<number, number>(), size = new Map<number, number>();
   for (let c = 0; c < S * S; c++)
-    if (plot[c] >= 0) {
+    if (far.has(plot[c])) plot[c] = -1;
+    else if (plot[c] >= 0) {
       start.set(plot[c], Math.min(start.get(plot[c]) ?? Infinity, cost[c]));
       size.set(plot[c], (size.get(plot[c]) ?? 0) + 1);
     }
@@ -203,7 +218,7 @@ function survey(campX: number, campY: number, tradition: Tradition, waters: Wate
     if (k < 0) continue;
     if (size.get(k)! < 10) plot[c] = -1;
     // On commence une parcelle par son bord le plus proche, et l'on en ouvre une autre avant de l'avoir finie.
-    else (rank[c] = start.get(k)! + 0.45 * (cost[c] - start.get(k)!) + 3 * rnd(k, 6)), order.push(c);
+    else (rank[c] = start.get(k)! + 0.45 * (cost[c] - start.get(k)!) + 3 * rnd(k, 6) + 60 * sand[c]), order.push(c);
   }
   return { plot, order: Int32Array.from(order.sort((a, b) => rank[a] - rank[b])), effort, angle, sites: sites(seed, cost, river, arable) };
 }
@@ -231,11 +246,15 @@ type Kept = Place & { r: number };
 type Standing = Pick<Monument, 'x' | 'y' | 'kind' | 'works'>;
 /** Les ateliers que l'on voit, et où en est leur chantier. */
 type Crafts = Map<Shop, number>;
-type Farmer = Pick<TribeView, 'id' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'homes' | 'farms' | 'shops' | 'mill' | 'table'>;
+type Farmer = Pick<TribeView, 'id' | 'modern' | 'population' | 'village' | 'culture' | 'campX' | 'campY' | 'tilled' | 'reach' | 'realm' | 'homes' | 'farms' | 'hamlets' | 'shops' | 'mill' | 'table' | 'ageRank'> & { sea?: TribeView['sea'] };
+/** Un voisin qui cultive aussi : sa place depuis ici, et jusqu'où va notre part du chemin qui nous sépare (1 : la moitié). */
+type Neighbour = Place & { k: number; r: number };
 
 const countries = new WeakMap<Waterways, Map<string, Country>>();
 const plans = new WeakMap<Waterways, Map<string, FieldPlan>>();
-const EMPTY: FieldPlan = { key: '', plots: [], outskirts: [], lanes: [] };
+const EMPTY: FieldPlan = { key: '', plots: [], outskirts: [], lanes: [], short: 0 };
+/** Le dernier plan montré de chaque ferme, en attendant le suivant. */
+const shown = new WeakMap<Waterways, Map<string, FieldPlan>>();
 
 /** Mémoire bornée : on oublie le plus ancien. */
 function remember<T>(of: WeakMap<Waterways, Map<string, T>>, waters: Waterways, key: string, max: number, make: () => T): T {
@@ -260,13 +279,27 @@ const shopStage = (built: number) => (built >= 1 ? 1 : Math.ceil(built * 6) / 7)
 const rural = (t: Farmer) => Math.min(0.7, (farmHomes(t) * PER_HOME) / Math.max(1, t.population));
 
 /** Au milieu de terres neuves, une famille cultive bien plus que pour elle : le reste part au village (voir farmMouths). */
-const SPARE = 2.6;
+const SPARE = 2;
 
-/** Une ferme lointaine vue comme un tout petit camp de la même tribu : ses champs suivent alors le terrain, comme ceux du village. */
-export function farmstead(t: TribeView, k: number): TribeView {
-  const f = t.farms[k], share = (rural(t) * f.homes) / farmHomes(t);
-  return { ...t, id: -1 - t.id * 1000 - k, campX: f.x, campY: f.y, village: false, homes: 0, farms: [], hamlets: [], mill: NO_MILL, water: NO_WATER, reach: FARM_YARD, tilled: t.tilled * share * SPARE, field: t.field * share * SPARE, realm: { ...t.realm, roads: [] } };
+/** Quand des machines retournent la terre, on arrache les haies et l'on réunit les parcelles. */
+const MACHINES = 13, BROAD = 1.6;
+
+/**
+ * Une ferme lointaine (ou un petit village) vue comme un tout petit camp de la même tribu : ses champs suivent alors le terrain, comme ceux du bourg.
+ * Ce que le bourg n'a pas la place de cultiver autour de lui, entre la mer, les usines et les voisins, l'est ici.
+ */
+export function farmstead(t: TribeView, k: number, tribes: TribeView[], waters: Waterways, monuments: Standing[] = []): TribeView {
+  const f = t.farms[k], share = (rural(t) * f.homes) / farmHomes(t), weight = (o: { homes: number }) => Math.sqrt(o.homes);
+  const more = (fieldPlan(t, tribes, waters, monuments).short * weight(f)) / t.farms.reduce((s, o) => s + weight(o), 0);
+  const tilled = t.tilled * share * SPARE + more;
+  return { ...t, id: -1 - t.id * 1000 - k, campX: f.x, campY: f.y, village: false, population: Math.max(1, f.homes * PER_HOME), homes: 0, farms: [], hamlets: [], mill: NO_MILL, water: NO_WATER, reach: farmPlan(t, f, waters).yard, tilled, field: (t.field * tilled) / Math.max(0.01, t.tilled), realm: { ...t.realm, roads: [] } };
 }
+
+/** Une ville laboure plus loin qu'un hameau : la frontière entre leurs champs penche d'autant, par paliers. */
+const lean = (mine: number, theirs: number) => {
+  const l = 0.8 * Math.log2(Math.max(1, mine) / Math.max(1, theirs));
+  return 2 ** (Math.sign(l) * Math.min(5, Math.round(Math.abs(l))) * 0.25);
+};
 
 /** Pas de nouveau plan de ferme avant cette heure. */
 let rest = 0;
@@ -286,34 +319,56 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
   // La surface avance par paliers de 5 %, pour ne pas tout retracer sans cesse.
   const step = cells < 1 ? -1 : Math.max(0, Math.round(Math.log(cells / 8) / Math.log(1.05)));
   const W = waters.world.width;
-  const near: TribeView[] = [], linked: TribeView[] = [];
+  const near: Neighbour[] = [], linked: TribeView[] = [];
+  const wrap = (x: number) => x - Math.round(x / W) * W;
+  const beside = (x: number, y: number, people: number, r: number) => {
+    const dx = wrap(x - t.campX), dy = y - t.campY;
+    if (Math.abs(dx) < 2 * N * G && Math.abs(dy) < 2 * N * G && Math.hypot(dx, dy) > 0.01) near.push({ x: dx, y: dy, k: lean(t.population, people), r });
+  };
   for (const o of tribes) {
-    if (o.id === t.id || o.population <= 0) continue;
-    let dx = Math.abs(o.campX - t.campX);
-    dx = Math.min(dx, W - dx);
-    if (dx < 2 * N * G && Math.abs(o.campY - t.campY) < 2 * N * G) near.push(o);
-    if (o.realm.roads.some(([id]) => id === t.id) || t.realm.roads.some(([id]) => id === o.id)) linked.push(o);
+    if (o.population <= 0) continue;
+    beside(o.campX, o.campY, o.population, o.reach + 0.08);
+    for (const f of o.farms) beside(f.x, f.y, f.homes * PER_HOME, farmRadius(f));
+    for (const h of o.hamlets) beside(h.x, h.y, 9, HAMLET_RADIUS + 0.03);
+    if (o.id === t.id) continue;
+    if ((o.realm.roads.some(([id]) => id === t.id) || t.realm.roads.some(([id]) => id === o.id)) && (t.id < 0 || direct(netView(tribes, W), t.id, o.id))) linked.push(o);
   }
+  // La route de l'avant-port traverse aussi les champs.
+  if (t.id >= 0 && t.sea?.out && t.sea.out.built > 0.2 && tribes[t.id]) linked.push(quarterOf(tribes[t.id]));
   // On ne laboure pas au pied d'un monument, même en ruine.
-  const kept: Kept[] = monuments.map((m) => ({ x: m.x - t.campX - Math.round((m.x - t.campX) / W) * W, y: m.y - t.campY, r: Math.max(0.27, yardOf(m) + 0.05) })).filter((m) => Math.hypot(m.x, m.y) < 2 * N * G);
+  const kept: Kept[] = monuments.map((m) => ({ x: m.x - t.campX - Math.round((m.x - t.campX) / W) * W, y: m.y - t.campY, r: m.works ? yardOf(m) + 0.04 : Math.max(0.27, yardOf(m) + 0.05) })).filter((m) => Math.hypot(m.x, m.y) < 2 * N * G);
   if (mill) kept.push({ x: mill.x, y: mill.y, r: 0.27 });
-  const place = (o: Farmer) => `${o.campX},${o.campY}`;
-  const land = `${place(t)}/${t.culture.tradition}`;
-  const key = `${land}/${t.village}/${t.reach.toFixed(2)}/${step}/${outer}/${t.table.vines}/${[...crafts].join()}/${near.map(place).join()}/${linked.map((o) => place(o) + o.reach.toFixed(1)).join()}/${kept.map((m) => `${m.x.toFixed(2)},${m.y.toFixed(2)}`).join()}/${mill ? millStage(mill.built) : ''}`;
+  // Ni au milieu d'une rue.
+  const towns: [number, number, Avenues, boolean][] = [];
+  for (const o of tribes) {
+    if (o.population <= 0 || (o.id !== t.id && o.modern.era < 11)) continue;
+    const dx = wrap(o.campX - t.campX), dy = o.campY - t.campY;
+    if (Math.abs(dx) > 3 * N * G || Math.abs(dy) > 3 * N * G) continue;
+    const plan = avenues(o, tribes, monuments as Monument[], waters);
+    if (plan.lanes.length) towns.push([dx, dy, plan, o.id === t.id]);
+  }
+  const place = (o: { campX: number; campY: number }) => `${o.campX},${o.campY}`;
+  const broad = t.ageRank >= MACHINES ? BROAD : 1, land = `${place(t)}/${t.culture.tradition}/${broad}`;
+  const key = `${land}/${t.village}/${t.reach.toFixed(2)}/${step}/${outer}/${t.table.vines}/${[...crafts].join()}/${near.map((o) => `${o.x.toFixed(2)},${o.y.toFixed(2)},${o.k.toFixed(2)},${o.r.toFixed(1)}`).join()}/${linked.map((o) => place(o) + o.reach.toFixed(1)).join()}/${kept.map((m) => `${m.x.toFixed(2)},${m.y.toFixed(2)}`).join()}/${mill ? millStage(mill.built) : ''}/${towns.map((o) => o[2].serial).join()}`;
   if (patient && !plans.get(waters)?.has(key)) {
     const from = performance.now();
-    if (from < rest) return EMPTY;
+    // En attendant son tour, on garde les champs d'hier plutôt qu'une terre nue.
+    let old = shown.get(waters);
+    if (!old) shown.set(waters, (old = new Map()));
+    if (from < rest) return old.get(land) ?? EMPTY;
     const plan = fieldPlan(t, tribes, waters, monuments), now = performance.now();
     rest = now + Math.max(60, 2 * (now - from));
+    if (old.size > 300) old.clear();
+    old.set(land, plan);
     return plan;
   }
   return remember(plans, waters, key, 260, () => {
-    const country = remember(countries, waters, land, 90, () => survey(t.campX, t.campY, t.culture.tradition, waters));
-    return layOut(t, tribes, near, linked, country, step < 0 ? 0 : Math.round(8 * 1.05 ** step), outer, crafts, key, W, kept, waters);
+    const country = remember(countries, waters, land, 90, () => survey(t.campX, t.campY, t.culture.tradition, waters, broad));
+    return layOut(t, tribes, near, linked, country, step < 0 ? 0 : Math.round(8 * 1.05 ** step), outer, crafts, key, W, kept, towns, waters);
   });
 }
 
-function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: TribeView[], country: Country, cells: number, outer: number, crafts: Crafts, key: string, W: number, kept: Kept[], waters: Waterways): FieldPlan {
+function layOut(t: Farmer, tribes: TribeView[], near: Neighbour[], linked: TribeView[], country: Country, cells: number, outer: number, crafts: Crafts, key: string, W: number, kept: Kept[], towns: [number, number, Avenues, boolean][], waters: Waterways): FieldPlan {
   const { plot, order, effort, angle } = country;
   const wrap = (x: number) => x - Math.round(x / W) * W;
   // Ce que le village, les routes et les voisins gardent pour eux.
@@ -332,13 +387,42 @@ function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: Tribe
       }
     }
   }
+  const pave = (x: number, y: number, r: number) => {
+    for (let i = -r; i <= r; i += G) for (let j = -r; j <= r; j += G) {
+      const c = cellOf(x + i, y + j);
+      if (c >= 0) taken[c] = 1;
+    }
+  };
+  const streets: number[] = [];
+  for (const [dx, dy, plan, mine] of towns)
+    for (const { pts } of plan.lanes)
+      for (const [x, y] of pts) {
+        pave(x + dx, y + dy, G);
+        if (mine && t.modern.era >= 11 && cellOf(x, y) >= 0) streets.push(cellOf(x, y));
+      }
+  // Dans une ville moderne, presque tout le monde habite au bord d'une rue : les faubourgs.
+  const own = towns.find((o) => o[3])?.[2], along = own && t.modern.era >= 11 ? Math.min(outer - 3, own.sites.length) : 0, suburb: Outlying[] = [];
+  if (own && along > 0) {
+    // Là où un toit compte pour trois familles, on voit une rangée de trois maisons.
+    const row = Math.max(1, Math.min(3, Math.round(t.population / Math.max(1, t.homes) / 5)));
+    for (const s of own.sites.slice(0, along * row)) {
+      const [spin, big] = [hash(Math.round(s.x * 50), Math.round(s.y * 50)), hash(Math.round(s.y * 50), Math.round(s.x * 50) + 9)];
+      suburb.push({ kind: Math.hypot(s.x, s.y / FLAT) < t.reach + 0.5 + 0.8 * spin ? 'etage' : 'village', ...s, size: 0.8 + 0.18 * big });
+      pave(s.x, s.y, G);
+    }
+    outer -= along;
+  }
   const free = (c: number) => {
     const x = cellX(c), y = cellY(c);
     if (taken[c] || Math.hypot(x, y / FLAT) < homeR) return false;
     // La place devant la porte.
     if (Math.abs(x) < 0.17 && y > 0 && y < t.reach * FLAT + 0.28) return false;
     if (kept.some((m) => Math.hypot(x - m.x, y - m.y) < m.r)) return false;
-    return near.every((o) => Math.hypot(x, y) + 0.03 < Math.hypot(x - wrap(o.campX - t.campX), y - (o.campY - t.campY)));
+    const d = Math.hypot(x, y) + 0.03;
+    return near.every((o) => {
+      const theirs = Math.hypot(x - o.x, y - o.y);
+      return theirs > o.r && d < o.k * theirs;
+    });
   };
   // On bâtit d'abord : les champs entourent les fermes.
   const outskirts = settle(t, country, outer, crafts, free);
@@ -349,6 +433,8 @@ function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: Tribe
       const c = cellOf(o.x + dx * G, o.y + dy * G);
       if (c >= 0) (taken[c] = 1), (used[c] = 2);
     }
+  const farmsteads = outskirts.length;
+  outskirts.push(...suburb);
   const chosen = new Map<number, number[]>();
   let n = 0;
   for (const c of order) {
@@ -372,13 +458,13 @@ function layOut(t: Farmer, tribes: TribeView[], near: TribeView[], linked: Tribe
   }
   // Chaque maison isolée a son sentier, et une cour de terre battue.
   const yards: Lane[] = [];
-  for (const o of outskirts) {
+  for (const o of outskirts.slice(0, farmsteads)) {
     const ux = Math.sin(o.rot), uy = Math.cos(o.rot), at = (d: number): [number, number] => [o.x + ux * d, o.y + uy * d];
     const door = cellOf(...at(0.09));
     if (door >= 0) targets.push([[door], 14]);
     yards.push({ pts: [at(-0.05), at(-0.01), at(0.05), at(0.09)], w: [0.05, 0.12, 0.1, 0.02] });
   }
-  return { key, plots, outskirts, lanes: [...tracks(t, targets, used, effort), ...yards] };
+  return { key, plots, outskirts, short: (Math.max(0, cells - n) * G * G) / LAND_PER_UNIT, lanes: [...tracks(t, targets, used, effort, streets), ...yards] };
 }
 
 /** Qui s'installe où, hors les murs. Les places des ateliers sont gardées d'avance : personne n'aura à déménager. */
@@ -507,11 +593,12 @@ function within(loops: Float32Array[], x: number, y: number): boolean {
 }
 
 /** Les sentiers des champs : au plus court depuis la porte, par les lisières, sans traverser le village. */
-function tracks(t: Farmer, targets: [number[], number][], used: Uint8Array, effort: Float32Array): Lane[] {
+function tracks(t: Farmer, targets: [number[], number][], used: Uint8Array, effort: Float32Array, streets: number[]): Lane[] {
   const gateY = t.village ? t.reach * FLAT + 0.05 : 0.1;
   const gate = cellOf(0, gateY);
   if (gate < 0) return [];
-  const { cost, from } = spread([gate], (c) => {
+  // Dans une ville moderne, on part de la rue la plus proche.
+  const { cost, from } = spread(streets.length ? streets : [gate], (c) => {
     if (t.village && Math.hypot(cellX(c), cellY(c) / FLAT) < t.reach + 0.03) return Infinity;
     return effort[c] + 2.5 * used[c];
   });

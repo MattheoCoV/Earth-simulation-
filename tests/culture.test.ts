@@ -58,13 +58,10 @@ describe('les bâtiments', () => {
       for (const tradition of TRADITIONS) {
         const faces = building(tradition, kind);
         expect(faces.length).toBeGreaterThan(4);
-        for (const f of faces) {
-          expect(f.uv).toHaveLength(f.v.length);
-          expect(f.v.flat().every(Number.isFinite) && f.uv.flat().every(Number.isFinite)).toBe(true);
-          expect(f.mat).toBeLessThan(MAT_COUNT);
-          expect(f.tint).toBeLessThan(TINT_COUNT);
-          for (const n of f.n) expect(Math.hypot(...n)).toBeCloseTo(1, 3);
-        }
+        // Des centaines de milliers de facettes : on cherche les mauvaises, puis on vérifie une seule fois qu'il n'y en a pas.
+        const bad = faces.filter((f) => f.uv.length !== f.v.length || !f.v.flat().every(Number.isFinite) || !f.uv.flat().every(Number.isFinite)
+          || !(f.mat < MAT_COUNT) || !(f.tint < TINT_COUNT) || !f.n.every((n) => Math.abs(Math.hypot(...n) - 1) < 0.0005));
+        expect(bad, `${tradition}, ${kind}`).toEqual([]);
         seen.add(JSON.stringify(faces.map((f) => f.v)));
         expect(homeWords(tradition, kind)).toBeTruthy();
       }

@@ -9,6 +9,7 @@ import { LOADS_PER_HOME, addHomes, wearHomes } from '../society/homes';
 import type { World } from '../world/world';
 import { KNOWS, learn, teach } from './learning';
 import { describeTraits } from './personality';
+import { worthTelling } from '../events/news';
 
 /**
  * Peaux, vêtements et abris.
@@ -117,11 +118,12 @@ export function dailyCraft(p: People, world: World, climate: Climate, rng: Rng, 
     const members = p.members[tribe.id] ?? [];
     if (tribe.fireFirsts & FireFirst.Clothes && !members.some((i) => p.kWear[i] >= KNOWS)) {
       tribe.fireFirsts &= ~FireFirst.Clothes;
-      chronicle.add(tick, `Plus personne dans la tribu ${tribe.name} ne sait se vêtir de peaux.`, tribe.id);
+      // (Dans une ville, on porte du drap : personne ne s'en aperçoit.)
+      if (!tribe.city && worthTelling(p, tribe)) chronicle.add(tick, `Plus personne dans la tribu ${tribe.name} ne sait se vêtir de peaux.`, tribe.id);
     }
     if (tribe.fireFirsts & FireFirst.Shelter && !members.some((i) => p.kBuild[i] >= KNOWS)) {
       tribe.fireFirsts &= ~FireFirst.Shelter;
-      chronicle.add(tick, `Plus personne dans la tribu ${tribe.name} ne sait bâtir d'abri.`, tribe.id);
+      if (!tribe.city && worthTelling(p, tribe)) chronicle.add(tick, `Plus personne dans la tribu ${tribe.name} ne sait bâtir d'abri.`, tribe.id);
     }
     if (!(tribe.fireFirsts & FireFirst.Shelter)) {
       // On a pu l'apprendre d'une autre tribu.

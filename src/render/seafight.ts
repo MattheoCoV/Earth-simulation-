@@ -15,6 +15,9 @@ const AFTER = 9;
 const SINKING = 3;
 const smooth = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 
+/** Au temps de l'acier : les porte-avions derrière, les cuirassés devant ; et des vapeurs réquisitionnés pour porter une armée. */
+const steel = (t: TribeView, k: number, army: boolean): Ship['rig'] => (!(t.modern?.navy.iron || t.modern?.navy.decks) ? ((t.modern?.known.bateauvapeur ?? 0) > 0.25 ? 'vapeur' : undefined) : army && k % 2 ? 'vapeur' : k < t.modern.navy.decks ? 'porteavions' : 'cuirassé');
+
 /** @param tick l'heure qu'il est, en continu ; @param time pour que les coques bougent. */
 export function fleets(fights: SeaFightView[], tribes: TribeView[], tick: number, time: number): Ship[] {
   const out: Ship[] = [];
@@ -46,6 +49,7 @@ export function fleets(fights: SeaFightView[], tribes: TribeView[], tick: number
           sail: sail ? (big && tick >= f.start && tick <= f.end ? 'roulée' : 'hissée') : '',
           roll: Math.sin(time * 1.4 + j * 6) * 1.4,
           war: big ? j < 0.75 : !side || n > 1,
+          rig: big ? steel(tribe, k, f.army >= 0 && !side) : undefined,
           down: Math.max(0, sunk),
         });
       }

@@ -1,4 +1,5 @@
 import { FireFirst, type People, type Tribe } from '../agents/people';
+import { eraSeen } from '../modern/state';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import { KNOWS, learn, teach } from './learning';
@@ -82,7 +83,7 @@ export function dailyStore(p: People, chronicle: Chronicle, tick: number, day: n
     const rate = (dryers ? (tribe.campFire > 0 ? 0.004 : 0.025) : 0.08) * (tribe.found.includes('pottery') ? 0.6 : 1) * salted;
     tribe.store *= 1 - rate;
     if (tribe.store < 0.01) tribe.store = 0;
-    if (tribe.fireFirsts & FireFirst.Dried && !dryers) {
+    if (tribe.fireFirsts & FireFirst.Dried && !dryers && !eraSeen(tribe)) {
       tribe.fireFirsts &= ~FireFirst.Dried;
       chronicle.add(tick, `Plus personne dans la tribu ${tribe.name} ne sait faire sécher la viande.`, tribe.id);
     }

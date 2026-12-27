@@ -13,6 +13,8 @@ import { freshLaws, hasLaw, monthlyLaws, partners } from './laws';
 import { famed, honor } from './prestige';
 import { Job, countJob } from './trades';
 import { metalOf } from './war';
+import { election } from '../events/telling';
+import { tellOnce } from '../veins/state';
 
 /**
  * Qui gouverne ?
@@ -116,7 +118,7 @@ export function itsLeader(p: People, t: Tribe, c: number): string {
 /** « le chef Oum de la tribu Bral », « le conseil de Brolgat », « l'assemblée de Brolgat ». */
 export function head(p: People, t: Tribe, place = true): string {
   const c = leaderOf(p, t);
-  const of = place ? (t.city && t.rule !== 'chef' ? ` de ${t.city}` : ` de la tribu ${t.name}`) : '';
+  const of = place ? (t.city ? ` de ${t.city}` : ` de la tribu ${t.name}`) : '';
   if (t.rule === 'conseil') return `le conseil${of}`;
   if (t.rule === 'citoyens') return bygone(t) ? `le gouvernement${of}` : `l'assemblée${of}`;
   // Celui qui gouverne pour un enfant n'est ni roi ni duc (voir throne.ts).
@@ -233,7 +235,8 @@ function elect(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   if (best < 0) return;
   t.chief = t.ruler = best;
   honor(p, best, 0.15, t.rule !== 'citoyens' ? 'a mené le conseil' : p.sex[best] ? 'a été élu par les citoyens' : 'a été élue par les citoyens');
-  chronicle.add(tick, t.rule === 'citoyens' ? `Les citoyens de ${nameOf(t)} élisent ${p.names[best]} pour un an.` : `Le conseil de ${nameOf(t)} choisit ${p.names[best]} pour mener ses débats.`, t.id);
+  // (On vote chaque année : la chronique n'en garde qu'une sur trois ou quatre.)
+  if (tellOnce(t, 'scrutin', tick, 3.5)) chronicle.add(tick, t.rule === 'citoyens' ? election(p, nameOf(t), p.names[best], !!p.sex[best]) : `Le conseil de ${nameOf(t)} choisit ${p.names[best]} pour mener ses débats.`, t.id);
 }
 
 const ambition = (p: People, i: number) => (p.drive[i] + 1 - p.caution[i] + 1 - p.generosity[i]) / 3;

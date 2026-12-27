@@ -19,15 +19,21 @@ import { layLines, linesOf, rustLines } from './lines';
 import { pullsOf } from './needs';
 import { applyProgram, govern } from './programs';
 import { politics, regimeOf } from './regimes';
+import { dailyRegistry, registered } from './registry';
 import { callingOf, edge, sayCalling } from './renown';
 import { forget, research, teachersOf } from './research';
-import { buildingsOf, bygone, openTown, useOf } from './state';
+import { buildingsOf, bygone, inSlump, openTown, useOf } from './state';
 import { RUNS, TECHS } from './techs';
 import { flu, monthlyCity, monthlyWorld } from './today';
 import { fallout } from './warfare';
 import { wrong } from '../society/laws';
 import { applyRights, hiresMinors, roadToll } from './rights';
+import { borrowed, reach } from './countryside';
+import { renew } from './renewal';
+import { drawTogether } from './boroughs';
+import { seekCoast } from './outport';
 import { widen } from './worldwide';
+import { dareWonders } from './wonders';
 import { startYards, wideOf } from './yards';
 
 /**
@@ -46,7 +52,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
   let folk = 0;
   for (const t of p.tribes) folk += Math.max(0, t.population);
   const brake = Math.max(0.12, Math.min(1, 1 - (folk - CROWDED) / (FULL - CROWDED)));
-  let smoke = 0;
+  let smoke = 0, taken = 0;
   if (p.lines.length) rustLines(p);
   const heat = warmth(p);
   if (day % 30 === 4) monthlyWorld(p, heat, rng, chronicle, tick);
@@ -57,9 +63,12 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
       if (m.open) abandon(p, t, chronicle, tick);
       continue;
     }
-    if (m.open) smoke += m.smog * t.population;
+    if (m.open) (smoke += m.smog * t.population), (taken += m.fx.puits);
+    if (m.open) dailyRegistry(p, t, chronicle, tick, day);
     if (m.ill >= 0 && (day + t.id * 7) % 30 === 0) flu(p, t, rng, chronicle, tick);
-    if ((day + t.id * 7) % 30 || (!m.open && t.age < FIRST_ERA - 1)) continue;
+    if ((day + t.id * 7) % 30) continue;
+    reach(p, t, world.width, rng, chronicle, tick);
+    if (!m.open && t.age < FIRST_ERA - 1) continue;
     if (!isVillage(t) || t.population < 45) {
       if (m.open) wane(p, t);
       continue;
@@ -78,10 +87,14 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     if (!m.open) continue;
     govern(p, t, pulls, regimeOf(p, t), heat, rng, chronicle, tick);
     startYards(p, world, t, pulls, rng, tick);
+    dareWonders(p, world, t, pulls, rng, chronicle, tick);
+    renew(p, t, rng, chronicle, tick);
     employ(p, t, tick);
     callingOf(p, t, buildingsOf(p, t), chronicle, tick);
     sayCalling(p, t, chronicle, tick);
     layLines(p, world, t, rng, chronicle, tick);
+    seekCoast(p, world, t, rng, chronicle, tick);
+    drawTogether(p, world, t, rng, chronicle, tick);
     widen(p, t, rng, chronicle, tick);
     dayToDay(p, t, rng, chronicle, tick);
     drawIn(p, t, rng);
@@ -92,8 +105,10 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     dareFeats(p, t, rng, chronicle, tick);
   }
   // La fumée de toutes les villes finit dans le même ciel (voir climate/iceage.ts, qui fait le contraire).
-  p.carbon = Math.max(0, p.carbon + (smoke / 1000) * 0.00007 - p.carbon * 0.00004);
+  p.carbon = Math.max(0, p.carbon + (smoke / 1000) * 0.00007 - p.carbon * 0.00004 - Math.min(p.carbon, taken * SINK));
 }
+/** Ce qu'une usine à nettoyer le ciel lui reprend par jour : cinq d'entre elles effacent un degré en dix ans environ. */
+const SINK = 0.00004;
 /** Les degrés que la planète a gagnés. */
 export const warmth = (p: { carbon: number }) => 1.6 * Math.log2(1 + p.carbon);
 
@@ -101,6 +116,7 @@ export const warmth = (p: { carbon: number }) => 1.6 * Math.log2(1 + p.carbon);
 export function effects(p: People, t: Tribe, tick: number): void {
   const m = t.modern, fx = m.fx, n = Math.max(1, t.population);
   for (const k of FX_IDS) fx[k] = 0;
+  if (!bygone(t)) borrowed(t);
   if (!m.open) return;
   for (const id of TECH_IDS) {
     const u = m.known[id], g = TECHS[id].gives;
@@ -131,13 +147,14 @@ export function effects(p: People, t: Tribe, tick: number): void {
   const sick = p.blasts.length ? fallout(p, t, tick) : 0;
   if (sick) (fx.sante -= 0.4 * sick), (fx.champs -= 0.3 * sick);
   // Une crise : les commandes s'arrêtent, les caisses aussi.
-  if (m.slump >= 0 && tick - m.slump < 3 * YEAR) (fx.industrie -= 0.3), (fx.tresor *= 0.4);
+  if (inSlump(t, tick)) (fx.industrie -= 0.3), (fx.tresor *= 0.4);
   // Ce que l'on a promis tous ensemble : on y perd un peu, et le ciel y gagne.
   if (m.told.includes('accord')) (fx.propre += 0.25), (fx.industrie -= 0.04);
   // Tout le monde chez soi : les ateliers aussi.
   if (m.ill >= 0 && t.shut) fx.industrie -= 0.4;
   applyProgram(t);
   applyRights(t);
+  registered(t);
 }
 
 /** Des voitures partout, et personne n'a encore dit de quel côté rouler. */
@@ -202,13 +219,16 @@ function pullDownWalls(p: People, t: Tribe, chronicle: Chronicle, tick: number):
   if (t.wall <= 0) t.bastions = false;
 }
 
+/** La part de la ville que chaque âge refait à son goût, au moins : des Lumières aux étoiles. Le reste est la vieille ville, et l'on y tient. */
+const REBUILT = [0.18, 0.36, 0.52, 0.66, 0.76, 0.84];
+
 /** Des immeubles à la place des maisons : la ville pousse en hauteur quand on sait faire et que l'on a de quoi. */
-function rehouse(t: Tribe): void {
+export function rehouse(t: Tribe): void {
   const m = t.modern, town = Math.max(0, Math.floor(t.homes));
-  const goal = town * Math.min(0.85, 0.9 * m.fx.logis + (useOf(t, 'manufacture') > 0.5 ? 0.12 : 0));
+  const goal = town * Math.max(REBUILT[Math.min(t.age, 16) - 11] ?? 0, Math.min(0.85, 0.9 * m.fx.logis + (useOf(t, 'manufacture') > 0.5 ? 0.12 : 0)));
   m.flats = Math.min(m.flats, town);
   if (m.flats >= goal || t.stone < 6) return;
-  const many = Math.min(goal - m.flats, 0.3 + 0.004 * town * (1 + m.fx.batir));
+  const many = Math.min(goal - m.flats, 0.4 + 0.006 * town * (1 + m.fx.batir));
   t.stone -= 3 * many;
   if (useOf(t, 'ciment') > 0.3) m.stock.ciment = Math.max(0, m.stock.ciment - 4 * many);
   m.flats += many;

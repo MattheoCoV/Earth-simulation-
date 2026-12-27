@@ -1,19 +1,48 @@
 import type { Ship } from './ships';
 
-/** Les navires de fer, vus de côté : le vapeur et ses mâts qui ne servent plus à rien, le cargo et ses boîtes, le cuirassé et ses tourelles. */
-export type Steamer = 'vapeur' | 'cargo' | 'cuirassé';
-export const isSteamer = (rig: string | undefined): rig is Steamer => rig === 'vapeur' || rig === 'cargo' || rig === 'cuirassé';
+/**
+ * Les navires de fer, vus de côté : le vapeur et ses mâts qui ne servent plus à rien, le cargo et ses boîtes, le cuirassé et ses tourelles,
+ * le porte-avions et sa piste, le sous-marin et son kiosque.
+ */
+export type Steamer = 'vapeur' | 'cargo' | 'cuirassé' | 'porteavions' | 'sousmarin';
 /** Les cheminées de chacun : [le long, hauteur du sommet], pour la fumée. */
-export const FUNNELS: Record<Steamer, [number, number][]> = { vapeur: [[-0.02, 0.34], [0.13, 0.34]], cargo: [[-0.36, 0.36]], cuirassé: [[-0.05, 0.36], [0.08, 0.36]] };
+export const FUNNELS: Record<Steamer, [number, number][]> = { vapeur: [[-0.02, 0.34], [0.13, 0.34]], cargo: [[-0.36, 0.36]], cuirassé: [[-0.05, 0.36], [0.08, 0.36]], porteavions: [[0.03, 0.36]], sousmarin: [] };
+export const isSteamer = (rig: string | undefined): rig is Steamer => rig !== undefined && rig in FUNNELS;
 /** Les couleurs des boîtes d'un cargo. */
 export const CRATES: [number, number, number][] = [[176, 72, 52], [58, 98, 128], [206, 158, 66], [92, 124, 84], [196, 190, 178]];
 
 export function drawSteamer(ctx: CanvasRenderingContext2D, L: number, s: Ship, rig: Steamer): void {
-  const tribe = `rgb(${s.color.join()})`, war = rig === 'cuirassé', rect = (x: number, y: number, w: number, h: number, c: string) => {
+  const tribe = `rgb(${s.color.join()})`, war = rig === 'cuirassé' || rig === 'porteavions', rect = (x: number, y: number, w: number, h: number, c: string) => {
     ctx.fillStyle = c;
     ctx.fillRect(L * x, -L * (y + h), L * w, L * h);
   };
-  if (rig === 'cargo') {
+  if (rig === 'sousmarin') {
+    // Un dos rond qui dépasse à peine, un kiosque, un canon, et deux tuyaux pour voir et respirer.
+    ctx.fillStyle = 'rgb(62,72,78)';
+    ctx.beginPath();
+    ctx.ellipse(0, L * 0.005, L * 0.5, L * 0.062, 0, Math.PI, 0);
+    ctx.fill();
+    rect(-0.44, -0.01, 0.86, 0.016, 'rgb(118,130,134)');
+    rect(-0.08, 0.04, 0.17, 0.085, 'rgb(78,90,96)');
+    rect(-0.08, 0.1, 0.17, 0.022, tribe);
+    rect(0, 0.12, 0.014, 0.1, 'rgb(120,130,134)');
+    rect(0.04, 0.12, 0.012, 0.07, 'rgb(120,130,134)');
+    rect(0.18, 0.05, 0.13, 0.014, 'rgb(48,56,60)');
+    return;
+  }
+  if (rig === 'porteavions') {
+    // La piste dépasse des deux bouts ; l'îlot est tout seul au milieu.
+    rect(-0.36, 0.07, 0.76, 0.05, 'rgb(96,102,106)');
+    rect(-0.51, 0.115, 1.03, 0.026, 'rgb(70,72,76)');
+    rect(-0.47, 0.137, 0.94, 0.007, 'rgb(214,206,180)');
+    rect(-0.03, 0.14, 0.15, 0.13, 'rgb(136,142,146)');
+    rect(-0.01, 0.21, 0.11, 0.026, 'rgb(52,62,70)');
+    for (const x of [-0.42, -0.32, -0.22, 0.24, 0.36]) {
+      rect(x - 0.035, 0.15, 0.075, 0.019, 'rgb(172,178,170)');
+      rect(x - 0.035, 0.15, 0.014, 0.036, tribe);
+      rect(x + 0.002, 0.163, 0.022, 0.012, 'rgb(74,92,104)');
+    }
+  } else if (rig === 'cargo') {
     for (let k = 0; k < 7; k++)
       for (let h = 0; h < 2 + ((k * 5) % 2); h++) {
         const c = CRATES[(k * 3 + h * 2) % CRATES.length];

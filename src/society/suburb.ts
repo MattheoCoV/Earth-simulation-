@@ -1,4 +1,6 @@
 import { openTown } from '../modern/state';
+import { LATER } from '../modern/later';
+import { formToday } from '../modern/renewal';
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
@@ -100,8 +102,8 @@ export function dailySuburb(p: People, world: World, rng: Rng, chronicle: Chroni
       const k = o.want * (0.6 + 0.8 * rng.next());
       if (k > top) (top = k), (pick = o);
     }
-    const form = workForm(world, t, pick.kind), before = p.monuments.some((m) => m.kind === pick.kind);
-    beginWork(p, world, t, pick.kind, (what) => `${what} de ${nameOf(t)}`, upper(before ? pick.then : `${pick.first} ${FIRST[form] ?? ''}`.trim()), chronicle, tick);
+    const today = formToday(t, pick.kind), form = today ?? workForm(world, t, pick.kind), before = p.monuments.some((m) => (today ? m.form === today : m.kind === pick.kind));
+    beginWork(p, world, t, pick.kind, (what) => `${what} de ${nameOf(t)}`, today ? (before ? LATER[today].said : LATER[today].first(nameOf(t))) : upper(before ? pick.then : `${pick.first} ${FIRST[form] ?? ''}`.trim()), chronicle, tick);
   }
 }
 const KINDS: ReadonlySet<SuburbKind> = new Set(['halle', 'hospice', 'bains', 'college', 'relais', 'colombier', 'maisonguilde', 'horloge', 'imprimerie', 'leproserie', 'banque', 'laboratoire', 'taverne', 'saurisserie', 'palais', 'scene', 'observatoire']);

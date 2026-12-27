@@ -1,14 +1,14 @@
 import './style.css';
 import { icon } from './ui/icons';
 import { randomSeed } from './core/rng';
-import { DAYLIGHT_MAX_TPS, SPEEDS, TICKS_PER_YEAR } from './core/time';
+import { DAYLIGHT_MAX_TPS, SPEEDS, TICKS_PER_YEAR, tickToDate } from './core/time';
 import { localHour, localTick } from './climate/sun';
 import { Camera } from './render/camera';
 import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
 import { blazing, forgetBlazes, noteBlazes } from './render/cityfire';
 import { drawScars, drawWarSky } from './render/modern-war';
-import { drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke } from './render/modern-map';
+import { drawAvenues, drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke, type Map2D } from './render/modern-map';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
 import { shortName } from './events/nations';
@@ -16,7 +16,7 @@ import { Sharpness } from './render/sharpness';
 import { Streets } from './render/streets';
 import { WeatherLayer, showerAt } from './render/weather';
 import { drawAnimals } from './render/animals';
-import { PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
+import { FIGURE_ZOOM, PEOPLE_ZOOM, drawCampGrounds, drawGlows, drawLabels, drawSmoke, drawStanding, hitTest, peopleLights, type PeopleScene } from './render/peopleLayer';
 import { formatDate } from './ui/format';
 import { attachMapInput } from './ui/input';
 import { renderInspector, renderLegend, renderPerson, renderTribe, type Tab } from './ui/inspector';
@@ -28,18 +28,25 @@ import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
 import { drawOres, seamsAsked } from './render/ores';
+import { banner } from './render/labels';
 import { drawQuarters } from './render/quarters';
 import { drawTrade } from './render/trade';
 import { drawCaravans } from './render/market';
 import { MAP_MODES, faithZones, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
 import { renderMapKey } from './ui/map-key';
 import { AGES } from './mind/inventions';
+import { drawVeins, veinAt } from './render/veins';
+import { renderVein } from './ui/veins';
 import { drawTerritory, territoryOutlines, type Outline } from './render/territoryLayer';
 import { BattleBanner } from './ui/battle-banner';
 import { ChronicleView, isMajor } from './ui/chronicle';
 import { HistoryView } from './ui/history';
 import { LorePanel } from './ui/lore/panel';
-import { Moments } from './ui/moments';
+import { AgeWatch, NewAgePage, type Step } from './ui/new-age';
+import { AgeParties } from './render/age-party';
+import { MiniMap, cornersOf } from './ui/minimap';
+import { Spyglass, sightsOf, type Sight } from './ui/spyglass';
+import { Moments, momentKind } from './ui/moments';
 import { CarnetPanel } from './ui/carnet';
 import { PowersBar } from './ui/powers-bar';
 import { Director, type Shot } from './ui/director';
@@ -52,12 +59,14 @@ import { Flight } from './render/flight';
 import { drawBanners } from './render/crest';
 import { Gestures, drawAim } from './render/gestures';
 import { MEDALS, type TrialDef, scoreOf } from './society/trials';
+import { ChosenPanel } from './ui/chosen';
 import { Trials } from './ui/trials';
 import { PlanetsPanel } from './ui/planets';
 import { listen } from './ui/ears';
 import { FamilyPanel, drawKin } from './ui/family';
 import type { HouseView } from './society/house';
-import type { PeopleView } from './agents/people';
+import type { PeopleView, TribeView } from './agents/people';
+import type { ChronicleEvent } from './events/chronicle';
 import { Soundscape, VOLUMES, type Volume } from './ui/sound';
 import { STARTS, type Start, Welcome, fetchStart } from './ui/starts';
 import { cards } from './worker/shelf';
@@ -122,6 +131,8 @@ let range: Int16Array | null = null;
 let rangeOutlines: Outline[] = [];
 /** Tribu dont la fiche est ouverte, ou -1, et l'onglet qu'on y lit. */
 let selectedTribe = -1;
+/** Le gisement dont la fiche est ouverte (-1 : aucun). */
+let selectedVein = -1;
 let tribeTab: Tab = 'apercu';
 /** Carte à thème affichée, et la tribu mise en avant dessus (ou -1). */
 let mapMode: MapMode = 'normal';
@@ -257,7 +268,7 @@ function updateViewButtons() {
 // --- Les réglages : la vue, son style, sa qualité, et les aides. ---
 const settingsEl = document.querySelector<HTMLElement>('#settings')!;
 function showSettings() {
-  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ volume: sound.level, webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
+  if (!settingsEl.hidden) settingsEl.innerHTML = renderSettings({ volume: sound.level, webgl: hasWebGL, mode3d, look, high: quality === 'high', slowForBattles, aiOn: ai.on && !!ai.model, fps: showFps, mini: minimap.on, spy: spyglass.on, install: shell.state, full: canFullscreen() && shell.state !== 'faite' ? !!document.fullscreenElement : null });
 }
 // Le son : fabriqué sur place, à partir de ce que l'on regarde. Il attend le premier geste, comme l'exigent les navigateurs.
 const sound = new Soundscape(VOLUMES.find(([v]) => v === stored('son'))?.[0] ?? 'doux');
@@ -344,6 +355,14 @@ settingsEl.addEventListener('change', (e) => {
     showFps = box.checked;
     fpsEl.hidden = !showFps;
     store('images', showFps ? 'oui' : 'non');
+  } else if (box.matches('[data-spy]')) {
+    spyglass.on = box.checked;
+    store('lunette', box.checked ? 'oui' : 'non');
+    dirty = true;
+  } else if (box.matches('[data-mini]')) {
+    minimap.on = box.checked;
+    store('petite-carte', box.checked ? 'oui' : 'non');
+    dirty = true;
   }
 });
 northBtn.addEventListener('click', () => {
@@ -399,6 +418,10 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     atlases = [];
     burnt = undefined;
     forgetBlazes();
+    minimap.clear();
+    spyglass.lookout.clear();
+    parties.clear();
+    newAge.close();
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
     detail.setWorld(world);
     // Même numéro ne veut pas dire même planète : sur celle que l'on reprend, des forêts ont été coupées.
@@ -470,10 +493,13 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     mapView.setFire(msg.fire, now);
     if (seed3d === currentSeed) view3d?.setFire(msg.fire, now);
     const big = chronicle.add(msg.events);
-    if (!first) moments.add(big, msg.people.tribes);
+    for (const s of ageWatch.look(msg.people.tribes, first)) celebrate(s, msg.people.tribes[s.tribe], msg.tick, now);
+    if (!first) for (const e of big) callOnMap(e, msg.people.tribes, now);
+    if (!first) moments.add(big, msg.people.tribes, chosen.view?.tribe);
     director.hear(big, msg.people);
     for (const d of carnet.update(msg.deeds, first)) moments.deed(DEED.get(d.id)!.title, d.name, DEED.get(d.id)!.icon, BREATH_PER_PAGE);
     if (trials.update(msg.trial, first)) carnet.refreshTrial();
+    if (chosen.update(msg.chosen, msg.people.tribes, msg.tick, msg.breath, first)) carnet.refreshChosen();
     powers.update(msg.breath);
     if (msg.house !== undefined) hearHouse(msg.house, msg.tick, msg.people);
     else if (family.view) family.render();
@@ -516,6 +542,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       }
     }
     if (selectedTribe >= 0) showTribe(selectedTribe);
+    if (selectedVein >= 0) showVein();
     dirty = true;
   }
 };
@@ -549,6 +576,8 @@ function showTribe(id: number, force = false) {
     trend: history.trend(id, latest.tick),
     world,
     tab: tribeTab,
+    mine: chosen.view?.tribe === id && (chosen.view.goal?.title ?? true),
+    spied: spyglass.lookout.pinned === id,
     followingChief: following >= 0 && chief >= 0 && following === chief,
   });
   if (tmp.innerHTML === tribeHtml && !inspectorEl.hidden) return;
@@ -557,7 +586,66 @@ function showTribe(id: number, force = false) {
   inspectorEl.hidden = false;
 }
 
+let veinHtml = '';
+/** La fiche d'un gisement, tenue à jour tant qu'elle est ouverte. */
+function showVein(force = false) {
+  // Une autre fiche a pris la place.
+  if (selectedTribe >= 0 || selectedPerson >= 0 || selected || (inspectorEl.hidden && !force)) return void (selectedVein = -1);
+  const o = latest?.people.lodes.veins.find((x) => x.id === selectedVein);
+  if (!latest || !o || (pressing && !force)) return;
+  const html = renderVein(o, latest.people);
+  if (html === veinHtml && !force) return;
+  inspectorEl.innerHTML = veinHtml = html;
+  inspectorEl.hidden = false;
+}
+function openVein(id: number, go = false) {
+  const o = latest?.people.lodes.veins.find((x) => x.id === id);
+  if (!o || !camera) return;
+  aiPanelOpen = false;
+  selectedTribe = selectedPerson = -1;
+  selected = null;
+  selectedVein = id;
+  showVein(true);
+  inspectorEl.scrollTop = 0;
+  if (go) follow(-1), fly(o.x, o.y, mapMode === 'normal' ? closeUp(1.4) : Math.max(camera.zoom, 22));
+  dirty = true;
+}
+/** Les signes des gisements sont dessinés par-dessus tout : on les touche d'abord. */
+function tapVein(sx: number, sy: number): boolean {
+  if (!camera || !world || !latest || (mapMode !== 'normal' && mapMode !== 'ressources')) return false;
+  const v3 = mode3d ? view3d : null, id = veinAt(v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world.width, latest.people, mapMode === 'ressources', sx, sy);
+  if (id >= 0) openVein(id);
+  return id >= 0;
+}
+
+const ageWatch = new AgeWatch();
+const parties = new AgeParties();
+const newAge = new NewAgePage(document.querySelector<HTMLElement>('#new-age')!);
+let feast: Parameters<AgeParties['add']>[0] | null = null;
+// On y va pour voir la fête : elle recommence quand on arrive.
+newAge.onSee = (id) => (focusTribe(id, true), feast && parties.add(feast, performance.now()));
+newAge.onTree = (id) => lore.openOn(id, 'arbre');
+/** Un peuple change d'âge : la fête sur la carte, et la page de l'époque si c'est le nôtre (ou le tout premier, quand on n'en a pas choisi). */
+function celebrate(s: Step, t: TribeView, tick: number, now: number) {
+  parties.add({ x: t.campX, y: t.campY, reach: t.reach, age: s.age, color: t.color }, now);
+  const own = chosen.view && !chosen.view.gone ? chosen.view.tribe : -1;
+  if (director.on || film.open || !(own < 0 ? s.first : own === t.id)) return;
+  sound.cue('joie');
+  feast = { x: t.campX, y: t.campY, reach: t.reach, age: s.age, color: t.color };
+  newAge.show(t, s, `An ${tickToDate(tick).year}`);
+}
+
+/** Ce qui compte vraiment fait signe sur la petite carte. */
+function callOnMap(e: ChronicleEvent, tribes: TribeView[], now: number) {
+  const t = tribes[e.tribe], kind = momentKind(e.text);
+  if (!t || t.population <= 0 || kind.weight < 6) return;
+  minimap.ping(t.campX, t.campY, kind.tone === 'rude', now);
+  // (La lunette ne se dérange que pour les grandes nouvelles, ou pour celles de notre peuple.)
+  if (kind.weight >= (t.id === chosen.view?.tribe ? 6 : 8)) spyglass.lookout.hear(t, e.text, kind.weight, now);
+}
+
 function openTribe(id: number, tab?: Tab) {
+  selectedVein = -1;
   if (tab) tribeTab = tab;
   aiPanelOpen = false;
   selectedTribe = id;
@@ -712,6 +800,8 @@ function onTap(sx: number, sy: number) {
   if (!camera || !world) return;
   if (director.on) return stopCinema();
   if (powers.chosen) return act(sx, sy);
+  if (tapVein(sx, sy)) return;
+  selectedVein = -1;
   // Carte à thème : on touche d'abord le repère d'une tribu, sinon ses terres.
   if (mapMode !== 'normal' && latest) {
     const W = world.width;
@@ -894,7 +984,8 @@ let tribesKey = '';
 const chipHtml = new WeakMap<Element, string>();
 function renderTribes() {
   if (!latest || pressing) return;
-  const key = latest.people.tribes.map((t) => `${t.name}${t.city}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.blaze > 0.2}${t.hardship.join()}`).join('|');
+  const own = chosen.view?.tribe ?? -1;
+  const key = own + latest.people.tribes.map((t) => `${t.name}${t.city}${t.population}${t.campFire > 0}${t.store / 0.3 >= t.population}${t.field > 0}${t.herd >= 3}${t.atWar.length}${t.sick > 0}${t.blaze > 0.2}${t.hardship.join()}`).join('|');
   if (key === tribesKey) return;
   tribesKey = key;
   // Les plus peuplées d'abord (par l'ordre d'affichage : les boutons, eux, ne bougent pas).
@@ -907,7 +998,7 @@ function renderTribes() {
       b.dataset.tribe = String(t.id);
       tribesEl.insertBefore(b, tribesEl.children[k] ?? null);
     }
-    const html = `<span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.city || t.name}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span>`;
+    const html = `<span class="mark" style="background:rgb(${t.color.join(',')})"></span>${t.city || t.name}${t.id === own ? `<span class="own">${icon('flag', 14, 'Votre peuple')}</span>` : ''}${tribeHas(t)}<span class="n">${t.population || 'disparue'}</span>`;
     if (chipHtml.get(b) !== html) {
       b.innerHTML = html;
       chipHtml.set(b, html);
@@ -1038,6 +1129,7 @@ inspectorEl.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('.close')) {
     aiPanelOpen = false;
     inspectorEl.hidden = true;
+    selectedVein = -1;
     selected = null;
     selectedPerson = -1;
     selectedTribe = -1;
@@ -1054,6 +1146,8 @@ inspectorEl.addEventListener('click', (e) => {
   }
   const page = (e.target as HTMLElement).closest<HTMLElement>('[data-lore]')?.dataset.lore;
   if (page && selectedTribe >= 0) return lore.openOn(selectedTribe, page as 'arbre' | 'economie');
+  const lode = (e.target as HTMLElement).closest<HTMLElement>('[data-vein]');
+  if (lode) return openVein(Number(lode.dataset.vein), true);
   const home = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
   if (home) {
     openTribe(Number(home.dataset.goto));
@@ -1102,6 +1196,14 @@ inspectorEl.addEventListener('click', (e) => {
     } else if (act.dataset.act === 'land') {
       follow(-1);
       showLand(id);
+    } else if (act.dataset.act === 'spy') {
+      spyglass.lookout.pinned = spyglass.lookout.pinned === id ? -1 : id;
+    } else if (act.dataset.act === 'mine') {
+      // Déjà le nôtre : on ouvre sa page. Sinon on le choisit, et l'on voit tout de suite ce qu'il pourrait vouloir.
+      if (chosen.view?.tribe !== id) send({ type: 'choose', tribe: id });
+      openMine();
+      dirty = true;
+      return;
     } else if (act.dataset.act === 'chief') {
       const chief = latest.people.leaders[id];
       follow(following === chief ? -1 : chief);
@@ -1380,7 +1482,20 @@ function hearHouse(v: HouseView | null, tick: number, people: PeopleView) {
 
 const carnetEl = document.querySelector<HTMLElement>('#carnet')!;
 const trials = new Trials(document.querySelector<HTMLElement>('#trial')!);
-const carnet = new CarnetPanel(carnetEl, trials);
+const chosen = new ChosenPanel(document.querySelector<HTMLElement>('#chosen')!);
+const carnet = new CarnetPanel(carnetEl, trials, chosen);
+const openMine = () => carnet.showChosen();
+chosen.onOpen = openMine;
+chosen.onChoose = (tribe) => {
+  send({ type: 'choose', tribe });
+  if (tribe >= 0) focusTribe(tribe, false);
+};
+chosen.onAim = (k) => send({ type: 'aim', k });
+chosen.onWhisper = (advice) => send({ type: 'whisper', advice });
+chosen.onDone = (title, won, breath, name) => {
+  sound.cue(won ? 'joie' : 'nouvelle');
+  if (!director.on && !film.open) caption(name, title, won ? `C’est fait. Votre peuple l’a voulu, et vous y gagnez ${breath} souffle${breath > 1 ? 's' : ''}.` : 'Le temps a passé, ou les choses ont tourné autrement. Il voudra autre chose.', 9000);
+};
 trials.onOpen = () => carnet.showTrials();
 trials.onDrop = () => send({ type: 'dropTrial' });
 trials.onStart = (d) => {
@@ -1460,7 +1575,7 @@ document.addEventListener('click', (e) => {
   const tight = window.matchMedia('(max-width: 1640px)');
   const el = (id: string) => document.querySelector<HTMLElement>(id)!;
   const side: [HTMLElement, string][] = [
-    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'], [loreEl, 'tout'],
+    [el('#chronicle'), 'gauche'], [carnetEl, 'gauche'], [el('#new-age'), 'gauche'], [el('#family'), 'gauche'], [historyEl, 'tout'], [loreEl, 'tout'],
     [planetsEl, 'droite'], [settingsEl, 'droite'], [inspectorEl, 'droite'],
   ];
   const close = (p: HTMLElement) => {
@@ -1698,6 +1813,7 @@ function draw(now: number) {
   if (latest?.people && mapMode === 'normal') drawBanners(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, latest.people.tribes, visualTime);
   if (family.view && latest && mapMode === 'normal') drawKin(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, family.view, latest.people.id, motion.x, motion.y);
   gestures.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, now);
+  parties.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world?.width ?? 1, now);
   if (powers.chosen && aim) drawAim(ctx, aim[0], aim[1], powers.chosen, camera.zoom);
 }
 
@@ -1741,6 +1857,7 @@ function drawPlanet(now: number) {
       war,
     };
     view3d.render(f);
+    const written = [banner(canvas.clientWidth)];
     ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
     if (mapMode === 'diplomatie' && latest && world) {
       const v3 = view3d;
@@ -1752,7 +1869,11 @@ function drawPlanet(now: number) {
     }
     if (mapMode === 'ressources' && world) {
       const v3 = view3d;
-      drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world, seamsAsked(tribes));
+      drawOres(ctx, (x, y) => v3.screenOf(x, y), camera, world, seamsAsked(tribes), true);
+    }
+    if ((!themed || mapMode === 'ressources') && latest && world) {
+      const v3 = view3d;
+      drawVeins(ctx, (x, y) => v3.screenOf(x, y), camera, world, latest.people, visualTime, themed, mark, written);
     }
     if (!themed && latest && world) {
       const v3 = view3d;
@@ -1761,7 +1882,7 @@ function drawPlanet(now: number) {
     view3d.drawLabels(ctx, f, tag, mark, themed);
     if (!themed && latest && world) {
       const v3 = view3d;
-      drawQuarters(ctx, (x, y) => v3.screenOf(x, y), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight]);
+      drawQuarters(ctx, (x, y) => v3.screenOf(x, y), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], tag, written);
     }
     if (world && (!themed || mapMode === 'diplomatie')) {
       const v3 = view3d;
@@ -1794,6 +1915,7 @@ function drawPlanet(now: number) {
   if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'produits' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width, waterways(world));
   if (latest && !themed && world) drawGroves(ctx, camera, latest.people.tribes, world.width);
   const map2d = latest && world ? { cam: camera, v: latest.people, worldW: world.width, waters: waterways(world), time: visualTime } : null;
+  if (map2d && !themed) drawAvenues(ctx, map2d);
   if (map2d && (!themed || mapMode === 'produits' || mapMode === 'ressources')) drawTracks(ctx, map2d);
   if (latest && world && !themed) drawBridges(ctx, camera, latest.people.bridges, world.width);
   if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime, waterways(world));
@@ -1833,11 +1955,96 @@ function drawPlanet(now: number) {
   }
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);
-  if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world, seamsAsked(tribes));
+  if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world, seamsAsked(tribes), true);
+  const written = [banner(canvas.clientWidth)];
+  if (world && latest && (!themed || mapMode === 'ressources')) drawVeins(ctx, flat(camera), camera, world, latest.people, visualTime, themed, mark, written);
   if (world && latest && !themed) drawVoyages(ctx, flat(camera), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
-  if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], true);
+  if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], tag, written);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
+}
+
+const minimap = new MiniMap(document.querySelector<HTMLCanvasElement>('#minimap')!);
+minimap.on = stored('petite-carte') !== 'non';
+minimap.onGo = (x, y, drag) => {
+  if (!camera) return;
+  follow(-1);
+  watching = -1;
+  // Le doigt glisse : la vue le suit. Un toucher : elle y vole.
+  if (drag) (flight.stop(), (camera.cx = x), (camera.cy = y), camera.panBy(0, 0), (dirty = true));
+  else fly(x, y, camera.zoom);
+};
+
+const spyglass = new Spyglass(document.querySelector<HTMLElement>('#spyglass')!);
+spyglass.on = stored('lunette') !== 'non';
+spyglass.onGo = (s) => {
+  follow(-1);
+  fly(s.x, s.y, closeUp(0.62 * s.span));
+};
+let spyCam: Camera | null = null, spyWorld: World | null = null;
+/** Une autre caméra, la même planète : ce que l'on voit dans la lunette (toujours la carte à plat). */
+spyglass.paint = (ctx, s, w, h) => {
+  if (!world || !latest || motion.x.length !== latest.people.id.length) return;
+  if (!spyCam || spyWorld !== world) (spyCam = new Camera(world.width, world.height)), (spyWorld = world);
+  const cam = spyCam, v = latest.people, W = world.width, waters = waterways(world);
+  // (Assez près, même sur un téléphone, pour voir des gens et non des points.)
+  cam.zoom = Math.max(FIGURE_ZOOM, Math.round(w / s.span));
+  cam.setViewport(w, h);
+  (cam.cx = s.x), (cam.cy = s.y), cam.panBy(0, 0);
+  // Le paysage de la lunette ne doit pas faire oublier celui que la grande carte n'a pas fini de préparer.
+  const waiting = detail.pending;
+  mapView.drawTerrain(ctx, cam);
+  detail.draw(ctx, cam, Math.min(2, globalThis.devicePixelRatio || 1));
+  detail.pending ||= waiting;
+  mapView.drawOverlay(ctx, cam);
+  const map: Map2D = { cam, v, worldW: W, waters, time: visualTime };
+  const scene: PeopleScene = { ...map, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, biomeAt: (x, y) => world!.biome[tileIndex(world!, x, y)] as Biome, selectedId: -1, things: war.camps(v.tribes, (x, y) => waters.inSea(x, y)), now: performance.now(), tick: motion.tick };
+  drawRoads(ctx, cam, v.tribes, W, waters);
+  drawGroves(ctx, cam, v.tribes, W);
+  drawAvenues(ctx, map);
+  drawTracks(ctx, map);
+  drawBridges(ctx, cam, v.bridges, W);
+  const lag = motion.tick - latest.tick;
+  drawSea(ctx, cam, world, v.tribes, herdTime, false, [...voyageShips(v.voyages, v.tribes, herdTime, lag), ...war.ships(v.tribes, herdTime), ...fleets(v.seaFights, v.tribes, motion.tick, herdTime)]);
+  drawScars(ctx, map, motion.tick);
+  drawCampGrounds(ctx, scene);
+  drawTraffic(ctx, map);
+  const torches = drawStanding(ctx, scene);
+  drawSmoke(ctx, scene);
+  drawWorksSmoke(ctx, map);
+  drawFlights(ctx, map);
+  drawWarSky(ctx, map, motion.tick);
+  mapView.drawFireSmoke(ctx, cam, performance.now());
+  // La nuit y tombe aussi, en plus clair : on veut voir.
+  const dark = night.darknessAt(s.x, s.y);
+  if (dark > 0.05) {
+    ctx.fillStyle = `rgba(14,18,46,${0.55 * dark})`;
+    ctx.fillRect(0, 0, w, h);
+    drawCityLights(ctx, map, (x, y) => night.darknessAt(x, y));
+  }
+  mapView.drawFires(ctx, cam, latest.fire ?? null, performance.now());
+  drawGlows(ctx, scene, torches);
+};
+let sights: Sight[] = [], sightsAt = -1;
+function drawSpy(now: number) {
+  if (!camera || !world || !latest) return;
+  if (sightsAt !== latest.tick) (sights = sightsOf(latest.people, latest.tick, chosen.view?.tribe ?? -1)), (sightsAt = latest.tick);
+  const v3 = mode3d ? view3d : null, project = v3 && mapMode !== 'connu' ? (x: number, y: number) => v3.screenOf(x, y) : flat(camera), w = canvas.clientWidth, h = canvas.clientHeight, W = world.width, cam = camera;
+  // On le voit déjà : au milieu de l'écran, et d'assez près.
+  const seen = (s: Sight) => {
+    const p = project(s.x - Math.round((s.x - cam.cx) / W) * W, s.y);
+    return !!p && p[0] > 0.04 * w && p[0] < 0.96 * w && p[1] > 0.08 * h && p[1] < 0.92 * h && cam.zoom * s.span > 150;
+  };
+  spyglass.update(sights, latest.people.tribes, seen, now);
+}
+
+let miniView = '';
+function drawMini(now: number) {
+  if (!camera || !world || !latest || seed3d !== currentSeed && mode3d) return;
+  const v3 = mode3d ? view3d : null, at = `${camera.cx.toFixed(3)}/${camera.cy.toFixed(3)}/${camera.zoom.toFixed(3)}/${v3?.yaw ?? 0}/${v3?.tilt ?? 0}`, tribes = latest.people.tribes;
+  const frame = cornersOf(v3 && mapMode !== 'connu' ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.cx, camera.cy, camera.zoom, canvas.clientWidth, canvas.clientHeight);
+  minimap.draw({ W: world.width, H: world.height, terrain: mapView.terrain, seasons: mapView.seasons, land: lastLand, colors: landColors(mapMode, tribes, mapTribe, AGES), tribes, armies: war.armies.values(), own: chosen.view?.tribe ?? -1, frame }, camera.cx, camera.cy, now, at !== miniView);
+  miniView = at;
 }
 
 let drawFailed = false;
@@ -1900,13 +2107,18 @@ function frame(now: number) {
     }
   }
   // On ne redessine que si quelque chose bouge (économise la batterie).
-  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || (mode3d && view3d?.animating))) {
+  if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || parties.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
+    drawMini(now);
+    if (!director.on && !film.open) drawSpy(now);
     // (La vue en relief a sa propre qualité, dans les réglages.)
     if (!mode3d && drewLast && sharpness.frame(realDt)) resize();
     drewLast = true;
-  } else drewLast = false;
+  } else {
+    drewLast = false;
+    if (minimap.busy) drawMini(now);
+  }
 }
 requestAnimationFrame(render);
 void setMode(mode3d);

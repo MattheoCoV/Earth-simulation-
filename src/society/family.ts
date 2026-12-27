@@ -1,3 +1,4 @@
+import { heeded } from './wishes';
 import { isCaptive, isHired } from './bondage';
 import { pickColor } from './colors';
 import { waterways } from '../world/waterways';
@@ -59,7 +60,7 @@ export function updateFamilies(people: People, world: World, climate: Climate, r
     // Grossesse et naissance.
     if (people.pregnantSince[i] >= 0) {
       if (day - people.pregnantSince[i] >= PREGNANCY_DAYS) giveBirth(people, i, world, rng, chronicle, tick, day);
-    } else if (canConceive(people, i, day) && rng.chance(fertility(people.tribes[people.tribe[i]]) / 120)) {
+    } else if (canConceive(people, i, day) && rng.chance((fertility(people.tribes[people.tribe[i]]) * heeded(people, people.tribes[people.tribe[i]], 'grandir', 0.15) * heeded(people, people.tribes[people.tribe[i]], 'apprendre', -0.07)) / 120)) {
       people.pregnantSince[i] = day;
       people.babyFather[i] = people.partner[i];
     }
@@ -171,7 +172,7 @@ function tryPairing(people: People, i: number, rng: Rng, chronicle: Chronicle, t
     if (foreign) {
       // Elle rejoint la tribu de son compagnon, avec ses jeunes enfants.
       const from = people.tribes[people.tribe[i]], to = people.tribes[people.tribe[best]];
-      const moving = [i, ...(people.members[from.id] ?? []).filter((c) => people.age[c] < 12 && people.mother[c] === i)];
+      const moving = [i, ...(people.members[from.id] ?? []).filter((c) => people.alive[c] && people.tribe[c] === from.id && people.age[c] < 12 && people.mother[c] === i)];
       for (const m of moving) {
         people.tribe[m] = to.id;
         people.post[m] = -1;

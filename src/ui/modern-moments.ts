@@ -1,8 +1,13 @@
+import type { People } from '../agents/people';
+import { AMBITIONS } from '../society/ambitions';
+import { ADVICES } from '../society/chosen';
 import { EDIFICES } from '../modern/edifices';
 import { ERAS } from '../modern/eras';
 import { FEATS } from '../modern/feats';
 import { LINES } from '../modern/lines';
 import { TECHS, type Field } from '../modern/techs';
+import { GENII } from '../society/genius';
+import { CENTURY, LAURELS } from '../society/laurels';
 import type { MomentKind } from './moments';
 
 /**
@@ -20,11 +25,36 @@ function table(): [string, MomentKind][] {
   for (const e of ERAS) add(e.text(HOLE), { icon: 'milestone', tone: '', weight: 10 });
   for (const f of FEATS) add(f.tale(HOLE, HOLE, (m) => m), { icon: 'trophy', tone: 'doux', weight: 10 });
   for (const d of Object.values(TECHS)) add(d.tale(HOLE, HOLE), { icon: FIELD_ICON[d.field], tone: d.field === 'armée' ? 'rude' : 'doux', weight: 9 });
-  for (const e of Object.values(EDIFICES)) add(e.first(HOLE), { icon: e.district === 'industrie' || e.district === 'mine' ? 'factory' : 'landmark', tone: '', weight: 7 });
+  for (const e of Object.values(EDIFICES)) add(e.first(HOLE), e.wonder ? { icon: 'landmark', tone: 'doux', weight: 11 } : { icon: e.district === 'industrie' || e.district === 'mine' ? 'factory' : 'landmark', tone: '', weight: 7 });
   for (const l of Object.values(LINES)) add(l.first(HOLE, HOLE), { icon: 'train', tone: 'doux', weight: 9 }), add(l.then(HOLE, HOLE), { icon: 'train', tone: '', weight: 5 });
+  // (Un talent se gagne à tout âge : sa ligne aussi porte son récit.)
+  for (const g of Object.values(GENII)) add(g.first(HOLE), { icon: 'flag', tone: 'doux', weight: 9 }), add(g.again(HOLE), { icon: 'flag', tone: 'doux', weight: 8 }), add(g.gone(HOLE), { icon: 'flag', tone: '', weight: 7 });
+  for (const d of Object.values(LAURELS)) for (const say of [d.first, d.heir, ...d.taken, ...d.late]) add(say(HOLE, HOLE, HOLE), { icon: 'crown', tone: 'doux', weight: 9 });
+  // (Le peuple que l'on a choisi : ce qu'il voulait et qu'il a, et les idées que l'on a soufflées.)
+  const some = { lodes: { list: [{ name: HOLE }] }, tribes: [{ city: HOLE }] } as unknown as People;
+  for (const d of Object.values(AMBITIONS)) for (const say of d.tales) add(say(HOLE, some, some.tribes[0], { of: 0, from: 0, to: 0 }), { icon: d.icon, tone: 'doux', weight: 9 });
+  for (const d of Object.values(ADVICES)) for (const say of d.yes) add(say(HOLE, HOLE), { icon: d.icon, tone: 'doux', weight: 9 });
+  add(CENTURY.first(HOLE), { icon: 'crown', tone: 'doux', weight: 11 }), add(CENTURY.gone(HOLE, HOLE), { icon: 'crown', tone: '', weight: 10 });
   return out;
 }
 const MORE: [RegExp, MomentKind][] = [
+  [/on cherchera une ville, puis une année\. On trouvera/, { icon: 'milestone', tone: 'doux', weight: 10 }],
+  [/On l’appelle la Grande Guerre|Il a fallu mettre un numéro/, { icon: 'swords', tone: 'rude', weight: 12 }],
+  [/dans une salle toute en miroirs|les canons s’arrêtent, et l’on entend les oiseaux/, { icon: 'handshake', tone: 'doux', weight: 11 }],
+  [/Sur la septième|on arrache les piquets des autres|machines à coudre ont un canon|Une lettre sans signature arrive|posait beaucoup de questions et ne savait pas compter|Deux coups de feu\.|et il n’y a pas un nuage dessus|six fusées debout|et l’arbitre dit non/, { icon: 'triangle-alert', tone: 'rude', weight: 9 }],
+  [/est indépendante depuis onze minutes|devient un pays\. Il lui manque|On danse trois jours\. Le quatrième/, { icon: 'flag', tone: 'doux', weight: 9 }],
+  [/perd six mois de travail\. Sous une bâche/, { icon: 'flame', tone: 'rude', weight: 9 }],
+  [/ferme le port/, { icon: 'ship', tone: 'rude', weight: 10 }],
+  [/deux flottes ne se sont jamais vues|remettre de l’essence sur un pont|Deux lignes de fumée se croisent|les amiraux passent la nuit à deviner|vident leurs soutes à obus/, { icon: 'ship', tone: 'rude', weight: 11 }],
+  [/dans le port de .+On l’applaudit comme une actrice|Les dockers ont oublié où|ne ferme plus rien\./, { icon: 'ship', tone: 'doux', weight: 8 }],
+  [/a mis la guerre sous l’eau|comptent aussi\.$|on tire un trait|une recette de gâteau sans sucre|comme une boîte\. Il était à l’ancre/, { icon: 'ship', tone: 'rude', weight: 8 }],
+  [/coule en dix-huit minutes avec son orchestre/, { icon: 'ship', tone: 'rude', weight: 11 }],
+  [/premier cuirassé/, { icon: 'ship', tone: '', weight: 8 }],
+  [/plante un piquet sur une plage|une cabane, trois tentes et une pile de pierres|ce que coûte le port des autres/, { icon: 'ship', tone: '', weight: 7 }],
+  [/l’eau monte juste à la hauteur prévue|a la mer\. Elle est loin|On ouvre les quais de/, { icon: 'ship', tone: 'doux', weight: 9 }],
+  [/à ses quais de .+ avec des seaux et des pelles/, { icon: 'train', tone: 'doux', weight: 8 }],
+  [/moteurs tournants/, { icon: 'plane', tone: 'rude', weight: 9 }],
+  [/leur donne la même couleur et les meilleures armes|rendent leurs vieilles armes à l’arsenal/, { icon: 'shield', tone: '', weight: 8 }],
   [/papiers qui valaient une maison/, { icon: 'trending-down', tone: 'rude', weight: 9 }],
   [/on prend la vieille prison|hisse son propre drapeau|décrochent le portrait|Trois jours de barricades|qui a une réponse à tout|des camions s’arrêtent devant le parlement/, { icon: 'flag', tone: 'rude', weight: 9 }],
   [/première grève|^Grève à/, { icon: 'users', tone: 'rude', weight: 7 }],
@@ -42,6 +72,7 @@ const MORE: [RegExp, MomentKind][] = [
   [/navires noirs, sans voiles|ses douanes ne lui appartiennent plus/, { icon: 'swords', tone: 'rude', weight: 9 }],
   [/déchire le traité que/, { icon: 'flag', tone: 'doux', weight: 9 }],
   [/abat (ses|à son tour ses) remparts/, { icon: 'house', tone: 'doux', weight: 6 }],
+  [/L’endroit s’appellera|quand il fallait les rendre|avec deux bouts de bois|La deuxième, il pleut|plus dans quel tiroir|trompé de porte|obtient l’auberge|on laisse le banc|où finit la ville|On l’écrit au coin d’une rue|quelqu’un a bâti dessus|toucher au grand arbre|rentrent dîner où/, { icon: 'house', tone: 'doux', weight: 6 }],
   [/ sans une commande : /, { icon: 'factory', tone: '', weight: 5 }],
 ];
 export function modernKind(text: string): MomentKind | null {

@@ -135,21 +135,23 @@ export function armsWanted(p: People, t: Tribe, tick: number): Kit {
   // Environ un adulte sur deux irait se battre.
   const has = (s: string) => t.found.includes(s as Tribe['found'][number]), guns = isVillage(t) && has('matchlock');
   const fighters = 0.5 * adults, war = t.atWar.length > 0, fear = wary(t, tick), village = isVillage(t);
+  // Ce que la poudre met au grenier : la fronde et le char d'abord, puis l'arc, l'arbalète et le bouclier. On fait des fusils à la place.
+  const old = guns ? t.age : 0, shots = old >= 10 ? 1.7 : 1;
   return {
     spears,
-    bows,
-    slings: t.found.includes('cord') ? (t.herd > 0.1 * t.population ? 0.15 : 0.04) * adults : 0,
-    shields: fear && t.fireFirsts & FireFirst.Tool ? (war ? 1 : 0.7) * fighters : village && metalOf(t) ? 0.35 * fighters : 0,
+    bows: old >= 11 ? 0 : old >= 10 ? 0.3 * bows : bows,
+    slings: old >= 9 ? 0 : t.found.includes('cord') ? (t.herd > 0.1 * t.population ? 0.15 : 0.04) * adults : 0,
+    shields: old >= 10 ? 0 : fear && t.fireFirsts & FireFirst.Tool ? (war ? 1 : 0.7) * fighters : village && metalOf(t) ? 0.35 * fighters : 0,
     armour: village && metalOf(t) && t.fireFirsts & FireFirst.Clothes && (fear || t.levy > 0) ? (war ? 0.6 : 0.3) * fighters : 0,
     // Un char est une affaire de chef : il faut des artisans, des chevaux et du grain pour tout cela.
-    chariots: village && t.found.includes('wheel') && t.found.includes('horse') && ['bronze', 'iron'].includes(metalOf(t)) && (t.levy > 0 || t.city) && !knights ? Math.min(t.horses / 4, fighters / 6) : 0,
+    chariots: t.age < 9 && village && t.found.includes('wheel') && t.found.includes('horse') && ['bronze', 'iron'].includes(metalOf(t)) && (t.levy > 0 || t.city) && !knights ? Math.min(t.horses / 4, fighters / 6) : 0,
     // L'arme des villes et des gens à pied : pas besoin d'années d'entraînement.
-    crossbows: village && t.found.includes('crossbow') ? (fear ? 0.35 : t.city ? 0.2 : 0.1) * fighters * (guns ? 0.1 : t.found.includes('powder') ? 0.6 : 1) : 0,
+    crossbows: old < 10 && village && t.found.includes('crossbow') ? (fear ? 0.35 : t.city ? 0.2 : 0.1) * fighters * (guns ? 0.1 : t.found.includes('powder') ? 0.6 : 1) : 0,
     mail: village && t.found.includes('mail') ? knights + (t.city || war ? (guns ? 0.04 : 0.15) * fighters : 0) : 0,
     guns: village && t.found.includes('powder') && !guns ? (fear ? 0.25 : 0.08) * fighters : 0,
     // Personne n'a besoin d'être né pour cela : un tisserand en fait autant qu'un fils de seigneur.
-    arquebuses: guns ? (fear ? 0.35 : 0.15) * fighters * (has('musket') ? 0.5 : 1) : 0,
-    muskets: guns && has('musket') ? (fear ? 0.25 : 0.1) * fighters : 0,
+    arquebuses: guns ? (fear ? 0.35 : 0.15) * fighters * shots * (has('musket') ? 0.5 : 1) : 0,
+    muskets: guns && has('musket') ? (fear ? 0.25 : 0.1) * fighters * shots : 0,
     pistols: guns && has('wheellock') ? Math.min(t.horses, knights + 0.04 * fighters) + (t.city ? 2 : 0) : 0,
     // Un canon coûte le fer de cent charrues : c'est l'arme des rois et des villes riches.
     cannons: village && t.found.includes('powder') && (t.city || t.rank === 'royaume') && t.population >= 100 ? Math.min(6, 1 + t.population / (fear ? 90 : 180)) : 0,
@@ -184,7 +186,7 @@ export function dailyArms(p: People, rng: Rng, chronicle: Chronicle, tick: numbe
     // La mine est à côté, et l'armurier réclame : on y envoie du monde. (Sans cela, les outils et les épées prenaient tout le fer.)
     if (t.lodes.includes('iron') && metalOf(t) === 'iron' && t.ores.iron < 15 && PIECES.some((k) => IRON[k] && want[k] > t.kit[k] + out[k] + 0.5)) t.ores.iron += DIG * hands;
     for (const k of PIECES) {
-      t.kit[k] *= 1 - WEAR;
+      t.kit[k] *= want[k] || t.age < 9 ? 1 - WEAR : 0.94;
       let n = Math.min(want[k] - t.kit[k] - out[k], PACE[k] * hands * (t.atWar.length ? 1.5 : 1));
       const shop = MADE_IN[k];
       if (n <= 0 || (shop && !shopWork(t, shop))) continue;

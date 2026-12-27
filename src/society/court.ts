@@ -14,6 +14,7 @@ import { honor } from './prestige';
 import { vassalsOf } from './realm';
 import { Job } from './trades';
 import { bygone } from '../modern/state';
+import { toldDeath } from '../events/telling';
 
 /**
  * La cour et la rue : ce qui remplit une année du Moyen Âge entre deux guerres.
@@ -213,8 +214,7 @@ function feast(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   for (const v of vassalsOf(p, t)) remember(v, t, 'chasse', 0.06, 'nous avons chassé dans leur forêt', tick, 0.4);
   if (rng.chance(0.04)) {
     const i = all[rng.int(all.length)];
-    p.health[i] = 0;
-    p.woundedAt[i] = tick;
+    toldDeath(p, i, tick);
     chronicle.add(tick, `${p.names[i]} ne rentre pas de la chasse. Une flèche partie trop tôt, dit-on : un malheur, ou autre chose, et il n’y avait personne pour voir.${i === chief ? ` ${nameOf(t)[0].toUpperCase() + nameOf(t).slice(1)} n’a plus de seigneur.` : ''}`, t.id);
   }
   home(p, t);

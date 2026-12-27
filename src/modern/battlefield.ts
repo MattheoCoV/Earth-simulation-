@@ -1,6 +1,7 @@
 import type { PeopleView, TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Flight } from './tracks';
+import { AIR_PACE } from '../society/war';
 import { RAID_HOURS } from './warfare';
 
 /**
@@ -24,11 +25,22 @@ export interface Burst {
 const APPROACH = 6;
 
 const drab = (c: RGB): RGB => [0.35 * c[0] + 58, 0.35 * c[1] + 62, 0.35 * c[2] + 46];
+/** Le ventre clair d'un transport : on doit le voir passer au-dessus d'une forêt. */
+const light = (c: RGB): RGB => [0.4 * c[0] + 118, 0.4 * c[1] + 116, 0.4 * c[2] + 100];
 const planeOf = (t: TribeView): Craft => (t.modern.planes > 1 ? 'jet' : 'avion');
 
 export function warFlights(v: Pick<PeopleView, 'tribes' | 'armies' | 'raids'>, W: number, time: number, tick: number): Flyer[] {
   const out: Flyer[] = [];
   for (const a of v.armies) {
+    // Une armée que l'on emporte : l'un derrière l'autre, un peu de côté, comme des oies.
+    if (a.air) {
+      const { x, y, dx, dy, left, planes } = a.air, gone = Math.max(0, Math.min(left, (tick - a.air.tick) * AIR_PACE)), len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+      for (let k = 0; k < planes; k++) {
+        const side = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.36, back = Math.ceil(k / 2) * 0.32;
+        out.push({ x: x + ux * (gone - back) - uy * side, y: y + uy * (gone - back) + ux * side, dx: ux, dy: uy, alt: 0.75, big: 1.7, jet: planeOf(v.tribes[a.tribe]) === 'jet', tone: 0, sort: planeOf(v.tribes[a.tribe]), paint: light(v.tribes[a.tribe].color) });
+      }
+      continue;
+    }
     const n = a.park.planes + a.park.drones;
     if (!n || (a.state !== 'siège' && a.state !== 'bataille') || a.fleet.length) continue;
     const T = v.tribes[a.target], A = v.tribes[a.tribe], own = a.target === a.tribe;

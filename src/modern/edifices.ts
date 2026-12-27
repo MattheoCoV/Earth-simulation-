@@ -45,6 +45,8 @@ export interface Edifice {
   pull: Partial<Record<Pull, number>>;
   gives?: Effects;
   smoke?: number;
+  /** Il n'y en aura qu'un seul au monde (voir wonders.ts). */
+  wonder?: true;
   /** Ce qu'il devient quand on sait mieux faire : on rebâtit sur place. */
   next?: EdificeId;
   /** Largeur sur la carte, en cases. */
@@ -352,6 +354,80 @@ export const EDIFICES: Record<EdificeId, Edifice> = {
     cost: { acier: 150, ciment: 150, machines: 20, puces: 30 }, days: 6000, staff: { physicien: 6, electricien: 3 }, wear: 2, pull: { lumiere: 1.4, air: 1.4 }, gives: { propre: 0.3 }, wide: 0.32,
     first: (c) => `Une étoile dans un anneau, tenue par des aimants. À ${c}, le compteur dit que tout le pays s’éclaire avec un seau d’eau de mer.`,
     does: 'Du courant presque sans fin.',
+  },
+  aspirateurs: {
+    names: ['l’usine à nettoyer le ciel', 'une usine à nettoyer le ciel', 'usines à nettoyer le ciel'], era: 16, tech: 'captage', district: 'campagne', per: 2500, from: 200, most: 1,
+    cost: { acier: 70, ciment: 60, machines: 10, puces: 10 }, days: 2600, staff: { technicien: 4, chimiste: 2 }, power: 220, wear: 2, pull: { air: 2 }, gives: { puits: 1 }, wide: 0.32,
+    first: (c) => `Des murs de ventilateurs au milieu de rien, et un tuyau qui descend dans la roche. Près de ${c}, on rend à la terre ce que les cheminées des grands-parents lui avaient pris.`,
+    does: 'Reprend le carbone dans l’air et l’enferme dans la pierre. La planète se refroidit, un tout petit peu chaque année.',
+  },
+  serrehaute: {
+    names: ['la ferme à étages', 'une ferme à étages', 'fermes à étages'], era: 16, tech: 'etages', district: 'faubourg', per: 800, from: 180, most: 3,
+    cost: { acier: 40, ciment: 40, machines: 4, puces: 5 }, days: 1800, staff: { agronome: 4, technicien: 2 }, power: 90, wear: 0.8, pull: { faim: 1.3, place: 1, air: 0.6, confort: 0.3 }, gives: { champs: 0.15, bras: 0.06, confort: 0.05, sante: 0.04 }, wide: 0.2,
+    first: (c) => `Une tour verte dans un quartier gris. On y récolte des fraises en février, au neuvième. À ${c}, les enfants croient que les salades naissent dans les ascenseurs.`,
+    does: 'Des légumes frais toute l’année, à deux rues de chez soi, et des champs que l’on peut rendre à la forêt.',
+  },
+  tri: {
+    names: ['l’usine de tri', 'une usine de tri', 'usines de tri'], era: 16, tech: 'recyclage', district: 'industrie', per: 1500, from: 180, most: 1,
+    cost: { acier: 40, ciment: 40, machines: 8 }, days: 1900, staff: { technicien: 7 }, power: 60, wear: 1.5, pull: { mines: 1.5, air: 0.9 }, gives: { propre: 0.08 }, wide: 0.28,
+    first: (c) => `Un tapis roulant, des mains de métal qui ne se trompent presque jamais, et trois tas qui sortent de l’autre côté. À ${c}, on ne dit plus « jeter » : on dit « rendre ».`,
+    does: 'Reprend l’acier, le plastique et les puces dans ce que l’on a jeté. Les mines se reposent.',
+  },
+
+  // --- Les merveilles : la première ville qui en finit une garde la seule du monde (voir wonders.ts) ---
+  palaisverre: {
+    names: ['le palais de verre', 'un palais de verre', 'palais de verre'], era: 12, tech: 'machinesoutils', district: 'faubourg', per: 1e5, from: 300, most: 1, wonder: true,
+    cost: { fonte: 110, pierre: 90, bois: 40 }, days: 24000, staff: { commis: 6, ingenieur: 2 }, pull: { commerce: 1.1, curiosite: 0.8, pouvoir: 0.5 }, gives: { tresor: 0.25, savoir: 0.15, nouvelles: 0.1 }, wide: 0.46,
+    first: (c) => `Une serre longue de six cents pas, et dedans, le monde entier : des machines, des tapis, un éléphant en sucre. Le palais de verre de ${c} ouvre à dix heures. À midi, on a perdu quarante enfants, et retrouvé trente-neuf. Le dernier dort dans une locomotive.`,
+    does: 'Une exposition où chaque peuple montre ce qu’il sait faire. On vient de partout, on paie son entrée, et l’on repart avec des idées.',
+  },
+  tourfer: {
+    names: ['la tour de fer', 'une tour de fer', 'tours de fer'], era: 12, tech: 'charpentes', district: 'centre', per: 1e5, from: 320, most: 1, wonder: true,
+    cost: { acier: 180, fonte: 60, pierre: 60 }, days: 32000, staff: { commis: 5, cafetier: 3 }, pull: { pouvoir: 1.2, commerce: 0.6, curiosite: 0.5 }, gives: { nouvelles: 0.25, tresor: 0.2, confort: 0.05 }, wide: 0.46,
+    first: (c) => `La tour de fer de ${c} est finie. Les artistes de la ville ont signé une lettre pour qu’on la démonte : une honte, un squelette, un lampadaire tragique. Le dimanche, ils font la queue comme tout le monde.`,
+    does: 'Elle ne sert à rien, et tout le monde veut la voir. Puis quelqu’un accroche une antenne tout en haut.',
+  },
+  geante: {
+    names: ['la géante du port', 'une géante sur son port', 'géantes'], era: 13, tech: 'beton', district: 'port', per: 1e5, from: 320, most: 1, wonder: true, coast: true,
+    cost: { acier: 110, ciment: 90, pierre: 80 }, days: 29000, staff: { commis: 4, docker: 2 }, pull: { mer: 1.2, pouvoir: 0.9, bras: 0.8 }, gives: { logis: 0.1, tresor: 0.12, mer: 0.15 }, wide: 0.4,
+    first: (c) => `Elle tient une lampe au bout de son bras, et elle regarde la mer. On voit la géante du port de ${c} une heure avant la côte. Sur les ponts, des gens qui n’ont qu’une valise se taisent d’un seul coup.`,
+    does: 'La première chose que voient ceux qui arrivent. Beaucoup de familles choisissent cette ville à cause d’elle.',
+  },
+  tournuages: {
+    names: ['la tour des nuages', 'une tour des nuages', 'tours des nuages'], era: 13, tech: 'gratteciel', district: 'centre', per: 1e5, from: 380, most: 1, wonder: true,
+    cost: { acier: 220, ciment: 140, machines: 4 }, days: 35000, staff: { commis: 10, courtier: 2 }, power: 40, wear: 1, pull: { place: 1, commerce: 1, pouvoir: 0.9 }, gives: { tresor: 0.35, logis: 0.12, confort: 0.05 }, wide: 0.4,
+    first: (c) => `Cent deux étages. Du haut de la tour des nuages, ${c} ressemble à une maquette que l’on pourrait soulever d’une main. L’ascenseur met une minute, et personne ne parle pendant cette minute-là.`,
+    does: 'Des milliers de bureaux empilés sur un terrain de la taille d’un pré. L’argent aime la vue.',
+  },
+  voiles: {
+    names: ['l’opéra aux voiles', 'un opéra aux voiles', 'opéras aux voiles'], era: 14, tech: 'ordinateur', district: 'port', per: 1e5, from: 380, most: 1, wonder: true, coast: true,
+    cost: { ciment: 180, acier: 90 }, days: 38000, staff: { projectionniste: 3, commis: 4 }, power: 25, pull: { confort: 1.2, pouvoir: 0.8, mer: 0.4 }, gives: { confort: 0.2, ordre: 0.12, tresor: 0.12 }, wide: 0.46,
+    first: (c) => `L’opéra aux voiles de ${c} devait coûter sept millions. Il en a coûté cent. Plus personne n’en parle depuis qu’un soir, de la mer, quelqu’un a vu le soleil se coucher dedans.`,
+    does: 'Des concerts tous les soirs, et une ville entière qui s’est mise à regarder son port.',
+  },
+  oreille: {
+    names: ['la grande oreille', 'une grande oreille', 'grandes oreilles'], era: 14, tech: 'radar', district: 'campagne', per: 1e5, from: 380, most: 1, wonder: true,
+    cost: { acier: 200, ciment: 80, machines: 6 }, days: 32000, staff: { physicien: 4, technicien: 3 }, power: 40, wear: 1, pull: { curiosite: 1.6, pouvoir: 0.4 }, gives: { savoir: 0.4, nouvelles: 0.1 }, wide: 0.46,
+    first: (c) => `Une coupe d’acier large comme trois stades se tourne vers un coin du ciel où il n’y a rien. La grande oreille de ${c} écoute. La onzième nuit, le rien fait « toc », et recommence toutes les deux secondes.`,
+    does: 'Elle écoute les étoiles, et entend au passage tout ce que disent les voisins.',
+  },
+  anneau: {
+    names: ['le grand anneau', 'un grand anneau', 'grands anneaux'], era: 15, tech: 'puce', district: 'campagne', per: 1e5, from: 450, most: 1, wonder: true,
+    cost: { acier: 220, ciment: 200, puces: 20, machines: 12 }, days: 48000, staff: { physicien: 8, ingenieur: 3 }, power: 180, wear: 2, pull: { curiosite: 1.8, pouvoir: 0.4 }, gives: { savoir: 0.6 }, wide: 0.5,
+    first: (c) => `Un anneau sous les champs, si grand que les vaches du milieu ne savent pas qu’elles sont au milieu. Au grand anneau de ${c}, on lance deux grains de rien l’un contre l’autre, et l’on regarde ce qui tombe de leurs poches.`,
+    does: 'On y casse la matière pour voir de quoi elle est faite. Tous les savants du monde veulent y passer un été.',
+  },
+  foretverre: {
+    names: ['la forêt sous verre', 'une forêt sous verre', 'forêts sous verre'], era: 15, tech: 'renaturation', district: 'faubourg', per: 1e5, from: 420, most: 1, wonder: true,
+    cost: { acier: 130, ciment: 80, puces: 6 }, days: 29000, staff: { agronome: 5, technicien: 2 }, power: 50, pull: { air: 1.6, confort: 0.7, curiosite: 0.4 }, gives: { propre: 0.35, sante: 0.12, confort: 0.1 }, wide: 0.46,
+    first: (c) => `Trois bulles de verre, et dedans, une forêt entière avec sa pluie de seize heures. À ${c}, on peut de nouveau toucher des arbres qu’il ne restait plus que dans les livres. Les gens entrent en parlant fort, et ressortent en chuchotant.`,
+    does: 'Un morceau de chaque forêt du monde, à l’abri. On y vient respirer, et l’on y garde les graines de tout.',
+  },
+  echelle: {
+    names: ['l’échelle du ciel', 'une échelle du ciel', 'échelles du ciel'], era: 16, tech: 'baselune', district: 'campagne', per: 1e5, from: 500, most: 1, wonder: true,
+    cost: { acier: 280, ciment: 200, puces: 40, plastique: 60, machines: 20 }, days: 64000, staff: { ingenieur: 5, astronaute: 3, technicien: 4 }, power: 150, wear: 2, pull: { distance: 1, curiosite: 1.3, pouvoir: 1 }, gives: { transport: 0.3, savoir: 0.25, tresor: 0.4 }, wide: 0.5,
+    first: (c) => `Un câble pas plus épais que le pouce part d’une dalle, près de ${c}, et monte. Il monte encore. Il ne s’arrête pas. La première cabine met cinq jours, et ses passagers racontent que le plus étrange, c’est le matin où la nuit reste.`,
+    does: 'On ne lance plus rien : on monte. Tout ce qui flotte là-haut passe par cette ville, et paie son billet.',
   },
 };
 

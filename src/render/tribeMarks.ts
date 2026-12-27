@@ -1,3 +1,5 @@
+import { hits, type Box } from './labels';
+
 /** Un repère de tribu vu de loin : un point à sa couleur et une étiquette. */
 export interface TribeMark {
   x: number;
@@ -9,9 +11,6 @@ export interface TribeMark {
   /** La tribu choisie : toujours nommée. */
   first?: boolean;
 }
-
-type Box = [number, number, number, number];
-const hits = (a: Box, b: Box) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 
 /**
  * Où écrire chaque nom pour qu'aucun n'en recouvre un autre : au-dessus du point, sinon dessous,

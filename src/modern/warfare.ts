@@ -10,7 +10,9 @@ import { wayTo } from '../society/seafaring';
 import type { World } from '../world/world';
 import { armedForDoom, entrenched, parkOf, type Park } from './army';
 import { useOf } from './state';
+import { REACH } from './worldwide';
 import { wreck } from './yards';
+import { anew } from '../events/news';
 
 /**
  * Ce que la guerre devient quand elle vole.
@@ -100,7 +102,7 @@ function raid(p: People, A: Tribe, W: number, rng: Rng, chronicle: Chronicle, ti
   if (!rng.chance(0.03)) return;
   const by = wings(A);
   if (!by) return;
-  const foes = A.atWar.map((id) => p.tribes[id]).filter((o) => o.population > 60 && wayTo(p, A, o, W) < (by.kind === 'fusées' ? 40 : 24));
+  const foes = A.atWar.map((id) => p.tribes[id]).filter((o) => o.population > 60 && wayTo(p, A, o, W) < (by.kind === 'fusées' ? 999 : A.modern.reach >= REACH.avion ? (useOf(A, 'reaction') > 0.3 ? 999 : 80) : 24));
   if (!foes.length) return;
   const B = foes[rng.int(foes.length)], s = A.modern.stock, their = parkOf(B, 0.12 * B.population);
   const load = by.kind === 'bombes' ? by.park.planes : by.kind === 'drones' ? by.park.drones : 2;
@@ -125,11 +127,25 @@ function raid(p: People, A: Tribe, W: number, rng: Rng, chronicle: Chronicle, ti
   A.modern.told = A.modern.told.filter((k) => !k.startsWith(`raid${B.id}:`));
   A.modern.told.push(key);
   const toll = dead ? `${dead > 1 ? `${dead} personnes ne se relèvent pas` : 'une personne ne se relève pas'}` : 'personne n’est mort, cette fois';
+  const here = placeOf(A), there = placeOf(B);
   chronicle.add(tick, first
     ? `Une sirène, au milieu de la nuit. À ${placeOf(B)}, on descend dans les caves avec les enfants et le chat, et l’on compte les coups. ${cap(placeOf(A))} n’a pas envoyé d’armée : ${by.kind === 'fusées' ? 'des fusées ont fait le chemin toutes seules' : by.kind === 'drones' ? 'des machines grosses comme une table ont trouvé leur chemin toutes seules' : `${load > 1 ? `${load} avions sont passés` : 'un avion est passé'} par-dessus tout`}. Au matin, ${toll}. La guerre n’a plus de devant ni de derrière.`
-    : by.kind === 'fusées' ? `Des fusées parties de ${placeOf(A)} tombent sur ${placeOf(B)}, plus vite que le bruit qu’elles font : ${toll}.`
-    : by.kind === 'drones' ? `Un bourdonnement de tondeuse au-dessus des toits de ${placeOf(B)}, puis des vitres qui tombent. ${cap(placeOf(A))} a envoyé ses drones : ${toll}.`
-    : `Les avions de ${placeOf(A)} reviennent chaque nuit sans lune au-dessus de ${placeOf(B)}. La première fois, ${toll}. On peint les lampes en bleu, et l’on envoie les enfants à la campagne.`, B.id);
+    : by.kind === 'fusées' ? anew(p, 'nuit-fusees', [
+      `Des fusées parties de ${here} tombent sur ${there}, plus vite que le bruit qu’elles font : ${toll}.`,
+      `À ${here}, un technicien tourne une clef, puis va dîner. Onze minutes plus tard, une rue de ${there} n’a plus de numéros pairs : ${toll}.`,
+      `Le ciel de ${there} s’éclaire tout d’un coup. On a le temps de lever la tête, pas celui de courir. Les fusées viennent de ${here} : ${toll}.`,
+    ])
+    : by.kind === 'drones' ? anew(p, 'nuit-drones', [
+      `Un bourdonnement de tondeuse au-dessus des toits de ${there}, puis des vitres qui tombent. ${cap(here)} a envoyé ses drones : ${toll}.`,
+      `Les enfants de ${there} reconnaissent maintenant les drones de ${here} au bruit, comme d’autres les oiseaux. Cette nuit, ${toll}.`,
+    ])
+    : anew(p, 'nuit-avions', [
+      `Les avions de ${here} reviennent chaque nuit sans lune au-dessus de ${there}. La première fois, ${toll}. On peint les lampes en bleu, et l’on envoie les enfants à la campagne.`,
+      `À ${there}, on dort tout habillé, une valise au pied du lit. Quand les avions de ${here} arrivent, les voisins d’une même cave se connaissent déjà par leurs prénoms. Au premier matin, ${toll}.`,
+      `Les projecteurs de ${there} fouillent les nuages et trouvent les avions de ${here}, très haut, tout petits. Un gamin dit que c’est beau, et personne ne le gronde. Au jour, ${toll}.`,
+      `La maison d’en face n’a plus de façade : on voit le papier peint, le lit, un cadre resté droit. ${cap(here)} bombarde ${there}, et ${toll}. Le facteur demande où déposer le courrier.`,
+      `On compte les avions qui partent de ${here}, puis ceux qui reviennent, et l’on ne dit pas le deuxième chiffre aux familles. À ${there}, où ils ont vidé leurs soutes, ${toll}.`,
+    ]), B.id);
   if (hit > 0.5) wreck(p, B, 0.008 * hit, rng, chronicle, tick, 'sous les bombes');
 }
 
@@ -216,7 +232,7 @@ function standoff(p: People, chronicle: Chronicle, tick: number): void {
       if (A.id >= B.id || sameRealm(p, A, B)) continue;
       if (atWar(A, B)) {
         endWar(A, B, tick);
-        chronicle.add(tick, `${cap(placeOf(A))} et ${placeOf(B)} ont maintenant chacune de quoi effacer l’autre. Pendant treize jours, personne ne dort dans les deux capitales. Puis on rappelle les navires, sans bruit, et l’on pose entre les deux palais une ligne de téléphone qui ne sert qu’à cela.`, A.id);
+        chronicle.add(tick, `${cap(placeOf(A))} et ${placeOf(B)} ont maintenant chacune de quoi effacer l’autre. Pendant une semaine, personne ne dort dans les deux capitales. Puis on rappelle les navires, sans bruit, et l’on pose entre les deux palais une ligne de téléphone qui ne sert qu’à cela.`, A.id);
       } else if (!allied(A, B) && (A.relations[B.id] ?? 0) < -0.12 && !A.modern.told.includes(`froid${B.id}`)) {
         A.modern.told.push(`froid${B.id}`);
         chronicle.add(tick, once(p, A, 'froid')

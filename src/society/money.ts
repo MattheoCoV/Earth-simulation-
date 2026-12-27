@@ -1,4 +1,5 @@
-import { bygone } from '../modern/state';
+import { boost } from './genius';
+import { bygone, shutIn } from '../modern/state';
 import { dist, tileAt, type People, type Tribe } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Rng } from '../core/rng';
@@ -6,7 +7,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { Status, isFree, isHired, moveTo } from './bondage';
-import { worldLink } from '../modern/worldwide';
+import { REACH, worldLink } from '../modern/worldwide';
 import { isVillage } from './cohesion';
 import { atWar, avgHunger, remember } from './diplomacy';
 import { hasLaw } from './laws';
@@ -16,6 +17,8 @@ import { laneBetween } from './seafaring';
 import { haul } from './mills';
 import { Job, countJob } from './trades';
 import { metalOf } from './war';
+import { crowned } from './laurels';
+import { heeded } from './wishes';
 
 /**
  * L'argent, les marchés et la monnaie.
@@ -107,7 +110,8 @@ export function markets(p: People, t: Tribe): [Tribe, number][] {
   if (t.shut) return out;
   for (const o of p.tribes) {
     if (o === t || o.shut || o.population <= 0 || !isVillage(o) || atWar(t, o)) continue;
-    const use = Math.max(roadBetween(t, o), laneBetween(t, o), worldLink(t, o));
+    // Un port fermé par une flotte ennemie : il reste la route, et ce que des avions peuvent porter.
+    const use = shutIn(t) || shutIn(o) ? Math.max(roadBetween(t, o), t.modern.reach >= REACH.avion && o.modern.reach >= REACH.avion ? 0.3 * worldLink(t, o) : 0) : Math.max(roadBetween(t, o), laneBetween(t, o), worldLink(t, o));
     if (use >= LINK) out.push([o, use]);
   }
   return out;
@@ -158,7 +162,7 @@ function trade(p: People, t: Tribe, links: [Tribe, number][], world: World, chro
   const lively = Math.min(1, links.reduce((s, [, use]) => s + 0.3 * use, 0) * (usesCoin(p, t) ? 1.4 : 1) * Math.min(1, t.population / 100) + (links.length ? 0.08 * merchants : 0));
   t.market += (lively - t.market) * 0.1;
   // Chaque étal paie sa place.
-  t.silver = (t.silver + 0.04 * t.population * t.market) * (t.credit ? 0.9985 : 0.997);
+  t.silver = (t.silver + 0.04 * t.population * t.market * boost(t, 'marche', 0.5) * crowned(p, t, 'or', 0.15) * heeded(p, t, 'commercer', 0.2) * heeded(p, t, 'armer', -0.1)) * (t.credit ? 0.9985 : 0.997);
   if (!(t.moneyTold & TOLD_SILVER) && t.found.includes('seal') && t.silver > t.population) {
     t.moneyTold |= TOLD_SILVER;
     // Raconté une seule fois par planète : ensuite, l'habitude se répand sans bruit.

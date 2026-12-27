@@ -1,6 +1,7 @@
 import { hash } from '../core/hash';
 import { dodge, roadPath, type RoadEnd } from '../world/roads';
 import type { Waterways } from '../world/waterways';
+import { farmRadius } from '../society/homes';
 import type { Monument } from '../society/monuments';
 import { EDIFICES, yardOf } from './edifices';
 import { LINES, type Line, type LineKind } from './lines';
@@ -12,8 +13,9 @@ import { LINES, type Line, type LineKind } from './lines';
 type Pt = [number, number];
 interface Town extends RoadEnd {
   population: number;
-  farms: { x: number; y: number }[];
+  farms: { x: number; y: number; homes: number }[];
   hamlets: { x: number; y: number }[];
+  sea?: { out?: { x: number; y: number; r: number } };
 }
 export interface Track {
   path: Pt[];
@@ -27,7 +29,7 @@ const ASIDE: Record<LineKind, number> = { rail: 0, fil: -0.11, route: 0.2, fibre
 const YARD_ANGLE = 0.35;
 const known = new WeakMap<Waterways, Map<string, Track>>();
 
-const measure = (path: Pt[]): Track => {
+export const measure = (path: Pt[]): Track => {
   const at = [0];
   for (let k = 1; k < path.length; k++) at.push(at[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
   return { path, at, len: at[at.length - 1] };
@@ -55,8 +57,14 @@ function endOf(t: Town, o: Town, kind: LineKind, monuments: Monument[], W: numbe
   return { x: t.campX + (dx / l) * r, y: t.campY + (dy / l) * r * 0.9, lead: [] };
 }
 
+/** Une ligne d'une ville à elle-même va jusqu'à son avant-port (voir outport.ts). */
+function quaysOf(t: Town): Town {
+  const o = t.sea?.out;
+  return o ? { ...t, id: -1, campX: o.x, campY: o.y, reach: o.r } : t;
+}
+
 export function trackOf(l: Pick<Line, 'kind' | 'a' | 'b'>, tribes: Town[], monuments: Monument[], W: number, waters: Waterways): Track {
-  const A = tribes[l.a], B = tribes[l.b], from = endOf(A, B, l.kind, monuments, W), to = endOf(B, A, l.kind, monuments, W);
+  const A = tribes[l.a], B = l.a === l.b ? quaysOf(A) : tribes[l.b], from = endOf(A, B, l.kind, monuments, W), to = endOf(B, A, l.kind, monuments, W);
   const turn = Math.round((to.x - from.x) / W) * W;
   to.x -= turn;
   to.lead = to.lead.map(([x, y]) => [x - turn, y]);
@@ -74,7 +82,7 @@ export function trackOf(l: Pick<Line, 'kind' | 'a' | 'b'>, tribes: Town[], monum
   for (const t of tribes) {
     if (t.population <= 0) continue;
     add(t.campX, t.campY, t.reach + 0.12);
-    for (const f of t.farms) add(f.x, f.y, 0.2);
+    for (const f of t.farms) if (f.x !== B.campX || f.y !== B.campY) add(f.x, f.y, farmRadius(f));
     for (const h of t.hamlets) add(h.x, h.y, 0.24);
   }
   for (const m of monuments) if (!(m.ruin && m.works)) add(m.x, m.y, yardOf(m) + 0.04);
@@ -149,6 +157,8 @@ export interface Rolling extends Pose {
   kind: 'loco' | 'wagon' | 'motrice' | 'voiture' | 'auto' | 'camion';
   /** Pour la couleur et pour que deux voitures ne se ressemblent pas. */
   tone: number;
+  /** Garée. */
+  still?: boolean;
 }
 /** Écart entre deux wagons, en cases. */
 export const COUPLING = 0.076;
@@ -184,6 +194,8 @@ export interface Flight extends Omit<Pose, 'd'> {
   alt: number;
   jet: boolean;
   tone: number;
+  /** Un gros porteur se voit de plus loin (1 : un avion ordinaire). */
+  big?: number;
 }
 /** Les avions en l'air : d'un terrain à l'autre, ou en rond autour du sien quand il est seul au monde. */
 export function flights(monuments: Monument[], W: number, time: number): Flight[] {

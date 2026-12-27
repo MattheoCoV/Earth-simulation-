@@ -1,9 +1,11 @@
+import { RATION } from './ration';
 import { addHomes, homesNeeded, roofless } from './homes';
 import { FireFirst, WATER_MIN, dist, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { worthTelling, anew } from '../events/news';
 import { learn } from '../mind/learning';
 import { nearestStone } from '../mind/tools';
 import { waterways } from '../world/waterways';
@@ -16,6 +18,7 @@ import { title, will } from './polity';
 import { sameRealm } from './realm';
 import { holdLand } from './territory';
 import { wayTo } from './seafaring';
+import { bygone } from '../modern/state';
 import { ORE_NAMES, findLodes, metalOf, missingOre, oreAt, recipeOf, type Ore } from './ores';
 import { needsArms } from './war';
 import { pipedWater } from './water';
@@ -96,8 +99,6 @@ export const PRESSING = 0.35;
 const SETTLED = 0.12;
 /** Une réponse a un an pour faire ses preuves. */
 const TRIAL = YEAR;
-/** Nourriture qu'une personne mange par jour. */
-const RATION = 0.16;
 /** Un hameau : jusqu'où on le fonde. */
 const HAMLET_REACH = 8;
 const WATER_REACH = 4;
@@ -122,6 +123,9 @@ const lacksMetal = (t: Tribe) => (isVillage(t) && missingOre(t) && needsArms(t) 
 /** Plus un arbre à portée, et le tas du village est bas. Un hameau se débrouille avec des branches ; une ville, non. */
 const lacksWood = (t: Tribe) => (isVillage(t) && t.nearWood >= 0 ? 0.65 * clamp01((0.32 - t.nearWood) / 0.22) * clamp01((t.population - 40) / 80) * clamp01(1.3 - t.wood / (WOOD_GOAL * Math.max(1, t.population))) : 0);
 
+/** Un village plein craint toujours l'hiver prochain. Une ville moderne qui a deux ans de grain dans ses silos pense à autre chose. */
+const fearsHunger = (t: Tribe) => (bygone(t) ? clamp01(2 - t.grain / Math.max(1, 360 * RATION * t.population)) : 1);
+
 /** Force de chaque manque aujourd'hui. */
 export function lacks(p: People, t: Tribe, world: World, climate: Climate): Record<Need, number> {
   const m = (p.members[t.id] ?? []).filter((i) => p.alive[i]);
@@ -139,7 +143,7 @@ export function lacks(p: People, t: Tribe, world: World, climate: Climate): Reco
   const builds = knowsRoofs(t);
   return {
     // La faim d'aujourd'hui, ou celle qu'on voit venir quand la terre porte déjà trop de monde.
-    nourriture: Math.max(clamp01((avgHunger(p, t) - 0.3) / 0.35), 0.7 * clamp01((t.population / Math.max(1, t.capacity) - 0.85) / 0.4) * (t.capacity > 0 ? 1 : 0)),
+    nourriture: Math.max(clamp01((avgHunger(p, t) - 0.3) / 0.35), 0.7 * clamp01((t.population / Math.max(1, t.capacity) - 0.85) / 0.4) * (t.capacity > 0 ? 1 : 0) * fearsHunger(t)),
     eau: Math.max(clamp01((thirst - 0.35) / 0.3), climate.water[here] < WATER_MIN && !t.well && !pipedWater(t) ? (t.carried ? 0.2 : 0.6) : 0),
     // Le manque suit le nombre de gens sans toit. Là où le bois ne manque pas, il suffit de bâtir (voir decide.ts).
     // Qui ne sait pas bâtir regarde comment font les voisins, surtout s'il ne bouge plus.
@@ -585,13 +589,23 @@ function trade(p: People, A: Tribe, need: Need, a: Answer, world: World, climate
     if (ore && !B.lodes.includes(ore)) B.ores[ore] = Math.max(0, B.ores[ore] - share * (ore === 'salt' ? 0.12 * A.population : oreLoad(A, ore)));
     receive(p, A, need, tick, Math.max(0.5, share));
   }
-  if (tell(A, need, a, tick)) {
+  if (tell(A, need, a, tick) && worthTelling(p, A, B)) {
     const terms = paid ? `contre ${paid}` : sameRealm(p, A, B) ? 'au nom du lien qui les unit' : 'à crédit, parce qu’on se fait confiance';
-    chronicle.add(tick, `Il manque ${what(A, need)} à la tribu ${A.name}. Plutôt que de se battre, elle s'entend avec la tribu ${B.name}, qui lui en donne ${terms}.`, A.id);
+    const it = what(A, need);
+    chronicle.add(
+      tick,
+      anew(p, 'troc', [
+        `Il manque ${it} à la tribu ${A.name}. Plutôt que de se battre, elle s'entend avec la tribu ${B.name}, qui lui en donne ${terms}.`,
+        `La tribu ${A.name} cherche ${it}. Elle s'entend avec la tribu ${B.name}, qui lui en cède ${terms}.`,
+        `Chez la tribu ${A.name}, on compte ce qui reste, et l’on envoie quelqu’un voir la tribu ${B.name}. Il s'entend avec elle, et revient avec ${it}, ${terms}.`,
+        `Se battre pour ${it} ? Chez la tribu ${A.name}, personne n’en a envie. On s'entend avec la tribu ${B.name}, et l’affaire se fait ${terms}.`,
+      ]),
+      A.id,
+    );
   }
   A.trades[B.id] ??= 0;
   B.trades[A.id] ??= 0;
-  if (paid) traded(A, B, `ce qui manque à l'une contre ${paid}`, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`]);
+  if (paid) traded(A, B, `ce qui manque à l'une contre ${paid}`, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`], !worthTelling(p, A, B));
   else {
     remember(A, B, 'aide', 0.1, 'ils nous donnent ce qui nous manque', tick, 1);
     // Un crédit qui dure finit par peser.

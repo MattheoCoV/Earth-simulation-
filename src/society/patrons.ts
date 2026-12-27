@@ -154,8 +154,12 @@ const SCENES: [string, string][] = [
 /** Ce qu'il a sous les yeux, cette année-là. */
 function subject(p: People, t: Tribe, rng: Rng, tick: number): { title: string; craft: Craft; said: string } | null {
   const L = leaderOf(p, t), ways: { title: string; craft: Craft; said: string }[] = [], recent = (x: number, n: number) => x > 0 && tick - x < n * YEAR;
-  if (L >= 0) ways.push({ title: `Portrait de ${p.names[L]}`, craft: 'portrait', said: `${she(p, L, 'il', 'elle')} a l’air de penser à autre chose, et l’on cherche à quoi` });
-  if (t.patron >= 0 && t.patron !== L) ways.push({ title: `${p.names[t.patron]} et sa famille`, craft: 'portrait', said: 'chacun y est un peu plus beau que dans la rue, sauf le chien' });
+  if (L >= 0) ways.push({ title: `Portrait de ${p.names[L]}`, craft: 'portrait', said: [
+    `${she(p, L, 'il', 'elle')} a l’air de penser à autre chose, et l’on cherche à quoi`, 'les mains sont si vraies que l’on attend qu’elles bougent', `${she(p, L, 'il', 'elle')} n’a pas aimé le nez, et le nez est resté`, 'il a fallu onze séances, et le modèle a dormi pendant neuf',
+  ][(L + t.masterpieces.length) % 4] });
+  if (t.patron >= 0 && t.patron !== L) ways.push({ title: `${p.names[t.patron]} et sa famille`, craft: 'portrait', said: [
+    'chacun y est un peu plus beau que dans la rue, sauf le chien', 'le plus jeune regarde ailleurs, et c’est lui que l’on regarde', 'la grand-mère a demandé que l’on enlève dix ans, puis encore cinq', 'on reconnaît tout le monde, même la tante à qui l’on ne parle plus',
+  ][(t.patron + t.masterpieces.length) % 4] });
   if (t.atWar.length) ways.push({ title: `La bataille contre la tribu ${p.tribes[t.atWar[0]].name}`, craft: 'bataille', said: 'on y voit surtout les chevaux avoir peur' });
   const crop = (Object.keys(t.crops) as Plant[]).at(-1);
   if (crop) ways.push({ title: `Nature morte : ${PLANTS[crop].name}`, craft: 'nature', said: 'on a envie d’y goûter, et l’on ne sait toujours pas si c’est bon' });

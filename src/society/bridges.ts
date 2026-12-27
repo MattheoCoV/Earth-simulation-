@@ -1,14 +1,17 @@
 import { type People, type Tribe, dist } from '../agents/people';
+import { eraSeen } from '../modern/state';
 import type { Rng } from '../core/rng';
 import { DAYS_PER_SEASON, SEASONS, TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
 import { type Crossing, crossings, roadPath } from '../world/roads';
+import { direct } from '../world/network';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
 import { isVillage } from './cohesion';
 import { atWar, remember } from './diplomacy';
 import { STONY, around } from './materials';
 import { will } from './polity';
+import { netOf } from './realm';
 import type { Army } from './war';
 
 /**
@@ -69,17 +72,17 @@ export function riverEase(p: People, A: Tribe, B: Tribe, tick: number, H: number
 
 /** Une fois par jour : les chantiers, les crues, et chaque mois, les routes qui auraient besoin d'un pont. */
 export function dailyBridges(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
-  const H = world.height;
+  const H = world.height, net = netOf(p, world.width);
   for (const A of p.tribes) {
     if (A.population <= 0) continue;
     for (const key in A.roads) {
       const B = p.tribes[Number(key)];
-      if (B.population > 0 && (day + A.id * 11 + B.id) % 30 === 0) survey(p, A, B, world);
+      if (B.population > 0 && (day + A.id * 11 + B.id) % 30 === 0) survey(p, A, B, world, direct(net, A.id, B.id));
     }
   }
   if (!p.bridges.length) return;
   p.bridges = p.bridges.filter((b) => {
-    const A = p.tribes[b.a], B = p.tribes[b.b], used = A.population > 0 && B.population > 0 ? (A.roads[B.id] ?? 0) : 0;
+    const A = p.tribes[b.a], B = p.tribes[b.b], open = direct(net, b.a, b.b), used = open && A.population > 0 && B.population > 0 ? (A.roads[B.id] ?? 0) : 0;
     if (b.cut >= 0) {
       if (used >= FAINT && tick - b.cut > MEND && !A.atWar.length && !B.atWar.length) (b.cut = -1), (b.built = b.stone ? 0.6 : 0.3);
       else if (used < FAINT && !b.stone && rng.chance(0.004)) return false;
@@ -92,6 +95,8 @@ export function dailyBridges(p: People, world: World, rng: Rng, chronicle: Chron
       if (used >= FAINT && (b.stone || ((A.city || B.city) && Math.max(A.washed, B.washed) === 1))) chronicle.add(tick, `La rivière monte plus haut que d'habitude et emporte le pont ${b.stone ? 'de pierre' : 'de bois'} entre ${name(A)} et ${name(B)}.${!b.stone && builder(A, B, world) ? ' On parle d’en bâtir un en pierre.' : ''}`, A.id);
       return false;
     }
+    // Tout le monde passe maintenant par le village d'à côté : on reprend les pierres.
+    if (!open) return !rng.chance(0.01);
     // Plus personne n'y passe : les troncs pourrissent, l'arche reste.
     return used >= FAINT || b.stone || !rng.chance(0.003);
   });
@@ -103,8 +108,10 @@ const name = (t: Tribe) => t.city || `la tribu ${t.name}`;
 const builder = (A: Tribe, B: Tribe, world: World): Tribe | undefined =>
   [A, B].find((t) => t.city && t.population >= 120 && t.found.includes('wheel') && (t.washed > 0 || t.population >= 260) && around(world, t, 'stone') >= STONY && !t.atWar.length && t.besieged < 0);
 
-function survey(p: People, A: Tribe, B: Tribe, world: World): void {
+function survey(p: People, A: Tribe, B: Tribe, world: World, open: boolean): void {
   const road = A.roads[B.id] ?? 0;
+  // On y va par un autre village : ce sont ses ponts qui comptent.
+  if (!open) return void (A.fords[B.id] = 0);
   if (road < 0.2) return;
   const all = crossings(roadPath(A, B, world.width, waterways(world)), waterways(world));
   A.fords[B.id] = all.length;
@@ -191,6 +198,8 @@ export interface BridgeView extends Crossing {
   stone: boolean;
   built: number;
   cut: boolean;
+  /** L'âge de la plus avancée des deux rives : du fer depuis l'usine, du béton depuis l'atome (0 : comme autrefois). */
+  era: number;
 }
 
-export const bridgeViews = (p: People): BridgeView[] => p.bridges.map((b) => ({ ...b, cut: b.cut >= 0 }));
+export const bridgeViews = (p: People): BridgeView[] => p.bridges.map((b) => ({ ...b, cut: b.cut >= 0, era: Math.max(eraSeen(p.tribes[b.a]), eraSeen(p.tribes[b.b])) }));

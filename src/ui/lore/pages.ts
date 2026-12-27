@@ -12,7 +12,7 @@ import { RIGHTS, RIGHT_IDS } from '../../modern/rights';
 import { STUFF } from '../../modern/stuff';
 import { escapeHtml } from '../chronicle';
 import { icon } from '../icons';
-import { manner, TRAITS, traitsOf } from './identity';
+import { knownFor, manner } from './identity';
 import { FIELDS, FIRST_ERA, RANKS, bare, cap, effectsOf, knowing, laneOf, nodeOf, standing, treeOf, type TreeNode } from './model';
 import { block, link, loadName, loadRef, num, origin, placeName, stopWords, year, type Lore } from './sheets';
 
@@ -144,7 +144,7 @@ export function economyPage(l: Lore): string {
       return `<li>${link(`b:${id}`, `${cap(bare(EDIFICES[id].names[0]))}${list.length > 1 ? ` × ${list.length}` : ''}`)}<span class="bar ${stop ? 'bad' : ''}"><i style="width:${share(run)}"></i></span><span class="n">${men}</span><span class="flow">${stop ? stopWords(stop) : run < 0.1 ? 'rien à faire ce mois-ci' : ''}</span></li>`;
     }).join('')}${yards.map((b) => `<li>${link(`b:${b.works!.id}`, cap(bare(EDIFICES[b.works!.id].names[0])))}<span class="bar site"><i style="width:${share(b.built)}"></i></span><span class="n">${percent(b.built)}</span><span class="flow">chantier${b.works!.stop ? `, ${stopWords(b.works!.stop)}` : ''}</span></li>`).join('')}</ul></section></div>
     ${m.trades.length ? `<h4>Les métiers</h4><ul class="goods trades">${m.trades.map(([c, n]) => `<li>${link(`m:${c}`, cap(CRAFTS[c].names[2]))}<span class="bar"><i style="width:${share(n / top)}"></i></span><span class="n">${n}</span></li>`).join('')}</ul>` : ''}
-    ${lines.length ? `<h4>Ce qui la relie aux autres</h4><ul class="plain">${lines.map((x) => `<li>${cap(LINES[x.kind].name)} vers <button class="ref" data-tribe="${x.a === t.id ? x.b : x.a}">${placeName(v.tribes[x.a === t.id ? x.b : x.a])}</button>${x.cut ? ', coupée par la guerre' : x.built < 1 ? `, posée à ${percent(x.built)}` : ''}</li>`).join('')}</ul>` : ''}`;
+    ${lines.length ? `<h4>Ce qui la relie aux autres</h4><ul class="plain">${lines.map((x) => `<li>${cap(LINES[x.kind].name)} vers ${x.a === x.b ? `ses quais de ${escapeHtml(t.sea.out?.name ?? '')}` : `<button class="ref" data-tribe="${x.a === t.id ? x.b : x.a}">${placeName(v.tribes[x.a === t.id ? x.b : x.a])}</button>`}${x.cut ? ', coupée par la guerre' : x.built < 1 ? `, posée à ${percent(x.built)}` : ''}</li>`).join('')}</ul>` : ''}`;
 }
 
 // --- Les peuples côte à côte ---
@@ -180,8 +180,8 @@ export function peoplesPage(l: Lore, sort: Column): string {
   const gone = l.v.tribes.length - list.length;
   return `${planet(l)}<div class="wide-table" data-keep="table"><table><thead><tr><th>Peuple</th>${COLUMNS.map((c) => `<th aria-sort="${c.id === sort ? 'descending' : 'none'}"><button data-sort="${c.id}">${c.label}</button></th>`).join('')}</tr></thead><tbody>${list
     .map((t) => {
-      const traits = traitsOf(l.v, t), regime = t.modern.regime ? REGIMES[t.modern.regime][0] : RULES[t.polity.rule] ?? '', ways = manner(l.v, t);
-      return `<tr class="${t.id === l.t.id ? 'me' : ''}"><th><button data-tribe="${t.id}"><span class="sw" style="--c:rgb(${t.color.join(',')})"></span>${placeName(t)}</button><small>${[traits.map(([k], i) => (i ? TRAITS[k][0].replace('Peuple', 'peuple') : TRAITS[k][0])).join(', '), regime ? cap(regime) : '', ways].filter(Boolean).join('. ')}</small></th>${COLUMNS.map((c) => {
+      const known = knownFor(l.v, t), regime = t.modern.regime ? REGIMES[t.modern.regime][0] : RULES[t.polity.rule] ?? '', ways = manner(l.v, t);
+      return `<tr class="${t.id === l.t.id ? 'me' : ''}"><th><button data-tribe="${t.id}"><span class="sw" style="--c:rgb(${t.color.join(',')})"></span>${placeName(t)}</button><small>${[known, regime ? cap(regime) : '', ways].filter(Boolean).join('. ')}</small></th>${COLUMNS.map((c) => {
         const n = c.of(l, t);
         return `<td class="${c.id}"><span class="bar"><i style="width:${share(n / best.get(c.id)!)}"></i></span>${c.show ? c.show(l, t, n) : num(Math.round(n))}</td>`;
       }).join('')}</tr>`;

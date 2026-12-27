@@ -1,9 +1,10 @@
 import type { TribeView } from '../agents/people';
+import { ROAD_COLORS, roadLook, roadsFrom } from './ages';
 import { roadPath } from '../world/roads';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
 import { iconPath } from '../ui/icons';
-import { STATUS_COLOR, tiePairs, type MapMode, type Status } from './mapModes';
+import { STATUS_COLOR, mainTies, tiePairs, type MapMode, type Status } from './mapModes';
 
 /** Une catastrophe en cours, telle que l'affichage la reçoit. */
 export interface AnomalyView {
@@ -46,7 +47,7 @@ export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: C
   ctx.save();
   ctx.lineCap = 'round';
   // Les liens forts par-dessus les faibles.
-  const pairs = tiePairs(tribes, diplomacy, focus).sort((p, q) => strengthOf(p.status) - strengthOf(q.status));
+  const all = tiePairs(tribes, diplomacy, focus), pairs = (focus >= 0 ? all : mainTies(all, tribes)).sort((p, q) => strengthOf(p.status) - strengthOf(q.status));
   for (const { a: A, b: B, status } of pairs) {
     let ax = A.campX - cam.cx;
     ax = cam.cx + ax - Math.round(ax / W) * W;
@@ -63,7 +64,7 @@ export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: C
     const w = strong ? (diplomacy ? 3 : 2) : 1.5;
     const al = strong ? alpha : alpha * (focus >= 0 ? 0.9 : 0.55);
     const color = STATUS_COLOR[status === 'vassale' ? 'suzeraine' : status].join(',');
-    ctx.setLineDash(status === 'en guerre' ? [7, 6] : status === 'méfiante' ? [2, 6] : []);
+    ctx.setLineDash(status === 'en guerre' ? [7, 6] : status === 'rivale' ? [12, 4, 2, 4] : status === 'méfiante' ? [2, 6] : []);
     ctx.lineWidth = w + 2;
     ctx.strokeStyle = `rgba(20,17,13,${al * 0.5})`;
     ctx.beginPath();
@@ -115,14 +116,13 @@ export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: Tr
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const A of tribes) {
     if (!A.population) continue;
-    for (const [id, state] of A.realm.roads) {
-      const B = tribes[id];
-      if (!B?.population) continue;
+    for (const [B, state] of roadsFrom(A, tribes, W)) {
       const path = roadPath(A, B, W, water);
       const ox = screenX(cam, A.campX, W) - A.campX * z, oy = cam.viewH / 2 - cam.cy * z;
       const wide = roadWidths(A, B, state, path.length);
       // Un ruban, dont la largeur change en route.
-      ctx.fillStyle = `rgba(176,146,106,${0.25 + 0.6 * state})`;
+      const look = roadLook(A, B);
+      ctx.fillStyle = `rgba(${ROAD_COLORS[look].join()},${look === 'goudron' ? 0.92 : 0.25 + 0.6 * state})`;
       ctx.beginPath();
       const sides = path.map(([x, y], k) => {
         const [ax, ay] = path[Math.max(0, k - 1)], [bx, by] = path[Math.min(path.length - 1, k + 1)];
@@ -151,7 +151,7 @@ export function roadWidths(A: TribeView, B: TribeView, state: number, n: number)
   });
 }
 
-const strengthOf = (s: Status) => (s === 'en guerre' ? 3 : s === 'vassale' || s === 'suzeraine' ? 2 : s === 'alliée' || s === 'liguée' ? 1 : 0);
+const strengthOf = (s: Status) => (s === 'en guerre' ? 3 : s === 'rivale' ? 1.5 : s === 'vassale' || s === 'suzeraine' ? 2 : s === 'alliée' || s === 'liguée' ? 1 : 0);
 
 /**
  * Les régions frappées par une sécheresse (ocre) ou un grand froid (bleu pâle) : un voile doux

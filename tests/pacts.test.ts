@@ -78,7 +78,7 @@ describe('ce que l’on veut d’une guerre', () => {
     hold(B, 3);
     startWar(A, B, 0);
     A.aims[B.id] = 'terres';
-    gain(A, B, 2.5);
+    gain(p, A, B, 2.5);
     expect(B.tally[A.id]).toBe(-2.5);
     for (let d = 200; d < 1500 && atWar(A, B); d++) dailyDiplomacy(p, sim.rng, sim.chronicle, d * 24, W);
     expect(atWar(A, B)).toBe(false);
@@ -147,6 +147,31 @@ describe('alliances', () => {
     expect(A.kit.shields + B.kit.shields).toBe(shields);
     expect(B.grain).toBeGreaterThan(2 * B.population);
     expect(told('à son alliée')).toBe(true);
+  });
+
+  it('trois paix le même matin ne font qu’une phrase, et dix alliées charitables aussi', () => {
+    const { p, sim, W, A, B, C } = country(100, 90);
+    const D = Object.assign(Object.create(Object.getPrototypeOf(C)), structuredClone({ ...C }), { id: 3, name: 'Dolbar' }) as Tribe;
+    p.tribes.push(D);
+    p.members[D.id] = [];
+    const foes = [B, C, D];
+    for (const X of foes) (A.relations[X.id] = X.relations[A.id] = 0), startWar(A, X, 0);
+    // Des morts des deux côtés, et personne d'assez téméraire pour continuer.
+    for (const X of foes) remember(A, X, 'tue', -1.5, 'ils ont tué', 0), remember(X, A, 'paix-voulue', 0.1, 'assez', 0);
+    for (const X of [A, B, C]) for (const i of p.members[X.id]) (p.caution[i] = 1), (p.generosity[i] = 1);
+    for (let d = 200; d < 900 && A.atWar.length === 3; d++) dailyDiplomacy(p, sim.rng, sim.chronicle, d * 24, W);
+    const lines = sim.chronicle.events.filter((e) => /fois la même lettre/.test(e.text));
+    expect(A.atWar).toEqual([]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toContain('acceptent la paix');
+    // Le grain des alliées : la première suffit à la chronique.
+    startWar(B, C, 0);
+    ally(A, B);
+    sim.chronicle.events.length = 0;
+    A.grain = 60 * A.population;
+    B.grain = 0;
+    for (let k = 0; k < 12; k++) (A.sentAt = -1e9), sendHelp(p, A, B, sim.rng, sim.chronicle, 1e6 + k * 24);
+    expect(sim.chronicle.events.filter((e) => /à son alliée/.test(e.text))).toHaveLength(1);
   });
 
   it('qui attaque une tribu trouve ses alliés devant lui ; celui qui ne vient pas perd sa réputation', () => {

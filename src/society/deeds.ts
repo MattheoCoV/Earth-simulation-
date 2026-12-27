@@ -6,6 +6,7 @@ import type { EdificeId, TechId } from '../modern/ids';
 import { warmth } from '../modern/life';
 import { ART_LIST, artSteps } from './scholars';
 import { isGrand } from './monuments';
+import { LAUREL_IDS } from './laurels';
 
 /**
  * Le carnet : ce qu'une planète peut offrir de voir. Rien n'est provoqué, on regarde seulement si c'est arrivé.
@@ -107,6 +108,10 @@ export const DEEDS: DeedDef[] = [
   { id: 'dieu', group: 'monde', title: 'Un nom pour le ciel', hint: 'Une tribu croit à un esprit.', icon: 'cloud-lightning', test: some((t) => t.beliefs.length > 0) },
   { id: 'loi', group: 'monde', title: 'Écrit pour tous', hint: 'Une cité grave sa première loi.', icon: 'scale', test: some((t) => t.laws.length > 0) },
   { id: 'monnaie', group: 'monde', title: 'Ça se compte', hint: 'Une cité frappe sa monnaie.', icon: 'coins', test: some((t) => t.coin === t.id) },
+  { id: 'ruee', group: 'monde', title: 'Des pioches et des lances', hint: 'Une tribu tient un grand gisement.', icon: 'pickaxe', test: (s) => s.people.lodes.list.find((v) => v.owner >= 0)?.owner ?? null },
+  { id: 'veineprise', group: 'monde', title: 'Les mêmes mineurs, un autre drapeau', hint: 'Un gisement change de mains par la guerre.', icon: 'swords', test: (s) => s.people.lodes.list.find((v) => v.past.some((n) => n.what === 'pris' || n.what === 'cede'))?.owner ?? null },
+  { id: 'filon', group: 'monde', title: 'La dernière lampe', hint: 'Un grand gisement s’épuise.', icon: 'pickaxe', test: (s) => s.people.lodes.list.find((v) => v.past.some((n) => n.what === 'epuise'))?.past.find((n) => n.what === 'epuise')?.by ?? null },
+  { id: 'couronne-sol', group: 'monde', title: 'Une couronne sans or', hint: 'Une tribu tire du sol plus d’une ressource que toutes les autres.', icon: 'crown', test: (s) => Object.values(s.people.lodes.crowns)[0] ?? null },
   { id: 'royaume', group: 'monde', title: 'Une couronne', hint: 'Un royaume réunit plusieurs villages.', icon: 'crown', test: some((t) => t.kingdom) },
   { id: 'duche', group: 'monde', title: 'Le vassal du roi', hint: 'Un duc reçoit le serment d’autres seigneurs.', icon: 'crown', test: some((t) => t.rank === 'duché') },
   { id: 'chevalier', group: 'monde', title: 'Une épée au matin', hint: 'Un seigneur fait un chevalier.', icon: 'swords', test: person((p, i) => p.job[i] === 12) },
@@ -173,7 +178,7 @@ export const DEEDS: DeedDef[] = [
   { id: 'essayons', group: 'savoir', title: '« Essayons »', hint: 'Une ville vérifie ce que disent les anciens livres.', icon: 'atom', test: tech('methode') },
   { id: 'vapeur', group: 'savoir', title: 'Le feu qui pompe', hint: 'Une machine à vapeur se met en marche.', icon: 'flame', test: tech('vapeur') },
   { id: 'usine', group: 'batir', title: 'Le sifflet remplace la cloche', hint: 'Une ville a sa première usine.', icon: 'factory', test: built('usine') },
-  { id: 'train', group: 'batir', title: 'Un clou doré', hint: 'Un train relie deux villes.', icon: 'train', test: (s) => s.people.lines.find((l) => l.kind === 'rail' && l.built >= 1)?.a ?? null },
+  { id: 'train', group: 'batir', title: 'Un clou doré', hint: 'Un train relie deux villes.', icon: 'train', test: (s) => s.people.lines.find((l) => l.kind === 'rail' && l.a !== l.b && l.built >= 1)?.a ?? null },
   { id: 'depeche', group: 'monde', title: 'Au prix du mot', hint: 'Deux villes se parlent par un fil.', icon: 'link', test: (s) => s.people.lines.find((l) => l.kind === 'fil' && l.built >= 1)?.a ?? null },
   { id: 'vieille-prison', group: 'monde', title: 'Sept personnes dedans', hint: 'Un peuple renvoie son maître.', icon: 'flag', test: some((t) => t.modern.told.includes('revolution')) },
   { id: 'urne', group: 'monde', title: 'Une boîte avec une fente', hint: 'Un parlement siège.', icon: 'scale', test: built('parlement') },
@@ -197,6 +202,15 @@ export const DEEDS: DeedDef[] = [
   { id: 'elles-reviennent', group: 'vivre', title: 'Elles reviennent', hint: 'Une ville rend sa place à la forêt.', icon: 'tree', test: tech('renaturation') },
   { id: 'etoile-anneau', group: 'savoir', title: 'Une étoile dans un anneau', hint: 'On allume un petit soleil, et il tient.', icon: 'zap', test: tech('fusion') },
   { id: 'metropole', group: 'batir', title: 'Des voisins sans nom', hint: 'Une ville passe deux mille habitants.', icon: 'house', test: some((t) => t.population >= 2000) },
+  { id: 'talent', group: 'monde', title: 'Né au sec', hint: 'Un peuple devient connu pour ce qu’il fait mieux que les autres.', icon: 'flag', test: some((t) => t.genius.has.length > 0) },
+  { id: 'troupe', group: 'monde', title: 'La même cape', hint: 'Une troupe se fait un nom sur les champs de bataille.', icon: 'shield', test: some((t) => t.genius.corps >= 0 && t.genius.fame >= 0.5) },
+  { id: 'mot-de-trop', group: 'monde', title: 'Un mot de trop', hint: 'Deux grandes puissances se fâchent pour un rien.', icon: 'triangle-alert', test: (s) => s.people.concert.pairs.find((r) => r.crisis || r.past.length)?.a ?? null },
+  { id: 'a-temps', group: 'monde', title: 'Au dernier jour', hint: 'Deux grandes puissances au bord de la guerre s’arrêtent à temps.', icon: 'handshake', test: (s) => s.people.concert.pairs.find((r) => r.past.some((o) => o.how === 'accord'))?.a ?? null },
+  { id: 'grande-guerre', group: 'monde', title: 'Rentrés pour les moissons', hint: 'Une guerre où presque tout le monde est entré.', icon: 'swords', test: (s) => s.people.concert.wars[0]?.a ?? null },
+  { id: 'port-ferme', group: 'monde', title: 'L’horizon gris', hint: 'Une flotte d’acier ferme le port d’une ville.', icon: 'ship', test: some((t) => t.modern.navy.by >= 0) },
+  { id: 'un-pays', group: 'monde', title: 'Il manque un hymne', hint: 'Une ville soumise devient un pays.', icon: 'flag', test: some((t) => t.modern.freed > 0 && t.overlord < 0) },
+  { id: 'page-sept', group: 'monde', title: 'En page sept', hint: 'La ville la plus riche, la plus forte ou la plus savante du monde cède sa place.', icon: 'coins', test: (s) => LAUREL_IDS.map((id) => s.people.laurels.crowns[id]).find((c) => c.past.length && c.by >= 0)?.by ?? null },
+  { id: 'siecle', group: 'monde', title: 'Jusqu’à ses chapeaux', hint: 'Une seule ville est la première en tout, et donne son nom à son siècle.', icon: 'crown', test: (s) => s.people.laurels.centuries.at(-1)?.by ?? null },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

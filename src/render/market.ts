@@ -2,7 +2,8 @@ import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
-import { roadPath } from '../world/roads';
+import { roadThrough } from '../world/network';
+import { netView } from './ages';
 import { villagePlan } from './village';
 
 /**
@@ -42,7 +43,7 @@ export function stalls(t: TribeView, waters: Waterways): Stall[] {
   const gate = villagePlan(t, waters).radius * 0.86;
   const spots = t.town.fair ? [...SPOTS, ...FAIR] : SPOTS;
   const n = t.town.fair ? spots.length : Math.min(SPOTS.length, 1 + Math.floor(t.money.market * SPOTS.length));
-  return spots.filter(([x, y]) => !waters.isWet(t.campX + x, t.campY + gate + y, 0.03))
+  return spots.filter(([x, y]) => !waters.afloat(t.campX + x, t.campY + gate + y, 0.03))
     .slice(0, n)
     .map(([x, y], k) => ({ x, y: gate + y, tent: k >= SPOTS.length && k % 2 === 0, cloth: k % 3 === 0 ? t.color : CLOTHS[Math.floor(hash(t.id * 7 + k, 21) * CLOTHS.length)], goods: GOODS[Math.floor(hash(t.id * 7 + k, 22) * GOODS.length)] }));
 }
@@ -67,14 +68,14 @@ export function caravans(tribes: TribeView[], W: number, time: number, water: Wa
     for (const [id, use] of A.realm.roads) {
       const B = tribes[id];
       if (!B?.population || use < LINK || Math.max(A.money.market, B.money.market) < 0.08 || A.atWar.includes(id)) continue;
-      const path = roadPath(A, B, W, water), along = [0];
+      const path = roadThrough(netView(tribes, W), tribes, A.id, id, W, water), along = [0];
       for (let k = 1; k < path.length; k++) along.push(along[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
       const total = along[along.length - 1];
       const n = Math.min(3, 1 + Math.floor(use * 1.5 + total / 6));
       for (let c = 0; c < n; c++) {
         const loop = 2 * total + 1.2, home = hash(A.id * 31 + id, c + 5) < 0.5 ? A : B;
         // Les marchands d'une ville motorisée ont vendu leurs ânes : on voit passer leurs camions (voir traffic dans modern-map.ts).
-        if (home.modern.cars > 0.12) continue;
+        if (home.modern.cars > 0.12 || home.modern.era >= 14) continue;
         const at = (time * SPEED + (hash(A.id * 31 + id, c) + c / n) * loop) % loop;
         for (let k = 0; k < 3; k++) {
           // Aller, halte, retour, halte ; chacun suit le précédent.
@@ -94,7 +95,7 @@ export function caravans(tribes: TribeView[], W: number, time: number, water: Wa
     for (const id of A.cloister.pilgrims) {
       const B = tribes[id];
       if (!B?.population || !A.population) continue;
-      const [from, to] = A.id < B.id ? [A, B] : [B, A], path = roadPath(from, to, W, water), along = [0], toA = to === A;
+      const [from, to] = A.id < B.id ? [A, B] : [B, A], path = roadThrough(netView(tribes, W), tribes, from.id, to.id, W, water), along = [0], toA = to === A;
       for (let k = 1; k < path.length; k++) along.push(along[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
       const total = along[along.length - 1], n = 5, loop = total + 0.8;
       const at = (time * SPEED * 0.8 + hash(A.id * 17 + id, 3) * loop) % loop;

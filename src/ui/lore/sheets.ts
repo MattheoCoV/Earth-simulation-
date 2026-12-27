@@ -94,10 +94,10 @@ function edificeSheet(l: Lore, id: EdificeId): string {
   const e = EDIFICES[id], all = l.v.monuments.filter((m) => m.works?.id === id && !m.ruin && l.v.tribes[m.tribe]?.population > 0);
   const by = new Map<number, typeof all>();
   for (const m of all) by.set(m.tribe, [...(by.get(m.tribe) ?? []), m]);
-  return `<p class="kicker">${cap(ERAS[e.era - FIRST_ERA].century)} · bâtiment</p><h3>${cap(e.names[0].replace(/^(l’|la |le |les )/, ''))}</h3>
+  return `<p class="kicker">${cap(ERAS[e.era - FIRST_ERA].century)} · ${e.wonder ? 'merveille' : 'bâtiment'}</p><h3>${cap(e.names[0].replace(/^(l’|la |le |les )/, ''))}</h3>
     <canvas class="pic" data-draw="${id}" width="520" height="300" role="img" aria-label="${e.names[1]}"></canvas>
     <p>${e.does}</p>
-    ${facts([['Il faut connaître', techRef(e.tech)], ['Premier bâti', origin(l, 'batiment', id)], ['Pour bâtir', Object.entries(e.cost).map(([s, q]) => loadRef(s as Load, q)).join('')], ['Entretien', e.wear ? 'des machines à remplacer, un peu de pierre' : 'un peu de pierre'], ['Courant', e.power ? 'il en a besoin pour bien tourner' : ''], ['Un pour', `${e.per.toLocaleString('fr-FR')} habitants environ`]])}
+    ${facts([['Il faut connaître', techRef(e.tech)], ['Premier bâti', origin(l, 'batiment', id)], ['Pour bâtir', Object.entries(e.cost).map(([s, q]) => loadRef(s as Load, q)).join('')], ['Entretien', e.wear ? 'des machines à remplacer, un peu de pierre' : 'un peu de pierre'], ['Courant', e.power ? 'il en a besoin pour bien tourner' : ''], e.wonder ? ['Combien', 'un seul, dans le monde entier'] : ['Un pour', `${e.per.toLocaleString('fr-FR')} habitants environ`]])}
     ${block('Qui y travaille', refs((Object.entries(e.staff) as [Craft, number][]).map(([c, n]) => link(`m:${c}`, `${n} ${n > 1 ? CRAFTS[c].names[2] : CRAFTS[c].names[0]}`))))}
     ${block('Ce qu’il fait de ses journées', recipesOf(id).length ? `<ul class="chains">${recipesOf(id).map(chainLine).join('')}</ul>` : '')}
     ${block('Ce que la ville y gagne', effectsOf(e.gives).length ? `<ul class="plain">${effectsOf(e.gives).map((x) => `<li>${x}</li>`).join('')}</ul>` : '')}

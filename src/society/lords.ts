@@ -9,6 +9,7 @@ import { allied, atWar, remember, strength } from './diplomacy';
 import { title, will } from './polity';
 import { honor } from './prestige';
 import { canRule, moveHome, realmOf, rupture, sameRealm, submit, vassalsOf } from './realm';
+import { troops } from '../events/news';
 
 /**
  * Tenir les autres par la famille ou par les armes, plutôt que par le grain.
@@ -141,7 +142,7 @@ function grant(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, ti
   V.temper = null;
   V.council = [];
   entrust(V, best);
-  chronicle.add(tick, `${title(p, L)} confie le village de la tribu ${V.name} à ${kinWord(p, best, king)} ${p.names[best]}. ${p.sex[best] ? 'Il' : 'Elle'} en gardera presque tout le grain, et ses enfants après ${p.sex[best] ? 'lui' : 'elle'}, mais viendra avec ses guerriers quand on l'appellera.`, L.id);
+  chronicle.add(tick, `${title(p, L)} confie le village de la tribu ${V.name} à ${kinWord(p, best, king)} ${p.names[best]}. ${p.sex[best] ? 'Il' : 'Elle'} en gardera presque tout le grain, et ses enfants après ${p.sex[best] ? 'lui' : 'elle'}, mais viendra avec ses ${troops(V)} quand on l'appellera.`, L.id);
 }
 
 /** Un serment qui dure passe aux enfants : le chef protégé reçoit sa propre terre des mains de l'autre, et la gardera. */
@@ -206,7 +207,7 @@ function kingdom(p: People, t: Tribe, chronicle: Chronicle, tick: number): void 
   const strong = direct.reduce((a, b) => (strength(p, b) > strength(p, a) ? b : a));
   if (t.hollow || strong.kin > 0.45 || strength(p, strong) < strength(p, t)) return;
   t.hollow = true;
-  chronicle.add(tick, `La tribu ${strong.name} a maintenant plus de guerriers que la tribu ${t.name}, dont elle tient son village. On salue encore le roi, mais c'est chez son seigneur que l'on va demander justice.`, strong.id);
+  chronicle.add(tick, `La tribu ${strong.name} a maintenant plus de ${troops(strong)} que la tribu ${t.name}, dont elle tient son village. On salue encore le roi, mais c'est chez son seigneur que l'on va demander justice.`, strong.id);
 }
 
 /** Ceux qui se battent pour une cité veulent y avoir une voix. Elle partage, ou ils se lèvent ensemble. */

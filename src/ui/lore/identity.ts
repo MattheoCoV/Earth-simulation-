@@ -1,5 +1,6 @@
 import type { PeopleView, TribeView } from '../../agents/people';
 import type { TechId } from '../../modern/ids';
+import { GENII, type GeniusId } from '../../society/genius';
 import { knowing } from './model';
 
 /**
@@ -18,6 +19,14 @@ export const TRAITS: Record<Trait, [name: string, why: string]> = {
   isolé: ['Peuple à part', 'presque personne ne vient le voir, et il ne va voir personne'],
   dévot: ['Peuple de prière', 'ses moines, ses reliques et ses pèlerins'],
 };
+
+/** Le talent acquis passe avant la tendance du moment, et ne se dit pas deux fois. */
+const SAME: Partial<Record<GeniusId, Trait>> = { mer: 'maritime', marche: 'marchand', mine: 'minier', terre: 'paysan', guerre: 'guerrier', savoir: 'savant', foi: 'dévot' };
+export function knownFor(v: PeopleView, t: TribeView): string {
+  const has = t.genius.has.map((h) => h.id), same = has.map((id) => SAME[id]);
+  const names = [...has.map((id) => GENII[id].name), ...traitsOf(v, t).filter(([k]) => !same.includes(k)).map(([k]) => TRAITS[k][0])].slice(0, 2);
+  return names.map((n, i) => (i ? n.replace('Peuple', 'peuple') : n)).join(', ');
+}
 
 export function traitsOf(v: PeopleView, t: TribeView): [Trait, number][] {
   const n = Math.max(1, t.population), m = t.modern, firsts = v.ledger.filter((f) => f.tribe === t.id && f.kind !== 'batiment').length, all = Math.max(8, v.ledger.length);

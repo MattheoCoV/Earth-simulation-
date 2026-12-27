@@ -1,4 +1,4 @@
-import { bygone } from '../modern/state';
+import { eraSeen } from '../modern/state';
 import { Action, CAMP_RADIUS, FireFirst, NEAR, dist, type People, type Tribe } from '../agents/people';
 import { atHome } from '../society/country';
 import type { Climate } from '../climate/climate';
@@ -9,6 +9,9 @@ import { describeTraits } from './personality';
 import { GUILD, INVENTION_IDS } from './invention-ids';
 import type { World } from '../world/world';
 import { ELDER } from '../society/lifespan';
+import { TICKS_PER_DAY } from '../core/time';
+import { worthTelling } from '../events/news';
+import { coldHearth } from '../events/telling';
 
 /**
  * Ce que chacun sait du feu, appris par l'expérience, l'observation ou les récits.
@@ -306,9 +309,9 @@ export function dailyFire(p: People, chronicle: Chronicle, tick: number): void {
         chronicle.add(tick, `Le feu brûle depuis un mois au camp de la tribu ${tribe.name} : on se relaie pour l'entretenir.`, tribe.id);
       }
     } else {
-      // On ne le raconte que si c'est grave : personne ne sait le rallumer.
-      if (tribe.fireDays >= 30 && !(tribe.fireFirsts & FireFirst.Made))
-        chronicle.add(tick, `Le feu du camp de la tribu ${tribe.name} s'est éteint, après ${tribe.fireDays} jours. Il faudra attendre la foudre…`, tribe.id);
+      // On ne le raconte que si c'est grave : personne ne sait le rallumer. (Si tout le camp vient de brûler, on le sait déjà.)
+      if (tribe.fireDays >= 30 && !(tribe.fireFirsts & FireFirst.Made) && !eraSeen(tribe) && tick - tribe.lastBurn > 60 * TICKS_PER_DAY && worthTelling(p, tribe))
+        chronicle.add(tick, coldHearth(p, tribe, tribe.fireDays), tribe.id);
       tribe.fireDays = 0;
     }
     const members = p.members[tribe.id] ?? [];
@@ -318,11 +321,11 @@ export function dailyFire(p: People, chronicle: Chronicle, tick: number): void {
       if (p.kFeed[i] >= KNOWS) feed++;
       if (p.kMake[i] >= KNOWS) make++;
     }
-    if (tribe.fireFirsts & FireFirst.Fed && feed === 0 && tribe.campFire <= 0 && !bygone(tribe)) {
+    if (tribe.fireFirsts & FireFirst.Fed && feed === 0 && tribe.campFire <= 0 && !eraSeen(tribe)) {
       tribe.fireFirsts &= ~(FireFirst.Fed | FireFirst.Carried | FireFirst.Kept);
       chronicle.add(tick, `Plus personne dans la tribu ${tribe.name} ne sait entretenir le feu : ce savoir est perdu.`, tribe.id);
     }
-    if (tribe.fireFirsts & FireFirst.Made && make === 0 && !bygone(tribe)) {
+    if (tribe.fireFirsts & FireFirst.Made && make === 0 && !eraSeen(tribe)) {
       tribe.fireFirsts &= ~FireFirst.Made;
       chronicle.add(tick, `Le secret pour allumer le feu s'est perdu dans la tribu ${tribe.name}.`, tribe.id);
     }

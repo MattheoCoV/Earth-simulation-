@@ -12,9 +12,12 @@ import type { Camera } from '../render/camera';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
 import { farmstead, fieldPlan, type FieldPlan } from '../render/fields';
+import { avenues, type Avenues } from '../render/avenues';
+import { gardens, type Gardens } from '../render/pavement';
 import { villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
-import { FARM_YARD, HAMLET_RADIUS } from '../render/hamlets';
+import { HAMLET_RADIUS, farmPlan } from '../render/hamlets';
+import { POST_RADIUS } from '../render/veins';
 import { Bridges3D } from './bridges3d';
 import { Roads3D } from './roads3d';
 import { Canals3D } from './canals3d';
@@ -471,7 +474,7 @@ export class View3D {
 
     const tribes = f.people?.tribes ?? [];
     const clearings: [number, number, number][] = [], waters = waterways(this.world!);
-    const farmed: [TribeView, FieldPlan][] = [];
+    const farmed: [TribeView, FieldPlan][] = [], paved: { t: TribeView; plan: Avenues }[] = [], green: { t: TribeView; g: Gardens }[] = [];
     /** Le village sous la caméra : son centre, et jusqu'où l'on efface les arbres devant lui. */
     let around: [number, number, number] | null = null;
     const camped = (f.people?.armies ?? []).filter((a) => a.state === 'siège' || (a.state === 'bataille' && a.target !== a.tribe));
@@ -479,9 +482,9 @@ export class View3D {
       if (t.population <= 0) continue;
       for (const h of t.hamlets) clearings.push([h.x, h.y, HAMLET_RADIUS]);
       t.farms.forEach((h, k) => {
-        clearings.push([h.x, h.y, FARM_YARD]);
+        clearings.push([h.x, h.y, farmPlan(t, h, waters).yard]);
         if (dist < 34 && Math.hypot(h.x - cam.cx, h.y - cam.cy) < Math.max(4, dist * 5)) {
-          const site = farmstead(t, k);
+          const site = farmstead(t, k, tribes, waters, f.people?.monuments);
           farmed.push([site, fieldPlan(site, tribes, waters, f.people?.monuments, true)]);
         }
       });
@@ -493,18 +496,26 @@ export class View3D {
       // La place du marché, devant la porte.
       if (t.money.market >= 0.08) clearings.push([t.campX, t.campY + radius * 0.86 + (t.town.fair ? 0.2 : 0.12), t.town.fair ? 0.38 : 0.2]);
       // Loin de la vue, les champs ne se voient pas : inutile de les tracer.
-      if ((t.tilled > 0 || t.village) && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) farmed.push([t, fieldPlan(t, tribes, waters, f.people?.monuments)]);
+      if ((t.tilled > 0 || t.village) && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) {
+        farmed.push([t, fieldPlan(t, tribes, waters, f.people?.monuments)]);
+        const plan = avenues(t, tribes, f.people?.monuments ?? [], waters);
+        if (plan.lanes.length) paved.push({ t, plan });
+        const g = gardens(t, villagePlan(t, waters));
+        if (g.trees.length) green.push({ t, g });
+      }
     }
+    // Autour d'une mine, tout le bois est parti en étais.
+    for (const v of f.people?.lodes.veins ?? []) if (v.owner >= 0) clearings.push([v.x, v.y, POST_RADIUS + 0.03]);
     // Une armée qui assiège abat les arbres pour ses feux et ses tentes ; on se bat en terrain dégagé.
     for (const a of camped) clearings.push([a.x, a.y, a.engine ? 0.55 : 0.36]);
     for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
     for (const m of f.people?.monuments ?? []) if (m.built > 0.02) clearings.push([m.x, m.y, Math.max(0.3, yardOf(m) + (m.works ? 0.04 : 0.1))]);
     flora.setCamps(clearings);
-    flora.setFields(farmed.map(([, p]) => p.key).join('|'), () => farmed.flatMap(([t, p]) => p.plots.flatMap((f) => points(f.verts, t)).concat(p.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y])))
-      .concat(p.outskirts.flatMap((o) => [-0.07, 0, 0.07].flatMap((dx) => [-0.07, 0, 0.07].map((dy): [number, number] => [t.campX + o.x + dx, t.campY + o.y + dy]))))));
+    flora.setFields(farmed.map(([, p]) => p.key).join('|'), () => paved.flatMap(({ t, plan }) => plan.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y]))).concat(farmed.flatMap(([t, p]) => p.plots.flatMap((f) => points(f.verts, t)).concat(p.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y])))
+      .concat(p.outskirts.flatMap((o) => [-0.07, 0, 0.07].flatMap((dx) => [-0.07, 0, 0.07].map((dy): [number, number] => [t.campX + o.x + dx, t.campY + o.y + dy])))))));
     const cleared = this.roads?.update(tribes, world.width, cam.cx);
     if (cleared) flora.setRoads(cleared);
-    flora.setGroves(tribes);
+    flora.setGroves(tribes, paved.filter(({ t }) => t.modern.era >= 11), green);
     this.bridges?.update(f.people?.bridges ?? [], world.width, cam.cx, cam.cy, dist);
     this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, [...voyageShips(f.people?.voyages ?? [], tribes, f.herdTime, f.lag), ...(f.war?.ships(tribes, f.herdTime) ?? []), ...(f.people ? fleets(f.people.seaFights, tribes, f.tick, f.herdTime) : [])]);
     this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime);
@@ -529,7 +540,7 @@ export class View3D {
     this.armies?.end();
     const seen = (x: number, y: number) => Math.abs(y - cam.cy) < 3 && Math.abs(x - cam.cx - Math.round((x - cam.cx) / world.width) * world.width) < 3;
     const beasts = f.people && f.x.length === f.people.id.length && cam.zoom >= PET_ZOOM ? pets({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, waters, time: f.time, tick: f.tick, worldW: world.width }, seen) : [];
-    camp.update({ tribes, monuments: f.people?.monuments ?? [], climate: f.climate, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
+    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], climate: f.climate, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
     terrain.setFireGlow(camp.groundGlow);
     this.updateSelection(f.selected, cam.cx);
     if (this.pixel) {
@@ -728,26 +739,23 @@ export class View3D {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
-    const text = (s: string, x: number, y: number, size: number, alpha = 1) => {
+    const text = (s: string, x: number, y: number, size: number) => {
       ctx.font = `600 ${size}px 'Familjen Grotesk', system-ui, sans-serif`;
-      ctx.globalAlpha = alpha;
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = 'rgba(16,13,9,0.85)';
       ctx.strokeText(s, x, y);
       ctx.fillStyle = '#f1e6d2';
       ctx.fillText(s, x, y);
-      ctx.globalAlpha = 1;
     };
     const marks: TribeMark[] = [];
-    const alpha = z < 70 || always ? 1 : Math.max(0, 1 - (z - 70) / 60);
-    if (alpha > 0)
+    // De plus près, les noms sont ceux de la carte à plat (render/quarters.ts).
+    if (z < PEOPLE_ZOOM || always)
       for (const t of v.tribes) {
         if (t.population <= 0) continue;
         const x = this.wrapX(t.campX, f.cam.cx);
         if (!this.project(x, Math.max(0, hs.at(x, t.campY)), t.campY, pt)) continue;
         if (pt.x < -80 || pt.y < -40 || pt.x > this.viewW + 80 || pt.y > this.viewH + 40) continue;
-        if (z < PEOPLE_ZOOM || always) marks.push({ x: pt.x, y: pt.y, text: tag(t), color: t.color, weight: t.population, first: t.id === focus });
-        else text(tag(t), pt.x, pt.y - Math.min(60, 0.5 * z + 14), 13, alpha);
+        marks.push({ x: pt.x, y: pt.y, text: tag(t), color: t.color, weight: t.population, first: t.id === focus });
       }
     drawTribeMarks(ctx, marks);
     if (f.selectedPerson >= 0 && z >= PEOPLE_ZOOM) {

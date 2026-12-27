@@ -14,9 +14,10 @@ import { EDIFICES } from './edifices';
 import { STUFF_IDS, type Craft, type Stuff } from './ids';
 import { linkedBy } from './lines';
 import { RECIPES, RECIPE_IDS, type Load, type Recipe } from './recipes';
-import { buildingsOf, craftCode, craftOf, useOf, type Building } from './state';
+import { buildingsOf, craftCode, craftOf, inSlump, ironclad, shutIn, useOf, type Building } from './state';
 import { edge } from './renown';
 import { STUFF } from './stuff';
+import { lineSpeed } from '../veins/effects';
 import { RUNS } from './techs';
 import { crewOf, have, put, raise, seamsHere, take, wideOf } from './yards';
 
@@ -126,7 +127,7 @@ export const isService = (b: Building) => b.built >= 1 && !OF[b.works.id];
  * si les gens ont de quoi se les offrir. Une crise les vide en premier, et l'on attend devant les grilles.
  */
 function hiring(t: Tribe, list: Building[], tick: number): number {
-  const m = t.modern, ease = Math.min(1, m.level / 1.2) * useOf(t, 'charpentes') * (m.slump >= 0 && tick - m.slump < 3 * 360 * 24 ? 0.4 : 1);
+  const m = t.modern, ease = Math.min(1, m.level / 1.2) * useOf(t, 'charpentes') * (inSlump(t, tick) ? 0.4 : 1);
   if (ease < 0.05) return 0;
   let desks = 0, others = 0;
   for (const b of list) {
@@ -237,7 +238,7 @@ export function produce(p: People, world: World, t: Tribe, chronicle: Chronicle,
       const k = crafts.indexOf(r.craft), hands = (w.men[k] ?? 0) * there * fit;
       if (!hands || (r.needs && useOf(t, r.needs) < 0.15) || (r.seam && !under.includes(r.seam))) continue;
       const share = shareOf(t, w.id, r, under);
-      let n = hands * r.pace * share * edge(t, w.id) * (1 + m.fx.industrie * (r.seam || r.current ? 0.3 : 1)) * (r.seam ? 1 + m.fx.mines : 1) * (r.power ? juice : 1);
+      let n = hands * r.pace * share * edge(t, w.id) * (1 + m.fx.industrie * (r.seam || r.current ? 0.3 : 1)) * (r.seam ? 1 + m.fx.mines : 1) * (r.power ? juice : 1) * lineSpeed(t, r.vein);
       const could = n;
       tried += could;
       if (r.current) n = Math.min(n, Math.max(0, (m.load * 1.15 - power) / r.current));
@@ -283,7 +284,7 @@ function shut(p: People, t: Tribe, b: Building, chronicle: Chronicle, tick: numb
 
 /** Du puits à la boutique : dans quel ordre on fait tourner les ateliers. */
 /** (Le courant : d'abord ce qui ne brûle rien, le charbon en dernier.) */
-const STAGES: Record<string, number> = { mine: 0, derrick: 0, solaire: 1, eoliennes: 1, barrage: 1.1, reacteur: 1.2, nucleaire: 1.3, centrale: 1.4, hautfourneau: 2, acierie: 2, raffinerie: 2, cimenterie: 2, usinechimique: 3, fabpuces: 4, usine: 4 };
+const STAGES: Record<string, number> = { mine: 0, derrick: 0, tri: 1.9, solaire: 1, eoliennes: 1, barrage: 1.1, reacteur: 1.2, nucleaire: 1.3, centrale: 1.4, hautfourneau: 2, acierie: 2, raffinerie: 2, cimenterie: 2, usinechimique: 3, fabpuces: 4, usine: 4 };
 const STAGE = (b: Building) => (b.built < 1 ? 9 : (STAGES[b.works.id] ?? 6));
 
 /** Une même équipe se partage entre ce qui manque : plus un stock est bas, plus on s'y met. */
@@ -325,8 +326,10 @@ function wants(t: Tribe, list: Building[]): void {
     const f = STUFF[s];
     if (f.each && f.wants) m.want[s] += 4 * f.each * n * appetite(t, s);
   }
+  // De l'acier pour les cales, et de quoi chauffer la flotte (voir navy.ts).
+  if (ironclad(t) && t.harbour >= 0) (m.want.acier += 2 + 10 * m.alarm), (m.want[useOf(t, 'moteur') > 0.5 ? 'carburant' : 'charbon'] += 0.4 * (t.galleys + m.navy.subs));
   // Des fusils pour tous ceux que l'on habille, et de quoi tirer quand on se bat.
-  if (uniformOf(t)) m.want.armes += n * (t.atWar.length ? 0.05 : 0.015);
+  if (uniformOf(t)) m.want.armes += n * (t.atWar.length ? 0.05 : 0.015 + 0.025 * t.modern.alarm);
   for (const [id, [s, each]] of Object.entries(RUNS)) m.want[s as Stuff] += 3 * each * n * useOf(t, id as 'usine');
   for (const b of list) {
     const e = EDIFICES[b.works.id];
@@ -392,7 +395,7 @@ export function dealings(p: People, t: Tribe): void {
     const sellers = links.map(([o, use]) => ({ o, use, extra: o.modern.stock[s] - 0.75 * o.modern.want[s], line: linkedBy(p, t, o, 'rail') || linkedBy(p, t, o, 'route') })).filter((k) => k.extra > 0.01).sort((a, b) => b.extra * b.use - a.extra * a.use);
     for (const { o, use, extra, line } of sellers) {
       // Le lourd reste où il est, sauf s'il y a de l'eau ou des rails.
-      const bySea = t.harbour >= 0 && o.harbour >= 0;
+      const bySea = t.harbour >= 0 && o.harbour >= 0 && !shutIn(t) && !shutIn(o);
       const road = use * (6 + 50 * m.fx.transport) * (line ? 5 : 1) + (bySea ? use * (10 + 90 * m.fx.mer) : 0);
       const room = (road * (f.heavy && !line && !bySea ? 0.25 : 1) * (0.5 + t.population / 600) * 2) / Math.max(1, f.price / 3);
       const price = f.price * (1 + 0.6 * Math.min(1, miss / Math.max(1, W[s])));

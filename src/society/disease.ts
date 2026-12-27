@@ -2,6 +2,7 @@ import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { worthTelling } from '../events/news';
 import { barked } from './exchange';
 import { knowsArt } from './scholars';
 import { nursed } from './suburb';
@@ -37,6 +38,8 @@ function outbreak(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: num
   const first = members[rng.int(members.length)];
   if (first === undefined) return;
   p.sick[first] = 1;
+  // Dans un monde peuplé, une fièvre dans un hameau n'est plus une nouvelle ; ses morts, si.
+  if (!worthTelling(p, t)) return;
   chronicle.add(
     tick,
     from
@@ -78,7 +81,8 @@ export function dailyDisease(p: People, rng: Rng, chronicle: Chronicle, tick: nu
       for (const i of members) p.sick[i] = 0;
       const n = t.plagueDeaths;
       if (n > 0) witness(t, 'ancetres', Math.min(2, n * 0.3));
-      chronicle.add(tick, n ? `La fièvre quitte la tribu ${t.name}. Elle a emporté ${n} ${n > 1 ? 'personnes' : 'personne'}.` : `La fièvre quitte la tribu ${t.name} sans faire de morts.`, t.id);
+      // (Un hameau qui guérit sans perdre personne : une nouvelle quand le monde compte six tribus, plus quand il en compte cinquante.)
+      if (n || worthTelling(p, t)) chronicle.add(tick, n ? `La fièvre quitte la tribu ${t.name}. Elle a emporté ${n} ${n > 1 ? 'personnes' : 'personne'}.` : `La fièvre quitte la tribu ${t.name} sans faire de morts.`, t.id);
     }
   }
 }

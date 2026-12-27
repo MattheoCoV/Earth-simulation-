@@ -3,6 +3,9 @@ import { dist, leaderOf, tileAt, type People, type Tribe } from '../agents/peopl
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
+import { troops, worthTelling } from '../events/news';
+import { named } from '../events/nations';
+import { network, type Network } from '../world/network';
 import type { World } from '../world/world';
 import { riverEase } from './bridges';
 import { isVillage, scribes } from './cohesion';
@@ -20,6 +23,8 @@ import { understanding } from './speech';
 import { goesBySea, seaLeg, wayTo } from './seafaring';
 import { Job, countJob } from './trades';
 import { learnHorses, rides } from './war';
+import { holds } from './laurels';
+import { oaths } from '../events/telling';
 
 /**
  * Nature du lien : juré, imposé, gouverné de l'intérieur par quelqu'un que le suzerain a envoyé, confié à un seigneur de sa famille,
@@ -107,6 +112,13 @@ export function topOf(p: People, t: Tribe): Tribe {
 /** Les deux tribus obéissent-elles au même chef suprême ? */
 export const sameRealm = (p: People, A: Tribe, B: Tribe) => (A.overlord >= 0 || B.overlord >= 0) && topOf(p, A) === topOf(p, B);
 
+/** Au temps des gazettes, un village sous la main d'une ville ne fait plus la guerre tout seul : voici la ville qui en décide pour lui. */
+export function guardian(p: People, t: Tribe): Tribe | null {
+  if (t.overlord < 0 || bygone(t)) return null;
+  const L = topOf(p, t);
+  return bygone(L) ? L : null;
+}
+
 /** Tout le domaine de cette tribu, elle comprise. */
 export function realmOf(p: People, t: Tribe): Tribe[] {
   const out = [t];
@@ -114,9 +126,36 @@ export function realmOf(p: People, t: Tribe): Tribe[] {
   return out;
 }
 
+/**
+ * Deux suzerains font la paix : ceux qui n'étaient venus que pour les suivre rentrent chez eux le même jour. Combien ont posé les armes.
+ * (Qui se battait pour ses propres raisons continue, et fera sa paix lui-même.)
+ */
+export function followersRest(p: People, A: Tribe, B: Tribe, tick: number): Tribe[] {
+  const home = new Set<Tribe>();
+  for (const X of realmOf(p, A))
+    for (const Y of realmOf(p, B)) {
+      if (X === Y || !atWar(X, Y) || (X.aims[Y.id] !== 'aide' && Y.aims[X.id] !== 'aide')) continue;
+      endWar(X, Y, tick);
+      for (const V of [X, Y]) if (V !== A && V !== B) home.add(V);
+    }
+  return [...home];
+}
+
 /** Peut-elle garder le grain des autres et envoyer des gens le chercher ? */
 export const canRule = (t: Tribe) => isVillage(t) && t.granary >= 0.5 && t.population >= 50;
 
+/**
+ * Au nom de qui A prend-elle le village de B ? Qui n'était venu qu'aider en remet les clefs à celle dont c'était la guerre :
+ * d'abord sa suzeraine, sinon son alliée la plus forte.
+ */
+export function conquestFor(p: People, A: Tribe, B: Tribe): Tribe {
+  if (A.aims[B.id] !== 'aide') return A;
+  const lead = B.atWar.map((id) => p.tribes[id]).filter((X) => X !== A && X.population > 0 && X.aims[B.id] !== 'aide' && canRule(X) && (sameRealm(p, A, X) || allied(A, X)));
+  return lead.find((X) => sameRealm(p, A, X)) ?? lead.sort((x, y) => strength(p, y) - strength(p, x))[0] ?? A;
+}
+
+/** Le réseau des chemins de tous les peuples (voir world/network.ts). */
+export const netOf = (p: People, W: number): Network => network(p.tribes, (id) => Object.entries(p.tribes[id].roads).map(([o, use]) => [Number(o), use] as const), W);
 export const roadBetween = (A: Tribe, B: Tribe) => (A.id < B.id ? A.roads[B.id] : B.roads[A.id]) ?? 0;
 
 /** Distance ressentie : une bonne route la réduit presque de moitié, des relais et des chevaux encore plus, et des navires passent par la mer. */
@@ -199,8 +238,10 @@ export function free(V: Tribe): void {
  * Renvoie vrai si quelque chose s'est passé.
  */
 export function demandSubmission(p: People, A: Tribe, B: Tribe, W: number, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick: number): boolean {
-  if (!canRule(A) || !isVillage(B) || B.population < 15 || !inReach(p, A, B, W) || allied(A, B) || atWar(A, B) || sameRealm(p, A, B)) return false;
+  if (!canRule(A) || !isVillage(B) || B.population < 15 || !inReach(p, A, B, W) || allied(A, B) || atWar(A, B) || sameRealm(p, A, B) || guardian(p, A)) return false;
   if (A.atWar.length || tick < (A.truce[B.id] ?? -1e9) || tick - (A.demanded[B.id] ?? -1e9) < 8 * YEAR) return false;
+  // Un pays tout neuf : le monde entier regarde.
+  if (tick - B.modern.freed < 15 * YEAR) return false;
   const ca = leaderOf(p, A), cb = leaderOf(p, B);
   if (ca < 0 || cb < 0) return false;
   const asks = A.rule === 'chef' ? 'une part des récoltes' : 'des soldats';
@@ -236,15 +277,19 @@ export function conquers(p: People, A: Tribe, B: Tribe, sa: number, sb: number, 
 
 /** Les vassaux de X entrent en guerre avec lui, puis les vassaux de ceux-là. */
 function follow(p: People, X: Tribe, enemy: Tribe, chronicle: Chronicle, tick: number): void {
+  const came: Tribe[] = [];
   for (const V of vassalsOf(p, X)) {
     if (atWar(V, enemy) || sameRealm(p, V, enemy)) continue;
     if (V.strain < 0.45) {
       startWar(V, enemy, tick);
       V.served++;
-      chronicle.add(tick, `La tribu ${V.name} envoie ses guerriers auprès de sa suzeraine, la tribu ${X.name}.`, V.id);
-      follow(p, V, enemy, chronicle, tick);
+      came.push(V);
     } else remember(X, V, 'lache', -0.3, 'ils n’ont pas répondu à notre appel', tick, 0.8);
   }
+  // Un empire appelle dix villages d'un coup : une seule phrase suffit.
+  if (came.length > 2) chronicle.add(tick, `La tribu ${X.name} appelle ses vassaux, et ${came.length} viennent avec leurs ${troops(X)} : ${named(came)}.`, X.id);
+  else for (const V of came) chronicle.add(tick, `La tribu ${V.name} envoie ses ${troops(V)} auprès de sa suzeraine, la tribu ${X.name}.`, V.id);
+  for (const V of came) follow(p, V, enemy, chronicle, tick);
 }
 
 /** Une guerre commence entre A et B : les suzerains protègent (ou non), les vassaux suivent (ou non). */
@@ -269,6 +314,9 @@ export function callRealm(p: People, A: Tribe, B: Tribe, chronicle: Chronicle, t
   }
 }
 
+/** Les serments prêtés aujourd'hui, par seigneur. */
+const sworn = new Map<Tribe, Tribe[]>();
+
 /** Une fois par jour : tribut, fidélité, serments, ruptures, ligues et chemins. */
 export function dailyRealm(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   const W = world.width;
@@ -290,6 +338,12 @@ export function dailyRealm(p: People, world: World, rng: Rng, chronicle: Chronic
     if (t.overlord >= 0) dailyBond(p, t, rng, chronicle, tick, day, W);
     else if ((day + t.id * 7) % 30 === 0) seekProtection(p, t, alive, rng, chronicle, tick, W);
   }
+  // Les vassaux d'un même seigneur jurent souvent le même jour : une phrase pour tous.
+  for (const [L, list] of sworn) {
+    const chief = leaderOf(p, L);
+    if (chief >= 0 && worthTelling(p, L, ...list)) chronicle.add(tick, oaths(p, list, p.names[chief], `la tribu ${L.name}`), list.length > 1 ? L.id : list[0].id);
+  }
+  sworn.clear();
   if (day % 10 === 0) {
     leagues(alive, rng, chronicle, tick);
     visits(p, alive, rng, chronicle, tick, W);
@@ -332,7 +386,7 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
   const { grief, good } = balance(V, L);
   const faith = V.beliefs.some((b) => L.beliefs.some((c) => c.kind === b.kind && c.name === b.name)) || sameFaith(V, L);
   const heavy = 0.08 + 2.2 * V.tribute + 0.9 * avgHunger(p, V) + 0.3 * grief + 0.018 * far + (V.bond === 'conquête' ? 0.15 : 0) + (V.bond === 'fief' ? 0.45 * (1 - V.kin) : 0) + (V.bond === 'alliance' ? 0.05 * Math.min(8, V.served) : 0) + sprawl(p, L);
-  const kept = 0.35 * will(p, L).generosity + (faith ? 0.1 : 0) + 0.2 * Math.min(1, good) + (V.atWar.length ? 0.15 : 0) + (V.bond === 'fief' ? 0.3 * V.kin : 0) + (V.franchise ? 0.5 : 0) + 0.35 * V.blend;
+  const kept = 0.35 * will(p, L).generosity + (faith ? 0.1 : 0) + 0.2 * Math.min(1, good) + (V.atWar.length ? 0.15 : 0) + (V.bond === 'fief' ? 0.3 * V.kin : 0) + (V.franchise ? 0.5 : 0) + 0.35 * V.blend + (holds(p, L, 'fer') ? 0.08 : 0);
   V.strain += (Math.max(0, Math.min(1, heavy - kept)) - V.strain) * 0.003;
 
   blendDay(p, V, L, rng, chronicle, tick);
@@ -351,7 +405,8 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
     V.strain = Math.min(1, V.strain + 0.12);
     if (wantsOut(p, V, L, cv, tick) > 0.35) return rupture(p, V, L, before >= 0 && !p.alive[before] ? `${p.names[before]} est ${p.sex[before] ? 'mort' : 'morte'}, et la tribu ${V.name} ne doit rien à ${p.names[cl]}` : '', rng, chronicle, tick);
     if (bygone(V)) return void chronicle.add(tick, `${V.city || `La tribu ${V.name}`} reconnaît le nouveau gouvernement de ${L.city || `la tribu ${L.name}`}${to === CITY_OATH ? '' : `, celui de ${p.names[cl]}`}. On change le portrait dans les écoles.`, V.id);
-    chronicle.add(tick, to === CITY_OATH ? `La tribu ${V.name} jure fidélité non plus à un chef, mais à ${L.city || `la tribu ${L.name}`} : son serment ne mourra avec personne.` : `La tribu ${V.name} jure fidélité à ${p.names[cl]}, qui guide désormais la tribu ${L.name}.`, V.id);
+    if (to === CITY_OATH) chronicle.add(tick, `La tribu ${V.name} jure fidélité non plus à un chef, mais à ${L.city || `la tribu ${L.name}`} : son serment ne mourra avec personne.`, V.id);
+    else sworn.set(L, [...(sworn.get(L) ?? []), V]);
     return;
   }
   if ((day + V.id * 3) % 10 === 0 && wantsOut(p, V, L, cv, tick) > 0.5 && rng.chance(0.15)) rupture(p, V, L, '', rng, chronicle, tick);
@@ -462,7 +517,7 @@ function empire(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
   }
   t.peak = Math.max(t.peak, realm);
   if (t.overlord < 0 && realm >= EMPIRE_SIZE / 2) return;
-  chronicle.add(tick, `L'empire de ${t.empire} s'est effondré : de ses ${t.peak} villages, ${realm ? `il lui en reste ${realm}` : 'aucun ne lui obéit plus'}.`, t.id);
+  chronicle.add(tick, `L'empire de ${t.empire} s'est effondré : ${realm > 0.7 * t.peak && t.overlord >= 0 ? `ses villages obéissent toujours à la tribu ${t.name}, mais la tribu ${t.name} obéit maintenant à la tribu ${p.tribes[t.overlord].name}` : `de ses ${t.peak} villages, ${realm ? `il lui en reste ${realm}` : 'aucun ne lui obéit plus'}`}.`, t.id);
   t.empire = '';
   t.peak = 0;
 }
@@ -476,7 +531,8 @@ function wantsOut(p: People, V: Tribe, L: Tribe, chief: number, tick: number): n
   const own = (strength(p, V) + vassalHelp(p, V)) * (1 + 0.5 * keepWorth(V));
   const ratio = (busy * (strength(p, L) + vassalHelp(p, L) - (V.strain < 0.5 ? 0.4 * own : 0))) / Math.max(1, own);
   // On se souvient quelques années d'une défaite, et de ce qu'elle a coûté.
-  const fresh = V.bond === 'conquête' ? 0.3 * Math.max(0, 1 - (tick - V.bondSince) / (8 * YEAR)) : 0;
+  // (Une cité conquise devient « alliée de force » : elle s'en souvient tout autant.)
+  const fresh = V.bond === 'conquête' || V.bond === 'alliance' ? 0.3 * Math.max(0, 1 - (tick - V.bondSince) / (8 * YEAR)) : 0;
   // Un gouverneur vient de la capitale : il pèse surtout sa propre ambition, plus grande quand la capitale est loin des yeux.
   const mood = V.bond === 'province' ? 0.45 * V.strain + 0.45 * ambition(p, chief) * (L.relays ? 0.6 : 1) : V.bond === 'fief' ? 0.6 * V.strain + 0.7 * ambition(p, chief) * (1 - V.kin) : V.strain * (0.8 + 0.5 * (1 - will(p, V).caution));
   // Un même peuple ne se quitte pas pour un rien, et l'on pense à l'enfant qui vit là-bas.
@@ -595,7 +651,7 @@ function visits(p: People, alive: Tribe[], rng: Rng, chronicle: Chronicle, tick:
       }
       if (A.relations[B.id] < -0.3 || !rng.chance((0.25 * (1 + 0.3 * Math.min(4, countJob(p, A, Job.Merchant) + countJob(p, B, Job.Merchant)))) / (1 + far))) continue;
       const deal = sellHorses(p, A, B) || sellHorses(p, B, A) || swap(A, B) || swap(B, A);
-      if (deal) traded(A, B, deal.what, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`]);
+      if (deal) traded(A, B, deal.what, chronicle, tick, [`la tribu ${A.name}`, `la tribu ${B.name}`], !worthTelling(p, A, B));
     }
   }
 }
@@ -637,6 +693,8 @@ export function hegemony(p: People, A: Tribe, B: Tribe, d: number, rng: Rng, chr
   const ca = leaderOf(p, A), cb = leaderOf(p, B);
   const ratio = strength(p, A) / Math.max(1, strength(p, B));
   if (ca < 0 || cb < 0 || ratio < 1.8 || tick - (A.demanded[B.id] ?? -1e9) < 8 * YEAR) return false;
+  // Un pays tout neuf : le monde entier regarde.
+  if (tick - B.modern.freed < 15 * YEAR) return false;
   const greed = 1 - will(p, A).generosity;
   if (!rng.chance(0.012 * (0.3 + greed) * Math.min(2, ratio - 1))) return false;
   A.demanded[B.id] = tick;
@@ -669,7 +727,7 @@ function roads(p: People, alive: Tribe[], world: World, chronicle: Chronicle, ti
       const next = now + (Math.max(0, use) - now) * 0.012;
       if (next < 0.02 && use <= 0) delete A.roads[B.id];
       else A.roads[B.id] = next;
-      if (now < ROAD && next >= ROAD) chronicle.add(tick, `À force d'allées et venues, une vraie route relie les villages des tribus ${A.name} et ${B.name}.`, A.id);
+      if (now < ROAD && next >= ROAD && worthTelling(p, A, B)) chronicle.add(tick, `À force d'allées et venues, une vraie route relie les villages des tribus ${A.name} et ${B.name}.`, A.id);
     }
 }
 

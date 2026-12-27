@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { FireFirst, packPeople } from '../src/agents/people';
 import { Simulation } from '../src/core/simulation';
-import { farmMouths, dailyFarms } from '../src/society/farms';
+import { farmMouths, dailyFarms, villagesWanted } from '../src/society/farms';
 import { Territory } from '../src/society/territory';
 import { farmHomes } from '../src/society/homes';
-import { farmstead, fieldPlan } from '../src/render/fields';
-import { farmHouses } from '../src/render/hamlets';
+import { LAND_PER_UNIT, farmstead, fieldPlan } from '../src/render/fields';
+import { farmPlan } from '../src/render/hamlets';
 import { villagePlan } from '../src/render/village';
 import { waterways } from '../src/world/waterways';
 
@@ -40,8 +40,8 @@ describe('les fermes loin du village', () => {
     expect(sim.chronicle.events.some((e) => e.text.includes('terres neuves'))).toBe(true);
   });
 
-  it('un village qui a assez de terre reste groupé', () => {
-    const { t, days } = village(200);
+  it('un village qui a assez de terre reste groupé, tant que ce n’est pas un vrai pays', () => {
+    const { t, days } = village(120);
     t.capacity = 500;
     days(800);
     expect(t.farms).toHaveLength(0);
@@ -68,8 +68,61 @@ describe('les fermes loin du village', () => {
     const inTown = villagePlan(v, waters).homes.length, alone = villagePlan({ ...v, farms: [] }, waters).homes.length;
     expect(inTown).toBeLessThan(alone);
     v.farms.forEach((f, k) => {
-      expect(farmHouses(v, f)).toHaveLength(f.homes);
-      expect(fieldPlan(farmstead(v, k), [v], waters).plots.length).toBeGreaterThan(0);
+      expect(farmPlan(v, f, waters).homes.length).toBeGreaterThanOrEqual(f.homes);
+      expect(fieldPlan(farmstead(v, k, [v], waters), [v], waters).plots.length).toBeGreaterThan(0);
     });
+  });
+
+  it('un grand pays a de petits villages : un nom, des maisons, des ruelles, et leurs propres champs', () => {
+    const { sim, p, t, days } = village(700);
+    t.homes = 140;
+    days(3000);
+    const named = t.farms.filter((f) => f.name);
+    expect(named.length).toBeGreaterThan(1);
+    expect(named.length).toBeLessThanOrEqual(villagesWanted(700));
+    expect(new Set(named.map((f) => f.name)).size).toBe(named.length);
+    expect(Math.max(...named.map((f) => f.homes))).toBeGreaterThan(6);
+    for (const f of t.farms) if (!f.name) expect(f.homes).toBeLessThanOrEqual(4);
+    named.forEach((f, k) => named.slice(k + 1).forEach((o) => expect(Math.hypot(f.x - o.x, f.y - o.y)).toBeGreaterThan(2.7)));
+    expect(sim.chronicle.events.filter((e) => e.text.includes('petit village'))).toHaveLength(1);
+
+    const v = packPeople(p).tribes[0], waters = waterways(sim.world);
+    v.farms.forEach((f, k) => {
+      if (f.homes <= 4) return;
+      const plan = farmPlan(v, f, waters);
+      expect(plan.homes.length).toBeGreaterThanOrEqual(f.homes - 1);
+      expect(plan.lanes.length).toBeGreaterThan(0);
+      for (const h of plan.homes) expect(waters.isWet(f.x + h.x, f.y + h.y)).toBe(false);
+      for (const q of fieldPlan(farmstead(v, k, [v], waters), [v], waters).plots) for (let n = 0; n < q.plants.length; n += 2) expect(Math.hypot(q.plants[n], q.plants[n + 1] / 0.86)).toBeGreaterThan(plan.yard - 0.02);
+      // Une maison de plus ne fait déménager personne.
+      expect(farmPlan(v, { ...f, homes: f.homes - 1 }, waters).homes.slice(0, Math.min(5, f.homes - 1))).toEqual(plan.homes.slice(0, Math.min(5, f.homes - 1)));
+    });
+  });
+
+  it('ce que le bourg n’a pas la place de cultiver l’est autour de ses villages, sans que deux champs se recouvrent', () => {
+    const { sim, p, t, days } = village(700);
+    t.homes = 140;
+    days(3000);
+    t.tilled = t.field = 2600;
+    const v = packPeople(p).tribes[0], waters = waterways(sim.world), cells = new Map<string, number>();
+    let area = 0;
+    [v, ...v.farms.map((_, k) => farmstead(v, k, [v], waters))].forEach((site, n) => {
+      const plan = fieldPlan(site, [v], waters);
+      for (const q of plan.plots) {
+        area += (q.quads.length / 4) * 0.0025;
+        for (let k = 0; k < q.plants.length; k += 2) {
+          const key = `${Math.floor((site.campX + q.plants[k]) * 10)},${Math.floor((site.campY + q.plants[k + 1]) * 10)}`;
+          if (cells.get(key) === undefined) cells.set(key, n);
+        }
+      }
+    });
+    expect(fieldPlan(v, [v], waters).short).toBeGreaterThan(0);
+    expect(area).toBeGreaterThan(0.6 * 2600 * LAND_PER_UNIT);
+    // Au plus une lisière partagée entre deux exploitations.
+    let shared = 0;
+    v.farms.forEach((_, k) => {
+      for (const q of fieldPlan(farmstead(v, k, [v], waters), [v], waters).plots) for (let i = 0; i < q.plants.length; i += 2) if (![k + 1, undefined].includes(cells.get(`${Math.floor((v.farms[k].x + q.plants[i]) * 10)},${Math.floor((v.farms[k].y + q.plants[i + 1]) * 10)}`))) shared++;
+    });
+    expect(shared * 0.00108).toBeLessThan(0.08 * area);
   });
 });

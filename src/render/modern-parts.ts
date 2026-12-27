@@ -179,7 +179,7 @@ export const MANNERS: Record<Tradition, Manner> = {
     wall: [K, Mat.Facade], base: [P, Mat.Stone], shed: [K, Mat.Brick],
     roof: (s, x, y, z, w, d) => {
       const h = Math.min(0.34, 0.26 + 0.1 * d), along = w >= d, len = along ? w : d, half = along ? d : w;
-      const r = S().gable(0, 0, 0, half + 0.08, len + 0.02, h, L, Mat.Planks, { end: [K, Mat.Brick], thick: 0.03, endInset: 0.02 });
+      const r = S().gable(0, 0, 0, half + 0.08, len + 0.02, h, L, Mat.Tiles, { end: [K, Mat.Brick], thick: 0.03, endInset: 0.02 });
       for (const e of [-1, 1]) for (let k = 0; k < 4; k++) r.box(0, k * h * 0.27, (e * len) / 2, half * (1 - k / 4) + 0.06, h * 0.27, 0.05, O, Mat.Plain);
       const n = Math.max(1, Math.round(len / 0.5));
       for (let k = 0; k < n; k++) r.box(half * 0.16, h * 0.55, -len / 2 + ((k + 0.5) / n) * len, 0.07, h * 0.75, 0.07, K, Mat.Brick);
@@ -247,7 +247,7 @@ export const MANNERS: Record<Tradition, Manner> = {
       for (const k of [1, 0.6]) {
         const a = w * k + 0.14, b = d * k + 0.14, h = 0.13;
         s.frustum(x, v, z, a, h, b, a * 0.66, b * 0.62, R, Mat.Leaf);
-        for (const i of [-1, 1]) for (const j of [-1, 1]) s.pole([x + i * a * 0.45, v + 0.01, z + j * b * 0.45], [x + i * a * 0.55, v + 0.08, z + j * b * 0.55], 0.012, T);
+        for (const i of [-1, 1]) for (const j of [-1, 1]) s.pole([x + i * a * 0.47, v + 0.015, z + j * b * 0.47], [x + i * a * 0.53, v + 0.05, z + j * b * 0.53], 0.016, T);
         v += h;
         if (k === 1) s.box(x, v - 0.01, z, w * 0.58, 0.07, d * 0.55, T, Mat.Planks), (v += 0.05);
       }

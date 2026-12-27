@@ -105,14 +105,14 @@ export const TECHS: Record<TechId, Tech> = {
     earth: 'Les Gobelins (1662) ; Adam Smith et son épingle en dix-huit gestes (1776)',
   },
   platine: {
-    name: 'le fusil à silex', era: 10, field: 'armée', needs: [], found: ['musket', 'wheellock'], effort: 70, pull: { guerre: 1.2 },
+    name: 'le fusil à silex', era: 10, field: 'armée', needs: [], found: ['matchlock'], effort: 70, pull: { guerre: 1.2 },
     gives: { armes: 0.1 },
     tale: (w, c) => `Un silex pincé dans une mâchoire, une plaque d’acier, un ressort : la même étincelle que l’on tire d’une pierre depuis toujours, mais au bon endroit. ${w} tire sous la pluie devant tout ${c}. Neuf fois sur dix, le coup part.`,
     why: 'Plus de mèche qui brille la nuit et s’éteint sous l’averse. Un soldat tire trois coups par minute.',
     earth: 'Marin Le Bourgeoys (vers 1610)',
   },
   baionnette: {
-    name: 'la baïonnette', era: 10, field: 'armée', needs: ['platine'], found: ['pike'], effort: 40, pull: { guerre: 1.2 },
+    name: 'la baïonnette', era: 10, field: 'armée', needs: ['platine'], effort: 40, pull: { guerre: 1.2 },
     gives: { armes: 0.1 },
     tale: (w, c) => `À court de poudre, un garde de ${c} enfonce le manche de son couteau dans le canon de son arme, et tient en respect un cheval. ${w} fait souder une douille : le fusil devient une pique, et la pique disparaît des armées.`,
     why: 'Celui qui tire n’a plus besoin que quelqu’un le protège. Une armée entière porte la même arme.',
@@ -282,6 +282,13 @@ export const TECHS: Record<TechId, Tech> = {
     tale: (w, c) => `${w} met la vapeur dans un bateau, avec deux roues sur les flancs. Le port de ${c} l’appelle « la folie ». Elle remonte le vent et le courant avec quarante passagers qui ont payé pour voir l’explosion, et sont presque déçus.`,
     why: 'On ne demande plus au vent la permission. Les navires arrivent le jour dit.',
     earth: 'Jouffroy d’Abbans (1783), Robert Fulton (1807)',
+  },
+  cuirasse: {
+    name: 'le cuirassé', era: 12, field: 'armée', needs: ['bateauvapeur', 'acier'], coast: true, tries: { acier: 8 }, effort: 110, pull: { guerre: 1.2, mer: 0.7 },
+    gives: { armes: 0.05 },
+    tale: (w, c) => `${w} pose des plaques d’acier sur les flancs d’un vapeur, puis des canons qui tournent. Au large de ${c}, on lui tire dessus toute une matinée pour voir. Le soir, les boulets sont au fond, et tous les navires de guerre du monde sont devenus du bois de chauffage.`,
+    why: 'Qui tient la mer ferme les ports des autres. Sans un seul débarquement, leurs usines s’arrêtent.',
+    earth: 'La Gloire, Dupuy de Lôme (1859), puis le Dreadnought (1906)',
   },
   pile: {
     name: 'la pile électrique', era: 12, field: 'énergie', needs: ['paratonnerre', 'chimie'], effort: 110, pull: { curiosite: 1 },
@@ -481,6 +488,13 @@ export const TECHS: Record<TechId, Tech> = {
     why: 'Il passe là où un homme meurt. La guerre se remet à bouger, et bientôt très vite.',
     earth: 'Swinton et la bataille de la Somme (1916)',
   },
+  sousmarin: {
+    name: 'le sous-marin', era: 13, field: 'armée', needs: ['cuirasse', 'moteur', 'pile'], coast: true, tries: { acier: 6 }, effort: 120, pull: { guerre: 1.3, mer: 0.6, curiosite: 0.2 },
+    gives: { armes: 0.05 },
+    tale: (w, c) => `Un moteur pour rouler sur les vagues, une batterie pour marcher dessous, et un tuyau avec deux miroirs pour voir sans être vu. ${w} descend à douze mètres dans la rade de ${c}, avec six volontaires et un canari. Tout le monde remonte. Le canari ne veut plus en entendre parler.`,
+    why: 'Le plus faible peut couler les cargos du plus fort. La mer n’appartient plus à celui que l’on voit.',
+    earth: 'Le Narval, Maxime Laubeuf (1899), et l’Atlantique (1917)',
+  },
   beton: {
     name: 'le béton armé', era: 13, field: 'bâtiment', needs: ['ciment', 'acier'], tries: { ciment: 10 }, effort: 80, pull: { place: 1.1, pouvoir: 0.3 },
     gives: { batir: 0.25, logis: 0.2 },
@@ -552,6 +566,13 @@ export const TECHS: Record<TechId, Tech> = {
     tale: (w, c) => `${w} cherche un rayon de la mort et ne trouve qu’un écho : un avion renvoie les ondes, comme un mur renvoie la voix. À ${c}, une jeune femme regarde un point vert, prend un téléphone, et vingt pilotes courent vers leurs machines.`,
     why: 'On voit dans la nuit et le brouillard. Et, en fondant une barre de chocolat dans sa poche, on invente le four à micro-ondes.',
     earth: 'Robert Watson-Watt (1935)',
+  },
+  porteavions: {
+    name: 'le porte-avions', era: 14, field: 'armée', needs: ['cuirasse', 'avion', 'radar'], coast: true, tries: { acier: 15 }, effort: 130, pull: { guerre: 1.2, mer: 0.6, distance: 0.3 },
+    gives: { armes: 0.05 },
+    tale: (w, c) => `On rase tout ce qui dépasse d’un navire, et l’on tend des câbles en travers. ${w} regarde le premier avion se poser au large de ${c}, sur une piste qui monte et qui descend. Le pilote coupe le moteur et demande à aller à terre, tout de suite, par n’importe quel moyen.`,
+    why: 'Un aérodrome qui se déplace. Deux flottes peuvent se battre tout un jour sans jamais se voir.',
+    earth: 'Eugene Ely (1911), le Hōshō (1922), Midway (1942)',
   },
   reaction: {
     name: 'l’avion à réaction', era: 14, field: 'transports', needs: ['avion', 'petrole', 'acier'], has: ['aerodrome'], effort: 150, pull: { distance: 1, guerre: 1 },
@@ -744,6 +765,62 @@ export const TECHS: Record<TechId, Tech> = {
     why: 'Le feu du soleil, avec de l’eau de mer. Pas de fumée, presque pas de déchets.',
     earth: 'Pas encore : premier gain net d’énergie en laboratoire en 2022',
   },
+  captage: {
+    name: 'le captage du carbone', era: 16, field: 'énergie', needs: ['ecologie', 'chimie', 'robots'], tries: { machines: 8 }, effort: 210, pull: { air: 2, curiosite: 0.4 },
+    gives: { propre: 0.08 },
+    tale: (w, c) => `« On a mis deux cents ans à le mettre là-haut. » ${w} aligne des ventilateurs dans une plaine près de ${c}, fait passer le vent dans un filtre, et rend le carbone à la pierre. La première année efface une semaine de fumée. On applaudit, puis on compte les semaines.`,
+    why: 'Un filtre garde le carbone de l’air, et on l’enferme dans la roche. Le ciel se répare, mais bien plus lentement qu’il ne s’est sali, et il y faut beaucoup de courant.',
+    earth: 'Orca (2021), puis Mammoth (2024), en Islande',
+  },
+  etages: {
+    name: 'les champs à étages', era: 16, field: 'champs', needs: ['robots', 'ecologie', 'gratteciel'], effort: 180, pull: { faim: 1.2, place: 1, air: 0.6, curiosite: 0.3 },
+    gives: { champs: 0.05, bras: 0.03 },
+    tale: (w, c) => `Il ne pleut jamais au quatorzième étage. ${w} fait pousser des salades sous une lumière violette, sans terre, sans saison et sans limaces. À ${c}, on cueille le matin ce que l’on mange à midi, trois rues plus loin. De vieux fermiers viennent voir, les mains dans les poches.`,
+    why: 'Des étages de plantes sous des lampes, au milieu de la ville. Presque pas d’eau, presque pas de place, mais du courant jour et nuit : s’il manque, tout fane.',
+    earth: 'Dickson Despommier et ses étudiants, à New York (1999)',
+  },
+  cuve: {
+    name: 'la viande sans bête', era: 16, field: 'champs', needs: ['genome', 'antibiotiques'], has: ['recherche'], effort: 200, pull: { faim: 1, air: 1.1, curiosite: 0.6 },
+    gives: { champs: 0.1, propre: 0.06, garde: 0.04 },
+    tale: (w, c) => `Une boulette, trois ans de travail, le prix d’une maison. ${w} la goûte devant tout ${c}, mâche longtemps, et rend son verdict : « Ça manque un peu de sel. » Aucune bête n’est morte. Quand elle coûtera moins cher qu’une vraie, les prés changeront de métier.`,
+    why: 'Quelques cellules, une cuve tiède, de quoi les nourrir. On garde des troupeaux pour le lait, la laine et le plaisir de les voir.',
+    earth: 'Mark Post, un steak haché goûté à Londres (2013) ; premières ventes à Singapour (2020)',
+  },
+  therapie: {
+    name: 'la médecine des gènes', era: 16, field: 'santé', needs: ['genome', 'ia'], has: ['hopital'], tries: { remedes: 20, ordinateurs: 5 }, effort: 240, pull: { maladie: 1.6, curiosite: 0.7 },
+    gives: { sante: 0.18, confort: 0.03 },
+    tale: (w, c) => `Une lettre fausse sur trois milliards, et chaque pas fait mal depuis l’enfance. ${w} va la corriger, une seule fois. À ${c}, une fille de douze ans monte un escalier en courant, s’arrête en haut, redescend, et recommence, pour être sûre.`,
+    why: 'On ne soigne plus seulement ce que fait la maladie : on corrige la phrase mal écrite d’où elle vient.',
+    earth: 'Emmanuelle Charpentier et Jennifer Doudna (2012) ; premier traitement autorisé (2023)',
+  },
+  quantique: {
+    name: 'l’ordinateur quantique', era: 16, field: 'sciences', needs: ['ia', 'atome'], has: ['recherche'], tries: { ordinateurs: 15, puces: 20 }, effort: 300, pull: { curiosite: 1.5, pouvoir: 0.6, guerre: 0.4 },
+    gives: { savoir: 0.25, industrie: 0.05 },
+    tale: (w, c) => `Une boîte dorée pend au plafond, plus froide que l’espace. Dedans, une réponse est oui et non à la fois, tant que personne ne regarde. ${w} pose une question qui aurait pris mille ans, sort déjeuner dans ${c}, et rate le résultat.`,
+    why: 'Il ne remplace pas les autres machines. Il répond à des questions qu’elles ne finiraient jamais : un remède, un métal, le secret d’un voisin.',
+    earth: 'Une idée de Richard Feynman (1981) ; premier calcul annoncé hors de portée des autres machines, et discuté (2019)',
+  },
+  recyclage: {
+    name: 'l’usine qui ne jette rien', era: 16, field: 'industrie', needs: ['robots', 'ecologie', 'plastique'], effort: 180, pull: { mines: 1.4, air: 1, commerce: 0.4 },
+    gives: { propre: 0.06 },
+    tale: (w, c) => `Au bord de ${c}, une montagne de vieux téléphones, de frigos et de poupées. ${w} n’y voit pas une décharge : « C’est notre meilleure mine. » Des bras trient, des fours séparent, et la casserole d’un grand-père finit dans le train de sa petite-fille.`,
+    why: 'Les filons s’épuisent, les poubelles non. On y reprend l’acier, le plastique et les puces sans que personne descende au fond.',
+    earth: 'Kalundborg, au Danemark, où chaque usine se nourrit des restes d’une autre (depuis 1972)',
+  },
+  quatrejours: {
+    name: 'la semaine de quatre jours', era: 16, field: 'société', needs: ['robots', 'ia', 'protection'], effort: 150, pull: { confort: 1.3, colere: 1.4, bras: 0.3 },
+    gives: { confort: 0.1, ordre: 0.1, sante: 0.03 },
+    tale: (w, c) => `Les machines font le travail du vendredi, alors pourquoi y aller ? ${w} pose la question à ${c}, et l’on essaie six mois, pour voir. On fabrique autant, on dort mieux, et le vendredi devient le jour où l’on répare les vélos, où l’on passe chez ses parents, et où l’on ne fait rien.`,
+    why: 'Quand les robots produisent, on partage le temps gagné, plutôt que de laisser les uns sans travail et les autres sans soirée.',
+    earth: 'Un essai dans soixante et une entreprises du Royaume-Uni (2022)',
+  },
+  baselune: {
+    name: 'la base sur la Lune', era: 16, field: 'sciences', needs: ['station', 'fusion'], has: ['basespatiale'], tries: { acier: 60, ordinateurs: 10, carburant: 40 }, effort: 320, pull: { curiosite: 1.7, pouvoir: 0.8, mines: 0.4 },
+    gives: { savoir: 0.2, nouvelles: 0.08, mines: 0.1 },
+    tale: (w, c) => `Cinq personnes sous trois mètres de poussière grise, des tomates sous une lampe, et des nuits de quatorze jours. Premier message de ${w} à ${c} : « Ici, la Terre ne se couche jamais. Elle reste au-dessus de la porte, et l’on se surprend à vérifier qu’elle va bien. »`,
+    why: 'On n’y passe plus, on y habite, chacun son tour. C’est là que l’on apprend à vivre ailleurs.',
+    earth: 'Pas encore : douze personnes y ont marché, de 1969 à 1972',
+  },
 };
 
 /** Ce que consomme une technologie quand tout le monde s'en sert : par habitant et par mois. Sans cela, elle ne rend plus que le tiers. */
@@ -760,4 +837,5 @@ export const RUNS: Partial<Record<TechId, [Stuff, number]>> = {
   reaction: ['carburant', 0.03],
   robots: ['puces', 0.01],
   drones: ['puces', 0.01],
+  therapie: ['remedes', 0.01],
 };

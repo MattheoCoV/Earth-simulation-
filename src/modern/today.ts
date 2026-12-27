@@ -4,8 +4,9 @@ import type { Chronicle } from '../events/chronicle';
 import { remember } from '../society/diplomacy';
 import { markets } from '../society/money';
 import type { World } from '../world/world';
+import { seaward } from './outport';
 import { REACH } from './worldwide';
-import { buildingsOf, useOf } from './state';
+import { buildingsOf, eraSeen, useOf } from './state';
 import { have, take } from './yards';
 
 /**
@@ -41,6 +42,10 @@ export function monthlyWorld(p: People, heat: number, rng: Rng, chronicle: Chron
   const wide = p.tribes.filter((t) => t.population > 0 && flies(t));
   if (p.virus) vaccine(p, rng, chronicle, tick);
   else if (wide.length >= 2 && tick - p.virusAt > 15 * YEAR && rng.chance(0.006)) outbreak(p, rng, chronicle, tick);
+  if (p.heatTold > 1 && heat < 0.5) {
+    const t = wide.find((o) => o.modern.fx.puits > 0.3);
+    if (t && once(p, t, 'ciel')) chronicle.add(tick, `Les hirondelles sont en retard, et les vieux de ${placeOf(t)} en pleurent de joie. La planète a rendu la moitié du degré qu’on lui avait pris. Au pied des ventilateurs, quelqu’un a peint : « Désolés. On range. »`, -1);
+  }
   if (p.accord < 0 && heat > 0.9) {
     const green = p.tribes.filter((t) => t.population > 80 && useOf(t, 'ecologie') > 0.25);
     if (green.length < 2 || !rng.chance(0.03 * heat)) return;
@@ -60,7 +65,10 @@ function outbreak(p: People, rng: Rng, chronicle: Chronicle, tick: number): void
   const t = at[rng.int(at.length)];
   p.virus = { name: `la grippe ${/^[AEIOUYÉÈ]/i.test(t.city || t.name) ? 'd’' : 'de '}${t.city || t.name}`, born: tick, from: t.id, cure: -1, dead: 0, been: [t.id] };
   t.modern.ill = tick;
-  chronicle.add(tick, `Sur un marché de ${placeOf(t)}, un vendeur tousse. Dix jours plus tard, son médecin aussi. On regarde au microscope une petite boule à piquants que personne n’a jamais vue, et l’on dit qu’il n’y a pas de quoi s’inquiéter.`, t.id);
+  // Le marché peut être celui d'un village sans docteur : c'est alors une ville lointaine qui reçoit le flacon.
+  const labs = p.tribes.filter((o) => o !== t && o.population > 0 && flies(o)), lab = labs.length ? labs.reduce((x, y) => (y.modern.level > x.modern.level ? y : x)) : null;
+  const seen = eraSeen(t) >= 13 || !lab ? 'son médecin aussi. On regarde au microscope' : `la guérisseuse aussi. Un flacon part dans la paille, sur deux ânes puis dans un avion. À ${placeOf(lab)}, on regarde au microscope`;
+  chronicle.add(tick, `Sur un marché de ${placeOf(t)}, un vendeur tousse. Dix jours plus tard, ${seen} une petite boule à piquants que personne n’a jamais vue, et l’on dit qu’il n’y a pas de quoi s’inquiéter.`, t.id);
 }
 
 /** Des laboratoires du monde entier sur le même problème. */
@@ -91,7 +99,7 @@ function vaccine(p: People, rng: Rng, chronicle: Chronicle, tick: number): void 
 /** Une ville des temps modernes, une fois par mois. */
 export function monthlyCity(p: People, world: World, t: Tribe, heat: number, rng: Rng, chronicle: Chronicle, tick: number): void {
   if (heat > 0.6) summer(p, world, t, heat, rng, chronicle, tick);
-  if (heat > 1 && t.harbour >= 0) surge(p, t, heat, rng, chronicle, tick);
+  if (heat > 1 && t.harbour >= 0 && !seaward(t)) surge(p, t, heat, rng, chronicle, tick);
   visitors(p, t, chronicle, tick);
 }
 
@@ -127,7 +135,10 @@ function summer(p: People, world: World, t: Tribe, heat: number, rng: Rng, chron
   for (const i of p.members[t.id] ?? []) if (p.alive[i] && (p.age[i] > 66 || p.age[i] < 1) && rng.chance(k)) p.lostToHeat.add(i), dead++;
   t.grain *= 0.94;
   if (dead < 2) return;
-  chronicle.add(tick, once(p, t, 'canicule')
+  // (Quand chaque été est trop chaud, on finit par ne plus le dire tous les ans. C'est peut-être le pire.)
+  const first = once(p, t, 'canicule');
+  if (!first && dead < 6 && chronicle.events.some((e) => e.tribe === t.id && tick - e.tick < 5 * YEAR && /été trop chaud|sans un souffle/.test(e.text))) return;
+  chronicle.add(tick, first
     ? `Quinze nuits sans un souffle à ${placeOf(t)}. Les volets restent fermés, les fontaines sont pleines d’enfants, et au dernier étage des gens âgés n’ouvrent plus à personne. ${dead} ne rouvriront pas. En septembre, chacun demande à son voisin comment il s’appelle.`
     : `Encore un été trop chaud à ${placeOf(t)} : ${dead} personnes âgées n’en voient pas la fin, et le blé grille sur pied.`, t.id);
 }

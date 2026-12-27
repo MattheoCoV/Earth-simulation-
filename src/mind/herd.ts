@@ -1,3 +1,4 @@
+import { boost } from '../society/genius';
 import { CAMP_RADIUS, FireFirst, dist, tileAt, type People, type Tribe } from '../agents/people';
 import type { Climate } from '../climate/climate';
 import type { Rng } from '../core/rng';
@@ -91,7 +92,7 @@ export function dailyHerd(p: People, world: World, climate: Climate, rng: Rng, c
       const care = Math.min(1, tended / Math.max(2, tribe.herd * 0.25));
       const tile = tileAt(world, tribe.campX, tribe.campY);
       const grass = Math.min(1, 0.3 + climate.plants[tile]);
-      tribe.herd += tribe.herd * 0.006 * grass * (1 - tribe.herd / cap) * (0.3 + 0.7 * care);
+      tribe.herd += tribe.herd * 0.006 * boost(tribe, 'troupeau', 0.3) * grass * (1 - tribe.herd / cap) * (0.3 + 0.7 * care);
       tribe.herd *= 1 - 0.01 * (1 - care) * (1 - 0.6 * pack(tribe));
       // Le lait, chaque jour ; on abat les bêtes en trop, ou une bête quand les réserves sont vides.
       tribe.store += tribe.herd * 0.01 * care;

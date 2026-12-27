@@ -4,8 +4,8 @@
  * un peu plus gros, plutôt que de laisser l'écran saccader. Dès que tout va bien depuis longtemps, on revient au plus fin.
  */
 const LEVELS = [1, 0.75, 0.55];
-/** Au-delà de tant de millisecondes par image, c'est trop lent ; en dessous, il reste de la marge. */
-const SLOW = 62, QUICK = 26;
+/** Au-delà de tant de millisecondes par image, c'est trop lent ; en dessous, il reste de la marge (un téléphone qui économise sa batterie ne dessine que toutes les 33 ms). */
+const SLOW = 62, QUICK = 36;
 /** Il faut tant d'images lentes de suite pour décider ; et tant d'images rapides. */
 const PATIENCE = 24, CALM = 400;
 

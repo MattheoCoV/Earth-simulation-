@@ -1,4 +1,7 @@
+import { boost } from './genius';
 import type { People, Tribe } from '../agents/people';
+import { LATER } from '../modern/later';
+import { formToday } from '../modern/renewal';
 import type { Rng } from '../core/rng';
 import { TICKS_PER_DAY } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
@@ -78,7 +81,7 @@ export function beginWork(p: People, world: World, t: Tribe, kind: WorkKind, nam
   if (t[slot] >= 0) return null;
   const at = ground(p, world, t, true, slot === 'yard' ? 0.4 : 0.52);
   if (!at) return null;
-  const form = workForm(world, t, kind);
+  const form = formToday(t, kind) ?? workForm(world, t, kind);
   const m: Monument = { kind, form, tribe: t.id, x: at[0], y: at[1], built: 0, began: tick, done: 0, name: name(lookOf(form)[0]), who: -1, culture: dressOf(form, t.culture), wonder: false, closed: false, ruin: false, said };
   t[slot] = p.monuments.length;
   p.monuments.push(m);
@@ -100,7 +103,7 @@ export function raiseWork(p: People, t: Tribe, chronicle: Chronicle, tick: numbe
   const m = p.monuments[t[slot]];
   if (!m) return void (t[slot] = -1);
   const kind = m.kind as WorkKind;
-  m.built = Math.min(1, m.built + HOURS[kind]);
+  m.built = Math.min(1, m.built + HOURS[kind] * boost(t, 'pierre', 0.25));
   t.grain = Math.max(0, t.grain - GRAIN[kind]);
   if (m.built < 1) return;
   t[slot] = -1;
@@ -138,7 +141,8 @@ export function dailyWorks(p: People, world: World, rng: Rng, chronicle: Chronic
     if (t.windmills >= Math.min(MILLS, 1 + Math.floor(t.population / PER_MILL)) || !rng.chance(0.1)) continue;
     const form = workForm(world, t, 'vent'), first = !p.monuments.some((m) => m.kind === 'vent');
     const place = t.city || `la tribu ${t.name}`;
-    const said = first
+    const today = formToday(t, 'vent');
+    const said = today ? (p.monuments.some((m) => m.form === today) ? '' : LATER[today].first(place)) : first
       ? `Ici, pas besoin de rivière : ${place} fait moudre son grain par le vent. C’est ${FIRST_SAILS[form]}.`
       : t.windmills ? '' : `Un moulin à vent tourne maintenant au-dessus des champs de ${place}.${t.rank ? ' Il est au seigneur : personne n’a le droit de moudre ailleurs.' : ''}`;
     beginWork(p, world, t, 'vent', (what) => `${what} de ${t.city || t.name}`, said, chronicle, tick);

@@ -1,5 +1,7 @@
-import { EDIFICES } from '../modern/edifices';
+import { boost } from './genius';
+import { EDIFICES, yardOf } from '../modern/edifices';
 import type { EdificeId } from '../modern/ids';
+import { LATER, isLater, type LaterForm } from '../modern/later';
 import type { Works } from '../modern/state';
 import { leaderOf, type People, type Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
@@ -186,9 +188,9 @@ const FORMS = {
   cendres: ['le bûcher des morts', 'Le vent a mis des années à emporter la cendre.', 'terrasse'],
   arene: ['le cercle de lutte', 'On s’assoit tout autour, sur la terre levée, et personne n’est mal placé.', 'ronde'],
 } satisfies Record<string, Look>;
-/** (Les bâtiments d'après la Renaissance ont leur propre tableau : voir modern/edifices.ts.) */
+/** (Les bâtiments d'après la Renaissance ont leur propre tableau, modern/edifices.ts ; et ce que deviennent ceux-ci, le leur : modern/later.ts.) */
 export type OldForm = keyof typeof FORMS;
-export type MonumentForm = OldForm | EdificeId;
+export type MonumentForm = OldForm | LaterForm | EdificeId;
 /** Les formes de château (voir castles.ts) et celles des autres monuments. */
 export const CASTLE_FORMS: MonumentForm[] = ['motte', 'ribat', 'tourguet', 'donjon', 'briques', 'courtines', 'kochk', 'tenshu', 'casbah', 'coupoles', 'nidaigle'];
 export const SUBURB_FORMS: MonumentForm[] = ['halle', 'souk', 'bazar', 'marchetoit', 'hoteldieu', 'bimaristan', 'maisonsoins', 'caseplantes', 'etuves', 'hammam', 'sauna', 'bassins', 'collegecour', 'madrasa', 'sankore', 'grandesalle', 'auberge', 'caravanserail', 'reposoir', 'colombier', 'tourpigeons', 'voliere', 'maisonguilde', 'loggia', 'confrerie', 'assemblee', 'horloge', 'horlogeeau', 'tourciel', 'imprimerie', 'planches', 'maladrerie', 'enclos', 'banque', 'comptoir', 'touralchimie', 'fourneaux', 'taverne', 'paillote', 'saurisserie', 'claies', 'palazzo', 'riad', 'kiosques', 'theatrebois', 'theatrecour', 'scenetoit', 'observatoire', 'grandarc', 'terrasseciel'];
@@ -229,7 +231,7 @@ export function formFor(kind: Grand, country: Country, culture: Culture, id: num
   const ways = BUILDS[kind][country];
   return ways[Math.floor(hash((culture.from >= 0 ? culture.from : id) * 23 + 11, kind.length) * ways.length)];
 }
-export const lookOf = (f: MonumentForm): Look => (FORMS[f as OldForm] as Look | undefined) ?? [EDIFICES[f as EdificeId].names[0], ''];
+export const lookOf = (f: MonumentForm): Look => (FORMS[f as OldForm] as Look | undefined) ?? (isLater(f) ? [LATER[f].name, LATER[f].said] : undefined) ?? [EDIFICES[f as EdificeId].names[0], ''];
 /** Les couleurs et les matériaux que prend cette forme. */
 export const dressOf = (f: MonumentForm, c: Culture): Culture => ({ ...c, tradition: lookOf(f)[2] ?? c.tradition, pigment: PAINT[f] ?? c.pigment });
 /** Une brique est rouge partout, des tuiles vernies sont bleues ou noires : ici, la couleur vient de la matière. */
@@ -289,7 +291,7 @@ export const building = (t: Tribe) => t.work >= 0 && !t.atWar.length && t.besieg
 export function raiseMonument(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
   const m = p.monuments[t.work];
   if (!m) return;
-  m.built = Math.min(1, m.built + PER_HOUR);
+  m.built = Math.min(1, m.built + PER_HOUR * boost(t, 'pierre', 0.25));
   t.grain = Math.max(0, t.grain - GRAIN_PER_HOUR);
   if (m.built < 1) return;
   t.work = -1;
@@ -363,8 +365,23 @@ export function ground(p: People, world: World, t: Tribe, wide = false, gap = 0.
   return null;
 }
 
+/** Un quai, un derrick ou un barrage ont le droit d'avoir les pieds dans l'eau. */
+const atWater = (m: Monument) => !!m.works && (!!EDIFICES[m.works.id].coast || !!EDIFICES[m.works.id].river || EDIFICES[m.works.id].district === 'port');
+
+/** Autrefois, on bâtissait parfois au milieu du port : ce qui a les pieds dans l'eau revient au sec. */
+export function bringAshore(p: People, world: World, t: Tribe): void {
+  const waters = waterways(world);
+  for (const m of p.monuments) {
+    if (m.tribe !== t.id || m.ruin || atWater(m) || !waters.afloat(m.x, m.y, 0.6 * yardOf(m))) continue;
+    // La côte est pleine ? On se serre, ou l'on bâtit plus loin.
+    const dry = ground(p, world, t, true, 0.42) ?? ground(p, world, t, true, 0.3);
+    if (dry) [m.x, m.y] = dry;
+  }
+}
+
 /** Une fois par jour : commencer, profiter de ce qui est bâti, et laisser des ruines. */
 export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
+  const left = new Map<Tribe, string[]>();
   for (const m of p.monuments) {
     const t = p.tribes[m.tribe];
     if (m.who >= 0 && !m.closed && m.built >= 1 && !p.alive[m.who]) {
@@ -377,17 +394,15 @@ export function dailyMonuments(p: People, world: World, rng: Rng, chronicle: Chr
     // (Une ville industrielle s'éteint d'un coup : modern/life.ts le raconte en une fois.)
     if (m.works) continue;
     t.work = -1;
-    if (m.built > 0.3) chronicle.add(tick, `Plus personne ne vit au pied ${of(m.name)}. L'herbe pousse entre les pierres, mais elles tiennent debout.`, t.id);
+    if (m.built > 0.3) left.set(t, [...(left.get(t) ?? []), m.name]);
   }
+  // Une ville qui se vide laisse vingt ouvrages d'un coup : une seule phrase pour tous.
+  for (const [t, names] of left)
+    chronicle.add(tick, `Plus personne ne vit au pied ${of(names[0])}${names.length > 2 ? `, ni des ${names.length - 1} autres ouvrages de ceux qui l’ont bâti` : names.length > 1 ? `, ni ${of(names[1])}` : ''}. L'herbe pousse entre les pierres, mais elles tiennent debout.`, t.id);
   for (const t of p.tribes) {
     if (t.population <= 0 || !isVillage(t) || (day + t.id * 19) % 30) continue;
     benefits(p, t, rng);
-    // (Autrefois, on bâtissait parfois au milieu du port : ce qui a les pieds dans l'eau revient au sec.)
-    for (const m of p.monuments) {
-      if (m.tribe !== t.id || m.ruin || !waterways(world).inSea(m.x, m.y)) continue;
-      const dry = ground(p, world, t, true, 0.42);
-      if (dry) [m.x, m.y] = dry;
-    }
+    bringAshore(p, world, t);
     if (t.work >= 0) {
       // Porter des pierres pour un autre finit par lasser.
       if (t.rule === 'chef' && building(t)) t.grudge = Math.min(1, t.grudge + 0.006);

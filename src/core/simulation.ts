@@ -1,5 +1,5 @@
 import { witness } from '../society/beliefs';
-import { People, dist, spawnTribes, updatePeople } from '../agents/people';
+import { People, dist, spawnTribes, updatePeople, type Tribe } from '../agents/people';
 import { BIOMES, type Biome } from '../world/biomes';
 import { Climate, ECOLOGY_DAYS } from '../climate/climate';
 import { FIRE_STEP_HOURS, Fire } from '../climate/fire';
@@ -9,13 +9,17 @@ import { type House, watchHouse } from '../society/house';
 import { type IceAge, weeklyIce } from '../climate/iceage';
 import { type Frame, shoot } from '../society/reel';
 import { type Trial, watchTrial } from '../society/trials';
+import { watchChosen } from '../society/chosen';
 import { BREATH_START, type Deed, watchDeeds } from '../society/deeds';
 import { Chronicle } from '../events/chronicle';
 import { listen } from '../events/nations';
+import { listFr } from './french';
 import { generateWorld } from '../world/generate';
 import { WORLD_HEIGHT, WORLD_WIDTH, type World } from '../world/world';
 import { Rng } from './rng';
 import { DAYS_PER_YEAR, TICKS_PER_DAY } from './time';
+import { thunder } from '../events/telling';
+import { worthTelling } from '../events/news';
 
 const TICKS_PER_ECOLOGY = TICKS_PER_DAY * ECOLOGY_DAYS;
 
@@ -69,7 +73,7 @@ export class Simulation {
   /** La chronique raconte les feux allumés par la foudre près d'un camp. */
   private tellFires(): void {
     const W = this.world.width;
-    const day = this.tick / TICKS_PER_DAY;
+    const day = this.tick / TICKS_PER_DAY, near: Tribe[] = [], woods = new Set<string>();
     for (const i of this.fire.newFires) {
       const fx = (i % W) + 0.5, fy = Math.floor(i / W) + 0.5;
       for (const t of this.people.tribes) {
@@ -77,10 +81,14 @@ export class Simulation {
         if (dist(fx, fy, t.campX, t.campY, W) > 4) continue;
         this.lastFireTold.set(t.id, day);
         witness(t, 'feu', 1);
-        const where = BIOMES[this.world.biome[i] as Biome].name.toLowerCase();
-        this.chronicle.add(this.tick, `Un orage éclate : la foudre met le feu (${where}) non loin du camp de la tribu ${t.name}.`, t.id);
+        near.push(t);
+        woods.add(BIOMES[this.world.biome[i] as Biome].name.toLowerCase());
       }
     }
+    // Un seul orage passe sur tout un pays : une seule phrase, quel que soit le nombre de villages qui le voient.
+    if (!near.length) return;
+    near.sort((a, b) => b.population - a.population);
+    if (worthTelling(this.people, ...near)) this.chronicle.add(this.tick, thunder(this.people, listFr([...woods]), near), near[0].id);
   }
 
   /** Avance la simulation d'une heure de jeu. */
@@ -105,5 +113,6 @@ export class Simulation {
     shoot(this);
     watchHouse(this);
     watchTrial(this);
+    watchChosen(this);
   }
 }

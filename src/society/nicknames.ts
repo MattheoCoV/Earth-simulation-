@@ -73,17 +73,38 @@ const RULERS: Record<Trait, [Nick, Nick]> = {
 };
 
 /** Entre deux personnes du même nom, celui de tous les jours. */
-const FOLK: Record<Trait, [Nick, Nick]> = {
-  generosity: [['Poing-Fermé', 'Poing-Fermé', 'rien n’en sort'], ['Main-Ouverte', 'Main-Ouverte', 'il donne sans compter', 'elle donne sans compter']],
-  caution: [['Casse-Cou', 'Casse-Cou', 'il ne regarde jamais où il saute', 'elle ne regarde jamais où elle saute'], ['Pas-à-Pas', 'Pas-à-Pas', 'il regarde toujours où il met les pieds', 'elle regarde toujours où elle met les pieds']],
-  sociability: [['l’Ours', 'l’Ourse', 'mieux vaut le laisser tranquille', 'mieux vaut la laisser tranquille'], ['Langue-Pendue', 'Langue-Pendue', 'il parle à tout le monde', 'elle parle à tout le monde']],
-  drive: [['Dort-Debout', 'Dort-Debout', 'jamais pressé', 'jamais pressée'], ['Lève-Tôt', 'Lève-Tôt', 'au travail avant le soleil']],
-  curiosity: [['Reste-Ici', 'Reste-Ici', 'le bout du champ lui suffit'], ['Nez-au-Vent', 'Nez-au-Vent', 'toujours parti voir plus loin', 'toujours partie voir plus loin']],
+const FOLK: Record<Trait, [Nick[], Nick[]]> = {
+  generosity: [
+    [['Poing-Fermé', 'Poing-Fermé', 'rien n’en sort'], ['Compte-Miettes', 'Compte-Miettes', 'il sait ce qu’il reste dans chaque jarre', 'elle sait ce qu’il reste dans chaque jarre'], ['Rends-le-Moi', 'Rends-le-Moi', 'c’est ce qu’il dit en prêtant', 'c’est ce qu’elle dit en prêtant'], ['Garde-Tout', 'Garde-Tout', 'on ne sait jamais, cela peut servir']],
+    [['Main-Ouverte', 'Main-Ouverte', 'il donne sans compter', 'elle donne sans compter'], ['Table-Mise', 'Table-Mise', 'il y a toujours un bol de plus chez lui', 'il y a toujours un bol de plus chez elle'], ['Bon-Cœur', 'Bon-Cœur', 'on lui demande tout, et il dit oui', 'on lui demande tout, et elle dit oui'], ['Porte-Ouverte', 'Porte-Ouverte', 'on entre chez lui sans frapper', 'on entre chez elle sans frapper']],
+  ],
+  caution: [
+    [['Casse-Cou', 'Casse-Cou', 'il ne regarde jamais où il saute', 'elle ne regarde jamais où elle saute'], ['Trompe-la-Mort', 'Trompe-la-Mort', 'trois chutes du même toit'], ['Passe-Devant', 'Passe-Devant', 'il y va, et il réfléchit après', 'elle y va, et elle réfléchit après'], ['Joue-avec-le-Feu', 'Joue-avec-le-Feu', 'les sourcils ont repoussé']],
+    [['Pas-à-Pas', 'Pas-à-Pas', 'il regarde toujours où il met les pieds', 'elle regarde toujours où elle met les pieds'], ['Deux-Fois', 'Deux-Fois', 'il vérifie toujours une seconde fois', 'elle vérifie toujours une seconde fois'], ['Ferme-Bien', 'Ferme-Bien', 'il se relève la nuit pour la porte', 'elle se relève la nuit pour la porte'], ['Attends-Voir', 'Attends-Voir', 'c’est sa réponse à tout']],
+  ],
+  sociability: [
+    [['l’Ours', 'l’Ourse', 'mieux vaut le laisser tranquille', 'mieux vaut la laisser tranquille'], ['Trois-Mots', 'Trois-Mots', 'par jour, et encore'], ['Porte-Close', 'Porte-Close', 'il est chez lui, mais il ne répond pas', 'elle est chez elle, mais elle ne répond pas'], ['le Muet', 'la Muette', 'il parle très bien, quand il veut', 'elle parle très bien, quand elle veut']],
+    [['Langue-Pendue', 'Langue-Pendue', 'il parle à tout le monde', 'elle parle à tout le monde'], ['Boute-en-Train', 'Boute-en-Train', 'les fêtes commencent quand il arrive', 'les fêtes commencent quand elle arrive'], ['Tout-le-Monde', 'Tout-le-Monde', 'il connaît tout le monde, et leurs cousins', 'elle connaît tout le monde, et leurs cousins'], ['Conte-Moi', 'Conte-Moi', 'il veut l’histoire entière', 'elle veut l’histoire entière'], ['Sait-Tout', 'Sait-Tout', 'les nouvelles passent d’abord chez lui', 'les nouvelles passent d’abord chez elle']],
+  ],
+  drive: [
+    [['Dort-Debout', 'Dort-Debout', 'jamais pressé', 'jamais pressée'], ['Après-la-Soupe', 'Après-la-Soupe', 'c’est quand il le fera', 'c’est quand elle le fera'], ['Bras-Ballants', 'Bras-Ballants', 'il regarde très bien les autres travailler', 'elle regarde très bien les autres travailler'], ['Demain', 'Demain', 'c’est pour demain'], ['Beau-Repos', 'Beau-Repos', 'il connaît tous les coins d’ombre', 'elle connaît tous les coins d’ombre']],
+    [['Lève-Tôt', 'Lève-Tôt', 'au travail avant le soleil'], ['Dix-Bras', 'Dix-Bras', 'on dirait qu’il en a dix', 'on dirait qu’elle en a dix'], ['Tient-Bon', 'Tient-Bon', 'il finit ce qu’il commence', 'elle finit ce qu’elle commence'], ['Toujours-Prêt', 'Toujours-Prête', 'son sac est déjà fait']],
+  ],
+  curiosity: [
+    [['Reste-Ici', 'Reste-Ici', 'le bout du champ lui suffit'], ['Comme-Avant', 'Comme-Avant', 'c’était mieux avant'], ['Vieux-Chemin', 'Vieux-Chemin', 'il passe toujours par le même', 'elle passe toujours par le même'], ['À-Quoi-Bon', 'À-Quoi-Bon', 'il pose la question, puis il rentre', 'elle pose la question, puis elle rentre']],
+    [['Nez-au-Vent', 'Nez-au-Vent', 'toujours parti voir plus loin', 'toujours partie voir plus loin'], ['Et-Pourquoi', 'Et-Pourquoi', 'il le demandait déjà à trois ans', 'elle le demandait déjà à trois ans'], ['Démonte-Tout', 'Démonte-Tout', 'il ne remonte pas toujours', 'elle ne remonte pas toujours'], ['Fouille-Partout', 'Fouille-Partout', 'il trouve toujours quelque chose', 'elle trouve toujours quelque chose'], ['Œil-Ouvert', 'Œil-Ouvert', 'rien ne passe sans qu’il le voie', 'rien ne passe sans qu’elle le voie']],
+  ],
 };
 
+/** Où l'on habite, quand le caractère ne dit rien. */
+const HOMES: Nick[] = [
+  ['du Pont', 'du Pont', 'sa maison est juste après le pont'], ['du Puits', 'du Puits', 'sa porte donne sur le puits'], ['de la Côte', 'de la Côte', 'sa maison est en haut, et il s’en plaint', 'sa maison est en haut, et elle s’en plaint'], ['du Four', 'du Four', 'sa maison sent le pain'],
+  ['de la Ruelle', 'de la Ruelle', 'il faut tourner deux fois pour arriver chez lui', 'il faut tourner deux fois pour arriver chez elle'], ['du Bout', 'du Bout', 'sa maison est la dernière du chemin'], ['de la Rive', 'de la Rive', 'il a les pieds dans l’eau chaque printemps', 'elle a les pieds dans l’eau chaque printemps'], ['du Bois', 'du Bois', 'sa maison touche les arbres'],
+];
+
 /** Le trait le plus marqué, s'il l'est vraiment. */
-function marked(p: People, i: number, table: Record<Trait, [Nick, Nick]>, least: number): Nick | null {
-  let best: Nick | null = null, top = least;
+function marked<N>(p: People, i: number, table: Record<Trait, [N, N]>, least: number): N | null {
+  let best: N | null = null, top = least;
   for (const t of TRAITS) {
     const v = p[t][i] - 0.5;
     if (Math.abs(v) > top) (top = Math.abs(v)), (best = table[t][v > 0 ? 1 : 0]);
@@ -140,8 +161,9 @@ function distinguish(p: People, i: number): Nick {
   const byTrade = trade(p, i);
   if (byTrade && hash(i, 61) < 0.7) return byTrade;
   const nature = marked(p, i, FOLK, 0.2);
-  if (nature) return nature;
+  if (nature && hash(i, 73) < 0.8) return nature[Math.floor(hash(i, 74) * nature.length)];
   if (p.post[i] >= 0) return ['des Champs', 'des Champs', 'sa maison est loin du village'];
+  if (hash(i, 75) < 0.7) return HOMES[Math.floor(hash(i, 76) * HOMES.length)];
   return ['le Jeune', 'la Jeune', 'quelqu’un de plus âgé porte déjà ce nom'];
 }
 

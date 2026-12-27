@@ -1,10 +1,13 @@
 import { raising } from '../society/homes';
-import { HAMLET_RADIUS, farmHouses, hamletHomes } from './hamlets';
+import { drawFlag, drawPit, postParts } from './veins';
+import { HAMLET_RADIUS, farmPlan, hamletHomes } from './hamlets';
 import { Action, type PeopleView, type TribeView } from '../agents/people';
 import type { Biome } from '../world/biomes';
 import type { Waterways } from '../world/waterways';
 import type { Kind } from './buildings';
 import { isModern } from './modern-shapes';
+import { asphalt, beastTurns, greenOf, groundOf, hasWheel, lookNow, millSeed, slabOf, spotSeed, tiledLand, urban } from './ages';
+import { drawFloor, drawParks, drawTownTrees, gardens } from './pavement';
 import { homeKind } from './town-shapes';
 import { drawBuilding } from './building-sprites';
 import { blazeOf, blazing, burningHomes, hasTiles } from './cityfire';
@@ -12,7 +15,7 @@ import { PET_ZOOM, drawPet, pets } from './companions';
 import { tribePalette } from './materials';
 import { drawAqueduct, drawDitches, salted } from './canals';
 import { farmstead, fieldPlan, isSown, plotColor } from './fields';
-import { GRANARY, HALL, SQUARE, STATUES, WELL, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, type VillagePlan, streetColor } from './village';
+import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
@@ -21,6 +24,7 @@ import { stageOf } from '../society/roamers';
 import { drawStall, stalls } from './market';
 import { BEAST_MILL, MILL_SIZE, beastTurn, drawBeastMill, drawBlades, drawSails, drawWheel, hasSails, sailTurn, wheelSpot, wheelTurn } from './mills';
 import { sizeOfMonument, STELE, bodyColor, drawStele } from './civic';
+import { drawCape, drawPanache } from './elite';
 import { dressOf, drawHat } from './modern-war';
 import { thrustOf, drawArms, drawCampThing, drawGreatHelm, drawMorion, drawHelmet, drawChariot, drawHorse, sideOf, type CampThing } from './armies';
 import type { Light } from './night';
@@ -94,7 +98,16 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     if (t.population <= 0) continue;
     t.farms.forEach((f, k) => {
       const x = screenX(cam, f.x, worldW), y = screenY(cam, f.y);
-      if (!offscreen(cam, x, y, 1.2 * z)) drawFields(ctx, s, farmstead(t, k), x, y);
+      if (offscreen(cam, x, y, 2.3 * z)) return;
+      drawFields(ctx, s, farmstead(t, k, v.tribes, s.waters, v.monuments), x, y);
+      const plan = farmPlan(t, f, s.waters);
+      if (!plan.lanes.length) return;
+      // Un petit village : la terre battue entre les maisons, et ses ruelles.
+      ctx.fillStyle = t.modern.era < 11 ? 'rgba(150,128,90,0.75)' : rgb(greenOf(t), 0.75);
+      ctx.beginPath();
+      ctx.ellipse(x, y, plan.yard * z, plan.yard * 0.88 * z, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (z >= CAMP_ZOOM) drawLanes(ctx, streetsOf(plan), x, y, z, 0.6 * t.better.paved + (asphalt(t) ? 1 : 0));
     });
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
     if (t.water.aqueduct && !offscreen(cam, sx, sy, 8 * z)) drawAqueduct(ctx, t, sx, sy, z);
@@ -105,8 +118,9 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     if (z >= DETAIL_FROM) {
       const r = (plan.radius - 0.06) * z;
       const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-      g.addColorStop(0, 'rgba(128,108,78,0.97)');
-      g.addColorStop(0.55, 'rgba(118,104,72,0.9)');
+      const [cr, cg, cb] = groundOf(t), bare = !tiledLand(t);
+      g.addColorStop(0, bare ? 'rgba(128,108,78,0.97)' : `rgba(${cr},${cg},${cb},0.97)`);
+      g.addColorStop(0.55, bare ? 'rgba(118,104,72,0.9)' : `rgba(${cr - 6},${cg},${cb - 4},0.9)`);
       g.addColorStop(0.8, 'rgba(104,100,66,0.55)');
       g.addColorStop(1, 'rgba(96,98,62,0)');
       ctx.fillStyle = g;
@@ -124,7 +138,10 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     ctx.strokeStyle = rgb(t.color, z >= CAMP_ZOOM ? 0.45 : 0.8);
     ctx.stroke();
     ctx.setLineDash([]);
-    if (z >= CAMP_ZOOM && plan.lanes.length) drawLanes(ctx, streetsOf(plan), sx, sy, z, t.better.paved + (t.modern.cars > 0.2 ? 1 : 0));
+    const green = gardens(t, plan);
+    if (z >= DETAIL_FROM) drawFloor(ctx, green, sx, sy, z, slabOf(t), urban(t)), drawParks(ctx, green, sx, sy, z);
+    if (z >= CAMP_ZOOM && plan.lanes.length) drawLanes(ctx, streetsOf(plan), sx, sy, z, t.better.paved + (asphalt(t) ? 1 : 0));
+    if (z >= CAMP_ZOOM) drawTownTrees(ctx, green, sx, sy, z);
     // Plantes nées des graines jetées autour du camp.
     if (z >= FIGURE_ZOOM && t.volunteer > 0.03) {
       const n = Math.round(t.volunteer * 40);
@@ -173,7 +190,7 @@ function drawLanes(ctx: CanvasRenderingContext2D, lanes: [number, Path2D][], sx:
   ctx.restore();
 }
 
-function streetsOf(plan: VillagePlan): [number, Path2D][] {
+function streetsOf(plan: { lanes: Lane[] }): [number, Path2D][] {
   let d = drawn.get(plan);
   if (!d) drawn.set(plan, (d = { plots: [], lanes: lanePaths(plan.lanes) }));
   return d.lanes;
@@ -294,7 +311,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     for (const m of v.monuments) {
       const x = screenX(cam, m.x, worldW), y = screenY(cam, m.y);
       if (m.built < 0.02 || offscreen(cam, x, y, 0.5 * z)) continue;
-      const colors = tribePalette({ culture: m.culture, color: v.tribes[m.tribe].color }, s.biomeAt(m.x, m.y), !!m.works);
+      const colors = tribePalette({ culture: m.culture, color: v.tribes[m.tribe].color }, s.biomeAt(m.x, m.y), !!m.works || (!m.ruin && tiledLand(v.tribes[m.tribe])));
       items.push({
         y,
         draw: () => {
@@ -308,19 +325,31 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       });
     }
 
+  // Les grands gisements et leurs postes.
+  if (z >= CAMP_ZOOM)
+    for (const o of v.lodes.veins) {
+      const x = screenX(cam, o.x, worldW), y = screenY(cam, o.y);
+      if (offscreen(cam, x, y, 0.45 * z)) continue;
+      drawPit(ctx, o, x, y, z);
+      if (o.owner < 0) continue;
+      const t = v.tribes[o.owner], colors = tribePalette(t, s.biomeAt(o.x, o.y), t.modern.known.manufacture !== undefined);
+      for (const b of postParts(o, t, s.waters)) items.push({ y: y + b.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, b.kind, spotSeed(o.x + b.x, o.y + b.y)), colors, x + b.x * z, y + b.y * z, b.size * z, b.rot) });
+      items.push({ y: y + 0.06 * z, draw: () => drawFlag(ctx, x + 0.07 * z, y + 0.06 * z, 0.13 * z, t.color, s.time) });
+    }
+
   // Les hameaux, loin de leur village.
   if (z >= CAMP_ZOOM)
     for (const t of v.tribes)
       for (const h of t.hamlets) {
         const x = screenX(cam, h.x, worldW), y = screenY(cam, h.y);
         if (offscreen(cam, x, y, 0.4 * z)) continue;
-        const colors = tribePalette(t, s.biomeAt(h.x, h.y));
+        const colors = tribePalette(t, s.biomeAt(h.x, h.y), tiledLand(t));
         // La terre battue entre les maisons.
         ctx.fillStyle = 'rgba(176,146,102,0.8)';
         ctx.beginPath();
         ctx.ellipse(x, y + 0.02 * z, HAMLET_RADIUS * z, HAMLET_RADIUS * 0.8 * z, 0, 0, Math.PI * 2);
         ctx.fill();
-        for (const o of hamletHomes(t, h)) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, o.kind, colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
+        for (const o of hamletHomes(t, h, s.waters)) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, o.kind, spotSeed(h.x + o.x, h.y + o.y)), colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
       }
 
   // Les fermes des paysans, au milieu de leurs champs.
@@ -329,8 +358,8 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       for (const f of t.farms) {
         const x = screenX(cam, f.x, worldW), y = screenY(cam, f.y);
         if (offscreen(cam, x, y, 0.4 * z)) continue;
-        const colors = tribePalette(t, s.biomeAt(f.x, f.y));
-        for (const o of farmHouses(t, f)) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, o.kind, colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
+        const colors = tribePalette(t, s.biomeAt(f.x, f.y), tiledLand(t));
+        for (const o of farmPlan(t, f, s.waters).homes) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, o.kind, spotSeed(f.x + o.x, f.y + o.y)), colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
       }
 
   for (const t of v.tribes) {
@@ -338,39 +367,42 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
     if (offscreen(cam, sx, sy, (t.reach + 1.3) * z)) continue;
     if (z >= CAMP_ZOOM) {
-      const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), tiles = t.tiles > 0 || t.modern.open ? tribePalette(t, s.biomeAt(t.campX, t.campY), true) : colors;
+      const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), tiles = t.tiles > 0 || t.modern.open || tiledLand(t) ? tribePalette(t, s.biomeAt(t.campX, t.campY), true) : colors;
       const stand = (kind: Kind, bx: number, by: number, size: number, rot: number, built = 1, look = colors) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, look, sx + bx * z, sy + by * z, size * z, rot, built) });
       const size = HOME_SIZE;
       plan.homes.forEach((h, n) => {
         const kind = homeKind(t, n);
-        stand(kind, h.x, h.y, size * h.size, h.rot, 1, hasTiles(t, n) || isModern(kind) ? tiles : colors);
+        stand(kind, h.x, h.y, size * h.size, h.rot, 1, hasTiles(t, n) || tiledLand(t) || isModern(kind) ? tiles : colors);
       });
       // La maison en chantier : sa charpente.
       const site = plan.next;
       if (site && raising(t)) items.push({ y: sy + site.y * z, draw: () => framework(ctx, sx + site.x * z, sy + site.y * z, size * site.size * z) });
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
-      for (const o of fieldPlan(t, v.tribes, s.waters, v.monuments).outskirts) stand(o.kind === 'moulin' && t.better.hammers ? 'marteaux' : o.kind, o.x, o.y, (o.kind === 'moulin' ? MILL_SIZE : size) * o.size, o.rot, o.built);
-      if (t.mill.built >= 0.7) {
+      for (const o of fieldPlan(t, v.tribes, s.waters, v.monuments).outskirts) {
+        const mill = o.kind === 'moulin';
+        stand(lookNow(t, mill && t.better.hammers ? 'marteaux' : o.kind, mill ? millSeed(t) : spotSeed(o.x, o.y)), o.x, o.y, (mill ? MILL_SIZE : size) * o.size, o.rot, o.built, tiledLand(t) ? tiles : colors);
+      }
+      if (t.mill.built >= 0.7 && hasWheel(t)) {
         const m = t.mill, mx = sx + m.x * z, my = sy + m.y * z;
         items.push({ y: my + wheelSpot(m.rot, MILL_SIZE)[1] * z, draw: () => drawWheel(ctx, mx, my, MILL_SIZE * z, m.rot, wheelTurn(t, s.time)) });
       }
-      if (t.mill.beast) items.push({ y: sy + BEAST_MILL[1] * z, draw: () => drawBeastMill(ctx, sx + BEAST_MILL[0] * z, sy + BEAST_MILL[1] * z, z, beastTurn(t, s.time)) });
+      if (beastTurns(t)) items.push({ y: sy + BEAST_MILL[1] * z, draw: () => drawBeastMill(ctx, sx + BEAST_MILL[0] * z, sy + BEAST_MILL[1] * z, z, beastTurn(t, s.time)) });
       if (t.table.picking) stand('cuve', ...stageOf(t), size * 0.8, 0);
       if (t.roam.play) stand('mysteres', ...stageOf(t), size * 1.5, 0);
-      for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) stand('statue', bx, by, 0.045, -0.3);
+      for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) if (plan.dry(bx, by, 0.02)) stand('statue', bx, by, 0.045, -0.3);
       for (const w of wallParts(t, plan)) stand(w.kind, w.x, w.y, w.size, w.rot);
       // (Une ville moderne ne laisse plus sa viande ni son grain dehors, à côté du feu.)
       const outside = !hasSquare(t);
       if (outside && t.food > 0.05 && t.dries) items.push({ y: sy + RACK[1] * z, draw: () => rack(ctx, sx + RACK[0] * z, sy + RACK[1] * z, z, t) });
       else if (outside && t.food > 0.05) items.push({ y: sy + PILE[1] * z, draw: () => pile(ctx, sx + PILE[0] * z, sy + PILE[1] * z, z, t) });
       if (outside && t.grain > 0.05) items.push({ y: sy + BASKETS[1] * z, draw: () => baskets(ctx, sx + BASKETS[0] * z, sy + BASKETS[1] * z, z, t) });
-      if (t.well) items.push({ y: sy + WELL[1] * z, draw: () => well(ctx, sx + WELL[0] * z, sy + WELL[1] * z, z) });
-      if (t.hall >= 0.7) stand(hallLook(t)[0], HALL[0], HALL[1], hallLook(t)[1], -0.7, 1, t.tiles > 0.2 || !outside ? tiles : colors);
-      else if (t.hall > 0.02) items.push({ y: sy + HALL[1] * z, draw: () => framework(ctx, sx + HALL[0] * z, sy + HALL[1] * z, 0.15 * z) });
+      if (t.well && outside) items.push({ y: sy + plan.well[1] * z, draw: () => well(ctx, sx + plan.well[0] * z, sy + plan.well[1] * z, z) });
+      if (t.hall >= 0.7) stand(hallLook(t)[0], plan.hall[0], plan.hall[1], hallLook(t)[1], -0.7, 1, t.tiles > 0.2 || !outside ? tiles : colors);
+      else if (t.hall > 0.02) items.push({ y: sy + plan.hall[1] * z, draw: () => framework(ctx, sx + plan.hall[0] * z, sy + plan.hall[1] * z, 0.15 * z) });
       if (t.polity.laws.length) items.push({ y: sy + STELE[1] * z, draw: () => drawStele(ctx, sx + STELE[0] * z, sy + STELE[1] * z, z, t) });
       for (const m of stalls(t, s.waters)) items.push({ y: sy + m.y * z, draw: () => drawStall(ctx, sx + m.x * z, sy + m.y * z, z, m) });
-      if (t.granary >= 0.7) stand(granaryLook(t)[0], GRANARY[0], GRANARY[1], granaryLook(t)[1], -0.5, 1, outside ? colors : tiles);
-      else if (t.granary > 0.02) items.push({ y: sy + GRANARY[1] * z, draw: () => framework(ctx, sx + GRANARY[0] * z, sy + GRANARY[1] * z, 0.09 * z) });
+      if (t.granary >= 0.7) stand(granaryLook(t)[0], plan.granary[0], plan.granary[1], granaryLook(t)[1], -0.5, 1, outside ? colors : tiles);
+      else if (t.granary > 0.02) items.push({ y: sy + plan.granary[1] * z, draw: () => framework(ctx, sx + plan.granary[0] * z, sy + plan.granary[1] * z, 0.09 * z) });
       if (hasSquare(t)) {
         stand('fontaine', 0, 0, SQUARE, 0);
         items.push({ y: sy + 0.001, draw: () => drawJets(ctx, sx, sy, z, s.time) });
@@ -398,7 +430,11 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     }
 
   const figures = z >= FIGURE_ZOOM;
-  const r = Math.max(2.5, Math.min(5, z * 0.08));
+  const wide = Math.max(2.5, Math.min(5, z * 0.08));
+  // Vus de haut, les gens d'un hameau se comptent ; mais, serrés, ils ne doivent pas cacher les toits : au plus quatre dixièmes du sol.
+  const inside = v.tribes.map((t) => Math.max(0.34 * wide, Math.min(wide, 1.7), Math.min(wide, z * Math.max(0.15, t.reach) * Math.sqrt(0.4 / Math.max(1, t.population)))));
+  // Ceux des usines d'une ville moderne sont par vingt sur une cour.
+  const outside = v.tribes.map((t, k) => (t.modern.era ? Math.max(1.7, 0.42 * wide) : Math.max(0.6 * wide, inside[k])));
   for (let k = 0; k < v.id.length; k++) {
     // En mer, on ne voit que les navires ; chez soi, que les fenêtres (voir streets.ts).
     if (v.gear[k] & (Gear.Aboard | Gear.Indoors)) continue;
@@ -406,6 +442,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     if (offscreen(cam, sx, sy, 30)) continue;
     const t = v.tribes[v.tribe[k]];
     if (!figures) {
+      const r = (Math.hypot(sx - screenX(cam, t.campX, worldW), sy - screenY(cam, t.campY)) < (t.reach + 0.1) * z ? inside : outside)[t.id];
       items.push({
         y: sy,
         draw: () => {
@@ -414,8 +451,8 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
           ctx.arc(sx, sy, r * small, 0, Math.PI * 2);
           ctx.fillStyle = rgb(t.color, v.action[k] === Action.Sleep || v.action[k] === Action.Fallen ? 0.55 : 1);
           ctx.fill();
-          ctx.lineWidth = 1;
-          ctx.strokeStyle = 'rgba(10,14,28,0.9)';
+          ctx.lineWidth = Math.min(1, r * 0.4);
+          ctx.strokeStyle = `rgba(10,14,28,${r < 2.5 ? 0.6 : 0.9})`;
           ctx.stroke();
           if (v.torch[k]) torches.push({ x: sx + r, y: sy - r, size: Math.max(3, r * 0.9) });
         },
@@ -617,11 +654,15 @@ const HAIR = ['rgb(36,28,22)', 'rgb(58,40,26)', 'rgb(24,20,18)', 'rgb(92,62,36)'
 
 /** Au-delà de ce déplacement (cases entre deux états), un combattant charge, et un soldat regarde où il marche. */
 const CHARGE = 0.012;
+/** Un dormeur qui se déplace plus vite que cela rentre encore chez lui. */
+const HOMEWARD = 0.008;
 
 type Pose = 'stand' | 'walk' | 'run' | 'sit' | 'bend' | 'kneel' | 'lie';
 
 function poseOf(action: Action, speed: number): Pose {
-  if (action === Action.Sleep || action === Action.Fallen) return 'lie';
+  if (action === Action.Fallen) return 'lie';
+  // En ville, la journée est finie avant d'être rentré (voir streets.ts) : on marche jusqu'à son lit, on n'y glisse pas couché.
+  if (action === Action.Sleep) return speed > HOMEWARD ? 'walk' : 'lie';
   if (action === Action.Flee) return 'run';
   // On charge en courant ; dans la mêlée, on se bat sur place.
   if (action === Action.Fight) return speed > CHARGE ? 'run' : 'stand';
@@ -676,7 +717,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   const skinCss = rgb(skin);
   const hair = greying(id, age, t.ageRank) ? 'rgb(176,174,168)' : redHaired(id) ? RED : HAIR[(hash(id, 3) * HAIR.length) | 0];
   const female = v.sex[k] === 0;
-  const dress = gear ? dressOf(gear, t.color) : null, wear = dress || mail || v.bound[k] ? null : wearOf(id, t.ageRank, female, age, !!v.clothes[k], t.color);
+  const dress = gear ? dressOf(gear, t.color) : null, wear = dress || mail || v.bound[k] ? null : wearOf(id, Math.max(t.ageRank, t.modern.era), female, age, !!v.clothes[k], t.color);
   const body = wear ? wear.coatCss : rgb(dress ? dress.coat : bodyColor(v.bound[k], t));
   // Dans la mêlée, chacun avance d'un pas pour frapper, puis recule.
   const lunge = action === Action.Fight && pose === 'stand' ? thrustOf(id, s.time) : null;
@@ -769,6 +810,8 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
     }
   }
   ctx.stroke();
+
+  if (gear & Gear.Elite) drawCape(ctx, shoulderX, shoulderY, hipY, H, facing, t.color, gear, pose === 'walk' || pose === 'run' || lunge !== null, s.time, id);
 
   // Corps (aux couleurs de la tribu, cerné de sombre pour bien se détacher du sol),
   // et la peau portée en cape par ceux qui ont des vêtements.
@@ -900,6 +943,7 @@ function person(ctx: CanvasRenderingContext2D, s: PeopleScene, k: number, x: num
   else if (gear & Gear.Morion) drawMorion(ctx, headX, headY, hr, rgb(t.color));
   else if (knight) drawGreatHelm(ctx, headX, headY, hr, facing);
   else if (gear & Gear.Helmet) drawHelmet(ctx, headX, headY, hr, facing, (gear & Gear.Captain) > 0);
+  if (gear & Gear.Elite) drawPanache(ctx, headX, headY, hr, facing, t.color, gear, s.time, id);
 }
 
 // --- 3. Lueurs (par-dessus la nuit) ---
@@ -1010,6 +1054,13 @@ export function drawSmoke(ctx: CanvasRenderingContext2D, s: PeopleScene): void {
 
 // --- 4. Étiquettes (toujours lisibles, même la nuit) ---
 
+/** Combien de noms écrire et quel écart garder entre eux, pour tant de gens à l'écran et la place de `space` noms. */
+export function namesFor(people: number, space: number): { room: number; gap: number } {
+  const crowd = people / space;
+  if (crowd <= 1.5) return { room: Infinity, gap: 0 };
+  return { room: Math.max(6, Math.round((1.5 * space) / crowd)), gap: Math.round(Math.min(90, 16 * crowd)) };
+}
+
 export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (t: TribeView) => string = (t) => `${t.name} · ${t.population}`, focus = -1, always = false): void {
   const { cam, v, worldW } = s;
   const z = cam.zoom;
@@ -1028,12 +1079,13 @@ export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (
   ctx.textAlign = 'center';
   ctx.font = `600 ${z >= NAME_ZOOM ? 11 : 12}px system-ui, sans-serif`;
   // Dans une ville, on n'écrit que quelques noms, bien espacés : ceux qui mènent d'abord, et toujours les mêmes.
-  const room = Math.max(8, (cam.viewW * cam.viewH) / 16000), leads = new Set(v.leaders);
+  const space = Math.max(8, (cam.viewW * cam.viewH) / 16000), leads = new Set(v.leaders);
   const taken: [number, number, number, number][] = [];
   const order: number[] = [];
   for (let k = 0; k < v.id.length; k++) if (v.id[k] === s.selectedId) order.unshift(k);
   if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId && !(v.gear[k] && (v.action[k] === Action.Fight || v.action[k] === Action.Defend || v.action[k] === Action.Fallen)) && !(v.gear[k] & (Gear.Aboard | Gear.Indoors)) && !offscreen(cam, screenX(cam, s.x[k], worldW), screenY(cam, s.y[k]), 40)) order.push(k);
-  const gap = order.length > 1.5 * room ? 24 : 0;
+  // Plus la foule est dense, moins on en nomme : sinon les noms cachent la ville.
+  const { room, gap } = namesFor(order.length, space);
   if (gap) order.sort((a, b) => Number(v.id[b] === s.selectedId) - Number(v.id[a] === s.selectedId) || Number(leads.has(v.id[b])) - Number(leads.has(v.id[a])) || (v.id[a] % 97) - (v.id[b] % 97) || v.id[a] - v.id[b]);
   for (const k of order) {
     if (gap && taken.length >= room) break;

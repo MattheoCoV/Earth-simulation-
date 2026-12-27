@@ -23,14 +23,14 @@ export const WELL: [number, number] = [0.105, -0.035];
 export const STATUES: [number, number][] = [[-0.11, 0.05], [0.1, 0.09], [0.04, -0.13]];
 export const HALL: [number, number] = [0.24, -0.07];
 /** Une ville moderne n'a plus de feu au milieu : une place pavée, et l'eau courante qu'on laisse couler pour le plaisir. */
-export const hasSquare = (t: TribeView) => t.modern.open && t.ageRank >= 11 && t.village;
+export const hasSquare = (t: TribeView) => t.modern.era >= 11 && t.village;
 export const SQUARE = 0.062;
 /** Où l'on commande, et sa taille à plat puis en relief. Un temple reste un temple ; un palais devient un hôtel de ville. */
 export const hallLook = (t: TribeView): [Kind, number, number] =>
-  t.hallKind === 'temple' ? ['temple', 0.15, 0.16] : t.modern.open && t.ageRank >= 12 ? ['mairie', 0.125, 0.135] : [t.better.manor ? 'logis' : 'palais', 0.15, 0.17];
+  t.modern.era >= 12 ? ['mairie', 0.125, 0.135] : t.hallKind === 'temple' ? ['temple', 0.15, 0.16] : [t.better.manor ? 'logis' : 'palais', 0.15, 0.17];
 /** Où l'on garde le grain. Depuis les tracteurs et les camions, des silos. */
 export const granaryLook = (t: TribeView): [Kind, number, number] =>
-  t.modern.open && t.ageRank >= 13 ? ['cooperative', 0.105, 0.112] : t.better.barn ? ['grange', 0.12, 0.125] : ['grenier', 0.092, 0.1];
+  t.modern.era >= 13 ? ['cooperative', 0.105, 0.112] : t.better.barn ? ['grange', 0.12, 0.125] : ['grenier', 0.092, 0.1];
 
 export interface Home {
   x: number;
@@ -51,6 +51,12 @@ export interface VillagePlan {
   wall: [number, number, number][];
   /** Rues et ruelles, de chez chacun jusqu'au feu et à la porte. */
   lanes: Lane[];
+  /** La cour : le grenier, le puits et le temple (ou le palais), déplacés si la mer ou une rivière prend leur place. */
+  granary: [number, number];
+  well: [number, number];
+  hall: [number, number];
+  /** Vrai si l'on peut bâtir là (par rapport au centre, à `margin` près). */
+  dry: Dry;
 }
 
 /** Un chemin : ses points (en cases, par rapport au centre du camp) et sa largeur en chacun d'eux. */
@@ -209,7 +215,7 @@ export const outerHomes = (t: Plannable) => (t.village ? Math.min(60, Math.max(0
 
 type Plannable = Pick<TribeView, 'id' | 'homes' | 'farms' | 'village' | 'culture' | 'campX' | 'campY'> & { blocks?: Block[] };
 /** Vrai si un point, donné par rapport au centre du camp, est au sec. */
-type Dry = (x: number, y: number, margin: number) => boolean;
+export type Dry = (x: number, y: number, margin: number) => boolean;
 
 const plans = new WeakMap<Waterways, Map<string, VillagePlan>>();
 export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
@@ -220,26 +226,52 @@ export function villagePlan(t: Plannable, waters: Waterways): VillagePlan {
   if (!known || known.size > 400) plans.set(waters, (known = new Map()));
   let plan = known.get(key);
   if (!plan) {
-    // Ni dans la rivière, ni dans la cour d'une usine.
-    const dry: Dry = (x, y, margin) => !waters.isWet(t.campX + x, t.campY + y, margin) && !blocks.some(([bx, by, r]) => Math.hypot(x - bx, y - by) < r + margin * 0.8);
+    // Ni dans la mer, ni dans la rivière, ni dans la cour d'une usine.
+    const dry: Dry = (x, y, margin) => !waters.afloat(t.campX + x, t.campY + y, margin) && !blocks.some(([bx, by, r]) => Math.hypot(x - bx, y - by) < r + margin * 0.8);
     const all = t.village ? village(t.culture.tradition, t.id, n + 1, dry) : camp(t.id, n, dry);
     const homes = all.slice(0, n), next = (t.village && all[n]) || null;
     const reach = t.village ? homes.reduce((m, h) => Math.max(m, Math.hypot(h.x, h.y / FLAT)), 0) : 0;
     const radius = Math.max(RADIUS, reach + 0.075);
-    known.set(key, (plan = { homes, next, radius, wall: wallSpots(1, radius, t.id + 1).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius, FOOTPRINT[t.culture.tradition][1]) : [] }));
+    known.set(key, (plan = { homes, next, radius, wall: wallSpots(1, radius, t.id + 1).filter(([x, y]) => dry(x, y, 0.015)), lanes: t.village ? streets(homes, radius, FOOTPRINT[t.culture.tradition][1]) : [], ...court(homes, dry), dry }));
   }
   return plan;
 }
 
-function village(tradition: Tradition, id: number, n: number, dry: Dry): Home[] {
+/** Chaque bâtiment de la cour à sa place, ou à la plus proche qui soit au sec et libre. */
+function court(homes: Home[], dry: Dry): Pick<VillagePlan, 'granary' | 'well' | 'hall'> {
+  const put: [number, number, number][] = [];
+  const place = ([x, y]: [number, number], r: number): [number, number] => {
+    const free = (u: number, v: number) => dry(u, v, r) && Math.hypot(u, v) > r + 0.05 && put.every(([a, b, q]) => Math.hypot(a - u, b - v) > q + r) && homes.every((h) => Math.hypot(h.x - u, h.y - v) > r + 0.05 * h.size);
+    let at: [number, number] = [x, y];
+    if (!dry(x, y, r))
+      search: for (let d = 0.04; d < 1.2; d += 0.04)
+        for (let k = 0, n = Math.ceil(d * 60); k < n; k++) {
+          const u = x + d * Math.cos((k / n) * 6.283), v = y + d * Math.sin((k / n) * 6.283);
+          if (free(u, v)) {
+            at = [u, v];
+            break search;
+          }
+        }
+    put.push([...at, r]);
+    return at;
+  };
+  return { hall: place(HALL, 0.07), granary: place(GRANARY, 0.05), well: place(WELL, 0.02) };
+}
+
+export function village(tradition: Tradition, id: number, n: number, dry: Dry): Home[] {
   const key = `${tradition}/${id}`;
   let all = places.get(key);
   if (!all) {
     if (places.size > 300) places.clear();
     places.set(key, (all = seats(tradition, id + 1)));
   }
-  // Personne ne bâtit dans la rivière : la maison prend la place suivante.
-  return all.filter((h) => dry(h.x, h.y, 0.045)).slice(0, Math.min(n, MAX_HOMES));
+  // Personne ne bâtit dans l'eau : la maison prend la place suivante.
+  const out: Home[] = [];
+  for (const h of all) {
+    if (out.length >= Math.min(n, MAX_HOMES)) break;
+    if (dry(h.x, h.y, 0.045)) out.push(h);
+  }
+  return out;
 }
 
 /** Un camp de passage : les huttes en arc autour du feu, pas du côté du champ (à l'est). */
@@ -265,7 +297,7 @@ function camp(id: number, n: number, dry: Dry): Home[] {
  * Les rues : une grande rue va du feu à la porte, et chacun rejoint, depuis son seuil, le chemin le plus commode
  * parmi ceux que les autres ont déjà tracés. Plus il passe de monde quelque part, plus le chemin y est large.
  */
-function streets(homes: Home[], radius: number, deep: number): Lane[] {
+export function streets(homes: Home[], radius: number, deep: number): Lane[] {
   interface Node { x: number; y: number; up: number; far: number; use: number }
   const nodes: Node[] = [{ x: 0, y: 0.05, up: -1, far: 0, use: 0 }];
   const gate = radius * FLAT + 0.03, steps = Math.ceil((gate - 0.05) / 0.08);
@@ -341,7 +373,7 @@ export function wallParts(t: Pick<TribeView, 'wall' | 'better'>, plan: VillagePl
     return { kind: (high ? 'tour' : solid ? 'muraille' : 'rempart') as Kind, x: w[0], y: w[1], size: high ? 0.07 : 0.056, rot: wallFacing(w) };
   });
   // La porte, dès que ses deux premiers pans sont en pierre.
-  if (stone >= 4 && up.length >= 4) out.push({ kind: 'porte', x: 0, y: plan.radius * FLAT, size: 0.09, rot: 0 });
+  if (stone >= 4 && up.length >= 4 && plan.dry(0, plan.radius * FLAT, 0.03)) out.push({ kind: 'porte', x: 0, y: plan.radius * FLAT, size: 0.09, rot: 0 });
   return out;
 }
 
@@ -382,7 +414,8 @@ function starParts(up: [number, number, number][], plan: VillagePlan): ReturnTyp
     out.push({ kind: 'douve', x, y, size: 0.088, rot: face(b) });
   }
   if (up.length >= 4) out.push({ kind: 'porte', x: 0, y: R * FLAT, size: 0.09, rot: 0 });
-  return out;
+  // Ce qui dépasse du mur s'arrête aussi au bord de l'eau.
+  return out.filter((o) => plan.dry(o.x, o.y, o.size * 0.35));
 }
 
 /** De la terre battue aux pavés, puis à l'asphalte (au-delà de 1). */

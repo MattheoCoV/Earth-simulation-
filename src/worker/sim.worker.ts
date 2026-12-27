@@ -13,6 +13,7 @@ import { BattleWatch } from './battle-watch';
 import { Clock } from './clock';
 import { follow, packHouse } from '../society/house';
 import { frameOf } from '../society/reel';
+import { aim, choose, chosenView, whisper } from '../society/chosen';
 import { startTrial, viewTrial } from '../society/trials';
 import { usePower } from '../society/powers';
 import type { FromWorker, Page, ToWorker } from './protocol';
@@ -103,6 +104,15 @@ function houseNow(s: Simulation) {
   return { house: packHouse(s) };
 }
 
+/** Le peuple choisi : son rang demande de compter tout le monde, on ne le refait que tous les cinq jours, ou quand on vient de décider quelque chose. */
+let chosenDay = -1;
+function chosenNow(s: Simulation) {
+  const day = s.people.chosen.tribe < 0 ? -2 : Math.floor(s.tick / (5 * TICKS_PER_DAY));
+  if (day === chosenDay) return {};
+  chosenDay = day;
+  return { chosen: chosenView(s) };
+}
+
 function snapshot() {
   if (!sim) return;
   snapshotTick = sim.tick;
@@ -111,7 +121,7 @@ function snapshot() {
   if (events.length) lastEventId = events[events.length - 1].id;
   const fire = packFire(sim.fire);
   post(
-    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath, chill: sim.climate.chill, trial: viewTrial(sim), ...houseNow(sim) },
+    { type: 'snapshot', seed: sim.seed, tick: sim.tick, paused, speed, pace, battle: watch.id, watching: watch.watching, measuredTps, people: packPeople(sim.people, inspected, sim.tick), fire, events, deliberating: [...aiCouncil.pending.values()].map((q) => q.facts.a), deeds: sim.deeds, breath: sim.breath, chill: sim.climate.chill, trial: viewTrial(sim), ...houseNow(sim), ...chosenNow(sim) },
     [fire.tiles.buffer, fire.flame.buffer, fire.ember.buffer],
   );
 }
@@ -188,6 +198,7 @@ function begin(s: Simulation, page?: Page) {
   askedAt.clear();
   lastEventId = page?.told ?? -1;
   houseDay = -1;
+  chosenDay = -1;
   // Réglé ici et non par la page : le temps qu'elle réponde, la planète aurait déjà avancé.
   if (page) {
     paused = page.paused === true;
@@ -283,6 +294,18 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     case 'reel':
       if (sim) post({ type: 'reel', seed: sim.seed, frames: [...sim.reel.filter((f) => f.tick < sim!.tick), frameOf(sim)] });
       return;
+    case 'choose':
+      if (sim) choose(sim, msg.tribe);
+      chosenDay = -1;
+      break;
+    case 'aim':
+      if (sim) aim(sim, msg.k);
+      chosenDay = -1;
+      break;
+    case 'whisper':
+      if (sim) whisper(sim, msg.advice);
+      chosenDay = -1;
+      break;
     case 'dropTrial':
       if (sim) sim.trial = null;
       break;

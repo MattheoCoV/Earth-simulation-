@@ -8,10 +8,11 @@ import { escapeHtml } from '../chronicle';
 import { icon } from '../icons';
 import { knowing } from './model';
 import { economyPage, legend, peoplesPage, PERIODS, SHELVES, shelfPage, timelinePage, treeHome, treePage, type Column, type Period, type Shelf } from './pages';
+import { powersPage } from './powers';
 import { sheet, type Lore } from './sheets';
 
-type Tab = 'arbre' | 'fiches' | 'economie' | 'peuples' | 'frise';
-const TABS: [Tab, string][] = [['arbre', 'Arbre'], ['fiches', 'Encyclopédie'], ['economie', 'Économie'], ['peuples', 'Peuples'], ['frise', 'Frise']];
+type Tab = 'arbre' | 'fiches' | 'economie' | 'peuples' | 'puissances' | 'frise';
+const TABS: [Tab, string][] = [['arbre', 'Arbre'], ['fiches', 'Encyclopédie'], ['economie', 'Économie'], ['peuples', 'Peuples'], ['puissances', 'Puissances'], ['frise', 'Frise']];
 
 /**
  * Le panneau « Savoirs » : ce que les peuples savent, fabriquent et bâtissent, et ce qui les distingue.
@@ -180,7 +181,7 @@ export class LorePanel {
     const l = this.lore();
     const seg = (data: string, list: [string, string][], now: string, label: string) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, w]) => `<button data-${data}="${k}" aria-pressed="${k === now}">${w}</button>`).join('')}</div>`;
     const alive = this.v?.tribes.filter((t) => t.population > 0) ?? [];
-    const pick = l && this.tab !== 'peuples' && this.tab !== 'frise'
+    const pick = l && this.tab !== 'peuples' && this.tab !== 'puissances' && this.tab !== 'frise'
       ? `<label class="who"><span class="sw" style="--c:rgb(${l.t.color.join(',')})"></span><select data-who aria-label="Quel peuple regarder">${[...alive].sort((a, b) => b.population - a.population).map((t) => `<option value="${t.id}"${t.id === l.t.id ? ' selected' : ''}>${escapeHtml(t.city || t.name)}, ${t.population} hab.</option>`).join('')}</select></label>` : '';
     const more = this.tab === 'fiches' ? seg('shelf', SHELVES, this.shelf, 'Rayon') : this.tab === 'frise' ? seg('period', PERIODS, this.period, 'Quoi montrer') : this.tab === 'arbre' ? legend : '';
     this.put('head', `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Savoirs</h2><div class="tools">${seg('tab', TABS, this.tab, 'Page')}${pick}${more}</div>`);
@@ -190,6 +191,7 @@ export class LorePanel {
       : this.tab === 'fiches' ? shelfPage(l, this.shelf, this.open)
       : this.tab === 'economie' ? economyPage(l)
       : this.tab === 'peuples' ? peoplesPage(l, this.sort)
+      : this.tab === 'puissances' ? powersPage(l)
       : timelinePage(l, this.period);
     this.panel.querySelector('.body')!.classList.toggle('flat', this.tab === 'arbre');
     this.put('body', body);
@@ -199,7 +201,7 @@ export class LorePanel {
       tree.scrollLeft = treeHome(l.t, this.small, tree.clientWidth);
       this.homed = true;
     }
-    this.draw(l.t);
+    this.draw(l);
   }
 
   /** Remplace un morceau du panneau, seulement s'il a changé, sans perdre l'endroit où l'on était. */
@@ -214,16 +216,21 @@ export class LorePanel {
       const now = k === el.dataset.keep ? el : el.querySelector<HTMLElement>(`[data-keep="${k}"]`);
       if (now) (now.scrollLeft = left), (now.scrollTop = top);
     }
+    // Sur un téléphone, les pages ne tiennent pas toutes sur une ligne : celle que l'on lit reste en vue.
+    const on = part === 'head' && el.querySelector<HTMLElement>('[data-tab][aria-pressed="true"]'), row = on && on.parentElement;
+    if (on && row) row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - on.offsetWidth) / 2;
   }
 
-  /** Les bâtiments, dessinés comme sur la carte, à la façon du peuple choisi. */
-  private draw(t: TribeView): void {
+  /** Les bâtiments, dessinés comme sur la carte, à la façon du peuple choisi (ou de celui de `data-of`). */
+  private draw(l: Lore): void {
     for (const c of this.panel.querySelectorAll<HTMLCanvasElement>('canvas[data-draw]')) {
+      const t = l.v.tribes[Number(c.dataset.of)] ?? l.t;
       if (c.dataset.done === String(t.id)) continue;
       c.dataset.done = String(t.id);
       const ctx = c.getContext('2d')!, id = c.dataset.draw as EdificeId;
       ctx.clearRect(0, 0, c.width, c.height);
-      const size = Math.min(c.width * 0.5, c.height * 0.72) * Math.min(1, 0.75 + EDIFICES[id].wide * 0.35);
+      // Une merveille monte bien plus haut qu'une usine : on recule pour la voir entière.
+      const size = EDIFICES[id].wonder ? Math.min(c.width * 0.42, c.height * 0.45) : Math.min(c.width * 0.5, c.height * 0.72) * Math.min(1, 0.75 + EDIFICES[id].wide * 0.35);
       drawBuilding(ctx, t.culture, id, tribePalette({ culture: t.culture, color: t.color }, Biome.Grassland, true), c.width / 2, c.height * 0.74, size, 0.35, 1);
     }
   }

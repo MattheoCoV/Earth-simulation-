@@ -1,4 +1,5 @@
-import { bygone } from '../modern/state';
+import { boost } from '../society/genius';
+import { bygone, eraSeen } from '../modern/state';
 import { ERAS, anyMet, keysMet } from '../modern/eras';
 import { Action, FireFirst, dist, type People, type Tribe } from '../agents/people';
 import { isVillage } from '../society/cohesion';
@@ -10,12 +11,16 @@ import type { Chronicle } from '../events/chronicle';
 import type { World } from '../world/world';
 import { honor } from '../society/prestige';
 import { GUILD, INVENTION_IDS, type Invention } from './invention-ids';
+import { chain, worthTelling } from '../events/news';
 import { trafficOf } from '../society/seafaring';
 import { meadow } from '../society/war';
 import { dryness } from '../society/water';
 import { singed } from '../society/cityfire';
 import { KNOWS, learn, skill, teach, type Skill } from './learning';
 import { describeTraits } from './personality';
+import { crowned } from '../society/laurels';
+import { heeded } from '../society/wishes';
+import { lateAge } from '../events/telling';
 
 export { INVENTION_IDS, type Invention };
 
@@ -62,6 +67,8 @@ interface Def {
   deed: string;
   /** La chronique, la première fois dans une tribu. */
   first: (who: string, tribe: string) => string;
+  /** La même chose apprise très tard, quand la poudre est déjà là : on ne raconte plus un tronc pendu à des cordes. */
+  late?: (who: string, tribe: string) => string;
   lost: string;
 }
 
@@ -354,6 +361,7 @@ export const INVENTIONS: Def[] = [
     rate: 1.2e-05,
     deed: 'a construit le premier bélier',
     first: (w, t) => `Las d'attendre devant un rempart, ${w} fait pendre un tronc à des cordes et frappe la porte avec : l'armée de la tribu ${t} a son premier bélier.`,
+    late: (w, t) => `Las d’attendre devant un rempart, ${w} fait couper cent échelles à la même hauteur et remplir mille sacs de terre pour combler le fossé. L’armée de la tribu ${t} sait maintenant passer par-dessus un mur.`,
     lost: 'construire des béliers',
   },
   {
@@ -597,9 +605,11 @@ export const INVENTIONS: Def[] = [
     verb: 'tenir une haie de piques',
     thing: 'des piquiers en rangs serrés',
     needs: ['spear', 'iron'],
-    during: ['Defend', 'Fight'],
-    // Il faut avoir vu venir des chevaux, à pied, et n'avoir nulle part où courir.
-    where: (c) => (c.p.armies.some((a) => a.tribe !== c.tribe.id && c.tribe.atWar.includes(a.tribe) && a.mounted >= 4 && a.men.some((i) => c.p.job[i] === KNIGHT)) ? 1 : 0),
+    during: ['Defend', 'Fight', 'Work'],
+    // Il faut avoir vu venir des chevaux, à pied, et n'avoir nulle part où courir. Ou bien être soldat dans une ville où l'on en parle encore,
+    // et s'exercer tous les jours contre ceux du voisin. (Sans cela, personne n'inventait jamais la pique, ni rien de ce qui la suit.)
+    where: (c) => (c.p.armies.some((a) => a.tribe !== c.tribe.id && c.tribe.atWar.includes(a.tribe) && a.mounted >= 4 && a.men.some((i) => c.p.job[i] === KNIGHT)) ? 1
+      : c.p.job[c.i] === SOLDIER && c.tribe.city && c.tribe.age >= 8 && c.p.tribes.some((o) => o !== c.tribe && o.population > 0 && o.horses >= 6) ? 0.15 : 0),
     rate: 3e-05,
     deed: 'a appris aux siens à tenir devant les chevaux',
     first: (w, t) => `Un cheval ne se jette pas sur une pointe. ${w} fait couper des hampes deux fois plus longues, les plante en terre, épaule contre épaule, et interdit de reculer : les gens à pied de la tribu ${t} peuvent maintenant attendre des chevaliers.`,
@@ -611,7 +621,7 @@ export const INVENTIONS: Def[] = [
     thing: 'des trébuchets',
     needs: ['ram', 'build'],
     during: ['Besiege'],
-    where: (c) => (knownHere(c, 'iron') ? 1 : 0) * (knownHere(c, 'wheel') ? 1 : 0.3) * (c.tribe.age >= 7 ? 1 : 0.1) * learned(c),
+    where: (c) => (knownHere(c, 'iron') ? 1 : 0) * (knownHere(c, 'wheel') ? 1 : 0.3) * (c.tribe.age >= 7 ? 1 : 0.1) * learned(c) * (c.tribe.age >= 9 && c.tribe.found.includes('powder') ? 0 : 1),
     rate: 1.5e-05,
     deed: 'a bâti le premier trébuchet',
     first: (w, t) => `${w} regarde un puits à balancier, puis le rempart. Un long bras, une caisse pleine de terre d'un côté, une fronde de l'autre : l'armée de la tribu ${t} a son premier trébuchet.`,
@@ -738,10 +748,10 @@ export const INVENTIONS: Def[] = [
     id: 'musket',
     verb: 'faire des mousquets',
     thing: 'des mousquets',
-    needs: ['matchlock', 'pike'],
+    needs: ['matchlock'],
     during: ['Work'],
     where: (c) => (c.p.job[c.i] === SMITH ? 1 : 0) * (c.tribe.kit.arquebuses >= 8 ? 1 : 0.1) * (c.tribe.atWar.length || c.tick - c.tribe.attackedAt < 24 * 360 * 20 ? 1 : 0.4),
-    rate: 5e-06,
+    rate: 1.2e-05,
     deed: 'a forgé le premier mousquet',
     first: (w, t) => `Un canon plus long, une balle deux fois plus lourde, et une fourche plantée en terre pour porter le tout. ${w} tire sur la meilleure armure de la tribu ${t}, à cent pas. On voit le jour à travers : c'est le mousquet.`,
     lost: 'faire des mousquets',
@@ -836,7 +846,7 @@ function discover(p: People, i: number, tribe: Tribe, d: Def, chronicle: Chronic
   // Déjà connu ailleurs sans que le registre le dise : une vieille planète. On ne lui invente pas de premier.
   if (!p.tribes.some((o) => o !== tribe && o.found.includes(d.id))) note(p, 'savoir', d.id, tick, tribe.id, i);
   honor(p, i, 0.4, d.deed);
-  chronicle.add(tick, d.first(who(p, i), tribe.name), tribe.id);
+  chronicle.add(tick, ((tribe.age >= 9 && d.late) || d.first)(who(p, i), tribe.name), tribe.id);
 }
 
 /**
@@ -853,7 +863,8 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
       k[i] = Math.min(1, k[i] + 0.002 * hours);
       // (Une fois sur cent, trois leçons d'un coup : on apprend aussi vite, et le jeu cherche trois fois moins souvent qui regarde.
       // Dans une grande ville, le même geste se montre à chaque coin de rue : personne n'attend, même si l'on compte encore moins souvent.)
-      const few = tribe.population > 900 ? 6 : tribe.population > 400 ? 3 : 1;
+      // Au temps des usines et des écoles, on regarde encore moins par-dessus l'épaule du voisin.
+      const few = bygone(tribe) ? 24 : tribe.population > 900 ? 6 : tribe.population > 400 ? 3 : 1;
       if (shown && rng.chance((0.01 * hours) / few)) teach(p, i, d.id as Skill, rng, few > 1 ? 6 : 3);
       continue;
     }
@@ -861,7 +872,7 @@ export function inventHour(p: People, i: number, act: Action, tribe: Tribe, worl
     c ??= { p, i, tribe, world, climate, tile, tick, W: world.width };
     const w = d.where(c);
     if (w <= 0) continue;
-    if (rng.chance(d.rate * w * hours * (0.3 + p.curiosity[i]))) discover(p, i, tribe, d, chronicle, tick, rng);
+    if (rng.chance(d.rate * w * hours * (0.3 + p.curiosity[i]) * boost(tribe, 'savoir', 0.2) * crowned(p, tribe, 'livre', 0.1) * heeded(p, tribe, 'apprendre', 0.15))) discover(p, i, tribe, d, chronicle, tick, rng);
   }
 }
 
@@ -1035,13 +1046,18 @@ export function dailyInventions(p: People, chronicle: Chronicle, tick: number): 
   for (const t of p.tribes) {
     if (t.population <= 0) continue;
     const members = p.members[t.id] ?? [];
-    // Depuis l'encyclopédie, ce qui est écrit ne se perd plus.
-    if (!bygone(t)) for (const id of [...t.found]) {
+    // Depuis l'encyclopédie, ce qui est écrit ne se perd plus ; et dans un village qu'une ville éclaire, le livre est chez le maître d'école.
+    const lost: Invention[] = [];
+    if (!eraSeen(t)) for (const id of [...t.found]) {
       const k = skill(p, id as Skill);
       if (members.some((i) => p.alive[i] && k[i] >= KNOWS)) continue;
       t.found = t.found.filter((s) => s !== id);
-      chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${BY_ID.get(id)!.lost} : ce savoir est perdu.`, t.id);
+      lost.push(id as Invention);
     }
+    // Quand meurt le dernier qui savait presque tout, on le dit une fois.
+    const said = lost.map((id) => BY_ID.get(id)!.lost);
+    if (said.length === 1 && worthTelling(p, t)) chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${said[0]} : ce savoir est perdu.`, t.id);
+    else if (said.length > 1) chronicle.add(tick, `Plus personne dans la tribu ${t.name} ne sait ${chain(said.slice(0, 4), 'ni')}${said.length > 4 ? `, et ${said.length > 5 ? `${said.length - 4} autres savoirs sont partis` : 'un autre savoir est parti'} avec` : ' : ces savoirs sont perdus'}.`, t.id);
     // Un savoir appris d'une autre tribu compte aussi.
     for (const d of INVENTIONS) {
       if (t.found.includes(d.id)) continue;
@@ -1051,7 +1067,10 @@ export function dailyInventions(p: People, chronicle: Chronicle, tick: number): 
     const age = ageOf(t);
     if (age > t.age) {
       t.age = age;
-      chronicle.add(tick, AGE_STEPS[age].text(t.name), t.id);
+      // Quand d'autres en sont à l'imprimerie, le cuivre d'un village n'est plus « le premier métal ».
+      const ahead = p.tribes.reduce((a, b) => (b.population > 0 && b.age > a.age ? b : a), t);
+      if (ahead.age < age + 3) chronicle.add(tick, AGE_STEPS[age].text(t.name), t.id);
+      else if (worthTelling(p, t)) chronicle.add(tick, lateAge(p, t, age, ahead), t.id);
     } else if (age < t.age) t.age = age;
   }
 }

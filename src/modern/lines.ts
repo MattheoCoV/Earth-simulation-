@@ -8,6 +8,7 @@ import { sameRealm } from '../society/realm';
 import type { World } from '../world/world';
 import { waterways } from '../world/waterways';
 import type { EdificeId, TechId } from './ids';
+import { seaward } from './outport';
 import type { Load } from './recipes';
 import { buildingsOf, useOf } from './state';
 import { have, take } from './yards';
@@ -104,9 +105,11 @@ export function layLines(p: People, world: World, t: Tribe, rng: Rng, chronicle:
   if (yard) return lay(p, world, t, yard, chronicle, tick);
   if (t.besieged >= 0 || !rng.chance(0.5)) return;
   const have = buildingsOf(p, t).filter((b) => b.built >= 1 && b.works.run > 0.1).map((b) => b.works.id), W = world.width;
+  // D'abord la mer : une ligne de la ville à la même ville va jusqu'à son avant-port.
+  if (seaward(t) && useOf(t, 'locomotive') >= 0.15 && have.includes('gare') && !mine.some((l) => l.b === t.id)) return void p.lines.push({ kind: 'rail', a: t.id, b: t.id, built: 0, began: tick, done: 0, cut: false });
   for (const kind of LINE_KINDS) {
     const f = LINES[kind];
-    if (useOf(t, f.tech) < 0.15 || !f.from.some((e) => have.includes(e)) || linesOf(p, t).filter((l) => l.kind === kind).length >= f.most) continue;
+    if (useOf(t, f.tech) < 0.15 || !f.from.some((e) => have.includes(e)) || linesOf(p, t).filter((l) => l.kind === kind && l.a !== l.b).length >= f.most) continue;
     let best: Tribe | null = null, top = 0;
     for (const [o, use] of markets(p, t)) {
       const d = dist(t.campX, t.campY, o.campX, o.campY, W);
@@ -121,7 +124,7 @@ export function layLines(p: People, world: World, t: Tribe, rng: Rng, chronicle:
 }
 
 function lay(p: People, world: World, t: Tribe, l: Line, chronicle: Chronicle, tick: number): void {
-  const f = LINES[l.kind], o = p.tribes[l.b], len = Math.max(0.5, dist(t.campX, t.campY, o.campX, o.campY, world.width));
+  const f = LINES[l.kind], o = p.tribes[l.b], port = o === t ? t.modern.outport : null, len = Math.max(0.5, port ? dist(t.campX, t.campY, port.x, port.y, world.width) : dist(t.campX, t.campY, o.campX, o.campY, world.width));
   // Des rails d'acier durent dix fois plus : dès que l'on en a, on n'en pose plus d'autres.
   const cost = Object.entries(f.cost).map(([s, n]) => [s === 'fonte' && useOf(t, 'acier') > 0.3 ? 'acier' : s, n * len] as [Load, number]);
   let step = Math.min(1 - l.built, (1 + t.modern.fx.batir) / Math.max(1, f.months * len));
@@ -133,6 +136,7 @@ function lay(p: People, world: World, t: Tribe, l: Line, chronicle: Chronicle, t
   l.built = 1;
   const again = l.done > 0, first = !p.lines.some((k) => k !== l && k.kind === l.kind && k.done > 0);
   l.done = tick;
+  if (port) return void chronicle.add(tick, again ? `On a remis les rails : le train de la marée repart de ${port.name}.` : `Le train relie ${placeOf(t)} à ses quais de ${port.name}. Les caisses ne passent plus que deux heures en route, et le dimanche, ce sont les familles qui montent dans les wagons, avec des seaux et des pelles.`, t.id);
   if (first || l.kind === 'rail') chronicle.add(tick, again ? `On a remis les rails : le train repasse entre ${placeOf(t)} et ${placeOf(o)}.` : first ? f.first(placeOf(t), placeOf(o)) : f.then(placeOf(t), placeOf(o)), t.id);
 }
 

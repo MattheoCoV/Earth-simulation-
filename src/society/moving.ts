@@ -7,12 +7,15 @@ import { isFree, moveTo } from './bondage';
 import { isVillage } from './cohesion';
 import { atWar, avgHunger, remember } from './diplomacy';
 import { convert, mainFaith } from './faith';
+import { marvelsOf } from '../modern/wonders';
 import { wonders } from './goods';
 import { hasLaw, wrong } from './laws';
 import { head, will } from './polity';
 import { roadBetween } from './realm';
 import { laneBetween } from './seafaring';
 import { borrowWord } from './speech';
+import { holds } from './laurels';
+import { heeds } from './wishes';
 
 /**
  * Partir vivre ailleurs.
@@ -48,6 +51,8 @@ export function freshMoving() {
     closedUntil: -1e9,
     /** Départs déjà racontés : vers quelle tribu, et quand. */
     exodusTold: {} as Record<number, number>,
+    /** La ville où elle est entrée tout entière (-1 : elle est encore elle-même). Voir modern/boroughs.ts. */
+    into: -1,
   };
 }
 export type MovingState = ReturnType<typeof freshMoving>;
@@ -68,6 +73,9 @@ export function push(p: People, t: Tribe, tick: number): [Push, number] {
   return causes.reduce((a, b) => (b[1] > a[1] ? b : a));
 }
 
+/** Une merveille se voit de loin, surtout quand elle tient une lampe au-dessus du port (voir modern/wonders.ts). */
+const marvellous = (p: People, o: Tribe) => (p.marvels.length ? marvelsOf(p, o).reduce((s, m) => s + (m.id === 'geante' ? 0.3 : 0.12), 0) : 0);
+
 /** Ce que vaut un village aux yeux de quelqu'un qui cherche où vivre (négatif : on n'ira pas). */
 export function pull(p: People, t: Tribe, o: Tribe, why: Push, tick: number, W: number): number {
   const known = t.relations[o.id];
@@ -79,7 +87,7 @@ export function pull(p: People, t: Tribe, o: Tribe, why: Push, tick: number, W: 
   // Pour quitter un village où l'on mange à sa faim, il faut une vraie ville au bout du chemin.
   if (why === 'ville' && !(o.city && o.comfort > t.comfort + 0.1)) return -1;
   const crowd = o.population / Math.max(1, o.capacity);
-  return (o.city ? 0.35 : 0) + 0.4 * o.comfort + 0.04 * wonders(o) + 0.3 * Math.min(1, bread / 20) + 0.3 * known + 0.25 * road + (why === 'pillage' ? 0.3 * o.wall : 0) - far / 25 - 0.8 * Math.max(0, crowd - 0.9);
+  return (o.city ? 0.35 : 0) + 0.4 * o.comfort + 0.04 * wonders(o) + marvellous(p, o) + (holds(p, o, 'or') ? 0.15 : 0) + (heeds(p, o, 'grandir') ? 0.12 : 0) + 0.3 * Math.min(1, bread / 20) + 0.3 * known + 0.25 * road + (why === 'pillage' ? 0.3 * o.wall : 0) - far / 25 - 0.8 * Math.max(0, crowd - 0.9);
 }
 
 /** Toutes les deux semaines, dans chaque tribu : des familles s'en vont, d'autres deviennent d'ici. */
