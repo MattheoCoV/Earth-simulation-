@@ -123,7 +123,7 @@ export class Streets {
     if (!known) {
       const doors = plan.homes.map((h): [number, number] => [h.x + Math.sin(h.rot) * 0.055, h.y + Math.cos(h.rot) * 0.05]);
       const way = (a: [number, number], b: [number, number]) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
-      this.known.set(plan, (known = { doors, walks: (plan.town?.streets ?? []).filter((s) => s.w[0] >= 0.024).flatMap((s) => s.pts.filter(([x, y]) => Math.hypot(x, y / FLAT) < plan.radius)), near: doors.map((d) => doors.filter((o) => o !== d).sort((a, b) => way(a, d) - way(b, d)).slice(0, 3)) }));
+      this.known.set(plan, (known = { doors, walks: (plan.town?.streets ?? []).filter((s) => s.w[0] >= 0.0205).flatMap((s) => s.pts.filter(([x, y]) => Math.hypot(x, y / FLAT) < plan.radius)), near: doors.map((d) => doors.filter((o) => o !== d).sort((a, b) => way(a, d) - way(b, d)).slice(0, 3)) }));
     }
     return {
       ...known,

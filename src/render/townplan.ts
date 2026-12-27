@@ -214,7 +214,8 @@ function onStreet(h: Home, streets: Street[], own: Street | null): boolean {
 const sites = new WeakMap<Waterways, Map<string, Site>>();
 /** Le plan d'une ville renouvelée, à partir de l'ancien (dont on garde le rayon). `outer` : tout ce que la ville compte de maisons au bourg. */
 export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillagePlan {
-  const k = t.city ? 1 : HAMLET, { tradition } = t.culture, manner = MANNER[tradition], PLAZA = CITY_PLAZA * k;
+  // (Un gros bourg qui n'a pas encore de nom est déjà une ville.)
+  const k = t.city || old.homes.length > 70 ? 1 : HAMLET, { tradition } = t.culture, manner = MANNER[tradition], PLAZA = CITY_PLAZA * k;
   const at = `${t.id}/${t.campX},${t.campY}/${t.sea && t.sea.port >= 0.1 ? t.sea.harbour : ''}/${t.reach.toFixed(2)}/${k}`;
   let known = sites.get(waters);
   if (!known || known.size > 120) sites.set(waters, (known = new Map()));
@@ -334,7 +335,7 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
   for (const [tight, gap] of [[0.9, 0.006], [0.8, 0.002], [0.7, 0]]) if (tight > 0.85 || homes.length < want) behind(tight, gap);
   homes.sort((p, q) => inside(p.x, p.y) - inside(q.x, q.y));
   // En dernier recours (une ville serrée entre deux eaux), les places de l'ancien plan.
-  for (const h of old.homes) if (homes.length < want && homes.every((o) => Math.hypot(o.x - h.x, o.y - h.y) > 0.07)) homes.push({ ...h, size: 0.8 });
+  for (const size of [0.8, 0.68, 0.56]) for (const h of old.homes) if (homes.length < want && zones.every((z) => Math.hypot(z.x - h.x, z.y - h.y) > z.r) && homes.every((o) => !clash(o, { ...h, size }, tradition))) homes.push({ ...h, size });
   for (const h of old.homes) if (homes.length < want) homes.push({ ...h, size: 0.7 });
   const mine = homes.slice(0, old.homes.length), next = old.next ? (homes[old.homes.length] ?? old.next) : null;
 
@@ -372,7 +373,9 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
       bridges.push({ x, y, rot: Math.atan2(bx - ax, by - ay), long: 0.075 + s.half });
     }
 
-  const lanes: Lane[] = streets.map((s) => ({ pts: s.pts, w: s.pts.map(() => s.half * 2) }));
+  // Au village, les rues ne sont que des chemins ; elles s'élargissent par paliers avec la ville.
+  const trodden = mine.length < 12 ? 0.63 : mine.length < 30 ? 0.75 : mine.length < 60 ? 0.87 : 1;
+  const lanes: Lane[] = streets.map((s) => ({ pts: s.pts, w: s.pts.map(() => s.half * 2 * trodden) }));
   // De chaque porte à la rue : quelques pas de terre battue.
   for (const h of mine) {
     const d = DEEP * h.size, x = h.x + Math.sin(h.rot) * d, y = h.y + Math.cos(h.rot) * d;
@@ -383,6 +386,6 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
   return {
     ...old, homes: mine, next, lanes, hall: [temple.x, temple.y], granary: [yard.x, yard.y], well: [0.085 * k, -0.055 * k],
     wall: old.wall.filter(([x, y]) => gates.every((g) => Math.hypot(g.x - x, g.y - y) > 0.058)),
-    town: { scale: k, square, yard, pen, streets: streets.map((s) => ({ pts: s.pts, w: s.pts.map(() => s.half * 2) })), gates, stream, bridges, shops, trades, port, corners },
+    town: { scale: k, square, yard, pen, streets: streets.map((s) => ({ pts: s.pts, w: s.pts.map(() => s.half * 2 * trodden) })), gates, stream, bridges, shops, trades, port, corners },
   };
 }

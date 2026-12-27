@@ -73,14 +73,15 @@ describe('refaire en mieux', () => {
   it('le rempart devient muraille, avec des tours et une porte, et tombe avec lui', () => {
     const { sim, p, t, told, work, day } = city();
     const plan = villagePlan(packPeople(p).tribes[t.id], waterways(sim.world));
-    expect(wallParts(packPeople(p).tribes[t.id], plan).every((w) => w.kind === 'rempart')).toBe(true);
+    // De bois d'abord : une palissade, ses guettes et ses portes.
+    expect(wallParts(packPeople(p).tribes[t.id], plan).every((w) => ['palissade', 'vigie', 'portail'].includes(w.kind))).toBe(true);
     t.better = 'muraille';
     work(700100);
     expect(told('achève sa muraille')).toBe(true);
     expect(stout(t)).toBeGreaterThan(1.3);
     const kinds = wallParts(packPeople(p).tribes[t.id], plan).map((w) => w.kind);
     for (const k of ['muraille', 'tour', 'porte']) expect(kinds).toContain(k);
-    expect(kinds).not.toContain('rempart');
+    for (const k of ['rempart', 'palissade', 'vigie', 'portail']) expect(kinds).not.toContain(k);
     t.wall = 0.2;
     day(1);
     expect(t.masonry).toBeLessThanOrEqual(0.2);

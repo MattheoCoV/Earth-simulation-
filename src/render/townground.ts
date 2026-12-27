@@ -114,11 +114,11 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, 
     if (modern.lawn) park({ x: plan.hall[0], y: plan.hall[1], r: 0.125 * town.scale, pond: false, turns: [Math.PI / 2, 0] });
   }
   // Les rues : un bord sombre, la terre claire au milieu, et les ornières des charrettes.
-  const lanes = plan.lanes.slice(town.streets.length), wide = town.streets.filter((s) => s.w[0] >= 0.024);
+  const lanes = plan.lanes.slice(town.streets.length), wide = town.streets.filter((s) => s.w[0] >= 0.0205);
   for (const l of lanes) run(l), (c.lineWidth = 0.013), (c.strokeStyle = css(dirt, 0.85)), c.stroke();
   if (modern) avenue();
   else for (const s of town.streets) run(s), (c.lineWidth = s.w[0] + 0.011), (c.strokeStyle = css(toward(dirt, [60, 48, 30], 0.42), 0.75)), c.stroke();
-  if (!modern) for (const s of town.streets) run(s), (c.lineWidth = s.w[0]), (c.strokeStyle = css(toward(dirt, [226, 200, 150], s.w[0] >= 0.024 ? 0.34 : 0.2))), c.stroke();
+  if (!modern) for (const s of town.streets) run(s), (c.lineWidth = s.w[0]), (c.strokeStyle = css(toward(dirt, [226, 200, 150], s.w[0] >= 0.0205 ? 0.34 : 0.2))), c.stroke();
   if (!modern) for (const s of wide) {
     run(s), (c.lineWidth = s.w[0] * 0.56), (c.strokeStyle = css(toward(dirt, [60, 48, 30], 0.3), 0.55)), c.stroke();
     run(s), (c.lineWidth = s.w[0] * 0.4), (c.strokeStyle = css(toward(dirt, [226, 200, 150], 0.34))), c.stroke();
@@ -148,7 +148,7 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, 
   }
   /** Les rues d'une ville moderne : un trottoir clair de chaque côté, et entre les deux des pavés, puis du goudron. */
   function avenue(): void {
-    const { tar, slab } = modern!, walk = toward(slab, [226, 220, 206], 0.55), road: RGB = tar ? [82, 82, 87] : toward(slab, [96, 84, 70], 0.55), big = (s: Lane) => s.w[0] >= 0.024;
+    const { tar, slab } = modern!, walk = toward(slab, [226, 220, 206], 0.55), road: RGB = tar ? [82, 82, 87] : toward(slab, [96, 84, 70], 0.55), big = (s: Lane) => s.w[0] >= 0.0205;
     c.lineCap = 'butt';
     for (const s of town.streets) run(s), (c.lineWidth = s.w[0] + (big(s) ? 0.022 : 0.014)), (c.strokeStyle = css(toward(walk, [70, 64, 56], 0.55), 0.9)), c.stroke();
     for (const s of town.streets) run(s), (c.lineWidth = s.w[0] + (big(s) ? 0.0185 : 0.011)), (c.strokeStyle = css(walk)), c.stroke();

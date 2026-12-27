@@ -229,7 +229,7 @@ export type Dry = (x: number, y: number, margin: number) => boolean;
 const plans = new WeakMap<Waterways, Map<string, VillagePlan>>();
 /** Les plans des villes renouvelées, gardés tant que l'ancien plan, le port et le terrain n'ont pas changé. */
 const renewals = new WeakMap<VillagePlan, { port: boolean; city: boolean; open: boolean; plan: VillagePlan }>();
-export function villagePlan(t: Plannable & { ageRank?: number; city?: string; reach?: number; sea?: { port: number; harbour: number }; modern?: { era: number }; wall?: number }, waters: Waterways): VillagePlan {
+export function villagePlan(t: Plannable & { ageRank?: number; city?: string; reach?: number; sea?: { port: number; harbour: number }; modern?: { era?: number; stock?: unknown }; wall?: number }, waters: Waterways): VillagePlan {
   const old = seatPlan(t, waters);
   if (!renewed(t) || t.reach === undefined) return old;
   // `open` : plus de rempart, les rues vont jusqu'au boulevard.
