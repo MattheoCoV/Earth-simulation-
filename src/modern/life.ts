@@ -23,6 +23,7 @@ import { dailyRegistry, registered } from './registry';
 import { callingOf, edge, sayCalling } from './renown';
 import { forget, research, teachersOf } from './research';
 import { buildingsOf, bygone, inSlump, openTown, useOf } from './state';
+import { feedCattle, raiseCattle, richTable } from './cattle';
 import { RUNS, TECHS } from './techs';
 import { flu, monthlyCity, monthlyWorld } from './today';
 import { fallout } from './warfare';
@@ -64,7 +65,9 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
       if (m.open) abandon(p, t, chronicle, tick);
       continue;
     }
-    if (m.open) (smoke += m.smog * t.population), (taken += m.fx.puits);
+    // (Un troupeau qui rumine compte aussi, au milieu des cheminées.)
+    if (m.open) (smoke += m.smog * t.population + 0.15 * m.cattle), (taken += m.fx.puits);
+    if (m.open) feedCattle(t);
     if (m.open) dailyRegistry(p, t, chronicle, tick, day);
     if (m.ill >= 0 && (day + t.id * 7) % 30 === 0) flu(p, t, rng, chronicle, tick);
     if ((day + t.id * 7) % 30) continue;
@@ -79,6 +82,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
       produce(p, world, t, chronicle, tick);
       consume(t);
       dealings(p, t);
+      raiseCattle(p, t, rng, chronicle, tick);
     }
     effects(p, t, tick);
     const pulls = pullsOf(p, t, tick);
@@ -145,6 +149,9 @@ export function effects(p: People, t: Tribe, tick: number): void {
   for (const b of buildingsOf(p, t)) if (isService(b)) desks += b.works.men.reduce((a, c) => a + c, 0);
   fx.confort += 0.3 * (desks / n);
   fx.tresor += 0.5 * (desks / n);
+  // Du lait et de la viande tous les jours : les enfants d'abord.
+  const table = richTable(t);
+  (fx.sante += 0.1 * table), (fx.confort += 0.06 * table);
   const wired = linesOf(p, t).filter((l) => l.built >= 1 && !l.cut);
   fx.transport += 0.08 * Math.min(4, wired.filter((l) => l.kind === 'rail' || l.kind === 'route').length);
   fx.nouvelles += 0.1 * Math.min(5, wired.filter((l) => l.kind === 'fil' || l.kind === 'fibre').length);
@@ -316,4 +323,5 @@ function abandon(p: People, t: Tribe, chronicle: Chronicle, tick: number): void 
   for (const b of left) (b.ruin = true), (b.works.run = 0);
   if (left.length > 2) chronicle.add(tick, `Plus une lumière à ${t.city || t.name}. La pluie entre dans les ateliers, un bouleau pousse sur le toit de ${EDIFICES[left[0].works.id].names[0]}, et les machines rouillent là où on les a laissées.`, t.id);
   t.modern.open = false;
+  t.modern.cattle = 0;
 }

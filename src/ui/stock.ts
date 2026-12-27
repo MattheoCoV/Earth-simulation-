@@ -31,6 +31,7 @@ function reserves(t: TribeView): string[] {
   if (s.grain >= 0.3) out.push(row('wheat', 'Grain', some(s.grain, 'mesure'), `De quoi nourrir tout le monde ${lasting(s.grainDays)}${s.grainFull > 1 ? '. Il y en a trop pour l’abriter, une partie se perd' : ''}`, s.grainFull, s.grainFull > 1 || s.grainDays < 15));
   if (s.carried >= 1) out.push(row('users', 'Provisions portées', some(s.carried, 'mesure'), 'Ce que chacun garde sur soi'));
   if (t.herd >= 1) out.push(row('paw-print', 'Troupeau', some(t.herd, 'bête')));
+  if (t.modern.cattle >= 1) out.push(row('milk', 'Bêtes des fermes', num(t.modern.cattle), 'Nourries avec le grain en trop, elles donnent du lait et de la viande', t.modern.meadow));
   if (s.horsesHome + s.horsesAway >= 1) out.push(row('paw-print', 'Chevaux dressés', num(s.horsesHome + s.horsesAway), s.horsesAway ? `Dont ${num(s.horsesAway)} avec l’armée` : ''));
   if (s.hides || s.clothed) out.push(row('box', 'Peaux', num(s.hides), s.clothed ? `${some(s.clothed, 'personne')} sur ${num(t.population)} ${s.clothed >= 2 ? 'portent' : 'porte'} un vêtement` : 'Personne n’en porte encore'));
   if (s.equipped || s.spareTools) out.push(row('box', 'Outils', num(s.equipped + s.spareTools), `${num(s.equipped)} en main pour ${some(s.adults, 'adulte')}${s.spareTools ? `, ${num(s.spareTools)} d’avance` : ''}`));

@@ -59,7 +59,7 @@ import type { War } from './society/annals';
 import { Liftoffs } from './render/liftoff';
 import { AgeParties } from './render/age-party';
 import { MiniMap, cornersOf } from './ui/minimap';
-import { sharper, unhurried } from './render/building-sprites';
+import { buildTime, sharper, unhurried } from './render/building-sprites';
 import { Album } from './ui/album/album';
 import { Spyglass, sightsOf, type Sight } from './ui/spyglass';
 import { kindOf, Moments } from './ui/moments';
@@ -2032,6 +2032,8 @@ let visualTime = 0;
 let herdTime = 0;
 let lastHerdTick = 0;
 let lastFrame = performance.now();
+/** Ce qu'a duré l'image d'avant (ms). */
+let lastTook = 16;
 let lastDate = '';
 
 /**
@@ -2194,7 +2196,7 @@ function drawPlanet(now: number) {
       if (map2d) drawTraffic(ctx, map2d);
       // (En arrivant sur une ville, ses bâtiments se préparent en quelques images, sans arrêter le mouvement.)
       const place = scene;
-      if (!unhurried(24, () => (torches = drawStanding(ctx, place)))) dirty = true;
+      if (!unhurried(buildTime(lastTook), () => (torches = drawStanding(ctx, place)))) dirty = true;
       drawSmoke(ctx, scene);
       if (map2d) drawWorksSmoke(ctx, map2d), drawFlights(ctx, map2d), drawWarSky(ctx, map2d, motion.tick);
     }
@@ -2404,6 +2406,7 @@ let inspected = -1;
 function frame(now: number) {
   if (selectedPerson !== inspected) send({ type: 'inspect', id: (inspected = selectedPerson) });
   const realDt = now - lastFrame, dt = Math.min(100, realDt);
+  lastTook = realDt;
   frameDt = dt;
   lastFrame = now;
   const paused = !latest || latest.paused;

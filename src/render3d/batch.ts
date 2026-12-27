@@ -128,7 +128,7 @@ function laid(pos: number[], col: number[], idx: number[]): THREE.BufferGeometry
 }
 
 /** Les parcelles d'un village, chacune de sa couleur. */
-export function drapePlots(heights: Heights, cx: number, cy: number, plots: Plot[], color: (p: Plot) => [number, number, number]): THREE.BufferGeometry {
+export function drapePlots(heights: Heights, cx: number, cy: number, plots: Plot[], color: (p: Plot) => [number, number, number], smooth: (p: Plot) => boolean = () => false): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color();
   for (const p of plots) {
     const first = pos.length / 3, [r, g, b] = color(p);
@@ -142,6 +142,7 @@ export function drapePlots(heights: Heights, cx: number, cy: number, plots: Plot
       const [q, s, t, u] = [0, 1, 2, 3].map((n) => first + p.quads[k + n]);
       idx.push(q, u, s, s, u, t);
     }
+    if (smooth(p)) continue;
     // Les sillons, un trait sombre entre les rangs.
     const across = [-Math.sin(p.angle) * 0.006, Math.cos(p.angle) * 0.006], shift = 0.018 / 0.006;
     for (let k = 0; k < p.furrows.length; k += 4) {

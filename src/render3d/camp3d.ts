@@ -32,6 +32,7 @@ import { DISH_SIZE, FORM_OF, POST_SIZE, dishTurn, postHuts, postTurn, rubble } f
 import type { PostView } from '../borders/view';
 import { VEINS } from '../veins/kinds';
 import type { VeinView } from '../veins/view';
+import { amble, grassOf, grazers, headDown, isMeadow } from '../render/meadows';
 import { farmsteadNow, fieldsNow, isSown, plotColor } from '../render/fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
@@ -420,14 +421,19 @@ export class Camp3D {
       const fields = fieldsNow(t, o.tribes, waters, o.monuments);
       if (fields.lanes.length) this.decal(`s${t.id}`, `${pos},${fields.key}`, () => drapeLanes(heights, x, y, fields.lanes, STREET));
       if (fields.plots.length) {
-        const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length;
-        this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)},${Math.round(t.water.salt * 12)}`, () => drapePlots(heights, x, y, fields.plots, (f) => salted(plotColor(f, isSown(t, f), ripe * 0.74), t.water.salt)));
+        const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length, { meadow } = t.modern;
+        this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)},${Math.round(t.water.salt * 12)},${meadow}`, () => drapePlots(heights, x, y, fields.plots, (f) => salted(isMeadow(t, f) ? grassOf(f) : plotColor(f, isSown(t, f), ripe * 0.74), t.water.salt), (f) => isMeadow(t, f)));
+        if (meadow && o.zoom >= 34)
+          for (const g of grazers(t, fields)) {
+            const [gx, gy] = amble(g, time);
+            place(headDown(g, time) ? this.beastDown : this.beastUp, x + gx, y + gy, 0.034, 0.034, 0.034, g.turn, ...g.coat);
+          }
         if (o.zoom >= 40 && t.crop > 0.02) {
           const hgt = 0.006 + 0.014 * ripe;
           // De loin, une plante sur deux ou trois suffit : la terre dessous a déjà leur couleur.
           const step = o.zoom >= 90 ? 2 : o.zoom >= 60 ? 4 : 6, wide = Math.max(1.5, o.dist * 1.6);
           for (const f of fields.plots) {
-            if (!isSown(t, f) || Math.hypot(x + f.verts[0] - cx, y + f.verts[1] - cy) > wide) continue;
+            if (!isSown(t, f) || isMeadow(t, f) || Math.hypot(x + f.verts[0] - cx, y + f.verts[1] - cy) > wide) continue;
             const dx = f.tone * 24 - 12;
             for (let k = 0; k < f.plants.length; k += step)
               place(this.sprout, x + f.plants[k], y + f.plants[k + 1], hgt * 0.9, hgt, hgt * 0.9, hash(k, 50) * 3, 100 + 140 * ripe * ripe + dx, 160 + 42 * ripe + dx, 70 - 20 * ripe);

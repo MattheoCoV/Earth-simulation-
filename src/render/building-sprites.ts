@@ -39,6 +39,8 @@ let nextId = 1;
 
 /** Le temps que l'on s'accorde pour préparer de nouvelles images de bâtiments (ms), et s'il en a manqué une. */
 const allowed = { left: Infinity, late: false };
+/** Il manquait des bâtiments à ce passage, à celui d'avant (la carte et la lunette alternent) : tant qu'il en manque, on n'en affine aucun. */
+let bare = false, lacking = false, lacked = false;
 /**
  * Dessine sans jamais arrêter le jeu : une ville que l'on découvre demande des dizaines d'images d'un coup.
  * Celles qui n'ont pas eu le temps d'être prêtes attendent le passage suivant ; renvoie vrai quand il n'en manque aucune.
@@ -46,6 +48,9 @@ const allowed = { left: Infinity, late: false };
 export function unhurried(ms: number, paint: () => void): boolean {
   allowed.left = ms;
   allowed.late = false;
+  bare = lacking || lacked;
+  lacked = lacking;
+  lacking = false;
   try {
     paint();
   } finally {
@@ -53,6 +58,12 @@ export function unhurried(ms: number, paint: () => void): boolean {
   }
   return !allowed.late;
 }
+
+/**
+ * Le temps à donner aux bâtiments (ms), selon ce que dure une image de l'écran. Un tiers pour les affiner ;
+ * mais tant qu'il en manque, la moitié : une ville qui se montre en une seconde vaut bien quelques images plus lentes.
+ */
+export const buildTime = (frame: number): number => Math.max(24, Math.min(lacking ? 160 : 60, frame * (lacking ? 0.5 : 0.3)));
 
 /** Une image plus fine reste à faire : à la carte de se redessiner (voir main.ts). */
 export const sharper = { ask: () => {} };
@@ -77,6 +88,14 @@ function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, si
   if (!id) paletteIds.set(own, (id = nextId++));
   const city = isCity(kind), units = city ? FINE : PLAIN, base = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn}`;
   const name = (level: number, white: number) => `${base}/n${white}/${level}`;
+  // En attendant mieux, une maison à peine tournée (un seizième de tour) suffit : deux fois moins d'images à faire avant que toute la ville soit là.
+  const rough = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn & ~1}/n${snow}/0`;
+  const make = (key: string, turn: number, level: number) => {
+    const from = performance.now(), out = keep(key, draw(culture, kind, palette, (turn / TURNS) * Math.PI * 2, units[level], city)), took = performance.now() - from;
+    spent += took;
+    allowed.left -= took;
+    return out;
+  };
   let level = 0;
   while (level < units.length - 1 && size > STEPS[level]) level++;
   const known = have(name(level, snow));
@@ -84,26 +103,22 @@ function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, si
   const now = performance.now();
   // (Sur un appareil lent, où une image dure plus longtemps, on en prépare davantage à chaque fois.)
   if (now - started > 14) (budget = now - started < 500 ? Math.max(9, Math.min(30, (now - started) * 0.2)) : 9), (started = now), (spent = 0);
-  if (spent > budget || allowed.left <= 0) {
+  if (level || turn & 1 || spent > budget || allowed.left <= 0) {
+    const wait = bare || spent > budget || allowed.left <= 0;
     // Le temps manque : une autre finesse en attendant, ou la neige d'avant (elle tombe et fond toit après toit).
-    for (let far = 1; far < units.length; far++)
-      for (const other of [level + far, level - far]) {
-        const near = other >= 0 && other < units.length && have(name(other, snow));
-        if (near) return sharper.ask(), (allowed.late = true), near;
-      }
-    for (const other of [0, 1, 2]) {
-      const near = other !== snow && have(name(level, other));
-      if (near) return sharper.ask(), (allowed.late = true), near;
+    let near: Sprite | undefined;
+    for (let far = 1; far < units.length && !near; far++) near = (level + far < units.length ? have(name(level + far, snow)) : undefined) ?? (level >= far ? have(name(level - far, snow)) : undefined);
+    for (let other = 0; other < 3 && !near; other++) near = other !== snow ? have(name(level, other)) : undefined;
+    near ??= have(rough);
+    if (near && wait) return sharper.ask(), (allowed.late = true), near;
+    if (!near) {
+      // Rien encore : d'abord l'image la plus simple, qui se dessine en un instant. Toute la ville est là tout de suite, et s'affine ensuite.
+      lacking = true;
+      if (allowed.left <= 0) return (allowed.late = true), null;
+      if (level || turn & 1) return sharper.ask(), (allowed.late = true), make(rough, turn & ~1, 0);
     }
-    if (allowed.left <= 0) return (allowed.late = true), null;
-    // Rien encore : l'image la plus simple, qui se dessine en un instant.
-    if (level) sharper.ask(), (level = 0);
   }
-  const out = keep(name(level, snow), draw(culture, kind, palette, (turn / TURNS) * Math.PI * 2, units[level], city));
-  const took = performance.now() - now;
-  spent += took;
-  allowed.left -= took;
-  return out;
+  return make(name(level, snow), turn, level);
 }
 
 /** Dessine les facettes une à une, pixel par pixel, en ne gardant que ce qui est devant. */
@@ -178,24 +193,19 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number, unit:
 
 /** L'ombre portée, à la forme exacte du bâtiment : chaque facette couchée sur le sol, dans le sens du soleil. */
 function drawShade(ctx: CanvasRenderingContext2D, faces: V3[][], footX: number, footY: number, unit: number, over: number): void {
-  const flat = document.createElement('canvas'), g = flat.getContext('2d')!;
-  flat.width = ctx.canvas.width;
-  flat.height = ctx.canvas.height;
-  g.fillStyle = 'rgb(22,18,10)';
-  g.beginPath();
+  ctx.fillStyle = 'rgba(22,18,10,0.34)';
+  ctx.beginPath();
   for (const f of faces) {
     const at = f.map(([x, y, z]) => [footX + (x + CAST[0] * Math.max(0, y)) * unit, footY + (z + CAST[1] * Math.max(0, y)) * over * unit]);
     // Toutes tournées du même côté : sans cela, deux facettes opposées s'effaceraient l'une l'autre.
     let area = 0;
     for (let k = 0; k < at.length; k++) area += at[k][0] * at[(k + 1) % at.length][1] - at[(k + 1) % at.length][0] * at[k][1];
     if (area < 0) at.reverse();
-    at.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
-    g.closePath();
+    at.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
   }
-  g.fill();
-  ctx.globalAlpha = 0.34;
-  ctx.drawImage(flat, 0, 0);
-  ctx.globalAlpha = 1;
+  // (Un seul tracé, rempli d'un coup : là où deux facettes se recouvrent, l'ombre n'est pas plus noire.)
+  ctx.fill();
 }
 
 /**
