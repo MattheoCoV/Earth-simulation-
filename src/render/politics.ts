@@ -1,6 +1,7 @@
 import type { TribeView } from '../agents/people';
 import { ROAD_COLORS, roadLook, roadsFrom } from './ages';
-import { roadPath } from '../world/roads';
+import { shownRoad } from './gateways';
+import { villagePlan } from './village';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
 import { iconPath } from '../ui/icons';
@@ -117,9 +118,9 @@ export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: Tr
   for (const A of tribes) {
     if (!A.population) continue;
     for (const [B, state] of roadsFrom(A, tribes, W)) {
-      const path = roadPath(A, B, W, water);
+      const path = shownRoad(A, B, W, water);
       const ox = screenX(cam, A.campX, W) - A.campX * z, oy = cam.viewH / 2 - cam.cy * z;
-      const wide = roadWidths(A, B, state, path.length);
+      const wide = roadWidths(A, B, state, path.length, water);
       // Un ruban, dont la largeur change en route.
       const look = roadLook(A, B);
       ctx.fillStyle = `rgba(${ROAD_COLORS[look].join()},${look === 'goudron' ? 0.92 : 0.25 + 0.6 * state})`;
@@ -141,13 +142,16 @@ export function drawRoads(ctx: CanvasRenderingContext2D, cam: Camera, tribes: Tr
  * Largeur d'un chemin en chacun de ses points, en cases : un sentier entre deux hameaux, une grande route entre deux cités.
  * Il est plus large aux abords de chaque village, d'autant plus qu'il y a du monde, et se resserre en pleine nature.
  */
-export function roadWidths(A: TribeView, B: TribeView, state: number, n: number): number[] {
+export function roadWidths(A: TribeView, B: TribeView, state: number, n: number, water?: Waterways): number[] {
   const base = 0.01 + 0.026 * state;
   const crowd = (t: TribeView) => Math.min(2.2, 0.5 + Math.sqrt(t.population) / 11);
   const a = crowd(A), b = crowd(B), middle = Math.min(a, b) * 0.75;
+  // Devant la porte d'une ville renouvelée, la route prend la largeur de la rue qu'elle rejoint.
+  const street = 0.036, joins = [A, B].map((t) => !!water && !!villagePlan(t, water).town);
   return Array.from({ length: n }, (_, k) => {
     const f = k / Math.max(1, n - 1), near = Math.abs(2 * f - 1) ** 3;
-    return base * (middle + ((f < 0.5 ? a : b) - middle) * near) * (1 + 0.16 * Math.sin(k * 0.9 + A.id) * Math.sin(k * 0.37 + B.id));
+    const wide = base * (middle + ((f < 0.5 ? a : b) - middle) * near) * (1 + 0.16 * Math.sin(k * 0.9 + A.id) * Math.sin(k * 0.37 + B.id)), left = Math.min(joins[0] ? k : 9, joins[1] ? n - 1 - k : 9);
+    return left < 7 && wide > street ? street + ((wide - street) * left) / 7 : wide;
   });
 }
 

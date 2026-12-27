@@ -209,6 +209,27 @@ export function drapeParks(heights: Heights, cx: number, cy: number, parks: Park
   return laid(pos, col, idx);
 }
 
+/** Une toile peinte (le sol d'une ville, voir render/townground.ts) posée sur le relief, de `half` cases autour de son centre. */
+export function drapeCanvas(heights: Heights, cx: number, cy: number, half: number): THREE.BufferGeometry {
+  const N = 40, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= N; j++)
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, v = j / N, x = cx + (2 * u - 1) * half, y = cy + (2 * v - 1) * half;
+      pos.push(x, heights.at(x, y) + 0.0022, y), uv.push(u, 1 - v);
+    }
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const a = j * (N + 1) + i, b = a + 1, d = a + N + 1, e = d + 1;
+      idx.push(a, d, b, b, d, e);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Un sol foulé, sans bord net : des taches (x, y, rayon) qui s'ajoutent les unes aux autres. */
 export function drapeSoil(heights: Heights, cx: number, cy: number, spots: [number, number, number][], rgb: [number, number, number], force = 1): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);

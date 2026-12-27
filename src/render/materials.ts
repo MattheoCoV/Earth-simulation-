@@ -1,4 +1,4 @@
-import type { Culture } from '../society/culture';
+import type { Culture, Tradition } from '../society/culture';
 import { hash } from '../core/hash';
 import { Biome } from '../world/biomes';
 
@@ -144,9 +144,95 @@ export function tribePalette(t: { culture: Culture; color: RGB }, biome: Biome, 
   if (!c) {
     palettes.set(key, (c = palette(t.culture, t.color, biome, tiled)));
     if (tiled) TILED.add(c);
+    HOMELAND.set(c, t.culture.tradition);
   }
   return c;
 }
+
+/**
+ * Pas deux maisons de la même couleur dans une ville renouvelée : la terre d'une autre fournée, un bois plus jeune, un mur repeint.
+ * `tone` choisit la nuance (0 à 5 ; -1 : les couleurs d'origine), `age` ce que le temps a fait (0 : neuf, 1 : à l'abandon).
+ */
+interface Tone { tiled: RGB; straw: RGB; wall: RGB; much: number }
+const ROOFS: Tone[] = [
+  { tiled: [188, 90, 56], straw: [206, 162, 96], wall: [172, 130, 88], much: 0.66 },
+  { tiled: [148, 72, 54], straw: [184, 138, 78], wall: [222, 202, 166], much: 0.8 },
+  { tiled: [214, 134, 82], straw: [214, 176, 112], wall: [140, 102, 70], much: 0.66 },
+  { tiled: [104, 82, 78], straw: [160, 126, 82], wall: [204, 158, 104], much: 0.74 },
+  { tiled: [190, 142, 96], straw: [192, 156, 104], wall: [230, 216, 188], much: 0.82 },
+  { tiled: [206, 104, 58], straw: [174, 128, 70], wall: [156, 114, 76], much: 0.66 },
+];
+export const TONES = ROOFS.length;
+/** Chaque pays a ses nuances : la terre rouge des cases, la chaux et l'ocre des pans de bois, les blancs du désert, l'ardoise du nord. */
+const LOCAL: Partial<Record<Tradition, { much: number; tones: Partial<Tone>[] }>> = {
+  ronde: { much: 0.62, tones: [{ wall: [186, 108, 66] }, { wall: [212, 176, 132] }, { wall: [158, 92, 62] }, { wall: [204, 142, 88] }, { wall: [222, 196, 156] }, { wall: [174, 122, 82] }] },
+  longue: { much: 0.76, tones: [{ wall: [232, 216, 180] }, { wall: [214, 176, 112] }, { wall: [240, 232, 212] }, { wall: [204, 146, 108] }, { wall: [226, 206, 160] }, { wall: [194, 190, 160] }] },
+  terrasse: { much: 0.74, tones: [{ wall: [226, 188, 134] }, { wall: [242, 230, 204] }, { wall: [208, 160, 106] }, { wall: [236, 212, 170] }, { wall: [214, 172, 122] }, { wall: [246, 240, 224] }] },
+  feutre: { much: 0.62, tones: [
+    { wall: [206, 170, 124], straw: [226, 212, 184], tiled: [70, 128, 140] }, { wall: [224, 206, 172], straw: [206, 184, 146], tiled: [190, 104, 66] }, { wall: [192, 146, 102], straw: [236, 228, 208], tiled: [96, 142, 128] },
+    { wall: [214, 188, 148], straw: [196, 164, 122], tiled: [206, 176, 122] }, { wall: [230, 216, 188], straw: [218, 198, 162], tiled: [58, 104, 142] }, { wall: [198, 158, 116], straw: [228, 206, 166], tiled: [172, 92, 62] },
+  ] },
+  tertre: { much: 0.6, tones: [
+    { straw: [112, 128, 66], tiled: [92, 98, 106], wall: [150, 124, 96] }, { straw: [132, 136, 74], tiled: [112, 112, 112], wall: [186, 168, 138] }, { straw: [96, 118, 60], tiled: [78, 86, 98], wall: [128, 98, 72] },
+    { straw: [146, 140, 82], tiled: [118, 104, 96], wall: [168, 146, 116] }, { straw: [106, 124, 70], tiled: [100, 108, 112], wall: [196, 180, 150] }, { straw: [122, 122, 62], tiled: [86, 92, 90], wall: [140, 112, 84] },
+  ] },
+};
+/** Le pays d'où vient une palette. */
+const HOMELAND = new WeakMap<Palette, Tradition>();
+const shades = new WeakMap<Palette, Map<number, Palette>>();
+export function shade(p: Palette, tone: number, age = 0): Palette {
+  const step = Math.round(Math.max(0, Math.min(1, age)) * 4), key = tone * 5 + step;
+  let known = shades.get(p);
+  if (!known) shades.set(p, (known = new Map()));
+  let out = known.get(key);
+  if (out) return out;
+  const old = step / 4;
+  out = [...p];
+  if (tone >= 0) {
+    const local = LOCAL[HOMELAND.get(p) ?? 'pilotis'], { tiled, straw, wall, much } = { ...ROOFS[tone % TONES], ...local, ...local?.tones[tone % TONES] };
+    out[Tint.Roof] = mix(p[Tint.Roof], TILED.has(p) ? tiled : straw, 0.8);
+    out[Tint.Wall] = mix(p[Tint.Wall], wall, much);
+    out[Tint.Wood] = mix(p[Tint.Wood], [138, 100, 64], 0.45);
+  }
+  // Le soleil et la pluie : tout tire vers le gris-brun, les tissus aussi.
+  if (old) for (const t of [Tint.Roof, Tint.Wall, Tint.Wood, Tint.Stone, Tint.Cloth, Tint.Trim]) out[t] = mix(out[t], [104, 96, 82], 0.42 * old).map((c) => c * (1 - 0.14 * old)) as RGB;
+  if (TILED.has(p)) TILED.add(out);
+  known.set(key, out);
+  return out;
+}
+/** Le toit d'un sanctuaire ou d'un palais : des tuiles vernissées, d'un vert profond, que l'on reconnaît de loin. */
+const GLAZE: RGB = [46, 112, 92];
+const glazes = new WeakMap<Palette, Palette>();
+export function glazed(p: Palette): Palette {
+  let out = glazes.get(p);
+  if (out) return out;
+  out = [...p];
+  if (TILED.has(p)) TILED.add(out), (out[Tint.Roof] = mix(p[Tint.Roof], GLAZE, 0.9));
+  glazes.set(p, out);
+  return out;
+}
+
+// --- Neige ---
+/** De la neige sur les toits : 0 (aucune), 1 (une couche qui laisse voir les tuiles), 2 (tout est blanc). `snow` : ce que dit le climat (0..255). */
+export const snowLevel = (snow: number): number => (snow < 45 ? 0 : snow < 125 ? 1 : 2);
+/** Combien de blanc sur un pan tourné vers le ciel, à chaque niveau. */
+export const COVER = [0, 0.5, 0.88];
+export const SNOW: RGB = [236, 240, 246];
+const coats = new WeakMap<Palette, Palette[]>(), under = new WeakMap<Palette, { bare: Palette; level: number }>();
+/** Les mêmes couleurs, sous la neige : la forme est la même, seuls les pans tournés vers le ciel blanchissent. */
+export function clad(p: Palette, level: number): Palette {
+  if (!level) return p;
+  let known = coats.get(p);
+  if (!known) coats.set(p, (known = []));
+  if (!known[level]) {
+    const out = (known[level] = [...p]);
+    if (TILED.has(p)) TILED.add(out);
+    under.set(out, { bare: p, level });
+  }
+  return known[level];
+}
+export const snowOf = (p: Palette): number => under.get(p)?.level ?? 0;
+export const bareOf = (p: Palette): Palette => under.get(p)?.bare ?? p;
 
 // --- Textures ---
 

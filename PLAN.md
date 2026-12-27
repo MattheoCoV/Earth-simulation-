@@ -766,6 +766,18 @@ Plus d'esprit « jeu de stratégie », quitte à oublier un peu la simulation. T
 
 ---
 
+### Le graphisme des villes (demande de Mat du 27/12)
+
+Au premier regard : l'époque, la culture, la richesse et le rôle de chaque quartier. L'inspiration vient d'Age of Empires 3 (bâtiments chaleureux, abords vivants) et d'Empire Earth 2 (une ville qui change à chaque époque), sans rien leur prendre. Affichage seulement : la même graine garde la même histoire.
+
+- **A. Un seul plan** (`render/townplan.ts`) : une place, le bâtiment du pouvoir, le sanctuaire, la cour des réserves, les ateliers près de l'eau, le port, l'enclos, puis les maisons le long des rues. Les rues suivent le relief, l'eau et les portes. Chaque bâtiment est un vrai bâtiment de la simulation ; seuls les petits objets sont décoratifs.
+- **B. Une seule description** (`city-parts.ts`, `city-homes.ts`, `city-shapes.ts`, `city-modern.ts`, `townscape.ts`) : une forme et une liste d'objets, pour la 2D comme pour le relief, dans les six façons de bâtir et à toutes les époques.
+- **C. Les réserves se voient** (`reserves.ts`) : grenier, tas de bois, de pierre, d'argile ou de métal, puis silos à jauge, charbon, acier, ciment et fûts. Leur hauteur suit le vrai stock, et des tests le vérifient.
+- **D. Les ateliers aussi** (`society/shopstate.ts`) : fumée quand il tourne, volets clos ou barrière quand il est arrêté. Toucher un bâtiment (`ui/building-card.ts`) dit son rôle, son stock ou sa production, et ce qui lui manque.
+- **E. La vie** : porteurs et camionnettes (`porters.ts`), fenêtres et lanternes la nuit, neige sur les toits (`materials.ts`), chantiers, usure, incendies et maisons brûlées (`ruins.ts`).
+- **F. La vitesse** : images de bâtiments gardées par finesse (`building-sprites.ts`), objets regroupés et détails selon la distance en relief (`buildings3d.ts`).
+- *Limites* : la simulation n'a pas d'entrepôt ni de caserne à part ; la cour montre donc les réserves de la tribu, et le râtelier ses armes. Les ruines ne sont retenues que le temps de la visite. Les camps de nomades gardent leur dessin.
+
 ## 6. Décisions prises (20/12/2026)
 
 | Question | Décision | Conséquence dans le plan |

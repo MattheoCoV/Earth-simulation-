@@ -7,7 +7,7 @@ import type { ClimateView } from '../climate/climate';
 import type { FireView } from '../climate/fire';
 import type { TribeView } from '../agents/people';
 import { Biome } from '../world/biomes';
-import { Batch, drape, drapeGlow, drapeLanes, drapeParks, drapePlots, drapeSoil, merge, tint } from './batch';
+import { Batch, drape, drapeCanvas, drapeGlow, drapeLanes, drapeParks, drapePlots, drapeSoil, merge, tint } from './batch';
 import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
 import { HEARTHS, type Kind } from '../render/buildings';
@@ -17,7 +17,12 @@ import { FLUES, asphalt, greenOf, groundOf, lookNow, millSeed, slabOf, spotSeed,
 import { gardens } from '../render/pavement';
 import { homeKind } from '../render/town-shapes';
 import { isLater } from '../modern/later';
-import { tribePalette } from '../render/materials';
+import { snowLevel, tribePalette } from '../render/materials';
+import { PORTER, porters } from '../render/porters';
+import { localHour } from '../climate/sun';
+import { townGround, type Ground } from '../render/townground';
+import { AFAR, isCity } from '../render/city-shapes';
+import { candles, grazing as grazes, townscape, type Townscape } from '../render/townscape';
 import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
@@ -31,11 +36,13 @@ import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
 import { sizeOfMonument, STELE, STELE_HEIGHT } from '../render/civic';
-import { Buildings3D } from './buildings3d';
+import { Buildings3D, levelFor, plainFor } from './buildings3d';
 import { terrace } from './mills3d';
 import { tileIndex, type World } from '../world/world';
 
 /** Séchoir, tas de nourriture et paniers, près du feu (en cases, par rapport à son centre) : comme sur la carte 2D. */
+/** Les arbres d'une ville : aussi sombres que ceux des bois. */
+const LEAFY = /^(arbre|palmier|sapin|acacia|cypres|bouleau)/;
 const RACK: [number, number] = [-0.085, 0.065];
 const PILE: [number, number] = [-0.07, 0.06];
 const BASKETS: [number, number] = [0.07, 0.085];
@@ -124,6 +131,8 @@ export class Camp3D {
   private readonly decalMat: THREE.MeshLambertMaterial;
   /** Lueur de chaque feu de camp sur le sol, posée sur le relief (une par camp, avec sa propre force). */
   private readonly glows = new Map<number, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; key: string; used: number }>();
+  /** Le sol peint des villes renouvelées, un par ville. */
+  private readonly floors = new Map<number, { mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; key: string; used: number }>();
   private frame = 0;
   /** Flammes d'incendie vues récemment (elles ne durent qu'un instant en accéléré : on garde leur lueur 1,5 s). */
   private readonly burning = new Map<number, { t: number; f: number }>();
@@ -133,6 +142,8 @@ export class Camp3D {
     private readonly heights: Heights,
     shadows: boolean,
     lightCount: number,
+    /** Assez de force pour les petits détails (sinon : la qualité légère du téléphone). */
+    private readonly fine = true,
   ) {
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
     const fireMat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -227,6 +238,49 @@ export class Camp3D {
     d.mesh.visible = true;
   }
 
+  /** Où se dresse chaque chose d'une ville renouvelée, sur le relief. */
+  private readonly seats = new WeakMap<Townscape, { x: number; y: number; at: THREE.Matrix4[] }>();
+  private seated(scape: Townscape, x: number, y: number): THREE.Matrix4[] {
+    const old = this.seats.get(scape);
+    if (old && old.x === x && old.y === y) return old.at;
+    const spot = new THREE.Vector3(), turn = new THREE.Quaternion(), big = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), hs = this.heights;
+    const at = scape.things.map((h) => {
+      const bx = x + h.x, by = y + h.y, half = h.size * 0.4, corners = [hs.at(bx, by), hs.at(bx - half, by - half), hs.at(bx + half, by - half), hs.at(bx - half, by + half), hs.at(bx + half, by + half)];
+      // Au ras du sol le plus bas sous lui ; un quai, lui, reste au-dessus de l'eau.
+      spot.set(bx, h.afloat ? Math.max(0.004, ...corners) : Math.max(0.003, Math.min(...corners)), by);
+      return new THREE.Matrix4().compose(spot, turn.setFromAxisAngle(up, h.rot), big.set(h.size, h.size * h.tall, h.size));
+    });
+    this.seats.set(scape, { x, y, at });
+    return at;
+  }
+
+  /** Le sol peint d'une ville (voir render/townground.ts), posé sur le relief. */
+  private floor(id: number, pos: string, x: number, y: number, ground: Ground): void {
+    let f = this.floors.get(id);
+    if (!f) {
+      const mat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      f = { mesh: new THREE.Mesh(new THREE.BufferGeometry(), mat), mat, key: '', used: 0 };
+      f.mesh.renderOrder = LAYER.c;
+      f.mesh.receiveShadow = true;
+      this.floors.set(id, f);
+      this.group.add(f.mesh);
+    }
+    const key = `${pos},${ground.key}`;
+    if (f.key !== key) {
+      f.mesh.geometry.dispose();
+      f.mesh.geometry = drapeCanvas(this.heights, x, y, ground.half);
+      f.mat.map?.dispose();
+      const map = new THREE.CanvasTexture(ground.canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 4;
+      f.mat.map = map;
+      f.mat.needsUpdate = true;
+      f.key = key;
+    }
+    f.used = this.frame;
+    f.mesh.visible = true;
+  }
+
   /** La lueur du feu d'un camp, plus ou moins forte (force 0..1). */
   private glowAt(id: number, key: string, x: number, y: number, force: number): void {
     let g = this.glows.get(id);
@@ -253,6 +307,8 @@ export class Camp3D {
     veins: VeinView[];
     posts: PostView[];
     climate: ClimateView | null;
+    /** L'heure de la partie. */
+    tick: number;
     fire: FireView | null;
     cx: number;
     cy: number;
@@ -272,6 +328,8 @@ export class Camp3D {
     const { cx, cy, time } = o;
     this.frame++;
     for (const b of this.batches) b.begin();
+    const fallen = o.climate?.snow;
+    this.buildings.snowAt = fallen ? (x, y) => snowLevel(fallen[tileIndex(world, x, y)]) : () => 0;
     this.buildings.begin();
     this.buildings.night.value = o.night;
     this.groundGlow.length = 0;
@@ -315,7 +373,8 @@ export class Camp3D {
     };
 
     // --- Les camps ---
-    const near = o.zoom >= 14, waters = waterways(world);
+    // Une facette de moins de `least` pixels carrés ne se dessine pas.
+    const near = o.zoom >= 14, waters = waterways(world), least = this.fine ? 7 : 14;
     for (const m of o.monuments) {
       const x = wrap(m.x), y = m.y;
       if (!near || m.built < 0.02 || Math.hypot(x - cx, y - cy) > Math.max(4, o.dist * 5)) continue;
@@ -347,7 +406,8 @@ export class Camp3D {
         q.setFromAxisAngle(up, b.rot);
         s.set(b.size, b.size, b.size);
         M.compose(p, q, s);
-        this.buildings.add(t.culture.tradition, lookNow(t, b.kind, spotSeed(h.x + b.x, h.y + b.y)), M, colors, t.culture.motif, 1, t.modern.light);
+        const kind = lookNow(t, b.kind, spotSeed(h.x + b.x, h.y + b.y));
+        this.buildings.add(t.culture.tradition, kind, M, colors, t.culture.motif, 1, t.modern.light, isCity(kind) ? levelFor(b.size * o.zoom, least) : plainFor(b.size * o.zoom, least));
       }
     };
     const seen = (h: { x: number; y: number }) => near && Math.hypot(wrap(h.x) - cx, h.y - cy) <= Math.max(4, o.dist * 5);
@@ -434,11 +494,13 @@ export class Camp3D {
       if (!near || d > Math.max(4, o.dist * 5)) continue;
       const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
       const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
-      this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)},${groundOf(t)[0]}`, () => drape(heights, x, y, ground, ground, true, groundOf(t), true));
+      const country = world.biome[tileIndex(world, t.campX, t.campY)] as Biome, painted = townGround(t, plan, country, tribePalette(t, country), this.fine, this.buildings.snowAt(t.campX, t.campY));
+      if (painted) this.floor(t.id, pos, x, y, painted);
+      else this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)},${groundOf(t)[0]}`, () => drape(heights, x, y, ground, ground, true, groundOf(t), true));
       const green = gardens(t, plan);
-      if (green.floor.length && urban(t) > 0) this.decal(`p${t.id}`, `${pos},${green.key},${slabOf(t)[0]},${urban(t)}`, () => drapeSoil(heights, x, y, green.floor.map(([a, b, r]): [number, number, number] => [a, b, 1.5 * r]), slabOf(t), 1.7 * urban(t)));
-      if (green.parks.length) this.decal(`k${t.id}`, `${pos},${green.key}`, () => drapeParks(heights, x, y, green.parks));
-      if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)},${asphalt(t) ? 'a' : Math.round(t.better.paved * 6)}`, () => drapeLanes(heights, x, y, plan.lanes, streetColor(STREET, asphalt(t) ? 2 : Math.round(t.better.paved * 6) / 6)));
+      if (!painted && green.floor.length && urban(t) > 0) this.decal(`p${t.id}`, `${pos},${green.key},${slabOf(t)[0]},${urban(t)}`, () => drapeSoil(heights, x, y, green.floor.map(([a, b, r]): [number, number, number] => [a, b, 1.5 * r]), slabOf(t), 1.7 * urban(t)));
+      if (!painted && green.parks.length) this.decal(`k${t.id}`, `${pos},${green.key}`, () => drapeParks(heights, x, y, green.parks));
+      if (plan.lanes.length && !painted) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)},${asphalt(t) ? 'a' : Math.round(t.better.paved * 6)}`, () => drapeLanes(heights, x, y, plan.lanes, streetColor(STREET, asphalt(t) ? 2 : Math.round(t.better.paved * 6) / 6)));
       farmland(t);
       // Les rues hors du bourg, et le sol foulé autour d'elles (voir render/avenues.ts).
       const town = avenues(t, o.tribes, o.monuments, waters);
@@ -466,13 +528,39 @@ export class Camp3D {
         q.setFromAxisAngle(up, rot);
         s.set(size, size * tall, size);
         M.compose(p, q, s);
-        this.buildings.add(tradition, kind, M, look, motif, light, lit);
+        this.buildings.add(tradition, kind, M, look, motif, light, lit, isCity(kind) ? levelFor(size * o.zoom, least) : plainFor(size * o.zoom, least));
       };
       const size = HOME_SIZE[t.village ? 'village' : 'camp'];
-      if (plan.next && raising(t)) place(this.frameWork, x + plan.next.x, y + plan.next.y, size, size, size, plan.next.rot);
+      // Une ville renouvelée : tout ce qui s'y dresse est décrit une fois pour les deux vues (voir render/townscape.ts).
+      const scape = townscape(t, plan, land, colors, tiled), lamp = Math.max(t.modern.light, t.modern.light < 0.04 ? candles(localHour(o.tick, t.campX, W)) : 0);
+      if (scape) {
+        const alightNow = blazing() ? blazeOf(t, o.now) : 0, burning = alightNow > 0 ? new Set(burningHomes(t, plan, alightNow)) : null;
+        // Chaque chose garde sa place tant que la ville ne change pas ; seul le détail suit le zoom, le même pour toutes celles d'une même forme.
+        const { things } = scape, spots = this.seated(scape, x, y), ways = new Map<Kind, { level: number; dim: number }>(), tiny = (this.fine ? 6 : 8) / o.zoom, far = (this.fine ? 24 : 32) / o.zoom;
+        for (let n = 0; n < things.length; n++) {
+          const h = things[n];
+          // (De loin, un banc ou un tonneau n'est plus qu'un point, et un arbre sa seule silhouette.)
+          if (h.small && h.size < tiny) continue;
+          const kind = (h.size < far && AFAR[h.kind]) || h.kind;
+          let way = ways.get(kind);
+          if (!way) ways.set(kind, (way = { level: kind === h.kind ? levelFor(h.size * o.zoom, least) : 0, dim: LEAFY.test(kind) ? 0.74 : 1 }));
+          this.buildings.add(tradition, kind, spots[n], h.look, motif, h.light * way.dim * (burning && h.home && burning.has(h.home) ? 0.4 : 1), h.about === 'maison' || h.about === 'centre' ? lamp : 0, way.level, true);
+        }
+        if (o.zoom >= (this.fine ? 110 : 170)) for (const h of porters(t, plan, time, o.tick, W)) build(h.kind, x + h.x, y + h.y, PORTER, h.rot);
+        if (o.zoom >= 30) {
+          for (const [n, f] of scape.fires.entries()) flameAt(x + f.x, y + f.y, f.size, t.id * 5.3 + n, f.h, 2);
+          for (const [n, f] of scape.smokes.entries())
+            for (let j = 0; j < 6; j++) {
+              const age = (time / 5200 + j / 6 + hash(n, 45)) % 1;
+              puff(x + f.x + age * age * 0.12, heights.at(x + f.x, y + f.y) + f.h + age * 0.2, y + f.y, 0.022 + 0.07 * age, 0.4 * (1 - age) * Math.min(1, age * 6), 0.66);
+            }
+        }
+        if (o.night > 0.2) for (const [lx, ly] of scape.lights) if (fires.length < 60) fires.push({ x: x + lx, y: y + ly, h: heights.at(x + lx, y + ly) + 0.03, power: 0.35, d: Math.hypot(x + lx - cx, y + ly - cy) + 0.2 });
+      }
+      if (!scape && plan.next && raising(t)) place(this.frameWork, x + plan.next.x, y + plan.next.y, size, size, size, plan.next.rot);
       // Une maison en flammes noircit.
       const blaze = blazing() ? blazeOf(t, o.now) : 0, alight = blaze > 0 ? burningHomes(t, plan, blaze) : [];
-      plan.homes.forEach((h, n) => {
+      if (!scape) plan.homes.forEach((h, n) => {
         // Pas deux maisons tout à fait pareilles : un peu plus haute ou plus claire.
         const v = hash(t.id * 13 + n, 1), v2 = hash(t.id * 13 + n, 2);
         build(homeKind(t, n), x + h.x, y + h.y, size * h.size, h.rot, 0.94 + 0.16 * v2, (0.88 + 0.22 * v) * (alight.includes(h) ? 0.4 : 1), hasTiles(t, n) || tiledLand(t) || isModern(homeKind(t, n)) ? tiled : colors, t.modern.light);
@@ -513,7 +601,7 @@ export class Camp3D {
         const w = Math.min(0.05, 0.02 + 0.03 * (t.food / Math.max(1, t.population)));
         place(this.pile, x + PILE[0], y + PILE[1], w, w, w, 1);
       }
-      if (outside && t.grain > 0.05) {
+      if (outside && !scape && t.grain > 0.05) {
         const n = Math.max(1, Math.min(6, Math.round((t.grain / Math.max(1, t.population)) * 6)));
         for (let b = 0; b < n; b++) place(this.basket, x + BASKETS[0] + (b % 3) * 0.021, y + BASKETS[1] + Math.floor(b / 3) * 0.02, 0.018, 0.018, 0.018, b);
       }
@@ -522,13 +610,14 @@ export class Camp3D {
         const [px, py] = stageOf(t);
         build('mysteres', x + px, y + py, size * 1.5, 0);
       }
-      for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) if (plan.dry(bx, by, 0.02)) build('statue', x + bx, y + by, 0.045, -0.3);
+      if (!scape) for (const [bx, by] of STATUES.slice(0, t.patrons.statues)) if (plan.dry(bx, by, 0.02)) build('statue', x + bx, y + by, 0.045, -0.3);
       for (const w of wallParts(t, plan)) build(w.kind, x + w.x, y + w.y, w.size, w.rot);
-      if (t.well && outside) place(this.well, x + plan.well[0], y + plan.well[1], 0.034, 0.034, 0.034, 0.6);
-      if (t.granary >= 0.7) build(granaryLook(t)[0], x + plan.granary[0], y + plan.granary[1], granaryLook(t)[2], -0.5, 1, 1, outside ? colors : tiles);
+      if (t.well && outside && !scape) place(this.well, x + plan.well[0], y + plan.well[1], 0.034, 0.034, 0.034, 0.6);
+      if (scape) void 0;
+      else if (t.granary >= 0.7) build(granaryLook(t)[0], x + plan.granary[0], y + plan.granary[1], granaryLook(t)[2], -0.5, 1, 1, outside ? colors : tiles);
       else if (t.granary > 0.02) place(this.frameWork, x + plan.granary[0], y + plan.granary[1], 0.1, 0.1, 0.1, -0.5);
       if (t.polity.laws.length) place(this.stele, x + STELE[0], y + STELE[1], STELE_HEIGHT, STELE_HEIGHT, STELE_HEIGHT, -0.35);
-      if (t.hall > 0.02) {
+      if (!scape && t.hall > 0.02) {
         const [kind, , wide] = hallLook(t);
         if (t.hall >= 0.7) build(kind, x + plan.hall[0], y + plan.hall[1], wide, -0.7, 1, 1, t.tiles > 0.2 || !outside ? tiles : colors);
         else place(this.frameWork, x + plan.hall[0], y + plan.hall[1], 0.16, 0.16, 0.16, -0.7);
@@ -536,7 +625,7 @@ export class Camp3D {
       // Les bêtes gardées paissent au sud-ouest du camp (une ville moderne les laisse aux fermes).
       for (let b = 0; outside && b < Math.min(12, Math.round(t.herd)); b++) {
         const drift = Math.sin(time / 4000 + hash(t.id * 97 + b, 2) * 6) * 0.015;
-        const bx = -0.2 + hash(t.id * 97 + b, 0) * 0.17 + drift, by = 0.2 + hash(t.id * 97 + b, 1) * 0.1;
+        const [px, py] = scape ? grazes(scape, t.id, b) : [-0.2 + hash(t.id * 97 + b, 0) * 0.17, 0.2 + hash(t.id * 97 + b, 1) * 0.1], bx = px + drift * (scape ? 0.5 : 1), by = py;
         const grazing = Math.sin(time / 2600 + b * 1.7) > 0;
         place(grazing ? this.beastDown : this.beastUp, x + bx, y + by, 0.03, 0.03, 0.03, hash(t.id * 97 + b, 3) * 6.28, 214, 200, 176);
       }
@@ -558,6 +647,7 @@ export class Camp3D {
     }
     for (const [, d] of this.decals) if (d.used !== this.frame) d.mesh.visible = false;
     for (const [, g] of this.glows) if (g.used !== this.frame) g.mesh.visible = false;
+    for (const [, f] of this.floors) if (f.used !== this.frame) f.mesh.visible = false;
 
     // --- Chiens et chats ---
     for (const a of o.pets) {
@@ -644,6 +734,11 @@ export class Camp3D {
     for (const [, g] of this.glows) {
       g.mesh.geometry.dispose();
       g.mat.dispose();
+    }
+    for (const [, f] of this.floors) {
+      f.mesh.geometry.dispose();
+      f.mat.map?.dispose();
+      f.mat.dispose();
     }
     this.decalMat.dispose();
   }

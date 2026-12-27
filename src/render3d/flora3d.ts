@@ -155,7 +155,20 @@ function makeShape(shape: Shape, detail: number): THREE.BufferGeometry {
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
     return g;
   }
-  return mergeGeometries(parts);
+  const whole = mergeGeometries(parts);
+  if (shape !== 'broadleaf') return whole;
+  // Sa forme pour la seule ombre, plus simple, à la suite de la vraie : une forêt en jette des milliers, et rien ne s'y voit de ses branches (voir shadeOf).
+  const crown = paint(blob(1, 0, 0.3).scale(1, 0.84, 1).translate(0, 2.05, 0), 1, 1, 1), skirt = paint(blob(2, 0, 0.3).scale(1, 0.62, 0.96).translate(0, 1.58, 0), 1, 1, 1);
+  const n = whole.getAttribute('position').count, both = mergeGeometries([whole, crown, skirt]);
+  both.setDrawRange(0, n);
+  return both;
+}
+/** Ne dessine, dans l'ombre, que la forme simple d'un arbre quand il en a une. */
+function shadeOf(m: THREE.InstancedMesh): void {
+  const g = m.geometry, n = g.drawRange.count, all = g.getAttribute('position').count;
+  if (n >= all) return;
+  m.onBeforeShadow = () => g.setDrawRange(n, all - n);
+  m.onAfterShadow = () => g.setDrawRange(0, n);
 }
 
 /** Repérage des chemins dégagés, sur une grille de 14 points par case. */
@@ -251,6 +264,7 @@ export class Flora3D {
       const m = new THREE.InstancedMesh(makeShape(s, detail), s === 'grass' ? this.grassMat : s === 'shadow' ? this.shadowMat : this.material, cap);
       m.count = 0;
       m.castShadow = shadows && s !== 'grass' && s !== 'shadow';
+      if (m.castShadow) shadeOf(m);
       m.receiveShadow = shadows && s !== 'shadow';
       if (s === 'shadow') m.renderOrder = 2;
       m.frustumCulled = false;
