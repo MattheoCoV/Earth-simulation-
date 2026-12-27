@@ -1,0 +1,67 @@
+/* Le mode Conquête reprend les couleurs et les panneaux du jeu (style.css) ; ici, seulement ce qui lui est propre. */
+.rts { --mine: #6f9fe6; --theirs: #e0705c; touch-action: none; }
+.rts #loading a { color: var(--accent); }
+.rts button, .rts a { font: inherit; }
+#lasso { position: fixed; border: 1.5px solid var(--ink); background: rgba(241, 230, 210, 0.12); border-radius: 2px; pointer-events: none; }
+#lasso[hidden] { display: none; }
+
+/* --- En haut : ce qui reste de chaque camp --- */
+#score {
+  position: fixed; top: 0; left: 0; right: 0; display: grid; grid-template-columns: auto minmax(60px, 260px) auto auto; justify-content: center; align-items: center; gap: 12px;
+  padding: var(--safe-top) 12px 22px; background: linear-gradient(to bottom, rgba(16, 13, 9, 0.8), rgba(16, 13, 9, 0.42) 60%, rgba(16, 13, 9, 0)); pointer-events: none;
+}
+#score[hidden] { display: none; }
+#score .camp { text-align: center; line-height: 1.05; min-width: 52px; }
+#score .camp b { display: block; font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#score .camp span { font-size: 12.5px; color: var(--ink); opacity: 0.8; }
+#score .mine b { color: var(--mine); }
+#score .theirs b { color: var(--theirs); }
+#score .beam { height: 7px; border-radius: 4px; background: var(--theirs); overflow: hidden; }
+#score .beam i { display: block; height: 100%; background: var(--mine); border-right: 2px solid var(--ground); transition: width 0.3s; }
+#score p { margin: 5px 0 0; text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#score button { pointer-events: auto; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 8px; background: rgba(27, 23, 18, 0.75); color: var(--ink); cursor: pointer; }
+
+#hint {
+  position: fixed; top: calc(var(--safe-top) + 74px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 9px 14px;
+  border-radius: 8px; background: var(--panel); border: 1px solid var(--line); font-size: 14.5px; line-height: 1.35; text-align: center; pointer-events: none;
+}
+#hint[hidden] { display: none; }
+
+/* --- En bas : ses troupes, puis les ordres --- */
+#orders {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(620px, 100%); display: grid; gap: 6px; padding: 8px 8px calc(var(--safe-bottom) + 2px);
+  background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0;
+}
+#orders[hidden] { display: none; }
+#orders .troops, #orders .acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
+#orders button { min-width: 0; border: 0; border-radius: 8px; background: none; color: var(--ink); cursor: pointer; line-height: 1.1; }
+#orders .troops button { padding: 7px 2px 6px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+#orders .troops b { display: block; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#orders .troops i { font-style: normal; font-size: 13px; font-weight: 500; color: var(--muted); }
+#orders span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+#orders .troops button[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--mine); background: #22304a; }
+#orders .acts button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 48px; padding: 4px 0; }
+#orders .acts button[aria-pressed='true'] { background: var(--accent); color: #1d1408; }
+#orders button:disabled { opacity: 0.38; cursor: default; }
+@media (hover: hover) { #orders button:not(:disabled):not([aria-pressed='true']):hover { background: rgba(241, 230, 210, 0.1); } }
+
+/* --- Avant, pendant une pause, après --- */
+#setup, #pause, #outcome { left: 50%; bottom: calc(var(--safe-bottom) + 6px); transform: translateX(-50%); width: min(480px, calc(100% - 16px)); max-height: calc(100% - 24px); }
+#setup h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.rts .panel p { margin: 6px 0 12px; line-height: 1.42; text-wrap: pretty; }
+.rts .panel h3 { margin: 16px 0 0; font-size: 16px; font-weight: 600; }
+.rts .panel .sub { font-size: 13.5px; color: var(--muted); }
+.rts .panel .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 14px; margin: 9px 0; }
+.rts .panel .row > span { font-size: 14.5px; }
+.rts .panel .seg button { min-height: 38px; }
+.rts .panel .army { margin: 12px 0; color: var(--muted); font-size: 14px; }
+.rts .panel .go { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 48px; margin: 8px 0; border: 0; border-radius: 9px; background: var(--accent); color: #1d1408; font-size: 16.5px; font-weight: 600; cursor: pointer; }
+.rts .panel .links { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.rts .panel .links > * { display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 14.5px; text-decoration: none; text-align: left; cursor: pointer; }
+.rts .panel .links > *:hover { color: var(--accent); }
+.rts :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#outcome table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+#outcome th { padding: 5px 3px; font-weight: 500; text-align: left; color: var(--muted); }
+#outcome td { padding: 5px 3px; border-top: 1px solid var(--line); font-size: 16px; font-weight: 600; }
+#outcome td i { font-style: normal; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+@media (min-width: 721px) { #setup, #outcome, #pause { bottom: auto; top: 50%; left: 32px; transform: translateY(-50%); } }

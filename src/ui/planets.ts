@@ -3,7 +3,7 @@ import type { Card } from '../worker/shelf';
 import { SHELF, cards, remove, take } from '../worker/shelf';
 import { escapeHtml } from './chronicle';
 import { icon } from './icons';
-import { STARTS, type Start, startRows } from './starts';
+import { STARTS, type Start, conquestLink, startRows } from './starts';
 
 const number = (n: number) => n.toLocaleString('fr-FR');
 
@@ -155,6 +155,8 @@ export class PlanetsPanel {
       <ul>${this.list.map(row).join('')}</ul>
       <h3>Déjà vécues</h3>
       <div class="starts">${startRows()}</div>
+      <h3>Un autre jeu</h3>
+      <div class="starts">${conquestLink()}</div>
       <button class="open" data-do="trials">${icon('trophy', 18)}Tenter un défi</button>
       <p class="sub">Chaque planète se garde toute seule sur cet appareil, et reprend où elle en était. Il y a de la place pour ${SHELF} : ensuite, la plus jeune s'efface. Un fichier permet d'en garder une pour toujours ou de l'emporter sur un autre appareil.</p>
       <button class="open" data-do="open">${icon('folder-open', 18)}Ouvrir un fichier</button><input type="file" hidden>`;

@@ -104,6 +104,19 @@ export interface Frame3D {
   war: ArmyTracker | null;
 }
 
+/** Ce qu'un autre mode de jeu dessine dans le même paysage (les troupes du mode Conquête, voir rts/troops3d.ts). */
+export interface Layer3D {
+  readonly group: THREE.Group;
+  /** Le champ sans arbres (x, y, rayon), et les bosquets qu'on y laisse. */
+  readonly meadow: [number, number, number];
+  readonly woods: { x: number; y: number; r: number }[];
+  /** Le paysage vient d'être construit : c'est le moment de préparer ses formes. */
+  build(stage: { heights: Terrain3D['heights']; armies: Armies3D; shadows: boolean }): void;
+  /** À chaque image. `sees` : cet endroit est-il à l'écran ? */
+  draw(f: { cx: number; cy: number; zoom: number; time: number; dt: number; facing: THREE.Quaternion; sees: Sight['sees'] }): void;
+  dispose(): void;
+}
+
 export type Hit3D = { kind: 'person'; k: number } | { kind: 'tribe'; id: number } | { kind: 'tile'; x: number; y: number } | null;
 
 /**
@@ -145,6 +158,7 @@ export class View3D {
   private modern: Modern3D | null = null;
   private canals: Canals3D | null = null;
   private armies: Armies3D | null = null;
+  private layer: Layer3D | null = null;
   private world: World | null = null;
   private climate: ClimateView | null = null;
   private burnt: Uint8Array | undefined;
@@ -251,7 +265,13 @@ export class View3D {
     this.persp.updateProjectionMatrix();
   }
 
+  /** Ajoute un mode de jeu au paysage (à appeler avant setWorld). */
+  plug(layer: Layer3D): void {
+    this.layer = layer;
+  }
+
   private clearWorld(): void {
+    this.layer?.dispose();
     this.sight = null;
     this.terrain?.dispose();
     this.sky?.dispose();
@@ -296,6 +316,11 @@ export class View3D {
     this.armies = new Armies3D(this.terrain.heights, world.width, q.shadows);
     this.people.arms = this.armies;
     this.scene.add(this.terrain.group, this.roads.group, this.bridges.group, this.ships.group, this.market.group, this.mills.group, this.modern.group, this.canals.group, this.armies.group, this.sky.group, this.flora.group, this.camp.group, this.people.group);
+    if (this.layer) {
+      this.layer.build({ heights: terrain.heights, armies: this.armies, shadows: q.shadows });
+      this.scene.add(this.layer.group);
+      this.flora.setMeadow(this.layer.meadow, this.layer.woods);
+    }
     this.scene.fog = this.sky.fog;
     if (this.iso) {
       // Sans perspective, pas de brume au loin : tout est à la même distance.
@@ -554,6 +579,7 @@ export class View3D {
       people.update({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, cx: cam.cx, cy: cam.cy, zoom: cam.zoom, dist, time: f.time, selectedId: f.selectedPerson, pixelRatio: this.renderer.getPixelRatio(), sees });
       this.armies?.camps([...(f.war?.camps(tribes, (x, y) => waters.inSea(x, y)) ?? []), ...convoyFires(f.people?.convoys ?? [])], tribes, cam.cx, cam.cy, dist, f.time, people.torches);
     } else people.group.visible = false;
+    this.layer?.draw({ cx: cam.cx, cy: cam.cy, zoom: cam.zoom, time: f.time, dt: f.dt, facing: this.camera.quaternion, sees });
     this.armies?.end();
     const seen = (x: number, y: number) => Math.abs(y - cam.cy) < 3 && Math.abs(x - cam.cx - Math.round((x - cam.cx) / world.width) * world.width) < 3;
     const beasts = f.people && f.x.length === f.people.id.length && cam.zoom >= PET_ZOOM ? pets({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, waters, time: f.time, tick: f.tick, worldW: world.width }, seen) : [];

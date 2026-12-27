@@ -37,7 +37,8 @@ export default defineConfig({
   worker: { format: 'es' },
   plugins: [offline()],
   // La vue 3D (Three.js) est un fichier à part, chargé seulement quand on l'ouvre : sa taille est attendue.
-  build: { target: 'es2022', chunkSizeWarningLimit: 800 },
+  // Deux pages : la planète, et le mode Conquête.
+  build: { target: 'es2022', chunkSizeWarningLimit: 800, rolldownOptions: { input: ['index.html', 'conquete.html'] } },
   // Beaucoup d'essais font vivre une planète entière pendant un an : 3 s ici, plus de 5 s sur la machine de GitHub quand elle est chargée.
   test: { testTimeout: 20_000 },
 });

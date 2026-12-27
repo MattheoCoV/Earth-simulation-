@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14110d" />
+    <title>Conquête, Earth simulation</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="64x64" href="./icones/icone-64.png" />
+    <link rel="apple-touch-icon" href="./icones/icone-180.png" />
+  </head>
+  <body class="mode-3d rts">
+    <div id="view3d"></div>
+    <div id="lasso" hidden></div>
+    <div id="loading">On cherche un champ de bataille…</div>
+    <header id="score" hidden></header>
+    <p id="hint" role="status" hidden></p>
+    <footer id="orders" aria-label="Commandement" hidden></footer>
+    <section id="setup" class="panel" aria-label="Préparer la bataille" hidden></section>
+    <section id="pause" class="panel" aria-label="Pause" hidden></section>
+    <section id="outcome" class="panel" aria-label="Fin de la bataille" hidden></section>
+    <script type="module" src="/src/rts/main.ts"></script>
+  </body>
+</html>
