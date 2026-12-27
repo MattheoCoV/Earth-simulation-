@@ -109,6 +109,7 @@ export const STUNTS: Record<StuntId, Stunt> = {
         ] : [
           `${n} et deux autres rentrent chez ${the(A)} avant l’aube, avec ${what} de ${the(B)} sur une charrette, et un fou rire qui dure jusqu’à midi.`,
           `Chez ${the(B)}, il manque ${what}. On fouille partout, sauf chez ${the(A)}, d’où l’on entend pourtant rire ${n}.`,
+          `Chez ${the(B)}, à la place de ${what}, on trouve un âne très calme, avec un ruban autour du cou. ${n}, de ${the(A)}, jure n’avoir jamais vu cet âne.`,
         ],
       };
     },
@@ -128,6 +129,7 @@ export const STUNTS: Record<StuntId, Stunt> = {
         ] : [
           `On a promis à ${n} un toit neuf et une place près du four. ${cap(il)} était ${job} chez ${the(B)}, ${il} l’est maintenant chez ${the(A)}, et l’on en parle plus fort que d’un mariage.`,
           `On trouve la maison de ${n} vide, et la clef sous la pierre. ${cap(the(B))} perd ${p.sex[who] ? 'un' : 'une'} ${job}, ${the(A)} en gagne ${p.sex[who] ? 'un' : 'une'}. Sur la porte, quelqu’un a écrit un mot qui ne se répète pas.`,
+          `« On m’a promis un four à pain et un chien », explique ${n} en faisant son sac. ${cap(the(B))} n’avait que le four. ${cap(the(A))} a ${p.sex[who] ? 'un' : 'une'} ${job} de plus, et le chien porte déjà le nom de quelqu’un d’ici.`,
         ],
       };
     },
@@ -147,6 +149,7 @@ export const STUNTS: Record<StuntId, Stunt> = {
         ] : [
           `Tout est parti d’un prix, ou d’un chapeau, personne n’est d’accord. À la fin de la foire, ${p.names[x]}, de ${the(A)}, et ${p.names[y]}, de ${the(B)}, ont chacun un œil noir, et l’on a vendu très peu de fromage.`,
           `On devait danser chez ${the(B)}. ${p.names[x]}, de ${the(A)}, a dit quelque chose de la musique. ${p.names[y]} a répondu avec un tabouret.`,
+          `Deux étals, une seule place à l’ombre. ${p.names[x]}, de ${the(A)}, et ${p.names[y]}, de ${the(B)}, l’ont gagnée tous les deux, l’un après l’autre, à coups de poing, jusqu’à la nuit. Le lendemain, il pleuvait.`,
         ],
       };
     },
@@ -164,6 +167,7 @@ export const STUNTS: Record<StuntId, Stunt> = {
         ] : [
           `${cap(the(c.A))} double le péage, mais seulement pour les charrettes de ${the(c.B)}. On les reconnaît, paraît-il, à leur air.`,
           `À la porte de ${the(c.A)}, on pèse le sel de ${the(c.B)} avec une balance un peu fatiguée. Elle penche toujours du même côté.`,
+          `Chez ${the(c.A)}, il y a maintenant un droit pour passer le pont, un autre pour en descendre, et un troisième pour s’en plaindre. Cela ne concerne que ${the(c.B)}.`,
         ],
       };
     },
@@ -195,6 +199,7 @@ export const STUNTS: Record<StuntId, Stunt> = {
         ways: [
           `${cap(atPlace(v.name))}, toutes les lampes s’éteignent le même matin. Quelqu’un a mis de l’eau dans l’huile. ${cap(the(B))} remonte ses mineurs, et ${the(A)} demande des nouvelles avec beaucoup de gentillesse.`,
           `Le chemin ${ofPlace(v.name)} est coupé : un pont démonté, planche par planche, et rangé proprement sur le côté. ${cap(the(B))} attendra son chargement trois mois. ${cap(the(A))} n’a rien vu.`,
+          `Quarante charrettes de fumier barrent l’entrée ${ofPlace(v.name)}. ${cap(the(A))} parle d’un cadeau, pour les champs. ${cap(the(B))} ne creusera plus avant trois mois, mais ses choux n’ont jamais été aussi beaux.`,
         ],
       };
     },
