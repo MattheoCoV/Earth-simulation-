@@ -9,6 +9,7 @@ import { MILLS, SCHOOL_AGE, millFor, benchOf, craftWords, schoolFor, shiftWords,
 import { dailyModern, warmth } from '../modern/life';
 import type { Wildfire } from '../society/disasters';
 import { type Chosen, freshChosen } from '../society/wishes';
+import { type Annals, dailyAnnals, freshAnnals, type War } from '../society/annals';
 import { dailyLaurels, freshLaurels, laurelsOf, laurelsView, type LaurelId, type Laurels, type LaurelsView } from '../society/laurels';
 import { dailyGenius, freshGenius, geniusView, NO_GENIUS, type GeniusState, type GeniusView } from '../society/genius';
 import { dailyStature, freshStature, statureOf, type StatureState } from '../society/stature';
@@ -76,6 +77,7 @@ import { type PatronState, type PatronView, NO_PATRONS, dailyPatrons, freshPatro
 import { type ReformState, type ReformView, NO_REFORM, dailyReform, freshReform, reformView } from '../society/reform';
 import { type FirearmState, dailyFirearms, freshFirearms } from '../society/firearms';
 import { type RoamView, type Roamer, NO_ROAM, apartHour, dailyRoamers, freshRoamers, isApart, isLeper, roamView } from '../society/roamers';
+import { type Design, type DesignView, dailyDesigns, designView, freshDesigns } from '../society/designs';
 import { type IntrigueView, NO_INTRIGUE, type Plot, dailyIntrigue, freshIntrigue, intrigueView } from '../society/intrigue';
 import { NO_TABLE, type Survey, type TableView, dailyTable, freshTable, tableView } from '../society/table';
 import { NO_THRONE, type ThroneView, dailyThrone, freshThrone, throneView } from '../society/throne';
@@ -548,6 +550,9 @@ export interface Tribe extends ModernState, StatureState, GeniusState, VoyageSta
   calledAt: number;
   // Complots, goûteur, ambassades et secrets (voir society/intrigue.ts).
   plot: Plot | null;
+  /** Ce que veut celui qui commande, et depuis quand il n'y pense plus (voir society/designs.ts). */
+  design: Design | null;
+  designedAt: number;
   plots: number;
   plottedAt: number;
   taster: number;
@@ -726,6 +731,8 @@ export class People {
   marvels: Marvel[] = [];
   /** La ville la plus riche, la plus forte et la plus savante du monde (voir society/laurels.ts). */
   laurels: Laurels = freshLaurels();
+  /** Le livre des guerres (voir society/annals.ts). */
+  annals: Annals = freshAnnals();
   /** Le peuple que l'on a choisi, ses ambitions, et l'idée soufflée à celui qui le mène (voir society/chosen.ts). */
   chosen: Chosen = freshChosen();
   carbon = 0;
@@ -1625,6 +1632,8 @@ export function updatePeople(
     dailyWarfare(people, world, rng, chronicle, tick, Math.floor(day));
     dailyNavy(people, world, rng, chronicle, tick, Math.floor(day));
     dailyConcert(people, world, rng, chronicle, tick, Math.floor(day));
+    dailyDesigns(people, W, rng, chronicle, tick, Math.floor(day));
+    dailyAnnals(people, chronicle, tick);
     dailyCulture(people, world, chronicle, tick);
   }
 
@@ -2131,6 +2140,7 @@ export function freshTribeState() {
     ...freshReform(),
     ...freshThrone(),
     ...freshIntrigue(),
+    ...freshDesigns(),
     ...freshTable(),
     ...freshPlague(),
     ...freshDiet(),
@@ -2346,6 +2356,8 @@ export interface PeopleView {
   accord: number;
   nations: number;
   concert: ConcertView;
+  /** Le livre des guerres, de la plus vieille à la plus récente. */
+  wars: War[];
   marvels: MarvelView[];
   laurels: LaurelsView;
   torch: Uint8Array;
@@ -2491,6 +2503,8 @@ export interface TribeView {
   patrons: PatronView;
   reform: ReformView;
   throne: ThroneView;
+  /** Ce qu'elle prépare (voir society/designs.ts). */
+  design: DesignView | null;
   intrigue: IntrigueView;
   table: TableView;
   rooms: number;
@@ -2574,6 +2588,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     accord: p.accord,
     nations: p.nations,
     concert: concertView(p, tick),
+    wars: p.annals.wars,
     marvels: marvelViews(p),
     laurels: laurelsView(p),
     family: [],
@@ -2685,6 +2700,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       patrons: NO_PATRONS,
       reform: NO_REFORM,
       throne: NO_THRONE,
+      design: null,
       intrigue: NO_INTRIGUE,
       table: NO_TABLE,
       rooms: 0,
@@ -2735,6 +2751,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.reform = reformView(p, t);
     v2.throne = throneView(p, t);
     v2.intrigue = intrigueView(p, t);
+    v2.design = designView(t);
     v2.table = tableView(t);
     v2.rooms = t.rooms;
     v2.hardship = t.hardship.map((h) => h.kind);

@@ -34,7 +34,7 @@ import { needsArms } from './war';
  * - deux ennemis qui ont le même ami peuvent lui demander de trancher ;
  * - à force de vivre sous la même autorité, vainqueurs et vaincus parlent la même langue et ne sont plus qu'un peuple.
  */
-export type Aim = 'terres' | 'gisement' | 'tribut' | 'serment' | 'vengeance' | 'pirates' | 'butin' | 'aide' | 'défense' | 'puissance';
+export type Aim = 'terres' | 'gisement' | 'tribut' | 'serment' | 'vengeance' | 'pirates' | 'butin' | 'aide' | 'défense' | 'puissance' | 'couronne';
 
 /** Ce que veut chacun, en mots, pour la fiche. */
 const AIM_TEXT: Record<Aim, string> = {
@@ -48,6 +48,7 @@ const AIM_TEXT: Record<Aim, string> = {
   aide: 'pour aider une alliée',
   défense: 'pour se défendre',
   puissance: 'pour savoir laquelle des deux commande',
+  couronne: 'pour ne plus obéir à personne',
 };
 
 export interface Hostage {

@@ -226,6 +226,32 @@ describe('l’avant-port', () => {
     expect(t.len).toBeGreaterThan(1);
   });
 
+  it('une grande cité d’avant les machines a aussi son port, mais il y faut des années ; un bourg n’y pense pas', () => {
+    const { sim, p, A, B, months, said } = upcountry();
+    A.modern.open = false;
+    A.modern.known = {};
+    Object.assign(A, { age: 7, city: 'Nakro' });
+    months(0, 40);
+    expect(A.modern.outport.cell).toBe(-1);
+    while (A.population < 480) p.add(A, A.campX, A.campY, 20, A.population % 2, `Nou${A.population}`, sim.rng);
+    A.grain = 60 * A.population;
+    p.refreshMembers();
+    let m = 40;
+    while (A.modern.outport.cell < 0 && m < 100) months(m++, 1);
+    const start = m;
+    while (A.modern.outport.built < 1 && m < 200) months(m++, 1);
+    expect(m - start).toBeGreaterThan(24);
+    expect(m - start).toBeLessThan(60);
+    expect(A.harbour).toBe(A.modern.outport.cell);
+    expect(said()).toMatch(/pieux pour ses futurs quais|ce sera son port|veut des navires à elle/);
+    expect(said()).not.toMatch(/ingénieur|écoliers/);
+    for (const e of sim.chronicle.events.filter((e) => /pieux|port|quais/.test(e.text))) expect(modernKind(e.text)?.icon, e.text).toBe('ship');
+    // De là, on va partout où l'on n'est pas attendu.
+    B.port = 1;
+    A.relations[B.id] = B.relations[A.id] = 0;
+    expect(routeTo(p, sim.world, A, B)?.path.some((s) => s.sea)).toBe(true);
+  });
+
   it('si l’on rase l’avant-port, la ville perd la mer', () => {
     const { A, months, said } = upcountry();
     months(0, 48);

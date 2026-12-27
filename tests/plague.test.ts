@@ -63,6 +63,37 @@ describe('la grande peste', () => {
     expect(mean).toBeLessThan(0.45);
   });
 
+  it('au temps des usines, la brique arrête presque la peste ; dès que l’on connaît le microbe, on sait quoi faire', () => {
+    const run = (age: number, germ: boolean) => {
+      let dead = 0, folk = 0, text = '';
+      for (let s = 0; s < 6; s++) {
+        const { sim, p, pass } = towns(s + 20), A = p.tribes[0];
+        for (const t of p.tribes) {
+          p.caution[t.chief] = 0.1;
+          t.age = age;
+          t.modern.open = age >= 10;
+          if (germ) t.modern.known.microbes = 0.05;
+        }
+        A.pest = 1;
+        A.pestFolk = A.population;
+        A.pests = 1;
+        for (const i of p.members[A.id].slice(0, 4)) p.pest[i] = 1;
+        for (let d = 1; d < 400; d++) pass(d);
+        dead += 150 - A.population;
+        folk += 150;
+        text += sim.chronicle.events.map((e) => e.text).join('\n');
+      }
+      return { share: dead / folk, text };
+    };
+    const old = run(9, false), lights = run(11, false), steam = run(12, false), lab = run(12, true);
+    expect(old.share).toBeGreaterThan(0.2);
+    expect(lights.share).toBeLessThan(old.share);
+    expect(steam.share).toBeLessThan(0.14);
+    expect(lab.share).toBeLessThan(0.05);
+    expect(lab.share).toBeLessThan(steam.share);
+    expect(lab.text).not.toMatch(/air mauvais|pieds nus/);
+  });
+
   it('qui est frappé à mort meurt vraiment, même soigné, bien nourri et au repos', () => {
     const { sim, p } = towns(), A = p.tribes[0], folk = [...p.members[A.id]];
     for (const i of folk) (p.hunger[i] = p.thirst[i] = 0), (p.kHeal[i] = 1);

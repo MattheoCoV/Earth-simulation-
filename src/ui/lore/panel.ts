@@ -10,9 +10,10 @@ import { knowing } from './model';
 import { economyPage, legend, peoplesPage, PERIODS, SHELVES, shelfPage, timelinePage, treeHome, treePage, type Column, type Period, type Shelf } from './pages';
 import { powersPage } from './powers';
 import { sheet, type Lore } from './sheets';
+import { warsPage } from './wars';
 
-type Tab = 'arbre' | 'fiches' | 'economie' | 'peuples' | 'puissances' | 'frise';
-const TABS: [Tab, string][] = [['arbre', 'Arbre'], ['fiches', 'Encyclopédie'], ['economie', 'Économie'], ['peuples', 'Peuples'], ['puissances', 'Puissances'], ['frise', 'Frise']];
+type Tab = 'arbre' | 'fiches' | 'economie' | 'peuples' | 'puissances' | 'guerres' | 'frise';
+const TABS: [Tab, string][] = [['arbre', 'Arbre'], ['fiches', 'Encyclopédie'], ['economie', 'Économie'], ['peuples', 'Peuples'], ['puissances', 'Puissances'], ['guerres', 'Guerres'], ['frise', 'Frise']];
 
 /**
  * Le panneau « Savoirs » : ce que les peuples savent, fabriquent et bâtissent, et ce qui les distingue.
@@ -181,7 +182,7 @@ export class LorePanel {
     const l = this.lore();
     const seg = (data: string, list: [string, string][], now: string, label: string) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, w]) => `<button data-${data}="${k}" aria-pressed="${k === now}">${w}</button>`).join('')}</div>`;
     const alive = this.v?.tribes.filter((t) => t.population > 0) ?? [];
-    const pick = l && this.tab !== 'peuples' && this.tab !== 'puissances' && this.tab !== 'frise'
+    const pick = l && this.tab !== 'peuples' && this.tab !== 'puissances' && this.tab !== 'guerres' && this.tab !== 'frise'
       ? `<label class="who"><span class="sw" style="--c:rgb(${l.t.color.join(',')})"></span><select data-who aria-label="Quel peuple regarder">${[...alive].sort((a, b) => b.population - a.population).map((t) => `<option value="${t.id}"${t.id === l.t.id ? ' selected' : ''}>${escapeHtml(t.city || t.name)}, ${t.population} hab.</option>`).join('')}</select></label>` : '';
     const more = this.tab === 'fiches' ? seg('shelf', SHELVES, this.shelf, 'Rayon') : this.tab === 'frise' ? seg('period', PERIODS, this.period, 'Quoi montrer') : this.tab === 'arbre' ? legend : '';
     this.put('head', `<button class="close" aria-label="Fermer">${icon('x', 20)}</button><h2>Savoirs</h2><div class="tools">${seg('tab', TABS, this.tab, 'Page')}${pick}${more}</div>`);
@@ -192,6 +193,7 @@ export class LorePanel {
       : this.tab === 'economie' ? economyPage(l)
       : this.tab === 'peuples' ? peoplesPage(l, this.sort)
       : this.tab === 'puissances' ? powersPage(l)
+      : this.tab === 'guerres' ? warsPage(l)
       : timelinePage(l, this.period);
     this.panel.querySelector('.body')!.classList.toggle('flat', this.tab === 'arbre');
     this.put('body', body);

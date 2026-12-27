@@ -1,6 +1,7 @@
 import type { People, Tribe } from '../agents/people';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
+import { bygone } from '../modern/state';
 import { KNOWS, skill, type Skill } from '../mind/learning';
 
 /**
@@ -92,7 +93,8 @@ export function dailySpeech(p: People, rng: Rng, chronicle: Chronicle, tick: num
       const k = skill(p, s as Skill);
       if (!members.some((i) => k[i] >= KNOWS)) continue;
       t.words[c] = coin(t, rng);
-      if (NAMED[c]) chronicle.add(tick, `La tribu ${t.name} a maintenant un mot pour ${NAMED[c]} : « ${t.words[c]} ».`, t.id);
+      // (Une ville qui a des gazettes ne manque plus de mots.)
+      if (NAMED[c] && !bygone(t)) chronicle.add(tick, `La tribu ${t.name} a maintenant un mot pour ${NAMED[c]} : « ${t.words[c]} ».`, t.id);
     }
     // Environ un mot sur six change en dix ans.
     for (const c in t.words) if (rng.chance(1 / (360 * 60))) t.words[c] = coin(t, rng);

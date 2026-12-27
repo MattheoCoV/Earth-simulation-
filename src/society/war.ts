@@ -1,3 +1,4 @@
+import { noteDeed } from './annals';
 import { RATION } from './ration';
 import { boost, corpsFought, picked, valour } from './genius';
 import { firepower, haste, parkOf, spendShells, steamed, uniformOf, winters, NO_PARK, type Park, type Uniform } from '../modern/army';
@@ -184,9 +185,11 @@ const SHARE = 0.75;
 /** Pas d'une colonne (cases par heure de jour), et des navires (jour et nuit). */
 const PACE = 0.04;
 const PACE_SAIL = 0.1;
+/** Une coque qui remonte au vent ne l'attend plus. */
+const PACE_CARAVEL = 0.14;
 const PACE_PADDLE = 0.06;
 const PACE_STEAM = 0.2;
-const shipPace = (t: Tribe) => (steamed(t) ? PACE_STEAM : t.found.includes('sail') ? PACE_SAIL : PACE_PADDLE);
+const shipPace = (t: Tribe) => (steamed(t) ? PACE_STEAM : t.found.includes('caravel') ? PACE_CARAVEL : t.found.includes('sail') ? PACE_SAIL : PACE_PADDLE);
 const DAWN = 6;
 const DUSK = 20;
 /** Jours de siège que l'on prévoit. */
@@ -315,6 +318,8 @@ function maybeCampaign(p: People, A: Tribe, world: World, climate: Climate, rng:
     const B = p.tribes[id];
     // On suit son suzerain à la guerre, on ne la mène pas à sa place.
     if (B.population <= 0 || !campaigns(A, B) || (A.overlord >= 0 && atWar(p.tribes[A.overlord], B))) continue;
+    // Qui vient de prendre une couronne garde ses gens pour celui qui viendra la reprendre.
+    if (A.design?.kind === 'couronne' && A.design.war >= 0 && A.design.of !== id && atWar(A, p.tribes[A.design.of])) continue;
     // La paix de Dieu : hors du cœur de l'été, on reste chez soi (voir cloister.ts).
     if (holyTruce(p, A, B, Math.floor(tick / TICKS_PER_DAY), A.campY > world.height / 2)) continue;
     if (!winters(A) && climate.temperature[tileAt(world, B.campX, B.campY)] < 5) continue;
@@ -815,7 +820,8 @@ function confront(p: People, a: Army, B: Tribe, world: World, rng: Rng, chronicl
   const host = party(p, a.id).filter((o) => o.state === 'attente');
   const home = garrison(p, B, A, tick, world.width);
   const sa = might(p, host), sb = home ? might(p, [home]) * 1.1 : 0;
-  if (!home || sb < (proud(B) ? 0.04 : 0.15) * sa) return capture(p, a, B, sa, sb, 'sans combat', rng, chronicle, tick);
+  // Un contre quinze, on ouvre. Un contre dix, il y a toujours quelqu'un pour monter sur la barricade.
+  if (!home || sb < (proud(B) ? 0.04 : 0.07) * sa) return capture(p, a, B, sa, sb, 'sans combat', rng, chronicle, tick);
   const dug = digs(B, A), wall = Math.max(B.wall >= 0.3 ? B.wall : 0, keepWorth(B), dug);
   const cb = leaderOf(p, B);
   const careful = will(p, B).caution;
@@ -1069,6 +1075,7 @@ function fight(p: People, b: Battle, world: World, rng: Rng, chronicle: Chronicl
   b.won = won;
   for (const o of losers) o.routed = tick;
   b.gathered = gather(p, winners, losers);
+  noteDeed(p, A, B, b.kind, won, [b.startA, b.startB], [b.deadA, b.deadB], tick);
   settle(p, b, A, B, sideA, sideB, world, rng, chronicle, tick, before);
 }
 
@@ -1235,6 +1242,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
   const fell = how ? `${B.city || `Le village de la tribu ${B.name}`} tombe ${how}. ` : '';
   const joined = adopt(p, A, B, 14, tick);
   if (joined) {
+    noteDeed(p, A, B, 'prise', true, [0, 0], [0, 0], tick);
     chronicle.add(tick, `${fell}De la tribu ${B.name}, il ne restait que ${joined} personnes : trop peu pour refaire un village. La tribu ${A.name} les emmène et leur donne une place chez elle.`, A.id);
     return recall(p, a.id, tick);
   }
@@ -1246,6 +1254,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
     // (Une cité qui en fait des alliés les laisse libres.)
     const captives = A.rule !== 'chef' || bygone(A) || over(A, 'captifs') ? [] : takeCaptives(p, A, B, a.men.length / 2, a.id, rng, tick);
     a.captives.push(...captives);
+    noteDeed(p, A, B, 'prise', true, [0, 0], [0, 0], tick);
     const L = conquestFor(p, A, B);
     submit(p, B, L, 'conquête', tick);
     if (L !== A) remember(L, A, 'aide', 0.4, `ils ont pris ${homeOf(B)} pour nous`, tick, 1.2);
@@ -1256,6 +1265,7 @@ function capture(p: People, a: Army, B: Tribe, sa: number, sb: number, how: stri
     putBack(p, A, B, chronicle, tick);
     return recall(p, a.id, tick);
   }
+  noteDeed(p, A, B, 'sac', true, [0, 0], [0, 0], tick);
   // Le butin : ce que des bras, des chevaux et des navires peuvent rapporter.
   const hands = host.reduce((s, o) => s + o.men.length + 2 * o.mounted, 0);
   const carry = hands * 12 * (a.path.some((s) => s.sea) ? 2.5 : 1);

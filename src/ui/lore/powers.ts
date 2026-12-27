@@ -4,6 +4,7 @@ import { REGIMES } from '../../modern/regimes';
 import { WONDER_IDS, type MarvelView } from '../../modern/wonders';
 import { LAURELS, type LaurelView } from '../../society/laurels';
 import { escapeHtml } from '../chronicle';
+import { designLine } from '../designs';
 import { icon } from '../icons';
 import { cap } from './model';
 import { edificeRef, num, placeName, year, type Lore } from './sheets';
@@ -12,9 +13,9 @@ import { edificeRef, num, placeName, year, type Lore } from './sheets';
  * La page « Puissances » : qui compte, qui s'en veut et pourquoi, ce qui peut mettre le feu ce mois-ci,
  * et quelles villes rêvent d'avoir leur nom sur la carte.
  */
-const swatch = (t: TribeView) => `<button data-tribe="${t.id}"><span class="sw" style="--c:rgb(${t.color.join(',')})"></span><span class="nm">${placeName(t)}</span></button>`;
+export const swatch = (t: TribeView) => `<button data-tribe="${t.id}"><span class="sw" style="--c:rgb(${t.color.join(',')})"></span><span class="nm">${placeName(t)}</span></button>`;
 const width = (n: number) => `${Math.round(100 * Math.max(0, Math.min(1, n)))}%`;
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('fr-FR')} ${n > 1 ? many : one}`;
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('fr-FR')} ${n > 1 ? many : one}`;
 
 /** « Il leur faut les mêmes mines, et chacune compte les fusils de l’autre. » */
 function reasons(r: RivalryView): string {
@@ -79,9 +80,16 @@ function wonders(l: Lore): string {
     ${left ? `<p class="sub">${left > 1 ? `Il en reste ${left} que personne n’a encore osé commencer.` : 'Il en reste une que personne n’a encore osé commencer.'}</p>` : ''}`;
 }
 
+/** Ce que l'on prépare sans le dire : des seigneurs qui veulent leur couronne, des villes qui en regardent une autre. */
+function plans(l: Lore): string {
+  const list = l.v.tribes.filter((t) => t.design && t.population > 0).sort((a, b) => Number(b.design!.war) - Number(a.design!.war) || b.design!.ready - a.design!.ready);
+  if (!list.length) return '';
+  return `<h4>Ce qui se prépare <small>et que personne n’est censé savoir</small></h4><ul class="plans">${list.map((t) => `<li>${swatch(t)}<span class="bar${t.design!.war ? ' army' : ''}" role="img" aria-label="Préparatifs : ${width(t.design!.war ? 1 : t.design!.ready).replace('%', ' pour cent')}"><i style="width:${width(t.design!.war ? 1 : t.design!.ready)}"></i></span><p>${designLine(l.v, t)}</p></li>`).join('')}</ul>`;
+}
+
 export function powersPage(l: Lore): string {
   const { powers, pairs, wars } = l.v.concert, tribes = l.v.tribes;
-  if (!powers.length) return crowns(l) + wonders(l) + '<p class="sub">Personne ne pèse encore sur toute la planète. Une grande puissance, c’est une ville libre d’après la Renaissance, avec au moins trois cents personnes derrière elle, les siennes et celles des villages qui lui obéissent.</p>';
+  if (!powers.length) return crowns(l) + plans(l) + wonders(l) + '<p class="sub">Personne ne pèse encore sur toute la planète. Une grande puissance, c’est une ville libre, à partir de la Renaissance, avec au moins trois cents personnes derrière elle, les siennes et celles des villages qui lui obéissent.</p>';
   const most = Math.max(...powers.map((o) => o.folk)), strong = Math.max(1, ...powers.map((o) => o.might));
   const dreams = tribes.filter((t) => t.population > 0 && t.realm.overlord >= 0 && t.modern.flag > 0.15).sort((a, b) => b.modern.flag - a.modern.flag).slice(0, 8);
   return `${crowns(l)}<h4>Celles qui comptent <small>avec tous ceux qui leur obéissent</small></h4>
@@ -92,6 +100,7 @@ export function powersPage(l: Lore): string {
     }).join('')}</ul>
     <p class="key"><span class="folk">habitants</span><span class="army">force de combat</span></p>
     ${pairs.length ? `<h4>Entre elles</h4><ol class="rivals">${[...pairs].sort((a, b) => Number(b.war >= 0) - Number(a.war >= 0) || Number(!!b.crisis) - Number(!!a.crisis) || b.heat - a.heat).map((r) => rivals(l, r)).join('')}</ol>` : '<p class="sub">Elle est seule de sa taille : personne n’ose lui dire non.</p>'}
+    ${plans(l)}
     ${wonders(l)}
     ${dreams.length ? `<h4>Celles qui rêvent de partir</h4><ul class="goods dreams">${dreams.map((t) => `<li>${swatch(t)}<span class="bar"><i style="width:${width(t.modern.flag)}"></i></span><span class="n">${width(t.modern.flag).replace('%', '\u00a0%')}</span><span class="flow">obéit à ${tribes[t.realm.overlord] ? placeName(tribes[t.realm.overlord]) : 'une autre'}</span></li>`).join('')}</ul>` : ''}
     ${wars.length ? `<h4>Les guerres que tout le monde a faites</h4><ul class="past">${[...wars].reverse().map((w) => `<li><time>An ${year(w.tick)}</time>${cap(w.name)}, ${w.cities} villes, derrière ${tribes[w.a] ? placeName(tribes[w.a]) : '?'} et ${tribes[w.b] ? placeName(tribes[w.b]) : '?'}${w.end < 0 ? ', en ce moment' : `, finie en l’an ${year(w.end)}`}</li>`).join('')}</ul>` : ''}`;

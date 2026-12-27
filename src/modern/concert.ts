@@ -6,7 +6,7 @@ import type { Chronicle } from '../events/chronicle';
 import { allied, atWar, balance, declareWar, remember, strength } from '../society/diplomacy';
 import { shake, title, will } from '../society/polity';
 import { honor } from '../society/prestige';
-import { free, realmOf, sameRealm, vassalHelp } from '../society/realm';
+import { free, realmOf, sameRealm, submit, vassalHelp } from '../society/realm';
 import { laneBetween, sails, wayTo } from '../society/seafaring';
 import { routeTo } from '../society/war';
 import { atPlace, capital, VEINS, VEIN_KINDS } from '../veins/kinds';
@@ -18,6 +18,7 @@ import { armedForDoom, supply } from './army';
 import { TECH_IDS, type TechId } from './ids';
 import { regimeOf } from './regimes';
 import { knows, useOf } from './state';
+import { mainFaith } from '../society/faith';
 import { TECHS } from './techs';
 import { dread, talksFirst } from './warfare';
 import { chases } from '../society/laurels';
@@ -39,14 +40,17 @@ import { toldDeath } from '../events/telling';
 const DAY = 24, YEAR = 360 * DAY;
 /** Ce qu'il faut de monde derrière soi pour compter, et combien on en retient. */
 const WEIGHT = 300, MOST = 6;
+/** Depuis la Renaissance, on a des ambassadeurs, des navires qui reviennent, et de quoi se fâcher très loin de chez soi. */
+const FIRST = 9;
 /** En dessous, il ne se passe rien entre elles. */
 const COLD = 0.35;
-/** Au-delà de tant de jours de route, une armée n'arrive pas. */
-const MARCH = 45;
+/** Au-delà de tant de jours de route, une armée n'arrive pas. (Au temps des voiles, on partait pour deux mois sans trouver cela long.) */
+const MARCH = 45, SAIL_MARCH = 75;
 
-export type Cause = 'mines' | 'frontiere' | 'armes' | 'mers' | 'regime' | 'rancune' | 'taille' | 'merveille' | 'couronne';
+export type Cause = 'foi' | 'mines' | 'frontiere' | 'armes' | 'mers' | 'regime' | 'rancune' | 'taille' | 'merveille' | 'couronne';
 /** Pourquoi elles s'en veulent, pour l'écran : « Elles… ». */
 export const CAUSE_WORDS: Record<Cause, string> = {
+  foi: 'on n’y prie pas de la même façon',
   mines: 'il leur faut les mêmes mines',
   frontiere: 'leurs terres se touchent',
   armes: 'chacune compte les fusils de l’autre',
@@ -58,7 +62,7 @@ export const CAUSE_WORDS: Record<Cause, string> = {
   couronne: 'l’une est en train de prendre la première place à l’autre',
 };
 
-export type CrisisId = 'carte' | 'filon' | 'cargo' | 'protege' | 'espion' | 'attentat' | 'avion' | 'fusees' | 'match';
+export type CrisisId = 'salut' | 'fenetre' | 'dot' | 'oreille' | 'couloir' | 'carte' | 'filon' | 'cargo' | 'protege' | 'espion' | 'attentat' | 'avion' | 'fusees' | 'match';
 export type How = 'cede' | 'accord' | 'guerre' | 'paix';
 /** Ce sur quoi porte une crise : un gisement, un village, une technique, une personne (`id`), et son nom. */
 export interface Stake {
@@ -118,7 +122,7 @@ const domain = (p: People, t: Tribe) => realmOf(p, t).reduce((s, o) => s + o.pop
 
 /** Celles qui comptent, de la plus grande à la plus petite. */
 export function powersOf(p: People): Tribe[] {
-  return p.tribes.filter((t) => t.population > 0 && t.overlord < 0 && t.modern.open && t.age >= 10 && !!t.city)
+  return p.tribes.filter((t) => t.population > 0 && t.overlord < 0 && t.age >= FIRST && !!t.city)
     .map((t): [Tribe, number] => [t, domain(p, t)]).filter(([, n]) => n >= WEIGHT).sort((a, b) => b[1] - a[1]).slice(0, MOST).map(([t]) => t);
 }
 /** À quel point quelqu'un l'inquiète (0..1). Un vassal a les ennemis de sa suzeraine. */
@@ -152,8 +156,10 @@ export function causesOf(p: People, A: Tribe, B: Tribe, W: number, tick: number)
   let all = 0;
   for (const t of p.tribes) all += Math.max(0, t.population);
   const dream = (t: Tribe) => p.monuments.find((m) => m.tribe === t.id && m.works && m.built < 1 && !m.ruin && EDIFICES[m.works.id].wonder)?.works!.id;
-  const mine = dream(A);
+  const mine = dream(A), pray = mainFaith(A), pray2 = mainFaith(B);
   return ([
+    // On s'est battu cent ans pour cela, puis on a trouvé d'autres raisons.
+    ['foi', pray >= 0 && pray2 >= 0 && pray !== pray2 ? (Math.max(A.age, B.age) <= 11 ? 0.16 : Math.max(A.age, B.age) <= 13 ? 0.05 : 0) : 0],
     ['mines', Math.min(0.34, ore)],
     ['frontiere', 0.22 * clamp(1 - near / 20)],
     ['armes', drilled > 0.3 ? 0.06 + 0.1 * Math.min(supply(A), supply(B)) : 0],
@@ -200,12 +206,70 @@ interface CrisisKind {
   why: (c: Ctx, s: Stake) => string;
 }
 const nobody = (id = -1): Stake => ({ id, what: '' });
+/** Celle de ses vassales qui est la plus proche d'une autre puissance, et assez grande pour que l'on se la dispute. */
+const nearest = (p: People, B: Tribe, A: Tribe, W: number, from = 30) => realmOf(p, B).filter((t) => t !== B && t.overlord === B.id && t.population >= from && !t.atWar.length).sort((a, b) => wayTo(p, a, A, W) - wayTo(p, b, A, W))[0];
+/** Un sac d'argent qui change de coffre. */
+const pays = (from: Tribe, to: Tribe, share: number) => { const coins = share * from.silver; (from.silver -= coins), (to.silver += coins); };
 /** La plus malheureuse de celles qui obéissent à B, assez grande pour que l'on en parle. */
 const unhappy = (p: People, B: Tribe) => realmOf(p, B).filter((t) => t !== B && t.population >= 40 && t.overlord === B.id && (t.strain > 0.28 || t.bond === 'conquête') && !t.atWar.length).sort((a, b) => b.strain * Math.sqrt(b.population) - a.strain * Math.sqrt(a.population))[0];
 
 export const CRISES: Record<CrisisId, CrisisKind> = {
+  salut: {
+    name: 'Le salut en mer', from: 9, to: 12, weight: 1, stir: 0,
+    spark: ({ A, B }) => (sails(A) && sails(B) && A.ships >= 2 && B.ships >= 2 ? nobody() : null),
+    begin: ({ A, B }) => `En pleine mer, un navire de ${placeOf(A)} croise celui de ${placeOf(B)} et attend son salut : trois coups de canon, et le pavillon un peu plus bas. ${Place(B)} tire bien trois coups. Les trois touchent.`,
+    won: ({ A, B }, _, W, L) => {
+      if (W === A) return pays(B, A, 0.05), `${Place(B)} paie les planches, le mât et la perruque de l’amiral. Ses capitaines salueront désormais les premiers, les dents serrées.`;
+      return `L’amiral de ${placeOf(L)} attendait un salut. Il l’attend encore, et ses navires font maintenant un détour quand ils aperçoivent ceux de ${placeOf(W)}.`;
+    },
+    deal: () => 'On convient que les deux navires se salueront exactement en même temps. Il faut pour cela deux horloges, un traité de trente pages, et beaucoup de bonne volonté par temps de brume.',
+    why: ({ A }) => `ils n’ont pas baissé leur pavillon devant ${placeOf(A)}`,
+  },
+  fenetre: {
+    name: 'Trois envoyés par la fenêtre', from: 9, to: 11, weight: 1.3, stir: 0.12,
+    spark: ({ A, B }) => { const a = mainFaith(A), b = mainFaith(B); return a >= 0 && b >= 0 && a !== b ? nobody() : null; },
+    begin: ({ A, B }) => `Trois envoyés de ${placeOf(A)} viennent parler de religion au palais de ${placeOf(B)}. La discussion est courte : on les jette par la fenêtre. Ils tombent de dix-sept mètres dans un tas de fumier, et se relèvent. ${Place(A)} dit que c’est un miracle. ${Place(B)} dit que c’est du fumier.`,
+    won: ({ A, B }, _, W) => (W === A ? `${Place(B)} fait des excuses, et poser des grilles à ses fenêtres. Le tas de fumier reste où il est : on vient de loin pour le toucher.` : `${Place(A)} anoblit ses trois envoyés, et n’en parle plus. L’un d’eux s’appellera désormais monsieur de Haute-Chute.`),
+    deal: () => 'Chacun priera chez soi comme il l’entend. Un article ajouté à la main précise que l’on négociera toujours au rez-de-chaussée.',
+    why: () => 'leurs envoyés sont sortis par la fenêtre',
+  },
+  dot: {
+    name: 'La dot', from: 9, to: 11, weight: 1.2, stir: 0.04,
+    spark: ({ p, world, A, B }) => { const V = A.rule === 'chef' && B.rule === 'chef' ? nearest(p, B, A, world.width) : undefined; return V ? { id: V.id, what: placeOf(V) } : null; },
+    begin: ({ A, B }, s) => `Le mariage avait été superbe. La dot, c’était ${s.what}. Trois ans plus tard, ${placeOf(B)} n’a toujours pas envoyé les clefs, et ${placeOf(A)} fait relire le contrat à voix haute devant l’ambassadeur, deux fois.`,
+    won: ({ p, A, B, tick }, s, W) => {
+      if (W !== A) return `On retrouve enfin la dernière page du contrat, au fond d’un coffre de ${placeOf(B)} : la dot, c’était six tapisseries et un cheval. ${Place(A)} remercie pour le cheval.`;
+      submit(p, p.tribes[s.id], A, 'serment', tick);
+      return `${capital(s.what)} change de maître un mardi, entre la soupe et le fromage. On décroche un blason, on en cloue un autre, celui de ${placeOf(A)}, et l’on demande si les impôts changent aussi. Non.`;
+    },
+    deal: ({ p }, s) => ((p.tribes[s.id].franchise = true), `Les notaires trouvent une issue : ${s.what} ira au premier enfant du couple. En attendant, elle choisit ses échevins toute seule. Le couple ne se parle plus depuis deux ans.`),
+    why: ({ B }, s) => `${s.what} était dans la dot, et ${placeOf(B)} garde les clefs`,
+  },
+  oreille: {
+    name: 'L’oreille du capitaine', from: 10, to: 12, weight: 1.1, stir: 0.06,
+    spark: ({ A, B }) => (sails(A) && A.ships >= 2 && B.harbour >= 0 ? nobody() : null),
+    begin: ({ A, B }) => `Un capitaine pose un bocal sur la table du conseil de ${placeOf(A)}. Dedans, il y a son oreille. Les gardes-côtes de ${placeOf(B)} l’ont coupée sept ans plus tôt, en cherchant du sucre de contrebande. Personne ne demande pourquoi il a attendu sept ans.`,
+    won: ({ A, B }, _, W) => {
+      if (W === A) return pays(B, A, 0.06), `${Place(B)} paie l’oreille au prix du sucre. Le capitaine garde le bocal, et plus personne ne le laisse payer à boire.`;
+      return `Quelqu’un pense enfin à soulever la perruque du capitaine : il a ses deux oreilles. À ${placeOf(A)}, on range le bocal et l’on parle d’autre chose. À ${placeOf(B)}, on fouille désormais les navires deux fois.`;
+    },
+    deal: () => 'On s’entend sur le nombre de navires que chacun peut fouiller, et sur ce que l’on n’a plus le droit de couper. La liste est plus longue que prévu.',
+    why: () => 'ils coupent les oreilles des capitaines',
+  },
+  couloir: {
+    name: 'Le couloir', from: 13, to: 15, weight: 1.2, stir: 0.12,
+    spark: ({ p, world, A, B }) => { const V = nearest(p, B, A, world.width, 40); return V ? { id: V.id, what: placeOf(V) } : null; },
+    begin: ({ A, B }, s) => `${Place(A)} demande un couloir : une route et une voie ferrée à travers ${s.what}, qui est à ${placeOf(B)}, « pour rendre visite à de la famille ». Sur la carte du ministre, le couloir est plus large que le pays.`,
+    won: ({ p, A, B, tick }, s, W) => {
+      if (W !== A) return `Le couloir ne sera pas percé. À ${placeOf(A)}, on découvre que la famille peut très bien venir par le train de nuit, et que l’on n’avait pas tellement envie de la voir.`;
+      submit(p, p.tribes[s.id], A, 'conquête', tick);
+      return `Quatre messieurs signent dans une ville d’eaux, sans inviter ${s.what}, qu’ils donnent à ${placeOf(A)}. Celui de ${placeOf(B)} agite un papier en descendant de l’avion : « C’est la paix pour toute notre vie. » On change les plaques des rues le lendemain.`;
+    },
+    deal: (_, s) => `Un seul train passera, une fois par semaine, portes plombées et rideaux baissés. À ${s.what}, les enfants lui font de grands signes quand même.`,
+    why: (_, s) => `il leur faut un couloir à travers ${s.what}`,
+  },
   carte: {
-    name: 'L’affaire de l’atlas', from: 10, to: 13, weight: 0.7, stir: -0.12,
+    name: 'L’affaire de l’atlas', from: 9, to: 13, weight: 0.7, stir: -0.12,
     spark: ({ p, B }) => { const V = realmOf(p, B).filter((t) => t !== B && t.population >= 30).sort((a, b) => a.population - b.population)[0]; return V ? { id: V.id, what: placeOf(V) } : null; },
     begin: ({ A, B }, s) => `Le nouvel atlas de ${placeOf(A)} est magnifique : douze cartes, coloriées à la main. Sur la septième, ${s.what} est de la couleur de ${placeOf(A)}. À ${placeOf(B)}, on en achète un seul exemplaire, et l’on rappelle l’ambassadeur.`,
     won: ({ A }, s, W, L) => (W === A ? `La septième carte ne sera pas corrigée. ${Place(L)} fait savoir qu’elle n’a jamais bien su lire une carte, et qu’il y a plus grave.` : `Trois cents atlas repartent chez l’imprimeur. On y colle à la main un petit papier : ${s.what} est à ${placeOf(W)}. Chez les collectionneurs, un exemplaire sans papier vaut déjà une maison.`),
@@ -472,7 +536,7 @@ export function nerve(p: People, X: Tribe, Y: Tribe, r: Rivalry, stir: number): 
 
 /** Un général en robe de chambre regarde la carte : y a-t-il seulement un chemin ? */
 function canMeet(p: People, world: World, A: Tribe, B: Tribe): boolean {
-  return [[A, B], [B, A]].some(([X, Y]) => (routeTo(p, world, X, Y)?.days ?? Infinity) < MARCH);
+  return [[A, B], [B, A]].some(([X, Y]) => (routeTo(p, world, X, Y)?.days ?? Infinity) < (X.age < 12 ? SAIL_MARCH : MARCH));
 }
 
 /** Le délai est passé. L'une cède, on s'entend, ou l'on n'a plus le choix. */
@@ -491,6 +555,7 @@ function resolve(c: Ctx, r: Rivalry, chronicle: Chronicle): void {
   // Les fusées et le filon d'une crise peuvent avoir changé de mains entre-temps.
   if (kind === 'filon' && p.lodes.list[stake.id].owner >= 0) return;
   if ((kind === 'protege' || kind === 'fusees') && p.tribes[stake.id].population <= 0) return;
+  if ((kind === 'dot' || kind === 'couloir') && (p.tribes[stake.id].population <= 0 || p.tribes[stake.id].overlord !== B.id)) return;
   if (Math.abs(a - b) > 0.2) {
     const [W, L] = a > b ? [A, B] : [B, A], chief = leaderOf(p, W);
     chronicle.add(tick, d.won(c, stake, W, L), W.id);
