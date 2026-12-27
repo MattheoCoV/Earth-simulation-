@@ -13,7 +13,7 @@ import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
-import { farmstead, fieldPlan, type FieldPlan, keepBare } from '../render/fields';
+import { farmstead, fieldsNow, type FieldPlan, keepBare } from '../render/fields';
 import { avenues, type Avenues } from '../render/avenues';
 import { gardens, type Gardens } from '../render/pavement';
 import { villagePlan } from '../render/village';
@@ -496,7 +496,7 @@ export class View3D {
         clearings.push([h.x, h.y, farmPlan(t, h, waters).yard]);
         if (dist < 34 && Math.hypot(h.x - cam.cx, h.y - cam.cy) < Math.max(4, dist * 5)) {
           const site = farmstead(t, k, tribes, waters, f.people?.monuments);
-          farmed.push([site, fieldPlan(site, tribes, waters, f.people?.monuments, true)]);
+          farmed.push([site, fieldsNow(site, tribes, waters, f.people?.monuments)]);
         }
       });
       const { radius } = villagePlan(t, waters);
@@ -508,7 +508,7 @@ export class View3D {
       if (t.money.market >= 0.08) clearings.push([t.campX, t.campY + radius * 0.86 + (t.town.fair ? 0.2 : 0.12), t.town.fair ? 0.38 : 0.2]);
       // Loin de la vue, les champs ne se voient pas : inutile de les tracer.
       if ((t.tilled > 0 || t.village) && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) {
-        farmed.push([t, fieldPlan(t, tribes, waters, f.people?.monuments)]);
+        farmed.push([t, fieldsNow(t, tribes, waters, f.people?.monuments)]);
         const plan = avenues(t, tribes, f.people?.monuments ?? [], waters);
         if (plan.lanes.length) paved.push({ t, plan });
         const g = gardens(t, villagePlan(t, waters));

@@ -156,7 +156,7 @@ function find(t: TribeView, tribes: TribeView[], monuments: readonly Monument[],
     if (old?.lanes.length && start < rest && old.key.includes(`/${t.id}/${t.campX},${t.campY}/`)) return null;
     const paths = roads.map((o) => roadPath(...((t.id < o.id ? [t, o] : [o, t]) as [TribeView, TribeView]), W, waters).map(([x, y]) => near(x, y)));
     known.set(key, (plan = trace(t, key, R, open, gates, yards, others, farms, paths, waters)));
-    rest = performance.now() + 5 * (performance.now() - start);
+    rest = performance.now() + 12 * (performance.now() - start);
   }
   return plan;
 }

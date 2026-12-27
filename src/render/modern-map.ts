@@ -7,7 +7,7 @@ import type { Camera } from './camera';
 import { asphalt, roadsFrom, groundOf } from './ages';
 import { avenues, streetLamps, type Avenues } from './avenues';
 import { sizeOfMonument } from './civic';
-import { fieldPlan } from './fields';
+import { fieldsNow } from './fields';
 import { YARD_TURN } from './mills';
 import { ventsOf } from './modern-shapes';
 import { parkedCars } from './pavement';
@@ -170,7 +170,7 @@ export function drawTracks(ctx: CanvasRenderingContext2D, s: Map2D): void {
     for (const l of v.lines) {
       if (l.kind !== kind || !alive(l, v.tribes) || l.built < 0.03) continue;
       if (kind === 'fil' && z < 34) continue;
-      const t = trackOf(l, v.tribes, v.monuments, W, s.waters), [x0] = t.path[0];
+      const t = trackNow(l, v, W, s.waters), [x0] = t.path[0];
       ctx.save();
       ctx.translate(sx(cam, x0, W) - x0 * z, sy(cam, 0));
       ctx.scale(z, z);
@@ -319,14 +319,29 @@ export function drawTraffic(ctx: CanvasRenderingContext2D, s: Map2D): void {
     }
   }
 }
-/** Tout ce qui roule en ce moment entre les villes, ligne par ligne. */
-export function traffic(v: PeopleView, W: number, waters: Waterways, time: number): (Rolling[] & { track?: Track; old?: boolean })[] {
-  const out: (Rolling[] & { track?: Track; old?: boolean })[] = [], add = (track: Track, list: Rolling[], old = false) => out.push(Object.assign(list, { track, old }));
+const laid = new WeakMap<PeopleView, Map<Line, Track>>();
+/** La voie d'une ligne, cherchée une seule fois par état du monde. */
+export function trackNow(l: Line, v: PeopleView, W: number, waters: Waterways): Track {
+  let now = laid.get(v);
+  if (!now) laid.set(v, (now = new Map()));
+  let track = now.get(l);
+  if (!track) now.set(l, (track = trackOf(l, v.tribes, v.monuments, W, waters)));
+  return track;
+}
+type Moving = Rolling[] & { track?: Track; old?: boolean };
+let rolled: { v: PeopleView | null; time: number; list: Moving[] } = { v: null, time: -1, list: [] };
+/** Tout ce qui roule en ce moment entre les villes, ligne par ligne. (La carte, puis ses phares, le demandent à la même image.) */
+export function traffic(v: PeopleView, W: number, waters: Waterways, time: number): Moving[] {
+  if (rolled.v !== v || rolled.time !== time) rolled = { v, time, list: allMoving(v, W, waters, time) };
+  return rolled.list;
+}
+function allMoving(v: PeopleView, W: number, waters: Waterways, time: number): Moving[] {
+  const out: Moving[] = [], add = (track: Track, list: Rolling[], old = false) => out.push(Object.assign(list, { track, old }));
   for (const l of v.lines) {
     if (l.built < 1 || l.cut || !alive(l, v.tribes)) continue;
     const A = v.tribes[l.a], B = v.tribes[l.b];
     if (l.kind === 'fil' || l.kind === 'fibre') continue;
-    const track = trackOf(l, v.tribes, v.monuments, W, waters);
+    const track = trackNow(l, v, W, waters);
     if (l.kind === 'rail') add(track, trainsOn(track, l.a * 31 + l.b, time, railAge(A, B)));
     else add(track, carsOn(track, l.a * 57 + l.b, time, 3 + 5 * Math.max(A.modern.cars, B.modern.cars), 0.021, 0.62));
   }
@@ -510,7 +525,7 @@ export function drawCityLights(ctx: CanvasRenderingContext2D, s: Map2D, dark: (x
       ctx.fillStyle = h;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     });
-    fieldPlan(t, v.tribes, s.waters, v.monuments).outskirts.forEach((o, n) => {
+    fieldsNow(t, v.tribes, s.waters, v.monuments).outskirts.forEach((o, n) => {
       if ((o.kind === 'etage' || o.kind === 'village') && hash(t.id * 977 + n, 69) < light * 0.72) glow(x0 + (o.x + 0.014) * z, y0 + (o.y - 0.008) * z, dot * 0.9, 0.9);
     });
   }

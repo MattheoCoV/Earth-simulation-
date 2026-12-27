@@ -15,6 +15,8 @@ import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
 import { shortName } from './events/nations';
 import { Sharpness } from './render/sharpness';
+import { patience } from './render/fields';
+import { Still } from './render/still';
 import { Streets } from './render/streets';
 import { WeatherLayer, showerAt } from './render/weather';
 import { drawAnimals } from './render/animals';
@@ -262,6 +264,8 @@ async function setMode(want3d: boolean) {
     camera.setViewport(canvas.clientWidth, canvas.clientHeight);
   }
   if (mode3d) {
+    still.drop();
+    detail.pending = false;
     view3d?.resize();
     sync3d();
   } else {
@@ -449,6 +453,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     warEnd.close();
     mapView.setTerrain(msg.terrain, msg.terrainScale, world.width);
     detail.setWorld(world);
+    still.drop();
     // Même numéro ne veut pas dire même planète : sur celle que l'on reprend, des forêts ont été coupées.
     seed3d = -1;
     if (mode3d) sync3d();
@@ -499,6 +504,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     world.wood.set(msg.wood);
     if (detail.setWood() && seed3d === currentSeed) view3d?.setWood();
     mapView.setClimate(world, climate, burnt);
+    weatherNews++;
     lastLand = msg.land;
     lastRange = msg.range;
     if (seed3d === currentSeed) view3d?.setClimate(climate, burnt);
@@ -2034,6 +2040,15 @@ let lastDate = '';
  */
 function draw(now: number) {
   if (!camera) return;
+  // (La carte à plat se cale sur un pixel entier, le temps du dessin seulement.)
+  const { cx, cy } = camera;
+  try {
+    drawAll(camera, now);
+  } finally {
+    (camera.cx = cx), (camera.cy = cy);
+  }
+}
+function drawAll(camera: Camera, now: number) {
   drawPlanet(now);
   const v3 = mode3d ? view3d : null;
   if (latest?.people && mapMode === 'normal') drawBanners(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera.zoom, latest.people.tribes, visualTime);
@@ -2043,6 +2058,20 @@ function draw(now: number) {
   parties.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world?.width ?? 1, now);
   if (mapMode === 'normal') liftoffs.draw(ctx, v3 ? (x, y) => v3.screenOf(x, y) : flat(camera), camera, world?.width ?? 1, now);
   if (powers.chosen && aim) drawAim(ctx, aim[0], aim[1], powers.chosen, camera.zoom);
+}
+
+/** Ce qui ne bouge pas, gardé d'une image à l'autre. */
+const still = new Still();
+/** Compte les nouvelles du climat, des forêts et des terres : le sol est à repeindre. */
+let weatherNews = 0;
+/** Ce qui se voit au sol dans l'état du monde : ce qui est bâti tout de suite, ce qui pousse toutes les six heures. */
+let builtOf: PeopleView | null = null, builtSum = 0;
+function groundNews(v: PeopleView): number {
+  if (v === builtOf) return builtSum;
+  builtOf = v;
+  builtSum = v.lines.length + 31 * v.bridges.length + 997 * v.posts.length + 7919 * v.blasts.length;
+  for (const t of v.tribes) builtSum = (builtSum * 33 + t.homes + 131 * t.farms.length + 17 * t.modern.era + 1009 * Math.round(20 * (t.campX + 3 * t.campY))) % 1e9;
+  return builtSum;
 }
 
 function drawPlanet(now: number) {
@@ -2129,13 +2158,6 @@ function drawPlanet(now: number) {
     if (northBtn.hidden === turned()) updateViewButtons();
     return;
   }
-  mapView.drawTerrain(ctx, camera);
-  detail.draw(ctx, camera, dpr);
-  mapView.drawOverlay(ctx, camera);
-  if (themed) {
-    ctx.fillStyle = 'rgba(24,21,17,0.62)';
-    ctx.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
-  }
   if (land && world) {
     outlines = territoryOutlines(land, world.width, world.height);
     land = null;
@@ -2144,30 +2166,30 @@ function drawPlanet(now: number) {
     rangeOutlines = territoryOutlines(range, world.width, world.height);
     range = null;
   }
-  if (latest && world) {
-    const strong = themed ? mapTribe : selectedTribe;
-    const boost = !themed ? 1 : camera.zoom < 12 ? 1.6 : 2.4;
-    drawTerritory(ctx, camera, rangeOutlines, colors, world.width, strong, true, boost);
-    drawTerritory(ctx, camera, outlines, colors, world.width, strong, false, boost);
-  }
-  if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'produits' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width, waterways(world));
-  if (latest && !themed && world) drawGroves(ctx, camera, latest.people.tribes, world.width);
   const map2d = latest && world ? { cam: camera, v: latest.people, worldW: world.width, waters: waterways(world), time: visualTime, tick: motion.tick } : null;
-  if (map2d && !themed) drawAvenues(ctx, map2d);
-  if (map2d && (!themed || mapMode === 'produits' || mapMode === 'ressources')) drawTracks(ctx, map2d);
-  if (latest && world && !themed) drawBridges(ctx, camera, latest.people.bridges, world.width);
+  const scene: PeopleScene | null = map2d && motion.x.length === map2d.v.id.length ? { ...map2d, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, biomeAt: campBiome, snowAt: campSnow, selectedId: selectedPerson, things: [...war.camps(tribes, (x, y) => map2d.waters.inSea(x, y)), ...convoyFires(map2d.v.convoys)], now } : null;
+  const strong = themed ? mapTribe : selectedTribe;
+  const paint = {
+    under: (ctx: CanvasRenderingContext2D, cam: Camera) => (drawUnder(ctx, cam, map2d, colors, strong), detail.pending),
+    ground: scene && (!themed || camera.zoom >= 60) && (camera.zoom >= PEOPLE_ZOOM || scene.v.blasts.length) ? (ctx: CanvasRenderingContext2D, cam: Camera) => ((patience.late = false), drawScars(ctx, { ...scene, cam }, motion.tick), drawCampGrounds(ctx, { ...scene, cam }), patience.late) : null,
+  };
+  // (Les images réduites restent fines, celles du sol comme celles des bâtiments.)
+  ctx.imageSmoothingQuality = 'high';
+  if (themed || !world) still.drop(), paint.under(ctx, camera);
+  else {
+    // Le sol est peint d'avance ; tout le reste se dessine par-dessus, au même pixel que lui.
+    Object.assign(camera, still.ready({ cam: camera, worldW: world.width, dpr, now, firm: [[...colors].join('|'), strong, outlines, rangeOutlines, !scene, !paint.ground], soft: [weatherNews, latest ? groundNews(latest.people) : 0, Math.floor(motion.tick / 6)] }, paint));
+    still.draw(ctx, 'under');
+  }
   if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime, waterways(world), convoyPacks(latest.people.convoys, tribes, lag));
   if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : [...voyageShips(latest.people.voyages, tribes, herdTime, lag), ...convoyShips(latest.people.convoys, tribes, herdTime, lag), ...war.ships(tribes, herdTime), ...fleets(latest.people.seaFights, tribes, motion.tick, herdTime)]);
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
-  let scene: PeopleScene | null = null;
   let torches: ReturnType<typeof drawStanding> = [];
-  if (latest && world && motion.x.length === latest.people.id.length) {
-    const waters = waterways(world), inSea = (x: number, y: number) => waters.inSea(x, y);
-    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, snowAt: campSnow, waters, selectedId: selectedPerson, time: visualTime, things: [...war.camps(tribes, inSea), ...convoyFires(latest.people.convoys)], now, tick: motion.tick };
+  if (scene && world) {
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
-      if (map2d) drawScars(ctx, map2d, motion.tick);
-      drawCampGrounds(ctx, scene);
+      if (themed) paint.ground?.(ctx, camera);
+      else still.draw(ctx, 'ground');
       drawAnimals(ctx, camera, world, climate, herdTime);
       if (map2d) drawTraffic(ctx, map2d);
       // (En arrivant sur une ville, ses bâtiments se préparent en quelques images, sans arrêter le mouvement.)
@@ -2205,6 +2227,28 @@ function drawPlanet(now: number) {
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
   if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], tag, written);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
+}
+
+/** Le terrain et tout ce qui y est tracé : ce que l'on peint une fois pour plusieurs images. */
+function drawUnder(ctx: CanvasRenderingContext2D, cam: Camera, map: Map2D | null, colors: ReturnType<typeof landColors>, strong: number) {
+  const themed = mapMode !== 'normal';
+  mapView.drawTerrain(ctx, cam);
+  detail.draw(ctx, cam, dpr);
+  mapView.drawOverlay(ctx, cam);
+  if (themed) {
+    ctx.fillStyle = 'rgba(24,21,17,0.62)';
+    ctx.fillRect(0, 0, cam.viewW, cam.viewH);
+  }
+  if (!map) return;
+  const { v, worldW: W, waters } = map, here = { ...map, cam }, goods = mapMode === 'produits' || mapMode === 'ressources';
+  const boost = !themed ? 1 : cam.zoom < 12 ? 1.6 : 2.4;
+  drawTerritory(ctx, cam, rangeOutlines, colors, W, strong, true, boost);
+  drawTerritory(ctx, cam, outlines, colors, W, strong, false, boost);
+  if (!themed || goods || mapMode === 'diplomatie' || mapMode === 'monnaies') drawRoads(ctx, cam, v.tribes, W, waters);
+  if (!themed) drawGroves(ctx, cam, v.tribes, W);
+  if (!themed) drawAvenues(ctx, here);
+  if (!themed || goods) drawTracks(ctx, here);
+  if (!themed) drawBridges(ctx, cam, v.bridges, W);
 }
 
 const minimap = new MiniMap(document.querySelector<HTMLCanvasElement>('#minimap')!);
@@ -2406,7 +2450,7 @@ function frame(now: number) {
   }
   // On ne redessine que si quelque chose bouge (économise la batterie).
   if (moonScreen.isOpen) moonScreen.frame(now, motion.tick, paused);
-  else if (camera && (dirty || moving || easing || !paused || detail.pending || mapView.glowing || blazing() || weather.active || gestures.active || parties.active || liftoffs.active || (mode3d && view3d?.animating))) {
+  else if (camera && (dirty || moving || easing || !paused || detail.pending || still.waiting || mapView.glowing || blazing() || weather.active || gestures.active || parties.active || liftoffs.active || (mode3d && view3d?.animating))) {
     dirty = false;
     draw(now);
     drawMini(now);

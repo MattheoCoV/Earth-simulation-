@@ -32,7 +32,7 @@ import { DISH_SIZE, FORM_OF, POST_SIZE, dishTurn, postHuts, postTurn, rubble } f
 import type { PostView } from '../borders/view';
 import { VEINS } from '../veins/kinds';
 import type { VeinView } from '../veins/view';
-import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
+import { farmstead, fieldsNow, isSown, plotColor } from '../render/fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
 import { sizeOfMonument, STELE, STELE_HEIGHT } from '../render/civic';
@@ -414,7 +414,7 @@ export class Camp3D {
     /** Les champs d'un village ou d'une ferme, et leurs sentiers. */
     const farmland = (t: TribeView) => {
       const x = wrap(t.campX), y = t.campY, pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
-      const fields = fieldPlan(t, o.tribes, waters, o.monuments, t.id < 0);
+      const fields = fieldsNow(t, o.tribes, waters, o.monuments);
       if (fields.lanes.length) this.decal(`s${t.id}`, `${pos},${fields.key}`, () => drapeLanes(heights, x, y, fields.lanes, STREET));
       if (fields.plots.length) {
         const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length;
@@ -580,7 +580,7 @@ export class Camp3D {
         });
       }
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
-      fieldPlan(t, o.tribes, waters, o.monuments).outskirts.forEach((h, n) => {
+      fieldsNow(t, o.tribes, waters, o.monuments).outskirts.forEach((h, n) => {
         const v = hash(t.id * 13 + n, 4), big = (h.kind === 'moulin' ? MILL_SIZE : size) * h.size, mill = h.kind === 'moulin';
         const kind = lookNow(t, mill && t.better.hammers ? 'marteaux' : h.kind, mill ? millSeed(t) : spotSeed(h.x, h.y)), fire = HEARTHS[kind], flue = FLUES[kind];
         build(kind, x + h.x, y + h.y, big, h.rot, (mill ? 1 : 0.96 + 0.1 * v) * (h.built ?? 1), 0.88 + 0.2 * v, tiledLand(t) ? tiled : colors, t.modern.light);

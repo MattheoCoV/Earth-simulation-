@@ -21,7 +21,7 @@ import { townGround } from './townground';
 import { grazing, townscape } from './townscape';
 import { scapeOf } from './touched';
 import { drawAqueduct, drawDitches, salted } from './canals';
-import { farmstead, fieldPlan, isSown, keepBare, plotColor } from './fields';
+import { farmstead, fieldsNow, isSown, keepBare, plotColor } from './fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor, renewed } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
@@ -217,7 +217,7 @@ function streetsOf(plan: { lanes: Lane[] }): [number, Path2D][] {
 
 /** Les champs autour du village : terre, sillons, puis plantes qui verdissent et dorent en mûrissant. */
 function drawFields(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView, sx: number, sy: number): void {
-  const z = s.cam.zoom, plan = fieldPlan(t, s.v.tribes, s.waters, s.v.monuments, t.id < 0);
+  const z = s.cam.zoom, plan = fieldsNow(t, s.v.tribes, s.waters, s.v.monuments);
   if (!plan.plots.length && !plan.lanes.length) return;
   let d = drawn.get(plan);
   if (!d) {
@@ -429,7 +429,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       const site = plan.next;
       if (site && !scape && raising(t)) items.push({ y: sy + site.y * z, draw: () => framework(ctx, sx + site.x * z, sy + site.y * z, size * site.size * z) });
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
-      for (const o of fieldPlan(t, v.tribes, s.waters, v.monuments).outskirts) {
+      for (const o of fieldsNow(t, v.tribes, s.waters, v.monuments).outskirts) {
         const mill = o.kind === 'moulin';
         stand(lookNow(t, mill && t.better.hammers ? 'marteaux' : o.kind, mill ? millSeed(t) : spotSeed(o.x, o.y)), o.x, o.y, (mill ? MILL_SIZE : size) * o.size, o.rot, o.built, tiledLand(t) ? tiles : colors);
       }

@@ -305,12 +305,27 @@ const lean = (mine: number, theirs: number) => {
 let bare: readonly { x: number; y: number; r: number }[] = [];
 export const keepBare = (list: typeof bare): void => void (bare = list);
 
-/** Pas de nouveau plan de ferme avant cette heure. */
+/** Pas de nouveau plan de champs avant cette heure ; `patience.late` : des champs attendent encore leur tour. */
 let rest = 0;
+export const patience = { late: false };
+
+const asked = new WeakMap<TribeView[], Map<number, FieldPlan>>();
+/**
+ * Les champs à montrer, pour ce qui dessine : cherchés une seule fois par état du monde, et sans jamais figer l'image.
+ * (La simulation, elle, appelle fieldPlan : ses tribus changent sans changer de tableau.)
+ */
+export function fieldsNow(t: Farmer, tribes: TribeView[], waters: Waterways, monuments: Standing[] = []): FieldPlan {
+  if (t.id < 0) return fieldPlan(t, tribes, waters, monuments, true);
+  let now = asked.get(tribes);
+  if (!now) asked.set(tribes, (now = new Map()));
+  let plan = now.get(t.id);
+  if (!plan) now.set(t.id, (plan = fieldPlan(t, tribes, waters, monuments, true)));
+  return plan;
+}
 
 /**
  * Les champs d'une tribu tels qu'ils sont défrichés aujourd'hui.
- * `patient` : pour les fermes, nombreuses à l'écran d'un coup, on trace les champs un plan après l'autre, sans figer l'image.
+ * `patient` : on trace les champs un plan après l'autre, sans figer l'image (des dizaines de fermes à l'écran, une ville qui grandit en accéléré).
  */
 export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, monuments: Standing[] = [], patient = false): FieldPlan {
   // Les paysans qui vivent au loin ont leurs propres champs, là-bas.
@@ -361,7 +376,7 @@ export function fieldPlan(t: Farmer, tribes: TribeView[], waters: Waterways, mon
     // En attendant son tour, on garde les champs d'hier plutôt qu'une terre nue.
     let old = shown.get(waters);
     if (!old) shown.set(waters, (old = new Map()));
-    if (from < rest) return old.get(land) ?? EMPTY;
+    if (from < rest && (t.id < 0 || old.has(land))) return (patience.late = true), old.get(land) ?? EMPTY;
     const plan = fieldPlan(t, tribes, waters, monuments), now = performance.now();
     rest = now + Math.max(60, 2 * (now - from));
     if (old.size > 300) old.clear();
