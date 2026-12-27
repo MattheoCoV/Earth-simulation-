@@ -4,11 +4,13 @@ import { hash } from '../core/hash';
 import type { Line } from '../modern/lines';
 import { flights, poseAt, trackOf, type Flight, type Rolling, type Track } from '../modern/tracks';
 import { sizeOfMonument } from '../render/civic';
+import type { Monument } from '../society/monuments';
 import { BLADE, YARD_TURN, bladeTurn } from '../render/mills';
 import { bursts, mushroom, warFlights } from '../modern/battlefield';
 import { SCAR_YEARS } from '../modern/warfare';
 import { CABLE, alive, cabins, paintOf, traffic } from '../render/modern-map';
 import { TURBINES, ventsOf } from '../render/modern-shapes';
+import { avenues, streetLamps } from '../render/avenues';
 import { villagePlan } from '../render/village';
 import type { Waterways } from '../world/waterways';
 import { Batch, drapeGlow, merge, tint } from './batch';
@@ -340,7 +342,7 @@ export class Modern3D {
       if (g.light > 0.04 && night > 0.05) {
         // De loin, une ville est une tache de lumière ; dans la rue, ce sont les réverbères qui éclairent, et l'on revoit la nuit entre eux.
         this.cityGlow(t, x, night * Math.min(1, g.light) * Math.min(1, 0.3 + o.dist / 14), g.electric);
-        if (o.dist < 9) this.lamps(t, x, o.waters, night * Math.min(1, 0.3 + g.light), halo);
+        if (o.dist < 9) this.lamps(t, x, v.tribes, v.monuments, o.waters, night * Math.min(1, 0.3 + g.light), halo);
       }
       // La brume brune des villes à charbon.
       if (g.smog > 0.14 && o.dist < 26)
@@ -421,15 +423,15 @@ export class Modern3D {
   }
 
   /** Un réverbère de loin en loin, le long des rues. */
-  private lamps(t: TribeView, x: number, waters: Waterways, force: number, halo: (x: number, h: number, y: number, size: number, k: number, c?: RGB) => void): void {
-    const warm: RGB = t.modern.electric ? [255, 196, 118] : [255, 166, 80];
-    villagePlan(t, waters).lanes.forEach((l, k) => {
-      if (k % 2 || l.pts.length < 2) return;
-      const [a, b] = l.pts[1], px = x + a, py = t.campY + b, h = this.heights.at(px, py);
+  private lamps(t: TribeView, x: number, tribes: TribeView[], monuments: Monument[], waters: Waterways, force: number, halo: (x: number, h: number, y: number, size: number, k: number, c?: RGB) => void): void {
+    const warm: RGB = t.modern.electric ? [255, 196, 118] : [255, 166, 80], at: [number, number][] = [];
+    villagePlan(t, waters).lanes.forEach((l, k) => k % 2 === 0 && l.pts.length > 1 && at.push(l.pts[1]));
+    for (const [a, b] of [...at, ...streetLamps(avenues(t, tribes, monuments, waters))]) {
+      const px = x + a, py = t.campY + b, h = this.heights.at(px, py);
       this.crate(px, h, py, 1, 0, 0.004, 0.062, 0.004, [46, 46, 50]);
       this.crate(px, h + 0.06, py, 1, 0, 0.009, 0.01, 0.009, [255, 226, 160]);
       halo(px, h + 0.064, py, 0.12, 0.5 * force, warm);
-    });
+    }
   }
 
   /** Un wagon, une locomotive, une voiture, en quelques caisses. */

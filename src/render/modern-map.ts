@@ -4,12 +4,14 @@ import type { Line } from '../modern/lines';
 import { carsOn, flights, poseAt, roadTrack, trackOf, trainsOn, type Flight, type Rolling, type Track } from '../modern/tracks';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
-import { roadsFrom } from './ages';
+import { asphalt, groundOf, roadsFrom } from './ages';
+import { avenues, streetLamps, type Avenues } from './avenues';
 import { sizeOfMonument } from './civic';
+import { fieldPlan } from './fields';
 import { YARD_TURN } from './mills';
 import { ventsOf } from './modern-shapes';
 import { homeKind } from './town-shapes';
-import { villagePlan } from './village';
+import { streetColor, villagePlan } from './village';
 
 /**
  * Ce que les temps modernes ajoutent à la carte : des rails et des trains, des fils, des autoroutes, des voitures, des avions,
@@ -74,6 +76,83 @@ function sidesOf(t: Track, gauge: number): Path2D {
   return p;
 }
 const sided = new WeakMap<Track, Map<string, Path2D>>();
+
+/** Les rues d'une ville, prêtes à dessiner : rangées par largeur, leur sol, leurs arbres. */
+interface Paved {
+  lanes: [number, Path2D][];
+  all: Path2D;
+  main: Path2D;
+  yards: Path2D;
+  trees: [Path2D, Path2D, Path2D];
+}
+const paved = new WeakMap<Avenues, Paved>();
+function pavedOf(plan: Avenues): Paved {
+  let d = paved.get(plan);
+  if (d) return d;
+  const by = new Map<number, Path2D>(), all = new Path2D(), main = new Path2D(), yards = new Path2D(), trees: Paved['trees'] = [new Path2D(), new Path2D(), new Path2D()];
+  for (const { pts, w } of plan.lanes)
+    for (let k = 0; k < pts.length; k++) {
+      if (!k) {
+        all.moveTo(...pts[0]);
+        continue;
+      }
+      all.lineTo(...pts[k]);
+      const wide = Math.round(((w[k] + w[k - 1]) / 2) * 200) / 200, p = by.get(wide) ?? new Path2D();
+      by.set(wide, p);
+      p.moveTo(...pts[k - 1]), p.lineTo(...pts[k]);
+      if (wide >= 0.05) main.moveTo(...pts[k - 1]), main.lineTo(...pts[k]);
+    }
+  const disc = (p: Path2D, x: number, y: number, r: number, flat = 1) => (p.moveTo(x + r, y), p.ellipse(x, y, r, r * flat, 0, 0, Math.PI * 2));
+  for (const [x, y, r] of plan.yards) disc(yards, x, y, r * 1.05, 0.86);
+  for (const [x, y] of plan.trees) {
+    const r = 0.013 + 0.009 * hash(Math.round(x * 200), Math.round(y * 200));
+    disc(trees[0], x + 0.008, y + 0.005, r * 1.05, 0.7), disc(trees[1], x, y - r * 0.7, r), disc(trees[2], x - r * 0.25, y - r * 1.05, r * 0.6);
+  }
+  paved.set(plan, (d = { lanes: [...by], all, main, yards, trees }));
+  return d;
+}
+const DIRT: RGB = [178, 150, 110], KERB: RGB = [134, 110, 76];
+/** Les rues hors du bourg, et le sol foulé autour d'elles (voir avenues.ts). */
+export function drawAvenues(ctx: CanvasRenderingContext2D, s: Map2D): void {
+  const { cam, v, worldW: W } = s, z = cam.zoom;
+  if (z < 16) return;
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const t of v.tribes) {
+    if (t.population <= 0 || !t.village) continue;
+    const x0 = sx(cam, t.campX, W), y0 = sy(cam, t.campY), far = 5 * z;
+    if (x0 < -far || y0 < -far || x0 > cam.viewW + far || y0 > cam.viewH + far) continue;
+    const plan = avenues(t, v.tribes, v.monuments, s.waters);
+    if (!plan.lanes.length) continue;
+    const d = pavedOf(plan), modern = t.modern.era >= 11, stone = t.better.paved + (asphalt(t) ? 1 : 0);
+    ctx.save();
+    ctx.translate(x0, y0);
+    ctx.scale(z, z);
+    if (modern) {
+      // Le sol de la ville : de moins en moins d'herbe à mesure que l'on approche de la rue.
+      const soil = groundOf(t).join();
+      for (const [wide, a] of [[0.44, 0.22], [0.27, 0.3]]) (ctx.strokeStyle = `rgba(${soil},${a})`), (ctx.lineWidth = wide), ctx.stroke(d.all);
+      ctx.fillStyle = `rgba(${soil},0.45)`;
+      ctx.fill(d.yards);
+    }
+    for (const [color, more] of [[KERB, 0.01], [DIRT, 0]] as [RGB, number][]) {
+      ctx.strokeStyle = css(streetColor(color, more ? (stone > 1 ? stone : 0.6 * stone) : stone));
+      for (const [w, path] of d.lanes) (ctx.lineWidth = Math.max(1 / z, w + more)), ctx.stroke(path);
+    }
+    if (stone > 1 && z >= 60) {
+      ctx.setLineDash([0.03, 0.03]);
+      ctx.lineCap = 'butt';
+      ctx.strokeStyle = 'rgba(222,216,196,0.7)';
+      ctx.lineWidth = 0.004;
+      ctx.stroke(d.main);
+      ctx.setLineDash([]);
+      ctx.lineCap = 'round';
+    }
+    if (modern && z >= 30) [['rgba(20,26,12,0.3)', 0], ['rgb(66,98,46)', 1], ['rgb(98,132,64)', 2]].forEach(([c, k]) => ((ctx.fillStyle = c as string), ctx.fill(d.trees[k as number])));
+    ctx.restore();
+  }
+  ctx.restore();
+}
 
 /** Les voies, au sol, sous les bâtiments. */
 export function drawTracks(ctx: CanvasRenderingContext2D, s: Map2D): void {
@@ -253,6 +332,9 @@ export function traffic(v: PeopleView, W: number, waters: Waterways, time: numbe
         const track = use > 0.15 ? roadTrack(t, o, W, waters) : null;
         if (track) add(track, carsOn(track, t.id * 71 + o.id, time, 2.2 * t.modern.cars * use * (o.modern.open ? 1 : 0.5), 0.011, 0.38), true);
       }
+  // Et en ville, de la maison au travail.
+  for (const t of v.tribes)
+    if (t.population > 0 && t.modern.cars > 0.12) avenues(t, v.tribes, v.monuments, waters).routes.forEach((track, k) => add(track, carsOn(track, t.id * 83 + k, time, 1.6 * t.modern.cars, 0.012, 0.3), true));
   return out;
 }
 
@@ -363,7 +445,7 @@ export function drawCityLights(ctx: CanvasRenderingContext2D, s: Map2D, dark: (x
   for (const t of v.tribes) {
     const light = t.modern.light;
     if (t.population <= 0 || light < 0.04) continue;
-    const night = Math.min(1, dark(t.campX, t.campY) * 2), x0 = sx(cam, t.campX, W), y0 = sy(cam, t.campY), far = (t.reach + 1.2) * z;
+    const night = Math.min(1, dark(t.campX, t.campY) * 2), x0 = sx(cam, t.campX, W), y0 = sy(cam, t.campY), far = (t.reach + 4.5) * z;
     if (night < 0.08 || x0 < -far || y0 < -far || x0 > cam.viewW + far || y0 > cam.viewH + far) continue;
     const warm = t.modern.electric ? '255,206,132' : '255,176,92', R = Math.max(5, (t.reach + 0.35) * z);
     const g = ctx.createRadialGradient(x0, y0, 0, x0, y0, R), a = night * Math.min(1, light) * (z < 14 ? 0.85 : 0.3);
@@ -395,6 +477,21 @@ export function drawCityLights(ctx: CanvasRenderingContext2D, s: Map2D, dark: (x
         ctx.fillStyle = h;
         ctx.fillRect(x - r, y - r, r * 2, r * 2);
       });
+    if (z < 20) continue;
+    // Les faubourgs : les rues, puis les fenêtres.
+    const beyond = avenues(t, v.tribes, v.monuments, s.waters), r = Math.max(2, 0.085 * z);
+    streetLamps(beyond).forEach(([a, b], k) => {
+      const x = x0 + a * z, y = y0 + b * z;
+      if (hash(k, 68) > light || x < -r || y < -r || x > cam.viewW + r || y > cam.viewH + r) return;
+      const h = ctx.createRadialGradient(x, y, 0, x, y, r);
+      h.addColorStop(0, `rgba(${warm},${0.5 * night})`);
+      h.addColorStop(1, `rgba(${warm},0)`);
+      ctx.fillStyle = h;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    });
+    fieldPlan(t, v.tribes, s.waters, v.monuments).outskirts.forEach((o, n) => {
+      if ((o.kind === 'etage' || o.kind === 'village') && hash(t.id * 977 + n, 69) < light * 0.72) glow(x0 + (o.x + 0.014) * z, y0 + (o.y - 0.008) * z, dot * 0.9, 0.9);
+    });
   }
   // Les bâtiments qui tournent la nuit, et les phares des voitures.
   for (const m of v.monuments) {

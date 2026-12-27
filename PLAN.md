@@ -592,6 +592,12 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - Quand un lieu se vide, une seule phrase parle de tous ses ouvrages au lieu d’une par ouvrage.
 128. **Les mêmes noms à plat et en relief** (`render/quarters.ts`, `render3d/view3d.ts`). En relief, « Vetchat · 1916 » s’écrivait par-dessus ses quartiers ; à plat, un village sans ville n’avait pas de nom du tout.
     - Une seule fonction écrit désormais les noms des deux vues : villes, tribus sans ville, quartiers, puis villages. Chacun prend sa place ou attend que l’on zoome.
+129. **De vraies rues dans les villes modernes** (`render/avenues.ts`, `render/fields.ts`, `render/modern-map.ts`, `render3d/camp3d.ts`). Les usines, les écoles et les gares étaient posées sur l’herbe, loin les unes des autres, sans rien qui les relie.
+    - Chaque bâtiment rejoint la ville par le chemin qui demande le moins de peine : il évite la mer, les pentes et la cour du voisin, et préfère une rue déjà ouverte. Une rue très empruntée est plus large. Deux voisins trop loin l’un de l’autre par le centre reçoivent une traverse.
+    - Dès les Lumières, une ville sans muraille a un boulevard à la place du rempart. Avant, un simple chemin de terre va de la porte aux ouvrages.
+    - Les maisons des faubourgs se rangent le long des rues et les regardent, avec des arbres. Les champs commencent après elles.
+    - Les voitures roulent dans ces rues le jour, les réverbères les éclairent la nuit, à plat et en relief.
+    - Ce n’est que de l’affichage : rien n’est ajouté aux planètes gardées. Le tracé n’est refait que si la ville change, et l’ancien reste un instant quand plusieurs villes changent à la fois. Mesuré à 9 500 habitants : même cadence d’affichage qu’avant, et 0,7 s de plus, une seule fois, à l’ouverture de la planète.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

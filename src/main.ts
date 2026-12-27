@@ -8,7 +8,7 @@ import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
 import { blazing, forgetBlazes, noteBlazes } from './render/cityfire';
 import { drawScars, drawWarSky } from './render/modern-war';
-import { drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke } from './render/modern-map';
+import { drawAvenues, drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke } from './render/modern-map';
 import { NightLayer, type Light } from './render/night';
 import { Motion } from './render/motion';
 import { shortName } from './events/nations';
@@ -1843,6 +1843,7 @@ function drawPlanet(now: number) {
   if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'produits' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width, waterways(world));
   if (latest && !themed && world) drawGroves(ctx, camera, latest.people.tribes, world.width);
   const map2d = latest && world ? { cam: camera, v: latest.people, worldW: world.width, waters: waterways(world), time: visualTime } : null;
+  if (map2d && !themed) drawAvenues(ctx, map2d);
   if (map2d && (!themed || mapMode === 'produits' || mapMode === 'ressources')) drawTracks(ctx, map2d);
   if (latest && world && !themed) drawBridges(ctx, camera, latest.people.bridges, world.width);
   if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime, waterways(world));

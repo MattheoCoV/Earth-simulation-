@@ -29,7 +29,7 @@ const ASIDE: Record<LineKind, number> = { rail: 0, fil: -0.11, route: 0.2, fibre
 const YARD_ANGLE = 0.35;
 const known = new WeakMap<Waterways, Map<string, Track>>();
 
-const measure = (path: Pt[]): Track => {
+export const measure = (path: Pt[]): Track => {
   const at = [0];
   for (let k = 1; k < path.length; k++) at.push(at[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
   return { path, at, len: at[at.length - 1] };

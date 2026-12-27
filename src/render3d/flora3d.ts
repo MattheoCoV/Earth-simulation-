@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import type { TribeView } from '../agents/people';
+import type { Avenues } from '../render/avenues';
 import { type Sapling, saplings } from '../render/groves';
 import type { World } from '../world/world';
 import { Heights, hash } from './heights';
@@ -268,11 +269,12 @@ export class Flora3D {
 
   /** Les chemins restent dégagés : ni arbre ni herbe haute sur leurs points (en cases). */
   /** Les jeunes arbres plantés par les villages. */
-  setGroves(tribes: TribeView[]): void {
-    const key = tribes.map((t) => (t.population && t.grove ? `${t.grove.x.toFixed(2)},${t.grove.y.toFixed(2)},${t.grove.n >> 2}` : '')).join('|');
+  setGroves(tribes: TribeView[], streets: { t: TribeView; plan: Avenues }[]): void {
+    const key = streets.map((s) => s.plan.serial).join() + tribes.map((t) => (t.population && t.grove ? `${t.grove.x.toFixed(2)},${t.grove.y.toFixed(2)},${t.grove.n >> 2}` : '')).join('|');
     if (key === this.groveKey) return;
     this.groveKey = key;
-    this.groves = saplings(tribes);
+    // Et ceux des trottoirs, taillés tous à peu près pareils.
+    this.groves = saplings(tribes).concat(streets.flatMap(({ t, plan }) => plan.trees.map(([x, y], k) => ({ x: t.campX + x, y: t.campY + y, size: 0.75 + 0.35 * hash(plan.serial, k), seed: k }))));
     this.stale = true;
   }
 

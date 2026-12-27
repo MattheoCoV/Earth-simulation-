@@ -12,6 +12,7 @@ import type { Camera } from '../render/camera';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
 import { farmstead, fieldPlan, type FieldPlan } from '../render/fields';
+import { avenues, type Avenues } from '../render/avenues';
 import { villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
 import { HAMLET_RADIUS, farmPlan } from '../render/hamlets';
@@ -472,7 +473,7 @@ export class View3D {
 
     const tribes = f.people?.tribes ?? [];
     const clearings: [number, number, number][] = [], waters = waterways(this.world!);
-    const farmed: [TribeView, FieldPlan][] = [];
+    const farmed: [TribeView, FieldPlan][] = [], paved: { t: TribeView; plan: Avenues }[] = [];
     /** Le village sous la caméra : son centre, et jusqu'où l'on efface les arbres devant lui. */
     let around: [number, number, number] | null = null;
     const camped = (f.people?.armies ?? []).filter((a) => a.state === 'siège' || (a.state === 'bataille' && a.target !== a.tribe));
@@ -494,7 +495,11 @@ export class View3D {
       // La place du marché, devant la porte.
       if (t.money.market >= 0.08) clearings.push([t.campX, t.campY + radius * 0.86 + (t.town.fair ? 0.2 : 0.12), t.town.fair ? 0.38 : 0.2]);
       // Loin de la vue, les champs ne se voient pas : inutile de les tracer.
-      if ((t.tilled > 0 || t.village) && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) farmed.push([t, fieldPlan(t, tribes, waters, f.people?.monuments)]);
+      if ((t.tilled > 0 || t.village) && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) {
+        farmed.push([t, fieldPlan(t, tribes, waters, f.people?.monuments)]);
+        const plan = avenues(t, tribes, f.people?.monuments ?? [], waters);
+        if (plan.lanes.length) paved.push({ t, plan });
+      }
     }
     // Autour d'une mine, tout le bois est parti en étais.
     for (const v of f.people?.lodes.veins ?? []) if (v.owner >= 0) clearings.push([v.x, v.y, POST_RADIUS + 0.03]);
@@ -503,11 +508,11 @@ export class View3D {
     for (const b of f.people?.battles ?? []) if (b.end < 0) clearings.push([b.x, b.y, 0.36]);
     for (const m of f.people?.monuments ?? []) if (m.built > 0.02) clearings.push([m.x, m.y, Math.max(0.3, yardOf(m) + (m.works ? 0.04 : 0.1))]);
     flora.setCamps(clearings);
-    flora.setFields(farmed.map(([, p]) => p.key).join('|'), () => farmed.flatMap(([t, p]) => p.plots.flatMap((f) => points(f.verts, t)).concat(p.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y])))
-      .concat(p.outskirts.flatMap((o) => [-0.07, 0, 0.07].flatMap((dx) => [-0.07, 0, 0.07].map((dy): [number, number] => [t.campX + o.x + dx, t.campY + o.y + dy]))))));
+    flora.setFields(farmed.map(([, p]) => p.key).join('|'), () => paved.flatMap(({ t, plan }) => plan.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y]))).concat(farmed.flatMap(([t, p]) => p.plots.flatMap((f) => points(f.verts, t)).concat(p.lanes.flatMap((l) => l.pts.map(([x, y]): [number, number] => [t.campX + x, t.campY + y])))
+      .concat(p.outskirts.flatMap((o) => [-0.07, 0, 0.07].flatMap((dx) => [-0.07, 0, 0.07].map((dy): [number, number] => [t.campX + o.x + dx, t.campY + o.y + dy])))))));
     const cleared = this.roads?.update(tribes, world.width, cam.cx);
     if (cleared) flora.setRoads(cleared);
-    flora.setGroves(tribes);
+    flora.setGroves(tribes, paved.filter(({ t }) => t.modern.era >= 11));
     this.bridges?.update(f.people?.bridges ?? [], world.width, cam.cx, cam.cy, dist);
     this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, [...voyageShips(f.people?.voyages ?? [], tribes, f.herdTime, f.lag), ...(f.war?.ships(tribes, f.herdTime) ?? []), ...(f.people ? fleets(f.people.seaFights, tribes, f.tick, f.herdTime) : [])]);
     this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime);
