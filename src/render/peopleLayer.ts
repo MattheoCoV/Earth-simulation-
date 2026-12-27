@@ -21,7 +21,7 @@ import { townGround } from './townground';
 import { grazing, townscape } from './townscape';
 import { scapeOf } from './touched';
 import { drawAqueduct, drawDitches, salted } from './canals';
-import { farmstead, fieldsNow, isSown, keepBare, plotColor } from './fields';
+import { farmsteadNow, fieldsNow, isSown, keepBare, plotColor } from './fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor, renewed } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
@@ -111,7 +111,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     t.farms.forEach((f, k) => {
       const x = screenX(cam, f.x, worldW), y = screenY(cam, f.y);
       if (offscreen(cam, x, y, 2.3 * z)) return;
-      drawFields(ctx, s, farmstead(t, k, v.tribes, s.waters, v.monuments), x, y);
+      drawFields(ctx, s, farmsteadNow(t, k, v.tribes, s.waters, v.monuments), x, y);
       const plan = farmPlan(t, f, s.waters);
       if (!plan.lanes.length) return;
       // Un petit village : la terre battue entre les maisons, et ses ruelles.

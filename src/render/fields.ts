@@ -309,18 +309,32 @@ export const keepBare = (list: typeof bare): void => void (bare = list);
 let rest = 0;
 export const patience = { late: false };
 
-const asked = new WeakMap<TribeView[], Map<number, FieldPlan>>();
+const asked = new WeakMap<TribeView[], Map<number, FieldPlan>>(), farmsites = new WeakMap<TribeView[], Map<number, TribeView>>();
 /**
  * Les champs à montrer, pour ce qui dessine : cherchés une seule fois par état du monde, et sans jamais figer l'image.
  * (La simulation, elle, appelle fieldPlan : ses tribus changent sans changer de tableau.)
  */
 export function fieldsNow(t: Farmer, tribes: TribeView[], waters: Waterways, monuments: Standing[] = []): FieldPlan {
-  if (t.id < 0) return fieldPlan(t, tribes, waters, monuments, true);
   let now = asked.get(tribes);
   if (!now) asked.set(tribes, (now = new Map()));
-  let plan = now.get(t.id);
-  if (!plan) now.set(t.id, (plan = fieldPlan(t, tribes, waters, monuments, true)));
+  const old = now.get(t.id);
+  if (old) return old;
+  const { late } = patience;
+  patience.late = false;
+  const plan = fieldPlan(t, tribes, waters, monuments, true);
+  // (Un plan d'hier, montré en attendant : on redemandera à l'image suivante.)
+  if (!patience.late) now.set(t.id, plan);
+  patience.late ||= late;
   return plan;
+}
+/** Une ferme à montrer, cherchée elle aussi une seule fois par état du monde. */
+export function farmsteadNow(t: TribeView, k: number, tribes: TribeView[], waters: Waterways, monuments: Standing[] = []): TribeView {
+  let now = farmsites.get(tribes);
+  if (!now) farmsites.set(tribes, (now = new Map()));
+  const id = t.id * 1000 + k;
+  let site = now.get(id);
+  if (!site) now.set(id, (site = farmstead(t, k, tribes, waters, monuments)));
+  return site;
 }
 
 /**

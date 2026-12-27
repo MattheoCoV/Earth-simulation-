@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { dressOf } from '../render/modern-war';
 import { Action, type PeopleView } from '../agents/people';
-import { Batch } from './batch';
+import { Batch, linear } from './batch';
 import { inSight } from './crowd';
 import { Heights, hash } from './heights';
 import { Gear, facingOf } from '../society/war';
@@ -80,6 +80,8 @@ export interface PeopleFrame {
   time: number;
   selectedId: number;
   pixelRatio: number;
+  /** Cet endroit est-il à l'écran ? (voir sight.ts) */
+  sees: (x: number, y: number, r: number) => boolean;
 }
 
 /**
@@ -163,7 +165,6 @@ export class People3D {
     this.torches.length = 0;
     this.ring.visible = false;
     const range = Math.max(3, f.dist * 5);
-    const col = new THREE.Color();
     let dots = 0;
     const B = new THREE.Matrix4(), Hf = new THREE.Matrix4(), T = new THREE.Matrix4(), M = new THREE.Matrix4(), R = new THREE.Matrix4(), X = new THREE.Matrix4();
     const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -174,14 +175,13 @@ export class People3D {
     };
     const sizeOf = (k: number) => PERSON_HEIGHT * (v.age[k] < 16 ? 0.45 + 0.55 * (v.age[k] / 16) : 1) * (v.sex[k] ? 1 : 0.95);
     // De près, des silhouettes, les plus proches d'abord ; de loin, un point par personne, et tout le monde a le sien.
-    const crowd = figures ? inSight(v, f.x, f.y, cx, f.cy, range, W, this.capacity) : [];
-    for (const k of dotAlpha > 0 ? inSight(v, f.x, f.y, cx, f.cy, range, W, DOTS) : crowd) {
+    const crowd = figures ? inSight(v, f.x, f.y, cx, f.cy, range, W, this.capacity, f.sees) : [];
+    for (const k of dotAlpha > 0 ? inSight(v, f.x, f.y, cx, f.cy, range, W, DOTS, f.sees) : crowd) {
       const x = wrapped(k), y = f.y[k], ground = Math.max(0.004, this.heights.at(x, y)), size = sizeOf(k);
       if (dotAlpha > 0) {
         const c = v.tribes[v.tribe[k]].color;
         this.dotPos.set([x, ground + size * 1.2, y], dots * 3);
-        col.setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
-        this.dotCol.set([col.r, col.g, col.b], dots * 3);
+        this.dotCol.set([linear(c[0]), linear(c[1]), linear(c[2])], dots * 3);
         dots++;
       }
       if (v.id[k] === f.selectedId) {
