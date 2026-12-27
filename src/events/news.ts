@@ -14,3 +14,10 @@ export const chain = (items: string[], last: string, each = ''): string =>
 
 /** Ceux qui se battent : des guerriers tant qu'ils ont des lances, des soldats dès qu'ils ont de la poudre. */
 export const troops = (t: Pick<Tribe, 'age'>): string => (t.age >= 9 ? 'soldats' : 'guerriers');
+
+/** Une façon de le dire que l'on n'a pas encore entendue : on les prend l'une après l'autre. */
+export function anew(p: People, key: string, ways: string[]): string {
+  const k = p.concert.told[key] ?? 0;
+  p.concert.told[key] = k + 1;
+  return ways[k % ways.length];
+}

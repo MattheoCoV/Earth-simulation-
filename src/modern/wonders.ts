@@ -4,13 +4,14 @@ import type { Chronicle } from '../events/chronicle';
 import { remember } from '../society/diplomacy';
 import { honor } from '../society/prestige';
 import type { World } from '../world/world';
-import { anew, rivalry } from './concert';
+import { rivalry } from './concert';
 import { EDIFICES } from './edifices';
 import { EDIFICE_IDS, type EdificeId, type Pull } from './ids';
 import { pullOf } from './needs';
 import type { Load } from './recipes';
 import { buildingsOf, bygone, inSlump, useOf, type Building } from './state';
 import { begin, have, possible, put, room } from './yards';
+import { anew } from '../events/news';
 
 /**
  * Les merveilles des temps modernes.

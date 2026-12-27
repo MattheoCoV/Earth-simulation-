@@ -20,6 +20,7 @@ import { KNOWS, learn, skill, teach, type Skill } from './learning';
 import { describeTraits } from './personality';
 import { crowned } from '../society/laurels';
 import { heeded } from '../society/wishes';
+import { lateAge } from '../events/telling';
 
 export { INVENTION_IDS, type Invention };
 
@@ -1066,7 +1067,10 @@ export function dailyInventions(p: People, chronicle: Chronicle, tick: number): 
     const age = ageOf(t);
     if (age > t.age) {
       t.age = age;
-      chronicle.add(tick, AGE_STEPS[age].text(t.name), t.id);
+      // Quand d'autres en sont à l'imprimerie, le cuivre d'un village n'est plus « le premier métal ».
+      const ahead = p.tribes.reduce((a, b) => (b.population > 0 && b.age > a.age ? b : a), t);
+      if (ahead.age < age + 3) chronicle.add(tick, AGE_STEPS[age].text(t.name), t.id);
+      else if (worthTelling(p, t)) chronicle.add(tick, lateAge(p, t, age, ahead), t.id);
     } else if (age < t.age) t.age = age;
   }
 }

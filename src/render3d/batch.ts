@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Plot } from '../render/fields';
-import type { Lane } from '../render/village';
+import type { Park } from '../render/pavement';
+import { FLAT, type Lane } from '../render/village';
 import type { Heights } from './heights';
 
 /** Beaucoup d'exemplaires d'une même forme (un seul appel de dessin), replacés à chaque image. */
@@ -179,15 +180,44 @@ export function drapeLanes(heights: Heights, cx: number, cy: number, lanes: Lane
   return laid(pos, col, idx);
 }
 
+/** Des jardins : une haie, une pelouse, des allées, parfois un bassin (voir render/pavement.ts). */
+export function drapeParks(heights: Heights, cx: number, cy: number, parks: Park[]): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color();
+  const put = (x: number, y: number) => (pos.push(cx + x, heights.at(cx + x, cy + y) + 0.0025, cy + y), col.push(c.r, c.g, c.b, 1), pos.length / 3 - 1);
+  const oval = (x: number, y: number, r: number, flat: number, rgb: [number, number, number]) => {
+    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+    const N = 18, mid = put(x, y), rings = [0.5, 1].map((d) => Array.from({ length: N }, (_, n) => put(x + Math.cos((n * 2 * Math.PI) / N) * r * d, y + Math.sin((n * 2 * Math.PI) / N) * r * d * flat)));
+    for (let n = 0; n < N; n++) {
+      const m = (n + 1) % N, [a, b] = rings;
+      idx.push(mid, a[m], a[n], a[n], a[m], b[n], b[n], a[m], b[m]);
+    }
+  };
+  for (const { x, y, r, pond, turns } of parks) {
+    oval(x, y, r, FLAT, [70, 92, 44]);
+    oval(x, y, r - 0.006, FLAT, [104, 136, 66]);
+    c.setRGB(186 / 255, 172 / 255, 140 / 255, THREE.SRGBColorSpace);
+    for (const a of turns) {
+      const ux = Math.cos(a), uy = Math.sin(a) * FLAT, l = Math.hypot(ux, uy), nx = (-uy / l) * 0.005, ny = (ux / l) * 0.005;
+      for (let k = 0, e = 0, f = 0; k <= 8; k++) {
+        const d = ((k / 8) * 2 - 1) * r, g = put(x + ux * d + nx, y + uy * d + ny), h = put(x + ux * d - nx, y + uy * d - ny);
+        if (k) idx.push(e, g, f, f, g, h);
+        (e = g), (f = h);
+      }
+    }
+    if (pond) oval(x + 0.18 * r, y + 0.1 * r, 0.36 * r, 0.7, [86, 130, 150]);
+  }
+  return laid(pos, col, idx);
+}
+
 /** Un sol foulé, sans bord net : des taches (x, y, rayon) qui s'ajoutent les unes aux autres. */
-export function drapeSoil(heights: Heights, cx: number, cy: number, spots: [number, number, number][], rgb: [number, number, number]): THREE.BufferGeometry {
+export function drapeSoil(heights: Heights, cx: number, cy: number, spots: [number, number, number][], rgb: [number, number, number], force = 1): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
   for (const [x, y, r] of spots) {
     const first = pos.length / 3;
     for (const [d, a] of [[0, 0.5], [0.55, 0.32], [1, 0]])
       for (let n = 0; n < (d ? 10 : 1); n++) {
         const u = cx + x + Math.cos((n * Math.PI) / 5) * d * r, v = cy + y + Math.sin((n * Math.PI) / 5) * d * r;
-        pos.push(u, heights.at(u, v) + 0.0014, v), col.push(c.r, c.g, c.b, a);
+        pos.push(u, heights.at(u, v) + 0.0014, v), col.push(c.r, c.g, c.b, Math.min(1, a * force));
       }
     for (let n = 0; n < 10; n++) {
       const a = first + 1 + n, b = first + 1 + ((n + 1) % 10);

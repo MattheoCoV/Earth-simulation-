@@ -44,7 +44,7 @@ export const MARKS: { re: RegExp; icon: string; label: string }[] = [
   { re: /^Bataille |^L'assaut est donné|monte à l'assaut/, icon: 'swords', label: 'Bataille' },
   { re: /le siège .* commence/, icon: 'tent', label: 'Siège' },
   { re: /deviennent alliées/, icon: 'handshake', label: 'Alliance' },
-  { re: /incendie atteint /, icon: 'flame', label: 'Incendie' },
+  { re: /incendie atteint |Grand Feu de l’an|le même feu a/, icon: 'flame', label: 'Incendie' },
   { re: /^Le feu s'éteint enfin/, icon: 'flame', label: 'Ville incendiée' },
   { re: /est devenu une cité/, icon: 'milestone', label: 'Une cité naît' },
   { re: /invente l'écriture/, icon: 'milestone', label: 'Écriture' },

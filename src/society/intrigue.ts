@@ -11,6 +11,7 @@ import { honor } from './prestige';
 import { isApart, neighbours, teachHome, type Roamer } from './roamers';
 import type { World } from '../world/world';
 import { hasWork } from './works';
+import { toldDeath } from '../events/telling';
 
 /**
  * Ce qui se dit à voix basse.
@@ -125,8 +126,7 @@ export function lurk(p: People, t: Tribe, T: Tribe, r: Roamer, rng: Rng, chronic
   const i = r.who, hard = will(p, T).generosity < 0.5;
   remember(T, t, 'espion', -0.3, 'ils nous ont envoyé un espion', tick, 0.8);
   if (hard) {
-    p.sick[i] = Math.max(p.sick[i], 1);
-    p.health[i] = 0;
+    toldDeath(p, i, tick);
     remember(t, T, 'espion', -0.15, 'ils ont pendu l’un des nôtres', tick, 0.5);
   } else p.prestige[i] *= 0.5;
   chronicle.add(tick, `${him(p, i, 'Un marchand', 'Une marchande')} d’aiguilles qui dessine les outils des autres : à ${nameOf(T)}, on finit par ouvrir le sac de ${p.names[i]}. ${hard ? `On l${him(p, i, 'e', 'a')} pend le soir même` : 'On lui rend ses aiguilles, pas ses dessins, et on lui montre la route'}.`, T.id);

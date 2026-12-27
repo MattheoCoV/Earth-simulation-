@@ -9,10 +9,10 @@ import { canRule, sameRealm, submit } from '../society/realm';
 import { wayTo } from '../society/seafaring';
 import type { World } from '../world/world';
 import { armedForDoom, entrenched, parkOf, type Park } from './army';
-import { anew } from './concert';
 import { useOf } from './state';
 import { REACH } from './worldwide';
 import { wreck } from './yards';
+import { anew } from '../events/news';
 
 /**
  * Ce que la guerre devient quand elle vole.

@@ -157,6 +157,8 @@ export interface Rolling extends Pose {
   kind: 'loco' | 'wagon' | 'motrice' | 'voiture' | 'auto' | 'camion';
   /** Pour la couleur et pour que deux voitures ne se ressemblent pas. */
   tone: number;
+  /** Garée. */
+  still?: boolean;
 }
 /** Écart entre deux wagons, en cases. */
 export const COUPLING = 0.076;

@@ -7,13 +7,14 @@ import type { ClimateView } from '../climate/climate';
 import type { FireView } from '../climate/fire';
 import type { TribeView } from '../agents/people';
 import { Biome } from '../world/biomes';
-import { Batch, drape, drapeGlow, drapeLanes, drapePlots, drapeSoil, merge, tint } from './batch';
+import { Batch, drape, drapeGlow, drapeLanes, drapeParks, drapePlots, drapeSoil, merge, tint } from './batch';
 import { waterways } from '../world/waterways';
 import { Heights, hash } from './heights';
 import { HEARTHS, type Kind } from '../render/buildings';
 import { isModern } from '../render/modern-shapes';
 import { avenues } from '../render/avenues';
-import { FLUES, asphalt, greenOf, groundOf, lookNow, millSeed, spotSeed, tiledLand } from '../render/ages';
+import { FLUES, asphalt, greenOf, groundOf, lookNow, millSeed, slabOf, spotSeed, tiledLand, urban } from '../render/ages';
+import { gardens } from '../render/pavement';
 import { homeKind } from '../render/town-shapes';
 import { isLater } from '../modern/later';
 import { tribePalette } from '../render/materials';
@@ -37,7 +38,7 @@ const PILE: [number, number] = [-0.07, 0.06];
 const BASKETS: [number, number] = [0.07, 0.085];
 
 /** Ce qui se pose au sol, du dessous vers le dessus, selon la première lettre de son nom : le sol de la ville, les bourgs, les champs, les sentiers, les rues. */
-const LAYER: Record<string, number> = { g: 1.6, c: 1.7, v: 1.7, f: 1.8, s: 1.9, w: 2, r: 2, a: 2 };
+const LAYER: Record<string, number> = { g: 1.6, c: 1.7, v: 1.7, p: 1.78, f: 1.8, k: 1.85, s: 1.9, w: 2, r: 2, a: 2 };
 /** Terre battue des rues et des sentiers. */
 const STREET: [number, number, number] = [176, 148, 108];
 
@@ -400,6 +401,9 @@ export class Camp3D {
       const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
       const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
       this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)},${groundOf(t)[0]}`, () => drape(heights, x, y, ground, ground, true, groundOf(t), true));
+      const green = gardens(t, plan);
+      if (green.floor.length && urban(t) > 0) this.decal(`p${t.id}`, `${pos},${green.key},${slabOf(t)[0]},${urban(t)}`, () => drapeSoil(heights, x, y, green.floor.map(([a, b, r]): [number, number, number] => [a, b, 1.5 * r]), slabOf(t), 1.7 * urban(t)));
+      if (green.parks.length) this.decal(`k${t.id}`, `${pos},${green.key}`, () => drapeParks(heights, x, y, green.parks));
       if (plan.lanes.length) this.decal(`r${t.id}`, `${pos},${plan.homes.length},${plan.radius.toFixed(2)},${asphalt(t) ? 'a' : Math.round(t.better.paved * 6)}`, () => drapeLanes(heights, x, y, plan.lanes, streetColor(STREET, asphalt(t) ? 2 : Math.round(t.better.paved * 6) / 6)));
       farmland(t);
       // Les rues hors du bourg, et le sol foulé autour d'elles (voir render/avenues.ts).

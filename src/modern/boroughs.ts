@@ -12,8 +12,8 @@ import { free, moveHome, topOf, vassalsOf } from '../society/realm';
 import { borrowWord } from '../society/speech';
 import { holdLand } from '../society/territory';
 import type { World } from '../world/world';
-import { anew } from './concert';
 import { bygone } from './state';
+import { anew } from '../events/news';
 
 /**
  * Les petits peuples qu'une ville rattrape.

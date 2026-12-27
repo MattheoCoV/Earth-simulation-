@@ -15,6 +15,7 @@ import type { MonumentForm } from './monuments';
 import { title, will } from './polity';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
+import { toldDeath } from '../events/telling';
 
 /**
  * Les hors-la-loi : ceux que la ville a chassés, ou qui l'ont quittée avant.
@@ -181,8 +182,7 @@ function beat(p: People, t: Tribe, lead: number, rng: Rng, chronicle: Chronicle,
     chronicle.add(tick, `On prend ${p.names[lead]} au petit jour, avec toute sa bande. ${title(p, t)} ${him(p, lead, 'le', 'la')} regarde longtemps, puis dit que la corde peut attendre : ${il} rendra ce qu’${il} a pris, en travaillant.`, t.id);
     return disband(p, t);
   }
-  p.health[lead] = 0;
-  p.woundedAt[lead] = tick;
+  toldDeath(p, lead, tick);
   const rest = t.outlaws.filter((i) => i !== lead);
   // Un ou deux tombent en se battant.
   for (const i of rest) if (rng.chance(0.2)) p.health[i] = 0.3;

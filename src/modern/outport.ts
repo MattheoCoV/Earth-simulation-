@@ -6,9 +6,10 @@ import { holdLand } from '../society/territory';
 import type { World } from '../world/world';
 import { waterways } from '../world/waterways';
 import { TOLD_PORT } from '../society/trades';
-import { anew, at as within } from './concert';
+import { at as within } from './concert';
 import { bygone, freshModern, type Modern } from './state';
 import { have, take } from './yards';
+import { anew } from '../events/news';
 
 /**
  * L'avant-port.

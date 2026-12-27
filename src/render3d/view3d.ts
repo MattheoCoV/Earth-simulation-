@@ -13,6 +13,7 @@ import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
 import { farmstead, fieldPlan, type FieldPlan } from '../render/fields';
 import { avenues, type Avenues } from '../render/avenues';
+import { gardens, type Gardens } from '../render/pavement';
 import { villagePlan } from '../render/village';
 import { Camp3D } from './camp3d';
 import { HAMLET_RADIUS, farmPlan } from '../render/hamlets';
@@ -473,7 +474,7 @@ export class View3D {
 
     const tribes = f.people?.tribes ?? [];
     const clearings: [number, number, number][] = [], waters = waterways(this.world!);
-    const farmed: [TribeView, FieldPlan][] = [], paved: { t: TribeView; plan: Avenues }[] = [];
+    const farmed: [TribeView, FieldPlan][] = [], paved: { t: TribeView; plan: Avenues }[] = [], green: { t: TribeView; g: Gardens }[] = [];
     /** Le village sous la caméra : son centre, et jusqu'où l'on efface les arbres devant lui. */
     let around: [number, number, number] | null = null;
     const camped = (f.people?.armies ?? []).filter((a) => a.state === 'siège' || (a.state === 'bataille' && a.target !== a.tribe));
@@ -499,6 +500,8 @@ export class View3D {
         farmed.push([t, fieldPlan(t, tribes, waters, f.people?.monuments)]);
         const plan = avenues(t, tribes, f.people?.monuments ?? [], waters);
         if (plan.lanes.length) paved.push({ t, plan });
+        const g = gardens(t, villagePlan(t, waters));
+        if (g.trees.length) green.push({ t, g });
       }
     }
     // Autour d'une mine, tout le bois est parti en étais.
@@ -512,7 +515,7 @@ export class View3D {
       .concat(p.outskirts.flatMap((o) => [-0.07, 0, 0.07].flatMap((dx) => [-0.07, 0, 0.07].map((dy): [number, number] => [t.campX + o.x + dx, t.campY + o.y + dy])))))));
     const cleared = this.roads?.update(tribes, world.width, cam.cx);
     if (cleared) flora.setRoads(cleared);
-    flora.setGroves(tribes, paved.filter(({ t }) => t.modern.era >= 11));
+    flora.setGroves(tribes, paved.filter(({ t }) => t.modern.era >= 11), green);
     this.bridges?.update(f.people?.bridges ?? [], world.width, cam.cx, cam.cy, dist);
     this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, [...voyageShips(f.people?.voyages ?? [], tribes, f.herdTime, f.lag), ...(f.war?.ships(tribes, f.herdTime) ?? []), ...(f.people ? fleets(f.people.seaFights, tribes, f.tick, f.herdTime) : [])]);
     this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime);

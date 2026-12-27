@@ -12,12 +12,14 @@ import { type Trial, watchTrial } from '../society/trials';
 import { watchChosen } from '../society/chosen';
 import { BREATH_START, type Deed, watchDeeds } from '../society/deeds';
 import { Chronicle } from '../events/chronicle';
-import { listen, named } from '../events/nations';
+import { listen } from '../events/nations';
 import { listFr } from './french';
 import { generateWorld } from '../world/generate';
 import { WORLD_HEIGHT, WORLD_WIDTH, type World } from '../world/world';
 import { Rng } from './rng';
 import { DAYS_PER_YEAR, TICKS_PER_DAY } from './time';
+import { thunder } from '../events/telling';
+import { worthTelling } from '../events/news';
 
 const TICKS_PER_ECOLOGY = TICKS_PER_DAY * ECOLOGY_DAYS;
 
@@ -86,8 +88,7 @@ export class Simulation {
     // Un seul orage passe sur tout un pays : une seule phrase, quel que soit le nombre de villages qui le voient.
     if (!near.length) return;
     near.sort((a, b) => b.population - a.population);
-    const where = near.length > 1 ? 'en plusieurs endroits ' : '';
-    this.chronicle.add(this.tick, `Un orage éclate : la foudre met le feu ${where}(${listFr([...woods])}) non loin ${near.length > 1 ? `d${named(near).slice(1)}` : `du camp de la tribu ${near[0].name}`}.`, near[0].id);
+    if (worthTelling(this.people, ...near)) this.chronicle.add(this.tick, thunder(this.people, listFr([...woods]), near), near[0].id);
   }
 
   /** Avance la simulation d'une heure de jeu. */

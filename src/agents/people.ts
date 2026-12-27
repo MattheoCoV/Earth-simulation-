@@ -7,6 +7,7 @@ import { type Marvel, type MarvelView, marvelViews } from '../modern/wonders';
 import { type Concert, type ConcertView, concertView, dailyConcert, freshConcert } from '../modern/concert';
 import { MILLS, SCHOOL_AGE, millFor, benchOf, craftWords, schoolFor, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
+import type { Wildfire } from '../society/disasters';
 import { type Chosen, freshChosen } from '../society/wishes';
 import { dailyLaurels, freshLaurels, laurelsOf, laurelsView, type LaurelId, type Laurels, type LaurelsView } from '../society/laurels';
 import { dailyGenius, freshGenius, geniusView, NO_GENIUS, type GeniusState, type GeniusView } from '../society/genius';
@@ -226,6 +227,8 @@ export enum Cause {
   Virus,
   Heat,
   Road,
+  /** Une mort que la chronique vient déjà de raconter. */
+  Told,
 }
 
 const CAUSE_TEXT: Record<Cause, string> = {
@@ -246,6 +249,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
   [Cause.Virus]: 'du virus',
   [Cause.Heat]: 'de chaleur',
   [Cause.Road]: 'sur la route',
+  [Cause.Told]: 'brutalement',
 };
 
 export interface Tribe extends ModernState, StatureState, GeniusState, VoyageState, ExchangeState, FirearmState, PatronState, ReformState, WaterState, GoodsState, MovingState, ScholarState, FestivalState, ForestState, CityFireState, EpicState, CompanionState, PiracyState, BridgeState, FactionState, PlantingState {
@@ -714,6 +718,8 @@ export class People {
   blasts: Blast[] = [];
   toll = 0;
   nations = -1;
+  /** Les feux de forêt en cours et les camps qu'ils ont brûlés (voir society/disasters.ts). */
+  wildfires: Wildfire[] = [];
   /** Ce que les grandes puissances ont les unes contre les autres (voir modern/concert.ts). */
   concert: Concert = freshConcert();
   /** Les merveilles des temps modernes, finies ou en chantier (voir modern/wonders.ts). */
@@ -1368,7 +1374,7 @@ export function updatePeople(
     else if (people.lostInFire.size && people.lostInFire.delete(i)) cause = Cause.Fire;
     else if (people.lostInBirth.size && people.lostInBirth.delete(i)) cause = Cause.Birth;
     else if (people.health[i] <= 0) {
-      cause = people.pest[i] > 0 ? Cause.Pest : tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
+      cause = people.woundedAt[i] > tick ? Cause.Told : people.pest[i] > 0 ? Cause.Pest : tick - people.woundedAt[i] < 72 ? Cause.Fight : people.sick[i] > 0 ? Cause.Fever : burning > 0.15 ? Cause.Fire : people.thirst[i] >= 1 ? Cause.Thirst : people.hunger[i] >= 1 ? Cause.Hunger : Cause.Cold;
     } else {
       // Avant 100 ans le risque ne dépasse jamais 4 par an : le plus souvent, inutile de le calculer.
       const luck = (rng.next() * TICKS_PER_YEAR) / hours;
@@ -1381,7 +1387,7 @@ export function updatePeople(
       if (people.age[i] > 50) witness(tribe, 'ancetres', leaderOf(people, tribe) === i ? 1.5 : 0.5);
       if (cause === Cause.Fight) foughtDeath(people, i, tribe, tick);
       // Ce qu'une catastrophe coûte : les morts de faim, de soif, de froid, de fièvre ou dans les flammes.
-      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea && cause !== Cause.Birth && cause !== Cause.Far && cause !== Cause.Work && cause !== Cause.Smoke && cause !== Cause.Virus && cause !== Cause.Heat && cause !== Cause.Road) tribe.deaths++;
+      if (cause !== Cause.Age && cause !== Cause.Illness && cause !== Cause.Fight && cause !== Cause.Sea && cause !== Cause.Birth && cause !== Cause.Far && cause !== Cause.Work && cause !== Cause.Smoke && cause !== Cause.Virus && cause !== Cause.Heat && cause !== Cause.Road && cause !== Cause.Told) tribe.deaths++;
       if (tribe.plague > 0) tribe.plagueDeaths++;
       people.alive[i] = 0;
       // Ceux que la mer garde n'ont pas de tombe.
@@ -1392,8 +1398,8 @@ export function updatePeople(
       if (partner >= 0) people.partner[partner] = -1;
       tribe.population--;
       // Les morts d'une bataille sont comptés avec elle (voir society/war.ts) ; un chef a droit à sa ligne.
-      // Ceux de la peste aussi : il y en a trop (voir society/plague.ts).
-      if ((cause !== Cause.Fight && cause !== Cause.Pest && cause !== Cause.Far && cause !== Cause.Smoke && cause !== Cause.Virus && cause !== Cause.Heat && ((cause !== Cause.Work && cause !== Cause.Road) || people.prestige[i] > 1)) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
+      // Ceux de la peste aussi : il y en a trop (voir society/plague.ts). Ni celles que l'on vient de raconter autrement (voir events/telling.ts).
+      if ((cause !== Cause.Fight && cause !== Cause.Told && cause !== Cause.Pest && cause !== Cause.Far && cause !== Cause.Smoke && cause !== Cause.Virus && cause !== Cause.Heat && ((cause !== Cause.Work && cause !== Cause.Road) || people.prestige[i] > 1)) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
         tick,
         `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} à ${Math.floor(people.age[i])} ans.`,
         tribe.id,

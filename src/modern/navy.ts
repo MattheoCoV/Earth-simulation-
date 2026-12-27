@@ -15,11 +15,12 @@ import { capital, VEINS, VEIN_KINDS } from '../veins/kinds';
 import { tellOnce } from '../veins/state';
 import type { World } from '../world/world';
 import { supply } from './army';
-import { anew, at, rivalry } from './concert';
+import { at, rivalry } from './concert';
 import type { Stuff } from './ids';
 import { quayOf } from './outport';
 import { buildingsOf, bygone, ironclad, shutIn, useOf } from './state';
 import { STUFF } from './stuff';
+import { anew } from '../events/news';
 
 /**
  * La mer des grandes puissances.

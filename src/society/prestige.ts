@@ -5,6 +5,7 @@ import { describeTraits } from '../mind/personality';
 import { isFree } from './bondage';
 import { hasLaw, wrong } from './laws';
 import { shake, vacancy } from './polity';
+import { anew } from '../events/news';
 
 /**
  * Le prestige : ce qui fait qu'une tribu écoute quelqu'un.
@@ -101,10 +102,17 @@ export function dailyPrestige(p: People, chronicle: Chronicle, tick: number): vo
         : `À ${place}, plus personne ne répond aux lettres de ${p.names[old]}. ${p.names[next]}, ${trait}, prend son bureau, et promet que tout va changer.`, t.id);
       continue;
     }
+    const over = `${p.alive[old] ? 'le départ' : 'la mort'} de ${p.names[old]}`;
+    const turn = `tribu ${t.name} se tourne vers ${p.names[next]}${why} ${why.startsWith(', qui ') ? 'et' : 'qui'} devient ${male ? 'son' : 'sa'} ${role}.`;
     chronicle.add(
       tick,
       gone
-        ? `Après ${p.alive[old] ? 'le départ' : 'la mort'} de ${p.names[old]}, la tribu ${t.name} se tourne vers ${p.names[next]}${why} ${why.startsWith(', qui ') ? 'et' : 'qui'} devient ${male ? 'son' : 'sa'} ${role}.`
+        ? anew(p, 'succession', [
+          `Après ${over}, la ${turn}`,
+          `Il faut quelqu’un, et vite, après ${over}. La ${turn}`,
+          `On a parlé jusqu’au matin de ce que l’on ferait après ${over}. La ${turn}`,
+          `Personne ne voulait s’asseoir à la place vide. Après ${over}, la ${turn}`,
+        ])
         : `${p.names[next]}${why} est désormais plus écouté${male ? '' : 'e'} que ${p.names[old]} : ${male ? 'il' : 'elle'} devient ${role} de la tribu ${t.name}.`,
       t.id,
     );

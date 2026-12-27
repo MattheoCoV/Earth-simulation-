@@ -4,6 +4,7 @@ import type { ClimateView } from '../climate/climate';
 import { BIOMES, Biome } from '../world/biomes';
 import type { TribeView } from '../agents/people';
 import type { Avenues } from '../render/avenues';
+import type { Gardens } from '../render/pavement';
 import { type Sapling, saplings } from '../render/groves';
 import type { World } from '../world/world';
 import { Heights, hash } from './heights';
@@ -159,6 +160,8 @@ function makeShape(shape: Shape, detail: number): THREE.BufferGeometry {
 
 /** Repérage des chemins dégagés, sur une grille de 14 points par case. */
 const ROAD_GRID = 14;
+/** Hauteur sur largeur d'un arbre planté : aucun arbre des bois n'est aussi élancé, et le shader les reconnaît à cela (voir addSight). */
+const SLIM = 1.5;
 const roadCell = (x: number, y: number, W: number) => Math.floor(y * ROAD_GRID) * W * ROAD_GRID + (((Math.floor(x * ROAD_GRID) % (W * ROAD_GRID)) + W * ROAD_GRID) % (W * ROAD_GRID));
 
 /**
@@ -189,7 +192,8 @@ export class Flora3D {
   private fieldKey = '';
   private campKey = '';
   private groveKey = '';
-  private groves: Sapling[] = [];
+  /** `town` : planté le long d'une rue ou dans un jardin, donc plus petit, et rien ne l'en chasse. */
+  private groves: (Sapling & { town?: boolean })[] = [];
 
   constructor(
     private readonly world: World,
@@ -269,12 +273,12 @@ export class Flora3D {
 
   /** Les chemins restent dégagés : ni arbre ni herbe haute sur leurs points (en cases). */
   /** Les jeunes arbres plantés par les villages. */
-  setGroves(tribes: TribeView[], streets: { t: TribeView; plan: Avenues }[]): void {
-    const key = streets.map((s) => s.plan.serial).join() + tribes.map((t) => (t.population && t.grove ? `${t.grove.x.toFixed(2)},${t.grove.y.toFixed(2)},${t.grove.n >> 2}` : '')).join('|');
+  setGroves(tribes: TribeView[], streets: { t: TribeView; plan: Avenues }[], green: { t: TribeView; g: Gardens }[]): void {
+    const key = streets.map((s) => s.plan.serial).join() + '/' + green.map(({ t, g }) => `${g.key}@${t.campX.toFixed(2)},${t.campY.toFixed(2)}`).join() + tribes.map((t) => (t.population && t.grove ? `${t.grove.x.toFixed(2)},${t.grove.y.toFixed(2)},${t.grove.n >> 2}` : '')).join('|');
     if (key === this.groveKey) return;
     this.groveKey = key;
     // Et ceux des trottoirs, taillés tous à peu près pareils.
-    this.groves = saplings(tribes).concat(streets.flatMap(({ t, plan }) => plan.trees.map(([x, y], k) => ({ x: t.campX + x, y: t.campY + y, size: 0.75 + 0.35 * hash(plan.serial, k), seed: k }))));
+    this.groves = saplings(tribes).concat(streets.flatMap(({ t, plan }) => plan.trees.map(([x, y], k) => ({ x: t.campX + x, y: t.campY + y, size: 0.75 + 0.35 * hash(plan.serial, k), seed: k, town: true }))), green.flatMap(({ t, g }) => g.trees.map(([x, y, size], k) => ({ x: t.campX + x, y: t.campY + y, size: 0.62 * size, seed: k + 7, town: true }))));
     this.stale = true;
   }
 
@@ -306,10 +310,10 @@ export class Flora3D {
     shader.uniforms.uSight = this.sight;
     shader.uniforms.uSightR = this.sightR;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vRoot;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoot = instanceMatrix[3].xz;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRoot;\nvarying float vSlim;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoot = instanceMatrix[3].xz;\nvSlim = length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vRoot;\nuniform vec4 uSight;\nuniform float uSightR;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRoot;\nvarying float vSlim;\nuniform vec4 uSight;\nuniform float uSightR;')
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
@@ -318,7 +322,7 @@ export class Flora3D {
           vec2 ct = uSight.zw - uSight.xy;
           float t = dot(vRoot - uSight.xy, ct) / max(1e-6, dot(ct, ct));
           float side = length(vRoot - uSight.xy - ct * clamp(t, 0.0, 1.0));
-          float hide = (1.0 - smoothstep(uSightR * 0.6, uSightR, side)) * (1.0 - smoothstep(0.75, 0.9, t));
+          float hide = (1.0 - smoothstep(uSightR * 0.6, uSightR, side)) * (1.0 - smoothstep(0.75, 0.9, t)) * (1.0 - step(1.46, vSlim)); // (Les arbres plantés en ville, plus élancés que ceux des bois, restent.)
           // Chaque arbre a son seuil : sur les bords du couloir, il est entier ou absent (le pointillé ne sert qu'au passage).
           float seuil = fract(sin(dot(floor(vRoot * 64.0), vec2(12.9898, 78.233))) * 43758.5453);
           float fondu = clamp((hide * 1.2 - seuil) * 6.0, 0.0, 1.0);
@@ -398,7 +402,7 @@ export class Flora3D {
     const counts = SHAPES.map(() => 0);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), col = new THREE.Color();
     const up = new THREE.Vector3(0, 1, 0);
-    const put = (shape: number, x: number, y: number, size: number, tall: number, r: number, g: number, b: number, seed: number) => {
+    const put = (shape: number, x: number, y: number, size: number, tall: number, r: number, g: number, b: number, seed: number, planted = false) => {
       if (counts[shape] >= (shape === GRASS ? this.grassBudget : this.budget)) return;
       // Plus petits vers le bord de la zone plantée, pour ne pas apparaître d'un coup.
       const d = Math.hypot(x - cx, y - cy) / (shape === GRASS ? grassR : radius);
@@ -408,11 +412,12 @@ export class Flora3D {
       if (h < 0.035) return;
       if (shape !== GRASS && this.isWet(x, y, size * (shape === 4 ? 0.3 : 0.6))) return;
       if (shape === GRASS && this.isWet(x, y, 0)) return;
-      if (this.roadCells.size + this.fieldCells.size) {
+      // (Un arbre planté l'est au bord d'une rue ou dans un jardin : il n'a pas à s'en écarter.)
+      if (!planted && this.roadCells.size + this.fieldCells.size) {
         const cell = roadCell(x, y, W);
         if (this.roadCells.has(cell) || this.fieldCells.has(cell)) return;
       }
-      for (const c of this.camps) {
+      if (!planted) for (const c of this.camps) {
         let dx = Math.abs(c[0] - x);
         if (dx > W / 2) dx = W - dx;
         if (dx < c[2] && Math.hypot(dx, c[1] - y) < c[2]) return;
@@ -518,7 +523,7 @@ export class Flora3D {
       for (const s of this.groves) {
         const x = s.x - Math.round((s.x - cx) / W) * W;
         if (Math.abs(x - cx) > radius || Math.abs(s.y - cy) > radius) continue;
-        put(0, x, s.y, 0.03 * s.size + 0.008, 1.4, 96 + 30 * hash(s.seed, 4), 146 + 30 * hash(s.seed, 3), 66, hash(s.seed, 5));
+        put(0, x, s.y, (s.town ? 0.026 : 0.03) * s.size + 0.008, s.town ? SLIM : 1.4, 96 + 30 * hash(s.seed, 4), 146 + 30 * hash(s.seed, 3), 66, hash(s.seed, 5), s.town);
       }
     this.meshes.forEach((m, k) => {
       m.count = counts[k];

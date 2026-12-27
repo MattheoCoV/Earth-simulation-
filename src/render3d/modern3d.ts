@@ -249,7 +249,7 @@ export class Modern3D {
     if (o.zoom >= 26)
       for (const list of traffic(v, W, o.waters, time)) {
         if (list.old && list.length && list.track) this.causeway(list.track, wrap, near);
-        for (const r of list) if (near(r.x, r.y)) this.vehicle(r, wrap(r.x), list.track ? this.height(list.track, r.d) + 0.004 : 0.01, time, night, puff, halo);
+        for (const r of list) if (near(r.x, r.y)) this.vehicle(r, wrap(r.x), list.track ? this.height(list.track, r.d) + 0.004 : Math.max(0, this.heights.at(wrap(r.x), r.y)) + 0.004, time, night, puff, halo);
       }
 
     // --- Ce qui vole ---
@@ -437,7 +437,7 @@ export class Modern3D {
   /** Un wagon, une locomotive, une voiture, en quelques caisses. */
   private vehicle(r: Rolling, x: number, h: number, time: number, night: number, puff: (x: number, h: number, y: number, size: number, alpha: number, light: number) => void, halo: (x: number, h: number, y: number, size: number, k: number, c?: RGB) => void): void {
     const { y, dx, dy, tone } = r, put = (L: number, H: number, w: number, c: RGB, lift = 0, along = 0, batch = this.box) => this.crate(x, h + lift, y, dx, dy, L, H, w, c, along, 0, batch);
-    const lamp = (at: number, size = 0.07) => night > 0.15 && halo(x + dx * at, h + 0.02, y + dy * at, size, 0.9 * night, [255, 240, 205]);
+    const lamp = (at: number, size = 0.07) => night > 0.15 && !r.still && halo(x + dx * at, h + 0.02, y + dy * at, size, 0.9 * night, [255, 240, 205]);
     switch (r.kind) {
       case 'auto':
         put(0.036, 0.009, 0.017, paintOf(tone), 0.004);

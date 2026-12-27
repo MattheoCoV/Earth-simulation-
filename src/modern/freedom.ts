@@ -6,9 +6,9 @@ import { atWar, remember } from '../society/diplomacy';
 import { will } from '../society/polity';
 import { free, rupture } from '../society/realm';
 import { capital } from '../veins/kinds';
-import { anew } from './concert';
 import { regimeOf } from './regimes';
 import { useOf } from './state';
+import { anew } from '../events/news';
 
 /**
  * Les villes qui veulent leur nom sur la carte.

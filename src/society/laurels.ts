@@ -1,11 +1,11 @@
 import type { People, Tribe } from '../agents/people';
 import { TICKS_PER_YEAR } from '../core/time';
 import type { Chronicle } from '../events/chronicle';
-import { anew } from '../modern/concert';
 import { bygone } from '../modern/state';
 import { strength } from './diplomacy';
 import { vassalHelp } from './realm';
 import { countJob, Job } from './trades';
+import { anew } from '../events/news';
 
 /**
  * Les trois couronnes : la ville la plus riche du monde, la plus forte, la plus savante.

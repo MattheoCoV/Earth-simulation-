@@ -4,12 +4,13 @@ import type { Line } from '../modern/lines';
 import { carsOn, flights, poseAt, roadTrack, trackOf, trainsOn, type Flight, type Rolling, type Track } from '../modern/tracks';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
-import { asphalt, groundOf, roadsFrom } from './ages';
+import { asphalt, roadsFrom, groundOf } from './ages';
 import { avenues, streetLamps, type Avenues } from './avenues';
 import { sizeOfMonument } from './civic';
 import { fieldPlan } from './fields';
 import { YARD_TURN } from './mills';
 import { ventsOf } from './modern-shapes';
+import { parkedCars } from './pavement';
 import { homeKind } from './town-shapes';
 import { streetColor, villagePlan } from './village';
 
@@ -335,6 +336,8 @@ export function traffic(v: PeopleView, W: number, waters: Waterways, time: numbe
   // Et en ville, de la maison au travail.
   for (const t of v.tribes)
     if (t.population > 0 && t.modern.cars > 0.12) avenues(t, v.tribes, v.monuments, waters).routes.forEach((track, k) => add(track, carsOn(track, t.id * 83 + k, time, 1.6 * t.modern.cars, 0.012, 0.3), true));
+  // Celles qui ne vont nulle part, au bord du trottoir.
+  for (const t of v.tribes) if (t.population > 0 && t.modern.cars > 0.12) out.push(parkedCars(t, villagePlan(t, waters)));
   return out;
 }
 
@@ -515,7 +518,7 @@ export function drawCityLights(ctx: CanvasRenderingContext2D, s: Map2D, dark: (x
   if (z >= 40)
     for (const list of traffic(v, W, s.waters, s.time))
       for (const r of list) {
-        if (r.kind === 'wagon' || r.kind === 'voiture') continue;
+        if (r.kind === 'wagon' || r.kind === 'voiture' || r.still) continue;
         const x = sx(cam, r.x + r.dx * 0.06, W), y = sy(cam, r.y + r.dy * 0.06), night = Math.min(1, dark(r.x, r.y) * 2);
         if (night < 0.1 || x < -9 || y < -9 || x > cam.viewW + 9 || y > cam.viewH + 9) continue;
         const q = 0.05 * z, g = ctx.createRadialGradient(x, y, 0, x, y, q);

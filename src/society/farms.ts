@@ -12,6 +12,7 @@ import { PER_HOME, addHomes, farmHomes } from './homes';
 import { haul } from './mills';
 import { holdLand } from './territory';
 import { settleCountry } from './country';
+import { anew } from '../events/news';
 
 /**
  * Les fermes loin du village. Quand les champs voisins ne suffisent plus, des familles vont bâtir près de terres
@@ -110,7 +111,7 @@ function foundVillage(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chron
     `Un four commun, une place où tourner les charrettes, un banc pour les vieux : ${who} n’est plus une ferme. ${f.name} est un petit village.`,
     `Le collecteur de la tribu ${t.name} s’arrête, compte les cheminées, recompte et sort une page neuve : l’ancienne ferme paiera désormais comme un village. Les habitants ont au moins choisi le nom, ${f.name}.`,
   ];
-  chronicle.add(tick, ways[Math.floor(hash(f.tile, 97) * ways.length)], t.id);
+  chronicle.add(tick, anew(p, 'ferme', ways), t.id);
 }
 
 /** On quitte une ferme quand un voisin en a pris la terre, ou quand il n'y a plus assez de monde. */

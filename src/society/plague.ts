@@ -17,6 +17,7 @@ import { markets } from './money';
 import { title, will } from './polity';
 import { knowsArt } from './scholars';
 import { Job, countJob } from './trades';
+import { toldDeath } from '../events/telling';
 
 /**
  * La grande peste, la faim, et ce qui vient après.
@@ -296,13 +297,13 @@ function revolt(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: numbe
     t.levy = 0;
     p.fame[lead] ||= 'a mené les serfs au château';
     p.prestige[lead] += 1;
-    if (dies) (p.health[chief] = 0), (p.woundedAt[chief] = tick);
+    if (dies) toldDeath(p, chief, tick);
     chronicle.add(tick, `${said} Le château tombe.${burnt} On jette au feu les registres où leurs noms étaient écrits : ${n} personnes sont libres.${dies ? ` ${p.names[chief]} n’a pas couru assez vite.` : ''}`, t.id);
     return;
   }
   // La plupart du temps, cela finit mal.
   const dead = [lead, ...serfs.filter((i) => i !== lead).slice(0, Math.min(5, Math.floor(serfs.length / 8)))];
-  for (const i of dead) (p.health[i] = 0), (p.woundedAt[i] = tick);
+  for (const i of dead) toldDeath(p, i, tick);
   t.grudge = 0.25;
   t.scarce = Math.min(1, t.scarce + 0.02 * dead.length);
   chronicle.add(tick, `${said} Les chevaliers sortent au galop. À midi, c’est fini : ${dead.length} ${dead.length > 1 ? 'morts' : 'mort'}, dont ${p.names[lead]}. Mais ${t.statute ? 'personne n’ose plus lire la loi à voix haute' : 'le seigneur dort mal'}, et la question reste.`, t.id);

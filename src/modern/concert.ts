@@ -21,6 +21,8 @@ import { knows, useOf } from './state';
 import { TECHS } from './techs';
 import { dread, talksFirst } from './warfare';
 import { chases } from '../society/laurels';
+import { anew } from '../events/news';
+import { toldDeath } from '../events/telling';
 
 /**
  * Le concert des puissances.
@@ -106,12 +108,6 @@ export interface GreatWar {
 }
 export const freshConcert = () => ({ pairs: [] as Rivalry[], wars: [] as GreatWar[], told: {} as Record<string, number> });
 export type Concert = ReturnType<typeof freshConcert>;
-/** Une façon de le dire que l'on n'a pas encore entendue : on les prend l'une après l'autre. */
-export function anew(p: People, key: string, ways: string[]): string {
-  const k = p.concert.told[key] ?? 0;
-  p.concert.told[key] = k + 1;
-  return ways[k % ways.length];
-}
 
 const placeOf = (t: Tribe) => t.city || `la tribu ${t.name}`;
 const Place = (t: Tribe) => capital(placeOf(t));
@@ -302,8 +298,7 @@ export const CRISES: Record<CrisisId, CrisisKind> = {
       return who === undefined || p.prestige[who] < 0.8 ? null : { id: who, what: p.names[who] };
     },
     begin: ({ p, A, B, tick }, s) => {
-      p.health[s.id] = 0;
-      p.woundedAt[s.id] = tick;
+      toldDeath(p, s.id, tick);
       return `La voiture s’est trompée de rue et fait marche arrière. Deux coups de feu. ${s.what}, que tout ${placeOf(A)} connaissait, meurt sur la banquette. Celui qui a tiré a dix-neuf ans, et dans sa poche un billet acheté à ${placeOf(B)}. ${Place(A)} donne dix jours à ${placeOf(B)} pour s’expliquer.`;
     },
     won: ({ A, B }, s, W) => (W === A ? `${Place(B)} accepte tout : l’enquête, les excuses, et une rue ${s.what} dans son plus beau quartier. Les vieux généraux rangent leurs cartes, déçus.` : `L’enquête conclut au geste d’un fou, ce qui arrange tout le monde sauf la famille. ${Place(A)} enterre ${s.what} et ne dit plus rien. On s’inquiète justement de cela.`),

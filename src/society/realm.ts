@@ -24,6 +24,7 @@ import { goesBySea, seaLeg, wayTo } from './seafaring';
 import { Job, countJob } from './trades';
 import { learnHorses, rides } from './war';
 import { holds } from './laurels';
+import { oaths } from '../events/telling';
 
 /**
  * Nature du lien : juré, imposé, gouverné de l'intérieur par quelqu'un que le suzerain a envoyé, confié à un seigneur de sa famille,
@@ -313,6 +314,9 @@ export function callRealm(p: People, A: Tribe, B: Tribe, chronicle: Chronicle, t
   }
 }
 
+/** Les serments prêtés aujourd'hui, par seigneur. */
+const sworn = new Map<Tribe, Tribe[]>();
+
 /** Une fois par jour : tribut, fidélité, serments, ruptures, ligues et chemins. */
 export function dailyRealm(p: People, world: World, rng: Rng, chronicle: Chronicle, tick: number, day: number): void {
   const W = world.width;
@@ -334,6 +338,12 @@ export function dailyRealm(p: People, world: World, rng: Rng, chronicle: Chronic
     if (t.overlord >= 0) dailyBond(p, t, rng, chronicle, tick, day, W);
     else if ((day + t.id * 7) % 30 === 0) seekProtection(p, t, alive, rng, chronicle, tick, W);
   }
+  // Les vassaux d'un même seigneur jurent souvent le même jour : une phrase pour tous.
+  for (const [L, list] of sworn) {
+    const chief = leaderOf(p, L);
+    if (chief >= 0 && worthTelling(p, L, ...list)) chronicle.add(tick, oaths(p, list, p.names[chief], `la tribu ${L.name}`), list.length > 1 ? L.id : list[0].id);
+  }
+  sworn.clear();
   if (day % 10 === 0) {
     leagues(alive, rng, chronicle, tick);
     visits(p, alive, rng, chronicle, tick, W);
@@ -395,7 +405,8 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
     V.strain = Math.min(1, V.strain + 0.12);
     if (wantsOut(p, V, L, cv, tick) > 0.35) return rupture(p, V, L, before >= 0 && !p.alive[before] ? `${p.names[before]} est ${p.sex[before] ? 'mort' : 'morte'}, et la tribu ${V.name} ne doit rien à ${p.names[cl]}` : '', rng, chronicle, tick);
     if (bygone(V)) return void chronicle.add(tick, `${V.city || `La tribu ${V.name}`} reconnaît le nouveau gouvernement de ${L.city || `la tribu ${L.name}`}${to === CITY_OATH ? '' : `, celui de ${p.names[cl]}`}. On change le portrait dans les écoles.`, V.id);
-    chronicle.add(tick, to === CITY_OATH ? `La tribu ${V.name} jure fidélité non plus à un chef, mais à ${L.city || `la tribu ${L.name}`} : son serment ne mourra avec personne.` : `La tribu ${V.name} jure fidélité à ${p.names[cl]}, qui guide désormais la tribu ${L.name}.`, V.id);
+    if (to === CITY_OATH) chronicle.add(tick, `La tribu ${V.name} jure fidélité non plus à un chef, mais à ${L.city || `la tribu ${L.name}`} : son serment ne mourra avec personne.`, V.id);
+    else sworn.set(L, [...(sworn.get(L) ?? []), V]);
     return;
   }
   if ((day + V.id * 3) % 10 === 0 && wantsOut(p, V, L, cv, tick) > 0.5 && rng.chance(0.15)) rupture(p, V, L, '', rng, chronicle, tick);

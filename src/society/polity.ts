@@ -13,6 +13,8 @@ import { freshLaws, hasLaw, monthlyLaws, partners } from './laws';
 import { famed, honor } from './prestige';
 import { Job, countJob } from './trades';
 import { metalOf } from './war';
+import { election } from '../events/telling';
+import { tellOnce } from '../veins/state';
 
 /**
  * Qui gouverne ?
@@ -233,7 +235,8 @@ function elect(p: People, t: Tribe, rng: Rng, chronicle: Chronicle, tick: number
   if (best < 0) return;
   t.chief = t.ruler = best;
   honor(p, best, 0.15, t.rule !== 'citoyens' ? 'a mené le conseil' : p.sex[best] ? 'a été élu par les citoyens' : 'a été élue par les citoyens');
-  chronicle.add(tick, t.rule === 'citoyens' ? `Les citoyens de ${nameOf(t)} élisent ${p.names[best]} pour un an.` : `Le conseil de ${nameOf(t)} choisit ${p.names[best]} pour mener ses débats.`, t.id);
+  // (On vote chaque année : la chronique n'en garde qu'une sur trois ou quatre.)
+  if (tellOnce(t, 'scrutin', tick, 3.5)) chronicle.add(tick, t.rule === 'citoyens' ? election(p, nameOf(t), p.names[best], !!p.sex[best]) : `Le conseil de ${nameOf(t)} choisit ${p.names[best]} pour mener ses débats.`, t.id);
 }
 
 const ambition = (p: People, i: number) => (p.drive[i] + 1 - p.caution[i] + 1 - p.generosity[i]) / 3;

@@ -563,7 +563,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   const trendText = trend
     ? trend.delta === 0
       ? 'stable depuis un an'
-      : `${trend.delta > 0 ? '+' : '−'}${Math.abs(trend.delta)} en ${trend.years >= 0.95 ? 'un an' : `${Math.round(trend.years * 12)} mois`}`
+      : `${trend.delta > 0 ? '+' : '−'}${Math.abs(trend.delta)} en ${trend.years >= 1.6 ? `${Math.round(trend.years)} ans` : trend.years >= 0.95 ? 'un an' : `${Math.round(trend.years * 12)} mois`}`
     : '';
   const trendIcon = trend && trend.delta ? icon(trend.delta > 0 ? 'trending-up' : 'trending-down', 15) : '';
 

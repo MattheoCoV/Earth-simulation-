@@ -9,8 +9,8 @@ import { TICKS_PER_DAY } from '../core/time';
 import { hash } from '../core/hash';
 import { bygone } from '../modern/state';
 import type { Chronicle } from '../events/chronicle';
-import { CAUSE_WORDS, anew } from '../modern/concert';
-import { worthTelling } from '../events/news';
+import { CAUSE_WORDS } from '../modern/concert';
+import { worthTelling, anew } from '../events/news';
 import { named } from '../events/nations';
 import { isVillage } from './cohesion';
 import { banish, holyFear } from './cloister';
@@ -374,7 +374,15 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
         remember(A, B, 'donne', 0.15, 'nous les avons aidés', tick, 0.4);
         honor(p, chief, 0.2, p.sex[chief] ? 'généreux envers les voisins' : 'généreuse envers les voisins');
         // (Les mêmes à la même table, deux fois par mois : la chronique le dit une fois tous les deux ans.)
-        if (tellOnce(A, `vivres-${B.id}`, tick, 2)) chronicle.add(tick, `${cap(chiefWords(p, chief, trait(p, chief, 'generosity')))} fait porter des vivres à la tribu ${B.name}, qui a faim.`, A.id);
+        if (tellOnce(A, `vivres-${B.id}`, tick, 2)) {
+          const giver = cap(chiefWords(p, chief, trait(p, chief, 'generosity')));
+          chronicle.add(tick, anew(p, 'vivres', [
+            `${giver} fait porter des vivres à la tribu ${B.name}, qui a faim.`,
+            `Des sacs, des jarres, et pas de discours : on a faim chez la tribu ${B.name}. ${giver} fait porter des vivres.`,
+            `La tribu ${B.name} a faim et n’ose pas le dire. ${giver} fait porter des vivres avant qu’on les lui demande.`,
+            `« Ils rendront quand ils pourront. » ${giver} fait porter des vivres à la tribu ${B.name}, qui a faim.`,
+          ]), A.id);
+        }
       }
     }
 

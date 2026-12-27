@@ -18,6 +18,9 @@ import { haul } from './materials';
 import { title, will } from './polity';
 import { honor } from './prestige';
 import { pipedWater } from './water';
+import { redRoofs } from '../events/telling';
+import { worthTelling } from '../events/news';
+import { tellOnce } from '../veins/state';
 
 /**
  * Les villes brûlent.
@@ -81,7 +84,7 @@ export function dailyCityFire(p: People, world: World, climate: Climate, rng: Rn
     const dry = clamp01(1.1 - 1.2 * climate.rain[here]) * clamp01((climate.temperature[here] + 5) / 25);
     if (t.blaze > 0) burn(p, t, world, dry, climate.water[here], rng, chronicle, tick);
     else if (rng.chance(spark(t, dry))) light(t, 0.12 + 0.3 * rng.next(), tick);
-    if ((day + t.id) % 30 === 11) reroof(t, world, chronicle, tick);
+    if ((day + t.id) % 30 === 11) reroof(p, t, world, chronicle, tick);
   }
 }
 
@@ -169,7 +172,7 @@ function out(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
 }
 
 /** Une fois par mois : des toits de paille refaits en tuiles, bien plus vite quand on rebâtit après un feu. */
-function reroof(t: Tribe, world: World, chronicle: Chronicle, tick: number): void {
+function reroof(p: People, t: Tribe, world: World, chronicle: Chronicle, tick: number): void {
   if (!t.found.includes('tile') || t.tileRoofs >= t.homes || t.blaze > 0) return;
   const before = tiled(t);
   let n = Math.min(t.homes - t.tileRoofs, (0.006 + (singed(t, tick, 6) ? 0.025 : 0)) * t.homes * (t.city ? 1 : 0.6));
@@ -183,5 +186,5 @@ function reroof(t: Tribe, world: World, chronicle: Chronicle, tick: number): voi
   t.wood -= n * KILN;
   t.tileRoofs += n;
   // (Une ville qui grandit repasse souvent par la moitié, et au temps des usines plus personne ne regarde les toits : on le raconte une fois.)
-  if (before < 0.5 && tiled(t) >= 0.5 && eraSeen(t) < 12 && !chronicle.events.some((e) => e.tribe === t.id && e.text.includes('plus jaune mais rouge'))) chronicle.add(tick, `Du haut de la colline, ${t.city || `le village de la tribu ${t.name}`} n'est plus jaune mais rouge : plus d'une maison sur deux porte un toit de tuiles.`, t.id);
+  if (before < 0.5 && tiled(t) >= 0.5 && eraSeen(t) < 12 && worthTelling(p, t) && tellOnce(t, 'tuiles', tick, 1e6)) chronicle.add(tick, redRoofs(p, t), t.id);
 }

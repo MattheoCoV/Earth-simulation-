@@ -6,7 +6,8 @@ import type { Biome } from '../world/biomes';
 import type { Waterways } from '../world/waterways';
 import type { Kind } from './buildings';
 import { isModern } from './modern-shapes';
-import { asphalt, beastTurns, greenOf, groundOf, hasWheel, lookNow, millSeed, spotSeed, tiledLand } from './ages';
+import { asphalt, beastTurns, greenOf, groundOf, hasWheel, lookNow, millSeed, slabOf, spotSeed, tiledLand, urban } from './ages';
+import { drawFloor, drawParks, drawTownTrees, gardens } from './pavement';
 import { homeKind } from './town-shapes';
 import { drawBuilding } from './building-sprites';
 import { blazeOf, blazing, burningHomes, hasTiles } from './cityfire';
@@ -137,7 +138,10 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     ctx.strokeStyle = rgb(t.color, z >= CAMP_ZOOM ? 0.45 : 0.8);
     ctx.stroke();
     ctx.setLineDash([]);
+    const green = gardens(t, plan);
+    if (z >= DETAIL_FROM) drawFloor(ctx, green, sx, sy, z, slabOf(t), urban(t)), drawParks(ctx, green, sx, sy, z);
     if (z >= CAMP_ZOOM && plan.lanes.length) drawLanes(ctx, streetsOf(plan), sx, sy, z, t.better.paved + (asphalt(t) ? 1 : 0));
+    if (z >= CAMP_ZOOM) drawTownTrees(ctx, green, sx, sy, z);
     // Plantes nées des graines jetées autour du camp.
     if (z >= FIGURE_ZOOM && t.volunteer > 0.03) {
       const n = Math.round(t.volunteer * 40);
@@ -1050,6 +1054,13 @@ export function drawSmoke(ctx: CanvasRenderingContext2D, s: PeopleScene): void {
 
 // --- 4. Étiquettes (toujours lisibles, même la nuit) ---
 
+/** Combien de noms écrire et quel écart garder entre eux, pour tant de gens à l'écran et la place de `space` noms. */
+export function namesFor(people: number, space: number): { room: number; gap: number } {
+  const crowd = people / space;
+  if (crowd <= 1.5) return { room: Infinity, gap: 0 };
+  return { room: Math.max(6, Math.round((1.5 * space) / crowd)), gap: Math.round(Math.min(90, 16 * crowd)) };
+}
+
 export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (t: TribeView) => string = (t) => `${t.name} · ${t.population}`, focus = -1, always = false): void {
   const { cam, v, worldW } = s;
   const z = cam.zoom;
@@ -1068,12 +1079,13 @@ export function drawLabels(ctx: CanvasRenderingContext2D, s: PeopleScene, tag: (
   ctx.textAlign = 'center';
   ctx.font = `600 ${z >= NAME_ZOOM ? 11 : 12}px system-ui, sans-serif`;
   // Dans une ville, on n'écrit que quelques noms, bien espacés : ceux qui mènent d'abord, et toujours les mêmes.
-  const room = Math.max(8, (cam.viewW * cam.viewH) / 16000), leads = new Set(v.leaders);
+  const space = Math.max(8, (cam.viewW * cam.viewH) / 16000), leads = new Set(v.leaders);
   const taken: [number, number, number, number][] = [];
   const order: number[] = [];
   for (let k = 0; k < v.id.length; k++) if (v.id[k] === s.selectedId) order.unshift(k);
   if (z >= NAME_ZOOM) for (let k = 0; k < v.id.length; k++) if (v.id[k] !== s.selectedId && !(v.gear[k] && (v.action[k] === Action.Fight || v.action[k] === Action.Defend || v.action[k] === Action.Fallen)) && !(v.gear[k] & (Gear.Aboard | Gear.Indoors)) && !offscreen(cam, screenX(cam, s.x[k], worldW), screenY(cam, s.y[k]), 40)) order.push(k);
-  const gap = order.length > 1.5 * room ? 24 : 0;
+  // Plus la foule est dense, moins on en nomme : sinon les noms cachent la ville.
+  const { room, gap } = namesFor(order.length, space);
   if (gap) order.sort((a, b) => Number(v.id[b] === s.selectedId) - Number(v.id[a] === s.selectedId) || Number(leads.has(v.id[b])) - Number(leads.has(v.id[a])) || (v.id[a] % 97) - (v.id[b] % 97) || v.id[a] - v.id[b]);
   for (const k of order) {
     if (gap && taken.length >= room) break;

@@ -41,7 +41,7 @@ const KINDS: [RegExp, MomentKind][] = [
   [/entre dans (un nouvel âge|le (Paléo|Méso|Néo|Chalco)|l'âge du bronze|l'Antiquité|le Moyen Âge|la Renaissance)/, { icon: 'milestone', tone: '', weight: 8 }],
   [/a disparu\./, { icon: 'skull', tone: 'rude', weight: 8 }],
   [/à la guerre contre|^Bataille |assaut|siège|pille/, { icon: 'swords', tone: 'rude', weight: 7 }],
-  [/incendie|en fumée|Le feu s'éteint enfin/, { icon: 'flame', tone: 'rude', weight: 6 }],
+  [/incendie|en fumée|Grand Feu|même feu a|le feu s’est arrêté|Le feu s'éteint enfin/, { icon: 'flame', tone: 'rude', weight: 6 }],
   [/c'est un (duché|comté)|comme (le vrai roi|la vraie reine)/, { icon: 'crown', tone: '', weight: 7 }],
   [/hors la loi|bande de la forêt|la forêt de |pendue? (à|au bord)|hors-la-loi|devant leur porte|les bois|une fumée monte/, { icon: 'target', tone: 'rude', weight: 7 }],
   [/seigneur brigand|chaîne barre|décrocher la chaîne|ligue (de|des) villes|Les milices de/, { icon: 'swords', tone: '', weight: 8 }],

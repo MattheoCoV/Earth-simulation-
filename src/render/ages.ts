@@ -60,7 +60,12 @@ export const millSeed = (t: { id: number }) => t.id * 131 + 7;
 /** Où sort la fumée des ateliers refaits : [x, hauteur, z]. */
 export const FLUES: Partial<Record<Kind, [number, number, number]>> = { mecanique: [0.5, 0.97, -0.34], megisserie: [0.48, 0.87, -0.36], brasseriecuivre: [-0.58, 0.97, -0.44], fonderiebrique: [-0.58, 1.07, -0.4], faiencerie: [0.26, 0.96, -0.2] };
 
-/** La terre battue du bourg, qui se couvre de pavés, puis d'enrobé et de pelouses. */
+/** À quel point le bourg est une ville où l'on marche sur des pavés : 0 au village, 1 dans une grande ville. */
+export const urban = (t: TribeView) => (!t.village || t.modern.era < 11 ? 0 : Math.round(10 * Math.max(0, Math.min(1, (t.population - 140) / 460))) / 10);
+/** Pavés de grès, suie des usines, dalles claires : le sol du centre à chaque âge. */
+const SLABS = [[148, 136, 112], [134, 127, 114], [140, 136, 126], [143, 141, 134], [149, 148, 140], [155, 155, 145]];
+export const slabOf = (t: TribeView) => SLABS[Math.max(0, Math.min(SLABS.length - 1, t.modern.era - 11))] as [number, number, number];
+/** La terre battue du bourg, puis l'herbe entre les maisons (les pavés viennent par-dessus, voir pavement.ts). */
 export const groundOf = (t: TribeView): [number, number, number] => {
   if (t.modern.era < 11) return [124, 106, 76];
   const at = t.modern.open ? GROUNDS[Math.min(GROUNDS.length - 1, t.modern.era - 11)] : GREEN;
