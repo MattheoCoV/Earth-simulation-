@@ -8,6 +8,7 @@ import type { World } from '../world/world';
 import type { Kind } from './buildings';
 import type { Camera } from './camera';
 import { iconPath } from '../ui/icons';
+import { settle, type Box } from './labels';
 import type { Project } from './politics';
 import { wallSpots } from './village';
 
@@ -128,7 +129,7 @@ export const signRadius = (zoom: number, themed: boolean) => (themed ? Math.max(
 /** Se voit-il en ce moment ? Dans le paysage, seulement ceux qui ont un maître ou qui font parler d'eux. */
 export const signShown = (v: VeinView, zoom: number, themed: boolean) => themed || (zoom >= FROM && zoom < CLOSE && v.left > 0 && (v.owner >= 0 || v.glint > 0));
 
-export function drawVeins(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, world: World, v: PeopleView, time: number, themed: boolean, focus = -1): void {
+export function drawVeins(ctx: CanvasRenderingContext2D, project: Project, cam: Camera, world: World, v: PeopleView, time: number, themed: boolean, focus = -1, taken: Box[] = []): void {
   const W = world.width, z = cam.zoom;
   if (!themed && z < FROM) return;
   const { veins, treks } = v.lodes, byId = new Map(veins.map((o) => [o.id, o]));
@@ -192,9 +193,10 @@ export function drawVeins(ctx: CanvasRenderingContext2D, project: Project, cam: 
     ctx.restore();
   }
 
-  const r = signRadius(z, themed), font = (n: number, w = 600) => `${w} ${n}px 'Familjen Grotesk', system-ui, sans-serif`, taken: [number, number, number, number][] = [];
+  const r = signRadius(z, themed), font = (n: number, w = 600) => `${w} ${n}px 'Familjen Grotesk', system-ui, sans-serif`;
   // Ce qui compte le plus se dessine et s'écrit d'abord.
   const shown = veins.filter((o) => signShown(o, z, themed)).map((o) => ({ o, q: at(o) })).filter((e): e is { o: VeinView; q: [number, number] } => on(e.q)).sort((a, b) => b.o.fight + b.o.glint - a.o.fight - a.o.glint || b.o.size - a.o.size);
+  for (const { q: [x, y] } of shown) taken.push([x - r - 4, y - (themed || z < 60 ? 0 : 0.17 * z) - r - 4, 2 * r + 8, 2 * r + 8]);
   for (const { o, q } of shown) {
     const [x, y] = q, up = themed || z < 60 ? 0 : 0.17 * z, cy = y - up, owner = o.owner >= 0 ? v.tribes[o.owner] : null, c = VEINS[o.kind].color, mine = focus < 0 || o.owner === focus || o.coveted.includes(focus), empty = o.left <= 0;
     ctx.globalAlpha = empty ? 0.45 : mine ? 1 : 0.45;
@@ -249,8 +251,7 @@ export function drawVeins(ctx: CanvasRenderingContext2D, project: Project, cam: 
     const size = o.size === 3 ? 13 : 12, text = o.name;
     ctx.font = font(size, o.size === 3 ? 700 : 600);
     const w = ctx.measureText(text).width + 6, box: [number, number, number, number] = [x - w / 2, cy + r + 5, w, size + 3];
-    if (taken.some((b) => b[0] < box[0] + box[2] && box[0] < b[0] + b[2] && b[1] < box[1] + box[3] && box[1] < b[1] + b[3])) continue;
-    taken.push(box);
+    if (!settle(taken, ...box)) continue;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.lineWidth = 3.500;

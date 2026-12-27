@@ -4,7 +4,7 @@ import { roadPath } from '../world/roads';
 import type { Waterways } from '../world/waterways';
 import type { Camera } from './camera';
 import { iconPath } from '../ui/icons';
-import { STATUS_COLOR, tiePairs, type MapMode, type Status } from './mapModes';
+import { STATUS_COLOR, mainTies, tiePairs, type MapMode, type Status } from './mapModes';
 
 /** Une catastrophe en cours, telle que l'affichage la reçoit. */
 export interface AnomalyView {
@@ -47,7 +47,7 @@ export function drawTies(ctx: CanvasRenderingContext2D, project: Project, cam: C
   ctx.save();
   ctx.lineCap = 'round';
   // Les liens forts par-dessus les faibles.
-  const pairs = tiePairs(tribes, diplomacy, focus).sort((p, q) => strengthOf(p.status) - strengthOf(q.status));
+  const all = tiePairs(tribes, diplomacy, focus), pairs = (focus >= 0 ? all : mainTies(all, tribes)).sort((p, q) => strengthOf(p.status) - strengthOf(q.status));
   for (const { a: A, b: B, status } of pairs) {
     let ax = A.campX - cam.cx;
     ax = cam.cx + ax - Math.round(ax / W) * W;

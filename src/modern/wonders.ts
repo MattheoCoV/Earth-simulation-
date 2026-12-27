@@ -9,7 +9,7 @@ import { EDIFICES } from './edifices';
 import { EDIFICE_IDS, type EdificeId, type Pull } from './ids';
 import { pullOf } from './needs';
 import type { Load } from './recipes';
-import { buildingsOf, bygone, useOf, type Building } from './state';
+import { buildingsOf, bygone, inSlump, useOf, type Building } from './state';
 import { begin, have, possible, put, room } from './yards';
 
 /**
@@ -64,7 +64,7 @@ export function dareWonders(p: People, world: World, t: Tribe, pulls: Record<Pul
   const mine = buildingsOf(p, t), site = mine.find((b) => isWonder(b) && b.built < 1);
   if (site) return compete(p, t, site, rng, chronicle, tick);
   // Une ville qui obéit à une autre, qui se bat ou qui compte ses sacs de grain a d'autres rêves.
-  if (t.overlord >= 0 || t.atWar.length || t.besieged >= 0 || t.modern.slump >= 0 || t.population < 300 || t.grain < 10 * t.population || marvelsOf(p, t).length >= 1 + Math.floor(t.population / 800)) return;
+  if (t.overlord >= 0 || t.atWar.length || t.besieged >= 0 || inSlump(t, tick) || t.population < 300 || t.grain < 10 * t.population || marvelsOf(p, t).length >= 1 + Math.floor(t.population / 800)) return;
   let best: EdificeId | '' = '', top = 0;
   for (const id of WONDER_IDS) {
     const e = EDIFICES[id];
@@ -77,7 +77,7 @@ export function dareWonders(p: People, world: World, t: Tribe, pulls: Record<Pul
   if (!best) return;
   // Rien ne donne envie d'une tour comme la tour du voisin.
   const envy = p.marvels.some((m) => m.by >= 0 && m.by !== t.id && (rivalry(p, t, p.tribes[m.by])?.heat ?? 0) > 0.25) ? 0.5 : 0;
-  if (!rng.chance(0.011 * (0.5 + top + envy + (t.modern.program === 'grandeur' ? 0.6 : 0)))) return;
+  if (!rng.chance(0.007 * (0.5 + top + envy + (t.modern.program === 'grandeur' ? 0.6 : 0)))) return;
   const others = racers(p, best), e = EDIFICES[best];
   if (!begin(p, world, t, best, null, tick)) return;
   if (!marvel(p, best)) p.marvels.push({ id: best, began: tick, by: -1, done: -1, lost: [], told: 0 });

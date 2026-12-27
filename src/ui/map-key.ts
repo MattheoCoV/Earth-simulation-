@@ -1,6 +1,6 @@
 import type { PeopleView, TribeView } from '../agents/people';
 import { elide } from '../core/french';
-import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, crownColorOf, crowns, faithZones, realmTitle, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
+import { AGE_COLORS, BARTER_COLOR, SELF_COLOR, SILVER_COLOR, STATUS_COLOR, STATUS_ORDER, UNKNOWN_COLOR, coinZones, crownColorOf, crowns, faithZones, mainTies, realmTitle, regions, tiePairs, type MapMode, type Status } from '../render/mapModes';
 import { seenBy, type Atlas } from '../render/chart';
 import { oreSign, seamsAsked } from '../render/ores';
 import { GOOD_COLOR, GOOD_NAMES, imports, LANES, traded, type Ware } from '../render/trade';
@@ -133,5 +133,6 @@ export function renderMapKey(mode: MapMode, tribes: TribeView[], focus: number, 
     if (!n && (s === 'vassale' || s === 'liguée')) return '';
     return `<li class="${n ? '' : 'none'}">${line(s === 'vassale' ? 'suzeraine' : s)}${STATUS_NAMES[s][n > 1 ? 1 : 0].replace(/^./, (c) => c.toUpperCase())}<b>${n}</b></li>`;
   });
-  return `<h2>Diplomatie</h2><ul>${rows.join('')}</ul><p>Touchez une tribu pour voir le monde à travers elle.</p>${acts}`;
+  const some = mainTies(pairs, tribes).length < pairs.length;
+  return `<h2>Diplomatie</h2><ul>${rows.join('')}</ul><p>${some ? 'La carte ne trace que les guerres et les liens des plus grandes. Touchez une tribu pour voir tous les siens.' : 'Touchez une tribu pour voir le monde à travers elle.'}</p>${acts}`;
 }

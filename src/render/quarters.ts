@@ -4,6 +4,7 @@ import { farmRadius } from '../society/homes';
 import { EDIFICES } from '../modern/edifices';
 import type { EdificeId } from '../modern/ids';
 import type { Monument } from '../society/monuments';
+import { settle, type Box } from './labels';
 
 /**
  * Les quartiers d'une ville moderne : des bâtiments qui se touchent finissent par porter un nom.
@@ -127,7 +128,7 @@ export function sideOf(q: Quarter, t: TribeView, worldW: number): string {
 /** Noms écrits sur la ville, comme sur un vieux plan : en petites capitales espacées, à une distance où l'on voit la ville entière. */
 const FROM = 38, FULL = 54, FADE = 150, GONE = 210;
 /** `cities` : écrire aussi le nom des villes (la vue en relief a déjà le sien, en plus gros). */
-export function drawQuarters(ctx: CanvasRenderingContext2D, toScreen: (x: number, y: number) => [number, number] | null, zoom: number, tribes: readonly TribeView[], monuments: readonly Monument[], worldW: number, view: [number, number], cities = false): void {
+export function drawQuarters(ctx: CanvasRenderingContext2D, toScreen: (x: number, y: number) => [number, number] | null, zoom: number, tribes: readonly TribeView[], monuments: readonly Monument[], worldW: number, view: [number, number], cities = false, taken: Box[] = []): void {
   const far = Math.min(1, (GONE - zoom) / (GONE - FADE)), alpha = Math.min(far, (zoom - FROM) / (FULL - FROM));
   if (cities ? far <= 0 || zoom < 10 : alpha <= 0) return;
   ctx.save();
@@ -136,20 +137,19 @@ export function drawQuarters(ctx: CanvasRenderingContext2D, toScreen: (x: number
   ctx.lineJoin = 'round';
   const size = Math.round(Math.min(15, 9.5 + zoom * 0.035));
   if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
-  const taken: [number, number, number, number][] = [];
   const write = (name: string, x: number, y: number, a: number, size: number) => {
     const at = toScreen(x, y);
     if (!at || at[0] < -60 || at[1] < -20 || at[0] > view[0] + 60 || at[1] > view[1] + 20) return;
     ctx.font = `600 ${size}px 'Familjen Grotesk', system-ui, sans-serif`;
-    const text = name.toUpperCase(), w = ctx.measureText(text).width + 8, box: [number, number, number, number] = [at[0] - w / 2, at[1] - size * 0.7, w, size * 1.4];
-    if (taken.some((b) => b[0] < box[0] + box[2] && box[0] < b[0] + b[2] && b[1] < box[1] + box[3] && box[1] < b[1] + b[3])) return;
-    taken.push(box);
+    const text = name.toUpperCase(), w = ctx.measureText(text).width + 8, spot = settle(taken, at[0] - w / 2, at[1] - size * 0.7, w, size * 1.4, [0, -1.5 * size, 1.5 * size, -3 * size]);
+    if (!spot) return;
+    const ty = spot[1] + size * 0.7;
     ctx.globalAlpha = a;
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(28,22,14,0.62)';
-    ctx.strokeText(text, at[0], at[1]);
+    ctx.strokeText(text, at[0], ty);
     ctx.fillStyle = '#f0e2c6';
-    ctx.fillText(text, at[0], at[1]);
+    ctx.fillText(text, at[0], ty);
   };
   const near = tribes.filter((t) => {
     if (t.population <= 0 || (!t.city && !t.farms.some((f) => f.name))) return false;

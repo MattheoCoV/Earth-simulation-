@@ -582,6 +582,10 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - **Une seule gagne.** L’autre revend la moitié de l’acier et transforme son chantier en gare, en bureaux ou en antenne, ou laisse une carcasse.
     - **Un vrai usage** : chacune a ses employés et ses effets (savoir, trésor, air plus propre, port…). Des visiteurs paient, des familles choisissent cette ville, et les autres peuples l’aiment un peu plus.
     - **À l’écran** : dans les six styles, en 2D et en relief ; le câble de l’échelle du ciel monte plus haut que l’écran. Page « Puissances » : qui a fini quoi, et où en sont les chantiers.
+126. **Une carte que l’on peut lire** (`render/mapModes.ts`, `render/labels.ts`, `render/peopleLayer.ts`). Vers l’an 290, soixante villages ont chacun dix amis : la carte Paysage, vue de loin, disparaissait sous des centaines de traits verts.
+    - **Les liens** : au-delà de vingt-quatre, on ne trace plus que les guerres, les rivalités et ce qui lie les huit plus grandes tribus libres. Toucher une tribu montre tous les siens. La carte Diplomatie fait de même, et le dit.
+    - **Les noms** : villes, quartiers, villages et gisements se partagent la place. Un nom glisse un peu ou attend que l’on zoome, et rien ne s’écrit sous le bandeau du haut.
+    - **Les habitants** vus de haut n’occupent jamais plus de quatre dixièmes du sol de leur village.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

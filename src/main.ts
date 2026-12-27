@@ -28,6 +28,7 @@ import { drawSea } from './render/ships';
 import { ArmyTracker, drawArmies } from './render/armies';
 import { drawAnomalies, drawRoads, drawTies, flat, type AnomalyView } from './render/politics';
 import { drawOres, seamsAsked } from './render/ores';
+import { banner } from './render/labels';
 import { drawQuarters } from './render/quarters';
 import { drawTrade } from './render/trade';
 import { drawCaravans } from './render/market';
@@ -1784,6 +1785,7 @@ function drawPlanet(now: number) {
       war,
     };
     view3d.render(f);
+    const written = [banner(canvas.clientWidth)];
     ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
     if (mapMode === 'diplomatie' && latest && world) {
       const v3 = view3d;
@@ -1799,7 +1801,7 @@ function drawPlanet(now: number) {
     }
     if ((!themed || mapMode === 'ressources') && latest && world) {
       const v3 = view3d;
-      drawVeins(ctx, (x, y) => v3.screenOf(x, y), camera, world, latest.people, visualTime, themed, mark);
+      drawVeins(ctx, (x, y) => v3.screenOf(x, y), camera, world, latest.people, visualTime, themed, mark, written);
     }
     if (!themed && latest && world) {
       const v3 = view3d;
@@ -1808,7 +1810,7 @@ function drawPlanet(now: number) {
     view3d.drawLabels(ctx, f, tag, mark, themed);
     if (!themed && latest && world) {
       const v3 = view3d;
-      drawQuarters(ctx, (x, y) => v3.screenOf(x, y), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight]);
+      drawQuarters(ctx, (x, y) => v3.screenOf(x, y), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], false, written);
     }
     if (world && (!themed || mapMode === 'diplomatie')) {
       const v3 = view3d;
@@ -1881,10 +1883,11 @@ function drawPlanet(now: number) {
   if (world && !themed) weather.draw(ctx, camera, world, climate, motion.tick, now, frameDt);
   if (world && mapMode === 'produits') drawTrade(ctx, flat(camera), camera, tribes, world.width, mapTribe);
   if (world && mapMode === 'ressources') drawOres(ctx, flat(camera), camera, world, seamsAsked(tribes), true);
-  if (world && latest && (!themed || mapMode === 'ressources')) drawVeins(ctx, flat(camera), camera, world, latest.people, visualTime, themed, mark);
+  const written = [banner(canvas.clientWidth)];
+  if (world && latest && (!themed || mapMode === 'ressources')) drawVeins(ctx, flat(camera), camera, world, latest.people, visualTime, themed, mark, written);
   if (world && latest && !themed) drawVoyages(ctx, flat(camera), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
-  if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], true);
+  if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], true, written);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
 }
 

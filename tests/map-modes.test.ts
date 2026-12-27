@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { TribeView } from '../src/agents/people';
 import '../src/agents/people'; // d'abord : inventions.ts et people.ts s'importent l'un l'autre
 import { AGES } from '../src/mind/inventions';
-import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, realmTitle, regions, tiePairs } from '../src/render/mapModes';
+import { AGE_COLORS, SELF_COLOR, STATUS_COLOR, UNKNOWN_COLOR, landColors, mainTies, realmTitle, regions, tiePairs } from '../src/render/mapModes';
+import { banner, settle, type Box } from '../src/render/labels';
 import { placeMarks, type TribeMark } from '../src/render/tribeMarks';
 import { TRIBE_COLORS, pickColor, type Rgb } from '../src/society/colors';
 import { legs, specialty, traded } from '../src/render/trade';
@@ -70,6 +71,35 @@ describe('cartes à thème', () => {
     const tribes = [tribe(0, { realm: realm(-1, [1]), ties: foes(2, 3) }), tribe(1, { realm: realm(0, []), ties: foes(2, 3) }), tribe(2, { realm: realm(-1, [3]), ties: foes(0, 1) }), tribe(3, { realm: realm(2, []), ties: foes(0, 1) })];
     expect(tiePairs(tribes, false).map((p) => [p.a.id, p.b.id])).toEqual([[0, 2]]);
     expect(tiePairs(tribes, false, 1)).toHaveLength(2);
+  });
+
+  it('diplomatie : tant que le monde est petit on trace tout, ensuite seulement les guerres et les liens des grandes', () => {
+    const realm = (overlord: number, vassals: number[]) => ({ overlord, vassals, empire: '' }) as unknown as TribeView['realm'];
+    /** `n` tribus toutes alliées ; les trois premières sont des villes, la 3 obéit à la 0, et les deux dernières se battent. */
+    const world = (n: number) => Array.from({ length: n }, (_, a) => tribe(a, {
+      color: TRIBE_COLORS[a % 24], population: a < 3 ? 900 - a : 20 + a, realm: a === 0 ? realm(-1, [3]) : realm(a === 3 ? 0 : -1, []),
+      ties: Array.from({ length: n }, (_, b) => b).filter((b) => b !== a).map((b) => ({ id: b, status: a + b === 2 * n - 3 ? ('en guerre' as const) : ('alliée' as const), why: '' })),
+    }));
+    const small = tiePairs(world(6), false);
+    expect(mainTies(small, world(6))).toHaveLength(small.length);
+    const tribes = world(20), all = tiePairs(tribes, false), drawn = mainTies(all, tribes, 3);
+    expect(all).toHaveLength(190);
+    expect(drawn.map((p) => [p.a.id, p.b.id].sort((x, y) => x - y).join()).sort()).toEqual(['0,1', '0,2', '1,2', '18,19']);
+    // Une vassale ne compte pas parmi les grandes, même peuplée : c'est sa suzeraine que l'on regarde.
+    tribes[3].population = 5000;
+    expect(mainTies(all, tribes, 3).some((p) => p.a.id === 3 || p.b.id === 3)).toBe(false);
+    // Avec une tribu choisie, tous les siens.
+    expect(tiePairs(tribes, false, 7)).toHaveLength(19);
+  });
+
+  it('les noms de la carte se partagent la place, glissent un peu, et ne s’écrivent pas sous le bandeau', () => {
+    const taken: Box[] = [banner(400)];
+    expect(settle(taken, 10, 40, 80, 14)).toBeNull();
+    expect(settle(taken, 10, 100, 80, 14)).toEqual([10, 100, 80, 14]);
+    expect(settle(taken, 50, 104, 80, 14)).toBeNull();
+    expect(settle(taken, 50, 104, 80, 14, [0, -20, 20])).toEqual([50, 84, 80, 14]);
+    expect(settle(taken, 50, 104, 80, 14, [0, -20, 20])).toEqual([50, 124, 80, 14]);
+    expect(taken).toHaveLength(4);
   });
 
   it('âges : une couleur par âge, jusqu’à l’Antiquité', () => {

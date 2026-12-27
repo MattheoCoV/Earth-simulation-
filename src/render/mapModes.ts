@@ -232,6 +232,19 @@ export function tiePairs(tribes: TribeView[], weak: boolean, focus = -1): TiePai
   return [...out.values()].filter((p) => p.status !== 'neutre' && !followers(p) && (weak || (p.status !== 'amicale' && p.status !== 'méfiante')));
 }
 
+/** Au-delà, la carte devient une pelote : on ne trace plus que l'essentiel. */
+const CROWDED = 24;
+/**
+ * Ce que l'on trace quand aucune tribu n'est choisie. Tant que le monde est petit, tout. Quand soixante villages ont chacun dix amis,
+ * seulement les guerres, les rivalités, et ce qui lie entre elles les plus grandes tribus libres (avec leurs vassales).
+ */
+export function mainTies(pairs: TiePair[], tribes: TribeView[], most = 8): TiePair[] {
+  if (pairs.length <= CROWDED) return pairs;
+  const folk = (t: TribeView, deep = 0): number => t.population + (deep > 6 ? 0 : t.realm.vassals.reduce((s, id) => s + (tribes[id] ? folk(tribes[id], deep + 1) : 0), 0));
+  const great = new Set(tribes.filter((t) => t.population > 0 && t.realm.overlord < 0).map((t) => [folk(t), t] as const).sort((a, b) => b[0] - a[0]).slice(0, most).map(([, t]) => t.id));
+  return pairs.filter((p) => p.status === 'en guerre' || p.status === 'rivale' || (great.has(p.a.id) && great.has(p.b.id)));
+}
+
 /** Les tribus qui vivent dans la même région, de proche en proche (la planète fait le tour), les plus grands groupes d'abord. */
 export function regions(tribes: TribeView[], W: number, reach = 12): TribeView[][] {
   const left = tribes.filter((t) => t.population > 0);

@@ -3,7 +3,7 @@ import { will } from '../society/polity';
 import type { Rng } from '../core/rng';
 import type { Chronicle } from '../events/chronicle';
 import type { Fx, Pull } from './ids';
-import { useOf } from './state';
+import { inSlump, useOf } from './state';
 
 /**
  * Ce que l'on fait de l'argent de tous.
@@ -53,10 +53,10 @@ export function applyProgram(t: Tribe): void {
 }
 
 /** Ce que veulent les gens, ou celui qui commande. */
-export function wishes(p: People, t: Tribe, pulls: Record<Pull, number>, regime: string, heat: number): Record<Program, number> {
+export function wishes(p: People, t: Tribe, pulls: Record<Pull, number>, regime: string, heat: number, tick = 0): Record<Program, number> {
   const m = t.modern, idle = useOf(t, 'usine') > 0.2 && m.hands > 0 ? Math.max(0, 1 - m.places / m.hands) : 0;
   const s: Record<Program, number> = {
-    travail: 0.9 * idle + (m.slump >= 0 ? 0.25 : 0) + 0.15,
+    travail: 0.9 * idle + (inSlump(t, tick) ? 0.25 : 0) + 0.15,
     soins: 0.6 * pulls.maladie + 0.2 * useOf(t, 'microbes') + (t.pest || m.ill >= 0 ? 0.5 : 0),
     ordre: 0.7 * pulls.colere + (t.atWar.length ? 0.2 : 0),
     nature: 0.8 * pulls.air + 0.35 * Math.max(0, heat - 0.5) + 0.25 * useOf(t, 'ecologie'),
@@ -82,7 +82,7 @@ export function govern(p: People, t: Tribe, pulls: Record<Pull, number>, regime:
   if (!regime || useOf(t, 'gazette') < 0.3 || t.age < 11 || t.besieged >= 0) return;
   const ballot = votes(regime);
   if (tick - m.voted < (ballot ? TERM : REIGN) * YEAR && m.elected === ballot) return;
-  const s = wishes(p, t, pulls, regime, heat), was = m.program;
+  const s = wishes(p, t, pulls, regime, heat, tick), was = m.program;
   let best: Program = 'commerce', top = -1;
   for (const k of PROGRAM_IDS) {
     // Deux mandats de suite, et l'on a surtout envie d'autre chose.

@@ -50,7 +50,7 @@ export interface Modern {
   lent: number;
   /** L'état civil : qui y est écrit, et les noms de famille les plus portés (voir registry.ts). */
   registry: Registry;
-  /** Ce que la chronique a déjà raconté ici, et quand une crise a commencé (-1 : aucune). */
+  /** Ce que la chronique a déjà raconté ici, et quand sa dernière crise a commencé (-1 : jamais ; voir inSlump). */
   told: string[];
   slump: number;
   /** Ses étudiants à l'étranger, quand elle en a envoyé, jusqu'à quand elle profite de ce qu'ils rapportent, et le traité qu'on lui impose (voir abroad.ts). */
@@ -146,6 +146,8 @@ export const techCount = (t: Tribe) => Object.keys(t.modern.known).length;
 /** Les temps ont changé : plus de tournois, de fer rouge, de châteaux ni d'alchimistes (depuis les Lumières). */
 /** L'âge que l'on voit à ses maisons, à ses ponts et à ses champs : le sien, ou celui que la ville lui a apporté (0 : rien de moderne). */
 export const eraSeen = (t: Tribe) => Math.max(t.modern.open && t.age >= 11 ? t.age : 0, t.modern.lent);
+/** Une crise dure trois ans ; `slump` garde la date de la dernière, même finie depuis longtemps. */
+export const inSlump = (t: Tribe, tick: number) => t.modern.slump >= 0 && tick - t.modern.slump < 3 * 360 * 24;
 export const bygone = (t: Tribe) => t.modern.open && t.age >= 11;
 /**
  * Ce qui a remplacé les maisons d'autrefois. Chaque âge a sa façon de loger les gens : les façades des Lumières, les rangées de l'usine,

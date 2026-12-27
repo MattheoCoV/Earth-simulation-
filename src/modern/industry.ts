@@ -14,7 +14,7 @@ import { EDIFICES } from './edifices';
 import { STUFF_IDS, type Craft, type Stuff } from './ids';
 import { linkedBy } from './lines';
 import { RECIPES, RECIPE_IDS, type Load, type Recipe } from './recipes';
-import { buildingsOf, craftCode, craftOf, ironclad, shutIn, useOf, type Building } from './state';
+import { buildingsOf, craftCode, craftOf, inSlump, ironclad, shutIn, useOf, type Building } from './state';
 import { edge } from './renown';
 import { STUFF } from './stuff';
 import { lineSpeed } from '../veins/effects';
@@ -127,7 +127,7 @@ export const isService = (b: Building) => b.built >= 1 && !OF[b.works.id];
  * si les gens ont de quoi se les offrir. Une crise les vide en premier, et l'on attend devant les grilles.
  */
 function hiring(t: Tribe, list: Building[], tick: number): number {
-  const m = t.modern, ease = Math.min(1, m.level / 1.2) * useOf(t, 'charpentes') * (m.slump >= 0 && tick - m.slump < 3 * 360 * 24 ? 0.4 : 1);
+  const m = t.modern, ease = Math.min(1, m.level / 1.2) * useOf(t, 'charpentes') * (inSlump(t, tick) ? 0.4 : 1);
   if (ease < 0.05) return 0;
   let desks = 0, others = 0;
   for (const b of list) {

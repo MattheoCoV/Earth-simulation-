@@ -427,6 +427,10 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
 
   const figures = z >= FIGURE_ZOOM;
   const wide = Math.max(2.5, Math.min(5, z * 0.08));
+  // Vus de haut, les gens d'un hameau se comptent ; mais, serrés, ils ne doivent pas cacher les toits : au plus quatre dixièmes du sol.
+  const inside = v.tribes.map((t) => Math.max(0.34 * wide, Math.min(wide, 1.7), Math.min(wide, z * Math.max(0.15, t.reach) * Math.sqrt(0.4 / Math.max(1, t.population)))));
+  // Ceux des usines d'une ville moderne sont par vingt sur une cour.
+  const outside = v.tribes.map((t, k) => (t.modern.era ? Math.max(1.7, 0.42 * wide) : Math.max(0.6 * wide, inside[k])));
   for (let k = 0; k < v.id.length; k++) {
     // En mer, on ne voit que les navires ; chez soi, que les fenêtres (voir streets.ts).
     if (v.gear[k] & (Gear.Aboard | Gear.Indoors)) continue;
@@ -434,7 +438,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     if (offscreen(cam, sx, sy, 30)) continue;
     const t = v.tribes[v.tribe[k]];
     if (!figures) {
-      const r = wide * (Math.hypot(sx - screenX(cam, t.campX, worldW), sy - screenY(cam, t.campY)) < (t.reach + 0.1) * z ? pinch(t) : Math.max(0.6, pinch(t)));
+      const r = (Math.hypot(sx - screenX(cam, t.campX, worldW), sy - screenY(cam, t.campY)) < (t.reach + 0.1) * z ? inside : outside)[t.id];
       items.push({
         y: sy,
         draw: () => {
@@ -458,9 +462,6 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
   for (const it of items) it.draw();
   return torches;
 }
-
-/** Vus de haut, les gens d'un hameau se comptent ; dans les rues d'une grande ville, ils ne doivent pas cacher les toits. */
-const pinch = (t: TribeView) => Math.max(0.34, Math.min(1, Math.sqrt(140 / Math.max(1, t.population))));
 
 /** Un chantier : la charpente nue, en attendant les murs et le toit. */
 function framework(ctx: CanvasRenderingContext2D, x: number, y: number, w: number): void {

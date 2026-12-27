@@ -10,7 +10,7 @@ import type { Calling } from './renown';
 import { regimeOf, type Regime } from './regimes';
 import { customOf } from './registry';
 import { missingFor } from './research';
-import { buildingsOf, eraSeen, flatsOf, useOf } from './state';
+import { buildingsOf, eraSeen, flatsOf, inSlump, useOf } from './state';
 import { TECHS } from './techs';
 
 /** Ce que l'affichage sait des temps modernes d'une tribu. */
@@ -154,7 +154,7 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     trades: CRAFT_IDS.map((c, k): [Craft, number] => [c, count[k + 1]]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]),
     level: round(m.level),
     smog: round(m.smog),
-    slump: m.slump >= 0 && tick - m.slump < 3 * 360 * 24,
+    slump: inSlump(t, tick),
     fronts: flats.fronts,
     rows: flats.rows,
     flats: flats.mid,

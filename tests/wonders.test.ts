@@ -57,8 +57,10 @@ describe('les merveilles des temps modernes', () => {
   it('une grande ville en paix finit par en commencer une, jamais une petite, une ville en guerre ou une vassale', () => {
     const f = towns(12, 'charpentes', 'machinesoutils'), { p, A, B, dare, said } = f;
     B.population = 200;
-    let k = 0;
-    for (; k < 600 && !p.marvels.length; k++) dare(A, k * MONTH), dare(B, k * MONTH);
+    // Une crise finie depuis longtemps ne coupe plus l'envie.
+    A.modern.slump = 0;
+    let k = 40;
+    for (; k < 900 && !p.marvels.length; k++) dare(A, k * MONTH), dare(B, k * MONTH);
     expect(p.marvels).toHaveLength(1);
     expect(['palaisverre', 'tourfer']).toContain(p.marvels[0].id);
     expect(p.marvels[0].by).toBe(-1);
@@ -67,6 +69,11 @@ describe('les merveilles des temps modernes', () => {
     // Un seul rêve à la fois.
     for (let j = 0; j < 300; j++) dare(A, (k + j) * MONTH);
     expect(buildingsOf(p, A).filter(isWonder)).toHaveLength(1);
+    // Pendant la crise, personne n'ose.
+    const g0 = towns(12, 'charpentes', 'machinesoutils');
+    g0.A.modern.slump = 0;
+    for (let j = 0; j < 36; j++) for (let n = 0; n < 20; n++) g0.dare(g0.A, j * MONTH);
+    expect(g0.p.marvels).toHaveLength(0);
     for (const stop of [{ atWar: [1] }, { overlord: 0 }, { grain: 0 }, { besieged: 3 }]) {
       const g = towns(12, 'charpentes', 'machinesoutils');
       Object.assign(g.B, stop);

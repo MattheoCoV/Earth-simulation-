@@ -22,7 +22,7 @@ import { politics, regimeOf } from './regimes';
 import { dailyRegistry, registered } from './registry';
 import { callingOf, edge, sayCalling } from './renown';
 import { forget, research, teachersOf } from './research';
-import { buildingsOf, bygone, openTown, useOf } from './state';
+import { buildingsOf, bygone, inSlump, openTown, useOf } from './state';
 import { RUNS, TECHS } from './techs';
 import { flu, monthlyCity, monthlyWorld } from './today';
 import { fallout } from './warfare';
@@ -145,7 +145,7 @@ export function effects(p: People, t: Tribe, tick: number): void {
   const sick = p.blasts.length ? fallout(p, t, tick) : 0;
   if (sick) (fx.sante -= 0.4 * sick), (fx.champs -= 0.3 * sick);
   // Une crise : les commandes s'arrêtent, les caisses aussi.
-  if (m.slump >= 0 && tick - m.slump < 3 * YEAR) (fx.industrie -= 0.3), (fx.tresor *= 0.4);
+  if (inSlump(t, tick)) (fx.industrie -= 0.3), (fx.tresor *= 0.4);
   // Ce que l'on a promis tous ensemble : on y perd un peu, et le ciel y gagne.
   if (m.told.includes('accord')) (fx.propre += 0.25), (fx.industrie -= 0.04);
   // Tout le monde chez soi : les ateliers aussi.
