@@ -77,7 +77,9 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, 
   c.setTransform(k, 0, 0, k, size / 2, size / 2);
   c.lineCap = c.lineJoin = 'round';
   const u = (n: number, salt: number) => hash(seed * 211 + n, salt);
-  const earth = toward([150, 122, 84], look[Tint.Wall], 0.3), dirt = modern ? toward(earth, modern.slab, 0.35 + 0.65 * modern.much) : earth, trodden = modern ? toward(toward(earth, modern.soil, 0.7), modern.slab, 0.8 * modern.much) : toward(dirt, [112, 104, 66], 0.35);
+  // (Des dalles claires : de loin, une grande ville se détache de la campagne, et ses maisons de leur sol.)
+  const floor = modern ? toward(modern.slab, [214, 204, 186], 0.45 * modern.much) : [0, 0, 0] as RGB;
+  const earth = toward([150, 122, 84], look[Tint.Wall], 0.3), dirt = modern ? toward(earth, modern.slab, 0.35 + 0.65 * modern.much) : earth, trodden = modern ? toward(toward(earth, modern.soil, 0.7), toward(floor, [118, 104, 86], 0.16), 0.9 * modern.much) : toward(dirt, [112, 104, 66], 0.35);
   const stone = modern ? toward(modern.slab, [214, 208, 194], 0.35) : toward(look[Tint.Stone], [196, 184, 160], 0.45);
   const soft = (x: number, y: number, r: number, rgb: RGB, a: number, flat = 0.92) => {
     const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
@@ -97,12 +99,20 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, 
     soft(Math.cos(a) * d, Math.sin(a) * d, 0.05 + 0.06 * u(n, 23), greens[v < 0.4 ? 0 : v < 0.75 ? 1 : 2], 0.42, 0.7);
   }
   // Une grande ville est pavée d'un mur à l'autre ; l'herbe n'y pousse plus que dans les jardins.
-  if (modern && modern.much > 0.3) for (const h of plan.homes) soft(h.x, h.y, 0.13, modern.slab, 0.9 * modern.much);
+  if (modern && modern.much > 0.3) {
+    for (const h of plan.homes) soft(h.x, h.y, 0.14, floor, 0.96 * modern.much);
+    for (const s of town.streets) for (let n = 0; n < s.pts.length; n += 2) soft(...s.pts[n], 0.085, floor, 0.8 * modern.much);
+  }
   // La terre foulée autour de ce qui est bâti.
   for (const [n, h] of plan.homes.entries()) soft(h.x, h.y + 0.012, 0.066 + 0.02 * u(n, 1), trodden, 0.8);
   for (const s of town.streets) for (let n = 0; n < s.pts.length; n += 2) soft(...s.pts[n], 0.03 + s.w[0], trodden, 0.4);
   for (const h of Object.values(town.shops)) if (h) soft(h.x, h.y, 0.13, toward(trodden, [92, 82, 66], 0.4), 0.8);
   soft(town.square.x, town.square.y, town.square.r * 1.55, dirt, 0.95), soft(...plan.hall, 0.2 * town.scale, dirt, 0.9);
+  // Les dalles, posées en rond autour de la place, un peu plus claires ou plus sombres l'une que l'autre.
+  if (modern && modern.much > 0.3) for (const [n, h] of plan.homes.entries()) for (let j = 0; j < 16; j++) {
+    const a = u(n * 16 + j, 44) * 6.283, d = 0.03 + 0.075 * Math.sqrt(u(n * 16 + j, 45)), x = h.x + Math.cos(a) * d, y = h.y + Math.sin(a) * d * FLAT, v = u(n * 16 + j, 46);
+    block(x, y, 0.012, 0.0085, Math.atan2(y, x) + Math.PI / 2, toward(floor, v < 0.5 ? [112, 100, 84] : [232, 224, 208], 0.34 * Math.abs(v - 0.5) * 2 * modern.much));
+  }
   // Le pied du rempart, où l'on patrouille.
   for (const [x, y] of plan.wall) soft(x * 0.975, y * 0.975, 0.055, trodden, 0.5);
   // Des touffes plus vertes dans les coins où personne ne passe.

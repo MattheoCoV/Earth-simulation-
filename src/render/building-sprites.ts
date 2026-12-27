@@ -40,8 +40,7 @@ let nextId = 1;
 /** Une image plus fine reste à faire : à la carte de se redessiner (voir main.ts). */
 export const sharper = { ask: () => {} };
 /** On n'affine que quelques images à la fois, pour ne pas figer l'écran en zoomant. */
-let started = 0, spent = 0;
-const BUDGET = 9;
+let started = 0, spent = 0, budget = 9;
 
 /** Une image déjà faite, et remise parmi celles qui servent. */
 function have(key: string): Sprite | undefined {
@@ -66,8 +65,9 @@ function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, si
   const known = have(name(level, snow));
   if (known) return known;
   const now = performance.now();
-  if (now - started > 14) (started = now), (spent = 0);
-  if (spent > BUDGET) {
+  // (Sur un appareil lent, où une image dure plus longtemps, on en prépare davantage à chaque fois.)
+  if (now - started > 14) (budget = now - started < 500 ? Math.max(9, Math.min(30, (now - started) * 0.2)) : 9), (started = now), (spent = 0);
+  if (spent > budget) {
     // Le temps manque : une autre finesse en attendant, ou la neige d'avant (elle tombe et fond toit après toit).
     for (let far = 1; far < units.length; far++)
       for (const other of [level + far, level - far]) {

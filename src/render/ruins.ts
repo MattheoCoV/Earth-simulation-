@@ -1,5 +1,5 @@
 import type { TribeView } from '../agents/people';
-import type { Home, VillagePlan } from './village';
+import { FLAT, type Home, type VillagePlan } from './village';
 
 /**
  * Les maisons perdues : ce que le feu ou l'abandon laisse derrière lui, le temps qu'on rebâtisse ou que l'herbe pousse.
@@ -31,7 +31,8 @@ export function ruinsOf(t: Pick<TribeView, 'id' | 'campX' | 'campY' | 'culture'>
   if (own.homes !== plan.homes) {
     // Ni sur la place, ni dans la cour, ni sur un atelier.
     const busy = plan.town ? [[plan.town.square.x, plan.town.square.y, plan.town.square.r], [plan.town.yard.x, plan.town.yard.y, plan.town.yard.r], [...plan.hall, 0.09], ...Object.values(plan.town.shops).flatMap((s) => (s ? [[s.x, s.y, 0.045]] : []))] : [];
-    const taken = (h: Home) => plan.homes.some((o) => Math.hypot(o.x - h.x, o.y - h.y) < 0.075) || (plan.next !== null && Math.hypot(plan.next.x - h.x, plan.next.y - h.y) < 0.075) || busy.some(([x, y, r]) => Math.hypot(x - h.x, y - h.y) < r + 0.03) || !plan.dry(h.x, h.y, 0.03);
+    // Ni sur le rempart, ni au-delà : la ville qui se resserre rebâtit son mur devant elles.
+    const taken = (h: Home) => Math.hypot(h.x, h.y / FLAT) > plan.radius - 0.06 || plan.homes.some((o) => Math.hypot(o.x - h.x, o.y - h.y) < 0.075) || (plan.next !== null && Math.hypot(plan.next.x - h.x, plan.next.y - h.y) < 0.075) || busy.some(([x, y, r]) => Math.hypot(x - h.x, y - h.y) < r + 0.03) || !plan.dry(h.x, h.y, 0.03);
     // (Une ville qui a tout remué d'un coup s'est agrandie : elle n'a rien perdu.)
     if (plan.homes.length < own.homes.length) for (const h of own.homes) if (!taken(h)) own.lost.push({ ...h, burnt: clock - own.fire < 24 * 12, since: clock });
     own.lost = own.lost.filter((h) => !taken(h)).slice(-MOST);
