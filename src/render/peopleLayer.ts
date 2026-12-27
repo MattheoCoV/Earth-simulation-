@@ -10,6 +10,7 @@ import type { Waterways } from '../world/waterways';
 import type { Kind } from './buildings';
 import { isModern } from './modern-shapes';
 import { asphalt, beastTurns, greenOf, groundOf, hasWheel, lookNow, millSeed, slabOf, spotSeed, tiledLand, urban } from './ages';
+import { amble, grassOf, grazers, headDown, isMeadow } from './meadows';
 import { drawFloor, drawParks, drawTownTrees, gardens } from './pavement';
 import { homeKind } from './town-shapes';
 import { drawBuilding } from './building-sprites';
@@ -21,7 +22,7 @@ import { townGround } from './townground';
 import { grazing, townscape } from './townscape';
 import { scapeOf } from './touched';
 import { drawAqueduct, drawDitches, salted } from './canals';
-import { farmstead, fieldPlan, isSown, keepBare, plotColor } from './fields';
+import { farmsteadNow, fieldsNow, isSown, keepBare, plotColor } from './fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor, renewed } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
@@ -111,7 +112,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     t.farms.forEach((f, k) => {
       const x = screenX(cam, f.x, worldW), y = screenY(cam, f.y);
       if (offscreen(cam, x, y, 2.3 * z)) return;
-      drawFields(ctx, s, farmstead(t, k, v.tribes, s.waters, v.monuments), x, y);
+      drawFields(ctx, s, farmsteadNow(t, k, v.tribes, s.waters, v.monuments), x, y);
       const plan = farmPlan(t, f, s.waters);
       if (!plan.lanes.length) return;
       // Un petit village : la terre battue entre les maisons, et ses ruelles.
@@ -215,9 +216,21 @@ function streetsOf(plan: { lanes: Lane[] }): [number, Path2D][] {
   return d.lanes;
 }
 
+/** La clôture d'un pré : des piquets, et un fil entre eux. */
+function fence(ctx: CanvasRenderingContext2D, edge: Path2D, z: number): void {
+  ctx.strokeStyle = 'rgba(206,186,148,0.85)';
+  ctx.lineWidth = Math.max(0.6 / z, 0.0035);
+  ctx.stroke(edge);
+  ctx.strokeStyle = 'rgb(108,84,58)';
+  ctx.lineWidth = Math.max(1.6 / z, 0.009);
+  ctx.setLineDash([0.005, 0.05]);
+  ctx.stroke(edge);
+  ctx.setLineDash([]);
+}
+
 /** Les champs autour du village : terre, sillons, puis plantes qui verdissent et dorent en mûrissant. */
 function drawFields(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView, sx: number, sy: number): void {
-  const z = s.cam.zoom, plan = fieldPlan(t, s.v.tribes, s.waters, s.v.monuments, t.id < 0);
+  const z = s.cam.zoom, plan = fieldsNow(t, s.v.tribes, s.waters, s.v.monuments);
   if (!plan.plots.length && !plan.lanes.length) return;
   let d = drawn.get(plan);
   if (!d) {
@@ -243,14 +256,15 @@ function drawFields(ctx: CanvasRenderingContext2D, s: PeopleScene, t: TribeView,
   ctx.scale(z, z);
   ctx.lineJoin = ctx.lineCap = 'round';
   plan.plots.forEach((p, k) => {
-    const q = d.plots[k], sown = isSown(t, p);
+    const q = d.plots[k], grass = isMeadow(t, p), sown = !grass && isSown(t, p);
     // De près on voit la terre entre les rangs, de loin la couleur de ce qui pousse.
-    ctx.fillStyle = rgb(salted(plotColor(p, sown, z >= FIGURE_ZOOM ? ripe * 0.74 : ripe), t.water.salt), 0.95);
+    ctx.fillStyle = rgb(salted(grass ? grassOf(p) : plotColor(p, sown, z >= FIGURE_ZOOM ? ripe * 0.74 : ripe), t.water.salt), 0.95);
     ctx.fill(q.edge, 'evenodd');
     ctx.strokeStyle = 'rgba(78,60,36,0.75)';
     ctx.lineWidth = Math.max(0.7 / z, 0.006);
     ctx.stroke(q.edge);
     if (!close) return;
+    if (grass) return fence(ctx, q.edge, z);
     ctx.strokeStyle = sown ? 'rgba(66,48,28,0.5)' : 'rgba(96,80,48,0.35)';
     ctx.lineWidth = Math.max(0.8 / z, 0.004);
     ctx.stroke(q.furrows);
@@ -396,6 +410,21 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
         for (const o of hamletHomes(t, h, s.waters)) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, o.kind, spotSeed(h.x + o.x, h.y + o.y)), colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
       }
 
+  // Les bêtes au pré, autour des fermes et de la ville.
+  if (z >= GRAZE_ZOOM)
+    for (const t of v.tribes) {
+      if (!t.modern.meadow || t.population <= 0) continue;
+      for (let k = -1; k < t.farms.length; k++) {
+        const [fx, fy] = k < 0 ? [t.campX, t.campY] : [t.farms[k].x, t.farms[k].y], x = screenX(cam, fx, worldW), y = screenY(cam, fy);
+        if (offscreen(cam, x, y, 2.3 * z)) continue;
+        const site = k < 0 ? t : farmsteadNow(t, k, v.tribes, s.waters, v.monuments);
+        for (const g of grazers(site, fieldsNow(site, v.tribes, s.waters, v.monuments))) {
+          const [gx, gy] = amble(g, s.time), bx = x + gx * z, by = y + gy * z;
+          if (!offscreen(cam, bx, by, 0.05 * z)) items.push({ y: by, draw: () => beast(ctx, bx, by, 1.5 * z, g.turn < Math.PI, g.coat, headDown(g, s.time)) });
+        }
+      }
+    }
+
   // Les fermes des paysans, au milieu de leurs champs.
   if (z >= CAMP_ZOOM)
     for (const t of v.tribes)
@@ -429,7 +458,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       const site = plan.next;
       if (site && !scape && raising(t)) items.push({ y: sy + site.y * z, draw: () => framework(ctx, sx + site.x * z, sy + site.y * z, size * site.size * z) });
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
-      for (const o of fieldPlan(t, v.tribes, s.waters, v.monuments).outskirts) {
+      for (const o of fieldsNow(t, v.tribes, s.waters, v.monuments).outskirts) {
         const mill = o.kind === 'moulin';
         stand(lookNow(t, mill && t.better.hammers ? 'marteaux' : o.kind, mill ? millSeed(t) : spotSeed(o.x, o.y)), o.x, o.y, (mill ? MILL_SIZE : size) * o.size, o.rot, o.built, tiledLand(t) ? tiles : colors);
       }
@@ -656,8 +685,10 @@ function pile(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t:
 }
 
 /** Paniers de grain. */
-/** Une bête gardée (chèvre ou mouton), de profil. */
-function beast(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, left: boolean): void {
+/** On distingue une bête au pré à partir de ce zoom. */
+const GRAZE_ZOOM = 50;
+/** Une bête gardée (chèvre, mouton ou vache), de profil ; `down` : la tête dans l'herbe. */
+function beast(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, left: boolean, coat: [number, number, number] = [214, 200, 176], down = false): void {
   const w = 0.03 * z, h = 0.016 * z;
   if (w < 1.5) return;
   const d = left ? -1 : 1;
@@ -669,13 +700,13 @@ function beast(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, l
     ctx.lineTo(x + lx * w, y + h * 0.6);
   }
   ctx.stroke();
-  ctx.fillStyle = 'rgb(214,200,176)';
+  ctx.fillStyle = rgb(coat);
   ctx.beginPath();
   ctx.ellipse(x, y - h * 0.5, w * 0.5, h * 0.55, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgb(150,128,100)';
+  ctx.fillStyle = rgb([0.7 * coat[0], 0.64 * coat[1], 0.57 * coat[2]]);
   ctx.beginPath();
-  ctx.ellipse(x + d * w * 0.55, y - h * 0.9, w * 0.17, h * 0.3, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + d * w * (down ? 0.62 : 0.55), y - h * (down ? 0.05 : 0.9), w * 0.17, h * 0.3, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 

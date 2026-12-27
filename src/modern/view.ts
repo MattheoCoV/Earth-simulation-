@@ -7,6 +7,7 @@ import { navyView, NO_NAVY, type NavyView } from './navy';
 import type { Program } from './programs';
 import type { Load } from './recipes';
 import type { Calling } from './renown';
+import { EACH } from './cattle';
 import { regimeOf, type Regime } from './regimes';
 import { customOf } from './registry';
 import { missingFor } from './research';
@@ -63,6 +64,9 @@ export interface ModernView {
   towers: number;
   glass: number;
   gardens: number;
+  /** Les bêtes que ses fermes nourrissent au grain, et jusqu'où elles ont rempli leurs étables (0..1, voir cattle.ts). */
+  cattle: number;
+  meadow: number;
   /** Part des fenêtres et des rues éclairées la nuit : au gaz, puis à l'électricité. */
   light: number;
   electric: boolean;
@@ -97,7 +101,7 @@ export interface ModernView {
 
 export const NO_MODERN: ModernView = {
   open: false, era: 0, lent: 0, families: [], mothers: false, known: {}, at: {}, study: '', progress: 0, missing: {}, stock: {}, want: {}, made: {}, used: {}, from: {}, lack: [], power: 0, load: 0, hands: 0, classes: 0, minors: 0, flag: 0, navy: NO_NAVY, places: 0, staff: 0, trades: [],
-  level: 0, smog: 0, slump: false, fronts: 0, rows: 0, flats: 0, towers: 0, glass: 0, gardens: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, fire: 1, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, calling: '', renown: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
+  level: 0, smog: 0, slump: false, fronts: 0, rows: 0, flats: 0, towers: 0, glass: 0, gardens: 0, cattle: 0, meadow: 0, light: 0, electric: false, regime: '', uniform: '', park: NO_PARK, fire: 1, short: false, away: 0, host: -1, tutor: false, grip: -1, program: '', elected: false, ill: false, guests: 0, calling: '', renown: 0, cars: 0, steam: 0, fast: false, planes: 0, has: {},
 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -161,6 +165,8 @@ export function modernView(p: People, t: Tribe, tick: number): ModernView {
     towers: flats.high,
     glass: flats.glass,
     gardens: flats.green,
+    cattle: Math.floor(m.cattle),
+    meadow: Math.round(20 * Math.min(1, m.cattle / Math.max(1, EACH * t.population))) / 20,
     light: round(Math.max(dynamo, gas)),
     electric: dynamo > gas,
     regime: regimeOf(p, t),

@@ -9,9 +9,10 @@ interface Folk {
 const RINGS = 64;
 /**
  * Ceux que l'on voit : à moins de `range` cases du milieu de l'écran, et pas en mer ni à l'intérieur.
+ * `sees` écarte ceux qui sont hors de l'écran.
  * S'il y en a plus que `most`, on garde les plus proches du milieu : une ville ne se vide pas parce que la planète est peuplée.
  */
-export function inSight(v: Folk, x: ArrayLike<number>, y: ArrayLike<number>, cx: number, cy: number, range: number, worldW: number, most: number): number[] {
+export function inSight(v: Folk, x: ArrayLike<number>, y: ArrayLike<number>, cx: number, cy: number, range: number, worldW: number, most: number, sees: (x: number, y: number, r: number) => boolean = () => true): number[] {
   const out: number[] = [], far: number[] = [], rings = new Uint32Array(RINGS + 1);
   const n = Math.min(v.id.length, x.length);
   for (let k = 0; k < n; k++) {
@@ -20,7 +21,7 @@ export function inSight(v: Folk, x: ArrayLike<number>, y: ArrayLike<number>, cx:
     if (dy > range) continue;
     let dx = Math.abs(x[k] - cx) % worldW;
     if (dx > worldW / 2) dx = worldW - dx;
-    if (dx > range) continue;
+    if (dx > range || !sees(x[k], y[k], 0.3)) continue;
     const d = Math.min(RINGS, Math.floor((RINGS * Math.hypot(dx, dy)) / range));
     out.push(k);
     far.push(d);

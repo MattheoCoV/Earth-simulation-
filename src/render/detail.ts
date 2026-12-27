@@ -60,6 +60,8 @@ const KINDS: SpriteKind[] = ['broadleaf', 'rainforest', 'dryforest', 'conifer', 
 export class DetailLayer {
   /** Vrai s'il reste des morceaux à préparer (il faut redessiner à l'image suivante). */
   pending = false;
+  /** Combien de morceaux une vue a demandés, ces derniers temps. */
+  private crowd = 0;
   private world: World | null = null;
   private sprites: Record<SpriteKind, Sprite[]> | null = null;
   private cache = new Map<number, { c: HTMLCanvasElement; used: number }>();
@@ -223,9 +225,12 @@ export class DetailLayer {
     }
     ctx.restore();
 
-    if (this.cache.size > MAX_CACHE) {
+    // (Un grand écran très fin en montre plus de cent à lui seul : il lui en faut davantage en mémoire.)
+    this.crowd = Math.max(list.length, 0.98 * this.crowd);
+    const most = Math.max(MAX_CACHE, 1.4 * this.crowd);
+    if (this.cache.size > most) {
       const old = [...this.cache.entries()].filter(([, v]) => v.used < this.frameNo).sort((a, b) => a[1].used - b[1].used);
-      for (let k = 0; k < old.length && this.cache.size > MAX_CACHE * 0.8; k++) {
+      for (let k = 0; k < old.length && this.cache.size > most * 0.8; k++) {
         this.spare.push(old[k][1].c);
         this.cache.delete(old[k][0]);
       }

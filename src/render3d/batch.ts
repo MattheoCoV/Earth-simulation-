@@ -6,15 +6,22 @@ import { FLAT, type Lane } from '../render/village';
 import type { Heights } from './heights';
 
 /** Beaucoup d'exemplaires d'une même forme (un seul appel de dessin), replacés à chaque image. */
+/** Les couleurs de l'écran, converties d'avance pour la lumière : des milliers de fois par image, le calcul exact coûtait cher. */
+const LIGHT = Float32Array.from({ length: 4081 }, (_, k) => new THREE.Color().setRGB(k / 4080, 0, 0, THREE.SRGBColorSpace).r);
+export const linear = (v: number): number => (v <= 255 ? LIGHT[Math.max(0, Math.round(v * 16))] : ((v / 255 + 0.055) / 1.055) ** 2.4);
+
 export class Batch {
   readonly mesh: THREE.InstancedMesh;
   private n = 0;
   private readonly color = new THREE.Color();
+  /** Montré même vide pendant les premières images : ses matériaux se préparent tout de suite, pas au moment où il sert. */
+  private young = 3;
 
   constructor(geo: THREE.BufferGeometry, mat: THREE.Material, private readonly capacity: number, shadows = false) {
     this.mesh = new THREE.InstancedMesh(geo, mat, capacity);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
     this.mesh.castShadow = shadows;
     this.mesh.receiveShadow = shadows;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -30,7 +37,7 @@ export class Batch {
   add(m: THREE.Matrix4, r = 255, g = 255, b = 255): void {
     if (this.n >= this.capacity) return;
     this.mesh.setMatrixAt(this.n, m);
-    this.mesh.setColorAt(this.n, this.color.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace));
+    this.mesh.setColorAt(this.n, this.color.setRGB(linear(r), linear(g), linear(b)));
     this.n++;
   }
 
@@ -44,8 +51,10 @@ export class Batch {
 
   end(): void {
     this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this.mesh.visible = this.n > 0 || this.young-- > 0;
+    if (!this.n) return;
+    // On n'envoie que ce qui sert, pas toute la place réservée.
+    for (const a of [this.mesh.instanceMatrix, this.mesh.instanceColor]) if (a) a.clearUpdateRanges(), a.addUpdateRange(0, this.n * a.itemSize), (a.needsUpdate = true);
   }
 
   dispose(): void {
@@ -119,7 +128,7 @@ function laid(pos: number[], col: number[], idx: number[]): THREE.BufferGeometry
 }
 
 /** Les parcelles d'un village, chacune de sa couleur. */
-export function drapePlots(heights: Heights, cx: number, cy: number, plots: Plot[], color: (p: Plot) => [number, number, number]): THREE.BufferGeometry {
+export function drapePlots(heights: Heights, cx: number, cy: number, plots: Plot[], color: (p: Plot) => [number, number, number], smooth: (p: Plot) => boolean = () => false): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color();
   for (const p of plots) {
     const first = pos.length / 3, [r, g, b] = color(p);
@@ -133,6 +142,7 @@ export function drapePlots(heights: Heights, cx: number, cy: number, plots: Plot
       const [q, s, t, u] = [0, 1, 2, 3].map((n) => first + p.quads[k + n]);
       idx.push(q, u, s, s, u, t);
     }
+    if (smooth(p)) continue;
     // Les sillons, un trait sombre entre les rangs.
     const across = [-Math.sin(p.angle) * 0.006, Math.cos(p.angle) * 0.006], shift = 0.018 / 0.006;
     for (let k = 0; k < p.furrows.length; k += 4) {

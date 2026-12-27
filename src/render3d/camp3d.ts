@@ -32,7 +32,8 @@ import { DISH_SIZE, FORM_OF, POST_SIZE, dishTurn, postHuts, postTurn, rubble } f
 import type { PostView } from '../borders/view';
 import { VEINS } from '../veins/kinds';
 import type { VeinView } from '../veins/view';
-import { farmstead, fieldPlan, isSown, plotColor } from '../render/fields';
+import { amble, grassOf, grazers, headDown, isMeadow } from '../render/meadows';
+import { farmsteadNow, fieldsNow, isSown, plotColor } from '../render/fields';
 import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, streetColor, villagePlan, wallParts } from '../render/village';
 import { MILL_SIZE } from '../render/mills';
 import { sizeOfMonument, STELE, STELE_HEIGHT } from '../render/civic';
@@ -322,6 +323,8 @@ export class Camp3D {
     torches: THREE.Vector3[];
     /** Orientation de la caméra : flammes et fumée lui font face. */
     facing: THREE.Quaternion;
+    /** Cet endroit est-il à l’écran ? (voir sight.ts) */
+    sees: (x: number, y: number, r: number) => boolean;
   }): void {
     const { world, heights } = this;
     const W = world.width, H = world.height;
@@ -379,6 +382,7 @@ export class Camp3D {
       const x = wrap(m.x), y = m.y;
       if (!near || m.built < 0.02 || Math.hypot(x - cx, y - cy) > Math.max(4, o.dist * 5)) continue;
       const size = sizeOfMonument(m), h = size * 0.7;
+      if (!o.sees(m.x, y, 3 * size + 0.5)) continue;
       const low = Math.min(heights.at(x, y), heights.at(x - h, y - h), heights.at(x + h, y - h), heights.at(x - h, y + h), heights.at(x + h, y + h));
       p.set(x, m.works ? terrace(heights, x, y, size).top : Math.max(0.003, low), y);
       q.setFromAxisAngle(up, 0.35);
@@ -410,21 +414,26 @@ export class Camp3D {
         this.buildings.add(t.culture.tradition, kind, M, colors, t.culture.motif, 1, t.modern.light, isCity(kind) ? levelFor(b.size * o.zoom, least) : plainFor(b.size * o.zoom, least));
       }
     };
-    const seen = (h: { x: number; y: number }) => near && Math.hypot(wrap(h.x) - cx, h.y - cy) <= Math.max(4, o.dist * 5);
+    const seen = (h: { x: number; y: number }, r = 2) => near && Math.hypot(wrap(h.x) - cx, h.y - cy) <= Math.max(4, o.dist * 5) && o.sees(h.x, h.y, r);
     /** Les champs d'un village ou d'une ferme, et leurs sentiers. */
     const farmland = (t: TribeView) => {
       const x = wrap(t.campX), y = t.campY, pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
-      const fields = fieldPlan(t, o.tribes, waters, o.monuments, t.id < 0);
+      const fields = fieldsNow(t, o.tribes, waters, o.monuments);
       if (fields.lanes.length) this.decal(`s${t.id}`, `${pos},${fields.key}`, () => drapeLanes(heights, x, y, fields.lanes, STREET));
       if (fields.plots.length) {
-        const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length;
-        this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)},${Math.round(t.water.salt * 12)}`, () => drapePlots(heights, x, y, fields.plots, (f) => salted(plotColor(f, isSown(t, f), ripe * 0.74), t.water.salt)));
+        const ripe = Math.min(1, t.crop), sown = fields.plots.filter((f) => isSown(t, f)).length, { meadow } = t.modern;
+        this.decal(`f${t.id}`, `${pos},${fields.key},${sown},${Math.round(ripe * 10)},${Math.round(t.water.salt * 12)},${meadow}`, () => drapePlots(heights, x, y, fields.plots, (f) => salted(isMeadow(t, f) ? grassOf(f) : plotColor(f, isSown(t, f), ripe * 0.74), t.water.salt), (f) => isMeadow(t, f)));
+        if (meadow && o.zoom >= 34)
+          for (const g of grazers(t, fields)) {
+            const [gx, gy] = amble(g, time);
+            place(headDown(g, time) ? this.beastDown : this.beastUp, x + gx, y + gy, 0.034, 0.034, 0.034, g.turn, ...g.coat);
+          }
         if (o.zoom >= 40 && t.crop > 0.02) {
           const hgt = 0.006 + 0.014 * ripe;
           // De loin, une plante sur deux ou trois suffit : la terre dessous a déjà leur couleur.
           const step = o.zoom >= 90 ? 2 : o.zoom >= 60 ? 4 : 6, wide = Math.max(1.5, o.dist * 1.6);
           for (const f of fields.plots) {
-            if (!isSown(t, f) || Math.hypot(x + f.verts[0] - cx, y + f.verts[1] - cy) > wide) continue;
+            if (!isSown(t, f) || isMeadow(t, f) || Math.hypot(x + f.verts[0] - cx, y + f.verts[1] - cy) > wide) continue;
             const dx = f.tone * 24 - 12;
             for (let k = 0; k < f.plants.length; k += step)
               place(this.sprout, x + f.plants[k], y + f.plants[k + 1], hgt * 0.9, hgt, hgt * 0.9, hash(k, 50) * 3, 100 + 140 * ripe * ripe + dx, 160 + 42 * ripe + dx, 70 - 20 * ripe);
@@ -477,7 +486,7 @@ export class Camp3D {
       for (const h of t.hamlets) if (seen(h)) cluster(t, h, hamletHomes(t, h, waters));
       t.farms.forEach((f, k) => {
         if (!seen(f)) return;
-        farmland(farmstead(t, k, o.tribes, waters, o.monuments));
+        farmland(farmsteadNow(t, k, o.tribes, waters, o.monuments));
         const plan = farmPlan(t, f, waters);
         cluster(t, f, plan.homes);
         if (!plan.lanes.length) return;
@@ -491,7 +500,7 @@ export class Camp3D {
       if (t.population <= 0) continue;
       const x = wrap(t.campX), y = t.campY;
       const d = Math.hypot(x - cx, y - cy);
-      if (!near || d > Math.max(4, o.dist * 5)) continue;
+      if (!near || d > Math.max(4, o.dist * 5) || !o.sees(t.campX, y, 5)) continue;
       const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
       const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
       const country = world.biome[tileIndex(world, t.campX, t.campY)] as Biome, painted = townGround(t, plan, country, tribePalette(t, country), this.fine, this.buildings.snowAt(t.campX, t.campY));
@@ -580,7 +589,7 @@ export class Camp3D {
         });
       }
       // Hors les murs : fermes, chasseurs, forge, tannerie, four.
-      fieldPlan(t, o.tribes, waters, o.monuments).outskirts.forEach((h, n) => {
+      fieldsNow(t, o.tribes, waters, o.monuments).outskirts.forEach((h, n) => {
         const v = hash(t.id * 13 + n, 4), big = (h.kind === 'moulin' ? MILL_SIZE : size) * h.size, mill = h.kind === 'moulin';
         const kind = lookNow(t, mill && t.better.hammers ? 'marteaux' : h.kind, mill ? millSeed(t) : spotSeed(h.x, h.y)), fire = HEARTHS[kind], flue = FLUES[kind];
         build(kind, x + h.x, y + h.y, big, h.rot, (mill ? 1 : 0.96 + 0.1 * v) * (h.built ?? 1), 0.88 + 0.2 * v, tiledLand(t) ? tiled : colors, t.modern.light);

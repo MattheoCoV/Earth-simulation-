@@ -43,6 +43,7 @@ const SAYS: Record<string, readonly (readonly [TechId | '', string])[]> = {
   'désherbe le champ': [['tracteur', 'passe le tracteur entre les rangs'], ['engrais', 'répand de l’engrais'], ['', 'sarcle les betteraves']],
   'chasse les oiseaux du champ': [['azote', 'traite le champ, un foulard sur le nez'], ['', 'répare l’épouvantail, sans trop y croire']],
   'garde les bêtes loin des jeunes pousses': [['', 'répare la clôture du pré']],
+  'trait les vaches et mène le lait à la ville': [['grainsnains', 'trait cent vaches à la machine, et charge le camion-citerne'], ['petrole', 'trait les vaches, et dépose les bidons au bord de la route'], ['', 'trait les vaches et mène le lait à la ville']],
   'mène les bêtes à l’herbe': [['grainsnains', 'trait à la machine, avant l’aube'], ['radio', 'garde le troupeau, une radio dans la poche'], ['', 'mène le troupeau au pré']],
   'sème des graines pour la saison prochaine': [['tracteur', 'sème vingt rangs d’un coup, au tracteur'], ['', 'sème en lignes, au semoir']],
   'le grain est mûr, récolte le champ': [['tracteur', 'conduit la moissonneuse-batteuse dans la poussière'], ['moissonneuse', 'moissonne à la machine'], ['', 'le grain est mûr, récolte le champ']],

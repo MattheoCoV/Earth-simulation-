@@ -194,6 +194,8 @@ export function inherit(p: People, A: Tribe, B: Tribe, tick: number): void {
   A.grain += B.grain;
   A.store += B.store;
   A.herd += B.herd;
+  A.modern.cattle += B.modern.cattle;
+  B.modern.cattle = 0;
   A.arms += B.arms;
   A.horses += B.horses;
   addKit(A.kit, B.kit);

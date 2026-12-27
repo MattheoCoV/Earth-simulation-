@@ -13,7 +13,7 @@ import type { FireView } from '../climate/fire';
 import type { Camera } from '../render/camera';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
-import { farmstead, fieldPlan, type FieldPlan, keepBare } from '../render/fields';
+import { farmsteadNow, fieldsNow, type FieldPlan, keepBare } from '../render/fields';
 import { avenues, type Avenues } from '../render/avenues';
 import { gardens, type Gardens } from '../render/pavement';
 import { villagePlan } from '../render/village';
@@ -37,6 +37,7 @@ import { yardOf } from '../modern/edifices';
 import { PET_ZOOM, pets } from '../render/companions';
 import { Flora3D } from './flora3d';
 import { PERSON_HEIGHT, People3D } from './people3d';
+import { Sight } from './sight';
 import { Sky } from './sky';
 import { NIGHT_FLOOR, Terrain3D, dayUniforms } from './terrain3d';
 
@@ -135,6 +136,7 @@ export class View3D {
   private flora: Flora3D | null = null;
   private people: People3D | null = null;
   private camp: Camp3D | null = null;
+  private sight: Sight | null = null;
   private roads: Roads3D | null = null;
   private bridges: Bridges3D | null = null;
   private ships: Ships3D | null = null;
@@ -250,6 +252,7 @@ export class View3D {
   }
 
   private clearWorld(): void {
+    this.sight = null;
     this.terrain?.dispose();
     this.sky?.dispose();
     this.flora?.dispose();
@@ -457,7 +460,8 @@ export class View3D {
     else this.shownYaw += (goal - this.shownYaw) * Math.min(1, f.dt / 120);
     this.turning = Math.abs(goal - this.shownYaw) > 0.002;
     if (!this.turning) this.shownYaw = goal;
-    const dist = this.placeCamera(cam);
+    const dist = this.placeCamera(cam), { sees } = (this.sight ??= new Sight(terrain.heights, world.width));
+    this.sight.aim(this.camera, cam.cx);
     terrain.place(cam.cx);
     // Les territoires restent lisibles à tous les zooms : un voile plus fort de loin ; de près, on voit le vrai sol et une frontière fine.
     terrain.setVeil(this.veil);
@@ -495,8 +499,8 @@ export class View3D {
       t.farms.forEach((h, k) => {
         clearings.push([h.x, h.y, farmPlan(t, h, waters).yard]);
         if (dist < 34 && Math.hypot(h.x - cam.cx, h.y - cam.cy) < Math.max(4, dist * 5)) {
-          const site = farmstead(t, k, tribes, waters, f.people?.monuments);
-          farmed.push([site, fieldPlan(site, tribes, waters, f.people?.monuments, true)]);
+          const site = farmsteadNow(t, k, tribes, waters, f.people?.monuments);
+          farmed.push([site, fieldsNow(site, tribes, waters, f.people?.monuments)]);
         }
       });
       const { radius } = villagePlan(t, waters);
@@ -508,7 +512,7 @@ export class View3D {
       if (t.money.market >= 0.08) clearings.push([t.campX, t.campY + radius * 0.86 + (t.town.fair ? 0.2 : 0.12), t.town.fair ? 0.38 : 0.2]);
       // Loin de la vue, les champs ne se voient pas : inutile de les tracer.
       if ((t.tilled > 0 || t.village) && dist < 34 && Math.hypot(t.campX - cam.cx, t.campY - cam.cy) < Math.max(5, dist * 5)) {
-        farmed.push([t, fieldPlan(t, tribes, waters, f.people?.monuments)]);
+        farmed.push([t, fieldsNow(t, tribes, waters, f.people?.monuments)]);
         const plan = avenues(t, tribes, f.people?.monuments ?? [], waters);
         if (plan.lanes.length) paved.push({ t, plan });
         const g = gardens(t, villagePlan(t, waters));
@@ -547,13 +551,13 @@ export class View3D {
     } else flora.setSight(this.camera.position.x, this.camera.position.z, cam.cx, cam.cy, dist < 8 ? 0.06 + 0.25 * dist : 0);
     if (f.people && f.x.length === f.people.id.length) {
       people.group.visible = true;
-      people.update({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, cx: cam.cx, cy: cam.cy, zoom: cam.zoom, dist, time: f.time, selectedId: f.selectedPerson, pixelRatio: this.renderer.getPixelRatio() });
+      people.update({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, cx: cam.cx, cy: cam.cy, zoom: cam.zoom, dist, time: f.time, selectedId: f.selectedPerson, pixelRatio: this.renderer.getPixelRatio(), sees });
       this.armies?.camps([...(f.war?.camps(tribes, (x, y) => waters.inSea(x, y)) ?? []), ...convoyFires(f.people?.convoys ?? [])], tribes, cam.cx, cam.cy, dist, f.time, people.torches);
     } else people.group.visible = false;
     this.armies?.end();
     const seen = (x: number, y: number) => Math.abs(y - cam.cy) < 3 && Math.abs(x - cam.cx - Math.round((x - cam.cx) / world.width) * world.width) < 3;
     const beasts = f.people && f.x.length === f.people.id.length && cam.zoom >= PET_ZOOM ? pets({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, waters, time: f.time, tick: f.tick, worldW: world.width }, seen) : [];
-    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], posts: f.people?.posts ?? [], climate: f.climate, tick: f.tick, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
+    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], posts: f.people?.posts ?? [], climate: f.climate, tick: f.tick, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion, sees });
     terrain.setFireGlow(camp.groundGlow);
     this.updateSelection(f.selected, cam.cx);
     if (this.pixel) {

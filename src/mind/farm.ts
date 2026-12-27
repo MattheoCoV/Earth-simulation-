@@ -18,6 +18,7 @@ import { grainLoss, takeLevy } from '../society/trades';
 import { villageRadius } from '../render/village';
 import { waterways } from '../world/waterways';
 import { soilLoss } from '../society/forest';
+import { heldLand, thrift } from '../modern/cattle';
 import { saltLoss, watered } from '../society/water';
 
 /**
@@ -49,7 +50,7 @@ export function tillage(t: Tribe): number {
 }
 
 /** Ce que la tribu peut semer en tout : un village bien équipé cultive bien plus grand, et plus loin s'il a des charrettes pour rentrer la récolte. */
-export const fieldMax = (t: Tribe) => FIELD_PER_PERSON * Math.max(1, t.population) * (t.fireFirsts & FireFirst.Village ? 1 + 1.5 * tillage(t) + 0.3 * haul(t) : 1);
+export const fieldMax = (t: Tribe) => thrift(t) * FIELD_PER_PERSON * Math.max(1, t.population) * (t.fireFirsts & FireFirst.Village ? 1 + 1.5 * tillage(t) + 0.3 * haul(t) : 1);
 
 /** La belle saison : assez chaud et des plantes qui poussent autour. */
 export const growingSeason = (climate: Climate, tile: number) => climate.temperature[tile] > 9 && climate.plants[tile] > 0.25;
@@ -130,7 +131,7 @@ export function dailyFarm(p: People, world: World, climate: Climate, rng: Rng, c
       if (tribe.field < 0.01) (tribe.field = 0), (tribe.crop = 0);
     }
     // Ce qu'on sème cette année est défriché ; ce qu'on ne sème plus retourne en friche (la moitié en trois ans).
-    tribe.tilled = Math.max(tribe.field, tribe.tilled * 0.9994);
+    tribe.tilled = Math.max(tribe.field, tribe.tilled * 0.9994, Math.min(tribe.tilled, heldLand(tribe)));
     if (tribe.tilled < 0.5 && tribe.field <= 0) tribe.tilled = 0;
     // (Une ville ne grandit pas en un jour : inutile de la mesurer chaque matin.)
     if (tribe.population < 200 || (day + tribe.id) % 5 === 0) {

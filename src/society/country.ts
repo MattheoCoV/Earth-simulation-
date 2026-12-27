@@ -103,6 +103,7 @@ export function hamletWork(h: Hamlet): string {
 
 /** Et dans une ferme, selon la saison et le caractère de chacun. */
 export function farmWork(t: Tribe, i: number, cold: boolean): string {
+  if (t.modern.cattle > 12 && i % 5 === 0) return cold ? 'porte du foin aux bêtes, dans l’étable' : 'trait les vaches et mène le lait à la ville';
   if (cold) return i % 3 ? 'répare les outils et les clôtures pour le printemps' : 'bat le grain dans la cour';
   if (t.crop > 0 && t.herd >= 4 && i % 4 === 0) return 'garde les bêtes loin des jeunes pousses';
   if (t.crop > 0) return i % 3 ? 'désherbe le champ' : 'chasse les oiseaux du champ';
