@@ -30,6 +30,7 @@ import { wrong } from '../society/laws';
 import { applyRights, hiresMinors, roadToll } from './rights';
 import { borrowed, reach } from './countryside';
 import { renew } from './renewal';
+import { drawTogether } from './boroughs';
 import { seekCoast } from './outport';
 import { widen } from './worldwide';
 import { dareWonders } from './wonders';
@@ -93,6 +94,7 @@ export function dailyModern(p: People, world: World, rng: Rng, chronicle: Chroni
     sayCalling(p, t, chronicle, tick);
     layLines(p, world, t, rng, chronicle, tick);
     seekCoast(p, world, t, rng, chronicle, tick);
+    drawTogether(p, world, t, rng, chronicle, tick);
     widen(p, t, rng, chronicle, tick);
     dayToDay(p, t, rng, chronicle, tick);
     drawIn(p, t, rng);

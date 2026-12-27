@@ -121,10 +121,13 @@ export function quartersOf(t: TribeView, monuments: readonly Monument[], worldW:
 
 /** Où il est par rapport au cœur de la ville. */
 const SIDES = ['à l’est', 'au sud-est', 'au sud', 'au sud-ouest', 'à l’ouest', 'au nord-ouest', 'au nord', 'au nord-est'];
-export function sideOf(q: Quarter, t: TribeView, worldW: number): string {
+export function sideOf(q: { x: number; y: number }, t: TribeView, worldW: number): string {
   const dx = q.x - t.campX - Math.round((q.x - t.campX) / worldW) * worldW;
   return SIDES[(Math.round(Math.atan2(q.y - t.campY, dx) / (Math.PI / 4)) + 8) % 8];
 }
+
+/** Les rues vont-elles jusque-là ? (Sinon c'est un village de sa campagne.) */
+export const inTown = (t: TribeView, f: { x: number; y: number }, worldW: number) => Math.hypot(f.x - t.campX - Math.round((f.x - t.campX) / worldW) * worldW, f.y - t.campY) < t.reach + 1.6;
 
 /** Le signe d'une couronne, à côté du nom : une pièce, un écu, un livre ouvert. */
 function sign(ctx: CanvasRenderingContext2D, id: LaurelId, x: number, y: number, r: number): void {

@@ -9,6 +9,7 @@ import { FARM_HOMES, type Farm } from './farms';
 import type { Hamlet } from './needs';
 import { Job } from './trades';
 import { troops } from '../events/news';
+import { openTown } from '../modern/state';
 
 /**
  * La campagne : qui vit dans les fermes et les hameaux, loin du village.
@@ -46,6 +47,8 @@ const HANDS_PER_HOME = 1.6, HANDS_PER_HAMLET = 4;
 const VISIT_EVERY = 120, VISIT_DAYS = 9;
 /** Une armée à moins de tant de cases : on ne dort plus dans une ferme. */
 const DANGER = 6;
+/** À cet âge, on ne porte plus les gerbes ; la ville et ses fumées fatiguent, et le jardin manque. */
+const OLD = 60;
 /** Rations qu'une armée trouve dans une maison de paysans. */
 const LARDER = 45;
 
@@ -171,8 +174,11 @@ export function settleCountry(p: People, t: Tribe, W: number, rng: Rng): void {
   }
 }
 
-/** Rien ne le retient au village : ni métier, ni charge, ni maître. */
-const free = (p: People, t: Tribe, i: number) => !p.job[i] && !isBound(p, i) && i !== t.ruler && i !== t.chief && p.age[i] < 60;
+/**
+ * Rien ne le retient au village : ni métier, ni charge, ni maître. Autrefois on restait près des siens pour vieillir ; quand la ville
+ * embauche tous les jeunes, ce sont les vieux qui tiennent les villages.
+ */
+const free = (p: People, t: Tribe, i: number) => !p.job[i] && !isBound(p, i) && i !== t.ruler && i !== t.chief && (p.age[i] < OLD || openTown(t));
 
 /** Quelqu'un, la personne avec qui il vit, et leurs enfants. */
 function household(p: People, t: Tribe, i: number): number[] {
@@ -181,13 +187,14 @@ function household(p: People, t: Tribe, i: number): number[] {
   return [...parents, ...(p.members[t.id] ?? []).filter((k) => p.alive[k] && p.age[k] < 14 && (parents.includes(p.mother[k]) || (parents.includes(p.father[k]) && !p.alive[p.mother[k]])))];
 }
 
-/** Une jeune famille du village prête à partir : un couple si possible, sinon quelqu'un de seul. */
+/** Une jeune famille du village prête à partir : un couple si possible, sinon quelqu'un de seul. Dans une ville d'usines, deux fois sur trois ce sont des anciens. */
 function findFamily(p: People, t: Tribe, members: number[], rng: Rng): number[] | null {
   const start = rng.int(Math.max(1, members.length));
+  const [from, to] = openTown(t) && rng.chance(0.67) ? [OLD - 4, 78] : [16, 40];
   let alone = -1;
   for (let k = 0; k < members.length; k++) {
     const i = members[(start + k) % members.length];
-    if (p.post[i] !== AT_VILLAGE || p.army[i] >= 0 || p.age[i] < 16 || p.age[i] > 40 || p.sick[i] > 0 || !free(p, t, i)) continue;
+    if (p.post[i] !== AT_VILLAGE || p.army[i] >= 0 || p.age[i] < from || p.age[i] > to || p.sick[i] > 0 || !free(p, t, i)) continue;
     const mate = p.partner[i];
     if (mate >= 0 && p.alive[mate]) {
       if (p.tribe[mate] === t.id && p.army[mate] < 0 && free(p, t, mate)) return household(p, t, i);

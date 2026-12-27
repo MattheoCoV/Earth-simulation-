@@ -64,6 +64,7 @@ const MORE: [RegExp, MomentKind][] = [
   [/navires noirs, sans voiles|ses douanes ne lui appartiennent plus/, { icon: 'swords', tone: 'rude', weight: 9 }],
   [/déchire le traité que/, { icon: 'flag', tone: 'doux', weight: 9 }],
   [/abat (ses|à son tour ses) remparts/, { icon: 'house', tone: 'doux', weight: 6 }],
+  [/L’endroit s’appellera|quand il fallait les rendre|avec deux bouts de bois|La deuxième, il pleut|plus dans quel tiroir|trompé de porte|obtient l’auberge|on laisse le banc|où finit la ville|On l’écrit au coin d’une rue|quelqu’un a bâti dessus|toucher au grand arbre|rentrent dîner où/, { icon: 'house', tone: 'doux', weight: 6 }],
   [/ sans une commande : /, { icon: 'factory', tone: '', weight: 5 }],
 ];
 export function modernKind(text: string): MomentKind | null {

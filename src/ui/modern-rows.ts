@@ -7,7 +7,7 @@ import { PROGRAMS } from '../modern/programs';
 import { REGIMES } from '../modern/regimes';
 import { CALLINGS } from '../modern/renown';
 import { TECHS } from '../modern/techs';
-import { quartersOf, sideOf } from '../render/quarters';
+import { inTown, quartersOf, sideOf } from '../render/quarters';
 import { stopWords } from './lore/sheets';
 import { escapeHtml } from './chronicle';
 import { listFr } from '../core/french';
@@ -32,8 +32,10 @@ export function modernRows(t: TribeView, v: PeopleView, worldW: number): [string
   const count = (Object.entries(m.has) as [EdificeId, number][]).sort((a, b) => b[1] - a[1] || EDIFICES[b[0]].era - EDIFICES[a[0]].era);
   if (count.length) rows.push(['Ses grands bâtiments', cap(listFr([...count.slice(0, 7).map(([id, n]) => (n > 1 ? `${n} ${EDIFICES[id].names[2]}` : EDIFICES[id].names[1])), ...(count.length > 7 ? [`${count.length - 7} autres sortes`] : [])]))]);
   const quarters = quartersOf(t, v.monuments, worldW);
-  if (quarters.length)
-    rows.push(['Ses quartiers', `<ul class="laws">${quarters.slice(0, 6).map((q) => `<li>${escapeHtml(q.name)}, ${sideOf(q, t, worldW)} <span class="sub">(${q.empty ? 'il n’y reste que des murs' : `${listFr(q.has.slice(0, 3).map(([id, n]) => (n > 1 ? `${n} ${EDIFICES[id].names[2]}` : EDIFICES[id].names[1])))}${q.men ? `, ${q.men} ouvriers` : ''}`})</span></li>`).join('')}</ul>`]);
+  // Ceux qui furent un petit peuple, et que ses rues ont rejoints (voir modern/boroughs.ts).
+  const once = t.farms.filter((f) => f.was !== undefined && inTown(t, f, worldW)).map((f) => `<li>${escapeHtml(f.name)}, ${sideOf(f, t, worldW)} <span class="sub">(${f.people > 1 ? `${f.people} habitants, ` : ''}autrefois un peuple à part)</span></li>`);
+  if (quarters.length || once.length)
+    rows.push(['Ses quartiers', `<ul class="laws">${once.join('')}${quarters.slice(0, 6).map((q) => `<li>${escapeHtml(q.name)}, ${sideOf(q, t, worldW)} <span class="sub">(${q.empty ? 'il n’y reste que des murs' : `${listFr(q.has.slice(0, 3).map(([id, n]) => (n > 1 ? `${n} ${EDIFICES[id].names[2]}` : EDIFICES[id].names[1])))}${q.men ? `, ${q.men} ouvriers` : ''}`})</span></li>`).join('')}</ul>`]);
   if (m.staff) rows.push(['Ses ouvriers', `${m.staff} personnes ont une place${m.trades.length ? ` : ${listFr(m.trades.slice(0, 5).map(([c, n]) => `${n} ${n > 1 ? CRAFTS[c].names[2] : CRAFTS[c].names[0]}`))}${m.trades.length > 5 ? '…' : ''}` : ''}`]);
   if (m.minors > 0.04) rows.push(['Ses enfants', `${Math.round(100 * m.minors)} sur 100 travaillent déjà, à la filature, à la mine ou à l’usine. Aucune loi ne le défend encore`]);
   const out = m.hands >= 60 && m.known.usine ? Math.round((100 * Math.max(0, m.hands - m.staff)) / m.hands) : 0;

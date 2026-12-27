@@ -171,7 +171,7 @@ function tryPairing(people: People, i: number, rng: Rng, chronicle: Chronicle, t
     if (foreign) {
       // Elle rejoint la tribu de son compagnon, avec ses jeunes enfants.
       const from = people.tribes[people.tribe[i]], to = people.tribes[people.tribe[best]];
-      const moving = [i, ...(people.members[from.id] ?? []).filter((c) => people.age[c] < 12 && people.mother[c] === i)];
+      const moving = [i, ...(people.members[from.id] ?? []).filter((c) => people.alive[c] && people.tribe[c] === from.id && people.age[c] < 12 && people.mother[c] === i)];
       for (const m of moving) {
         people.tribe[m] = to.id;
         people.post[m] = -1;

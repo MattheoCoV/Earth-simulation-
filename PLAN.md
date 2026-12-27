@@ -608,6 +608,12 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - Une ville qui porte les trois pendant un an donne son nom à son siècle, jusqu’à la première couronne perdue.
     - L’écran Puissances montre qui porte quoi, qui talonne qui, et un ruban des règnes aux couleurs des villes. Trois petits signes suivent le nom de la ville sur la carte. Deux pages de plus dans le carnet.
     - Mesuré sur des planètes gardées entre l’an 220 et l’an 304 : chaque couronne passe d’une ville à l’autre deux fois, tous les quinze à cinquante ans.
+132. **Les petits peuples rejoignent la ville** (`modern/boroughs.ts`). Tartur avait deux mille habitants, des tours et le train, et une tribu de dix-huit personnes campait encore à une case de la place, depuis cinquante ans. Mesuré sur une planète en l’an 305 : 47 des 68 peuples vivants avaient moins de soixante habitants.
+    - Un petit peuple (soixante habitants au plus, huit fois moins que la ville) dont le camp touche les rues d’une ville moderne y entre en un an ou deux : ses gens restent où ils sont, avec leurs maisons, leurs bêtes, leurs terres et leurs vieilles pierres, et leur nom devient celui d’un quartier. Une bande de nomades amie s’arrête de la même façon. Plus loin dans la campagne, un village vassal rejoint le pays de la ville quand il est devenu le même peuple (`blend`), en sept ans environ.
+    - Personne n’y est forcé : pas en guerre, pas chez une ville que l’on n’aime pas, pas quand on dépend d’une autre. Treize récits, repris à tour de rôle.
+    - La fiche de la ville les compte parmi « Ses quartiers », et celle du petit peuple dit où vivent ses gens au lieu de « Disparue ».
+    - Vu en vérifiant : dans les villes d’usines, tous les jeunes prenaient une place à l’atelier et les villages gardaient vingt-six maisons pour quatre personnes. Les anciens s’y installent maintenant, et les maisons que personne n’habite sont démontées.
+    - Vu aussi : quand une mère partait se marier ailleurs, un enfant mort le jour même était compté du voyage. Quelques peuples se croyaient plus ou moins nombreux de deux personnes ; c’est corrigé, et les vieilles sauvegardes sont recomptées à l’ouverture.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

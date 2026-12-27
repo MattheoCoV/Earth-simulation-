@@ -319,8 +319,16 @@ export function complete(sim: Simulation): void {
   for (const a of p.armies) (addMissing(a.kit, noKit()), addMissing(a.loot.kit, noKit()));
   addMissing(sim, fresh);
   catchUpArms(sim.people, sim.tick);
+  recount(sim.people);
   // Les vieilles planètes avaient des bâtiments dans la mer.
   for (const t of sim.people.tribes) if (t.population > 0) bringAshore(sim.people, sim.world, t);
+}
+
+/** Des enfants morts le jour où leur mère partait se marier étaient encore du voyage : quelques peuples se croyaient plus ou moins nombreux. */
+function recount(p: Simulation['people']): void {
+  const n = new Array<number>(p.tribes.length).fill(0);
+  for (let i = 0; i < p.count; i++) if (p.alive[i]) n[p.tribe[i]]++;
+  for (const t of p.tribes) t.population = n[t.id];
 }
 
 const isTable = (v: unknown) => !!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;

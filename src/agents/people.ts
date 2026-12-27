@@ -2458,7 +2458,7 @@ export interface TribeView {
   veins: VeinsView;
   hamlets: { x: number; y: number; need: Need; ore: Ore | '' }[];
   /** Ses fermes loin du village, et combien de maisons elles ont. */
-  farms: { x: number; y: number; homes: number; people: number; name: string }[];
+  farms: { x: number; y: number; homes: number; people: number; name: string; was?: number }[];
   /** Ses moulins et ses charrettes. */
   mill: MillView;
   /** Tout ce qui vient après la Renaissance (voir modern/), et les bâtiments que ses maisons contournent. */
@@ -2514,6 +2514,8 @@ export interface TribeView {
   factions: FactionView;
   goods: GoodsView;
   moving: MovingView;
+  /** La ville où ce petit peuple est entré tout entier (-1 : non). */
+  into: number;
   learning: ScholarView;
   festival: FestivalView;
 }
@@ -2584,7 +2586,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     lands: p.lands,
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
-    tribes: p.tribes.map(({ id, name, color, culture, campX, campY, population, campFire, store, grain, field, crop, tilled, reach, volunteer, shelter, homes, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city, arms, horses, besieged, nearWood, bare, blaze, tileRoofs }) => ({
+    tribes: p.tribes.map(({ id, name, color, culture, campX, campY, population, campFire, store, grain, field, crop, tilled, reach, volunteer, shelter, homes, fireFirsts, herd, words, beliefs, granary, hall, hallKind, levy, grudge, site, well, wall, city, arms, horses, besieged, nearWood, bare, blaze, tileRoofs, into }) => ({
       nearWood,
       bare,
       planting: 0,
@@ -2688,6 +2690,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       factions: NO_FACTION,
       goods: NO_GOODS,
       moving: NO_MOVING,
+      into,
       learning: NO_SCHOLARS,
       festival: NO_FESTIVAL,
     })),
@@ -2750,7 +2753,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.planting = t.planting;
     v2.grove = groveView(t);
     v2.hamlets = t.hamlets.map(({ x, y, need, ore }) => ({ x, y, need, ore }));
-    v2.farms = t.farms.map(({ x, y, homes, people, name }) => ({ x, y, homes, people, name }));
+    v2.farms = t.farms.map(({ x, y, homes, people, name, was }) => ({ x, y, homes, people, name, was }));
     v2.found = foundLine(t);
     v2.age = AGES[t.age];
     v2.ageRank = t.age;

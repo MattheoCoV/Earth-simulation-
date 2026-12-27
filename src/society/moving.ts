@@ -50,6 +50,8 @@ export function freshMoving() {
     closedUntil: -1e9,
     /** Départs déjà racontés : vers quelle tribu, et quand. */
     exodusTold: {} as Record<number, number>,
+    /** La ville où elle est entrée tout entière (-1 : elle est encore elle-même). Voir modern/boroughs.ts. */
+    into: -1,
   };
 }
 export type MovingState = ReturnType<typeof freshMoving>;

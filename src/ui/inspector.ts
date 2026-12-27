@@ -42,6 +42,7 @@ import { rankTitle } from '../society/crown';
 import { leaderTitle, modernTitle } from '../society/polity';
 import { geniusRows } from './genius-rows';
 import { modernRows } from './modern-rows';
+import { inTown } from '../render/quarters';
 import { elide, listFr } from '../core/french';
 import { tickToDate } from '../core/time';
 
@@ -361,9 +362,9 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     rows.push(['Logement', `${n} maison${n > 1 ? 's' : ''} pour ${t.population} habitants${out >= 5 ? `, ${out} personnes n’ont pas encore de toit` : ''}`]);
   }
   if (t.farms.length) {
-    const small = t.farms.filter((f) => f.name).sort((a, b) => b.homes - a.homes), farms = t.farms.filter((f) => !f.name), n = farmHomes({ farms });
+    const small = t.farms.filter((f) => f.name && !(f.was !== undefined && inTown(t, f, world?.width ?? WORLD_WIDTH))).sort((a, b) => b.homes - a.homes), farms = t.farms.filter((f) => !f.name), n = farmHomes({ farms });
     const souls = (f: (typeof small)[number]) => f.people || f.homes * PER_HOME;
-    if (small.length) rows.push([small.length > 1 ? 'Ses villages' : 'Son village', `${listFr(small.map((f) => `${f.name} (${souls(f)} hab.)`))}, avec leurs propres champs`.replace('leurs', small.length > 1 ? 'leurs' : 'ses')]);
+    if (small.length) rows.push([small.length > 1 ? 'Ses villages' : 'Son village', `${listFr(small.map((f) => `${f.name} (${souls(f)} hab.${f.was !== undefined ? ', autrefois un peuple' : ''})`))}, avec leurs propres champs`.replace('leurs', small.length > 1 ? 'leurs' : 'ses')]);
     if (farms.length) rows.push(['Ses fermes', `${farms.length} loin du bourg (${n} maison${n > 1 ? 's' : ''}), où des paysans cultivent d’autres terres`]);
   }
   if (t.population && t.homes >= 1) {
@@ -649,7 +650,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   el.innerHTML = `
     <button class="close" aria-label="Fermer">${icon('x', 20)}</button>
     <h2><span class="mark" style="background:rgb(${t.color.join(',')})"></span>${elide(t.city || `Tribu ${t.name}`)}</h2>
-    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${modern(t) ? (t.realm.empire ? ' · un empire' : '') : t.realm.empire ? ' · un empire' : t.realm.kingdom ? (r.rank === 'royaume' ? ' · un royaume de seigneurs' : g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : r.rank && r.rank !== 'royaume' ? ` · ${r.rank === 'seigneurie' ? 'une' : 'un'} ${r.rank}` : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · ${rungOf(t.stature).name.replace(/^une? /, '')}${modern(t) ? `, autrefois la tribu ${t.name}` : ` de la tribu ${t.name}`}`) : t.village ? ` · ${rungOf(Math.max(1, t.stature)).name}` : ''}` : 'Disparue'}</p>
+    <p class="sub">${t.population ? `${t.population} personne${t.population > 1 ? 's' : ''}${trendText ? ` <span class="trend ${trend && trend.delta < 0 ? 'down' : ''}">${trendIcon}${trendText}</span>` : ''}${modern(t) ? (t.realm.empire ? ' · un empire' : '') : t.realm.empire ? ' · un empire' : t.realm.kingdom ? (r.rank === 'royaume' ? ' · un royaume de seigneurs' : g.rule === 'chef' ? ' · un royaume' : ' · une république') : t.realm.bond === 'province' ? ' · une province' : r.rank && r.rank !== 'royaume' ? ` · ${r.rank === 'seigneurie' ? 'une' : 'un'} ${r.rank}` : ''}${t.sea.power ? ' · puissance de la mer' : ''}${t.city ? elide(` · ${rungOf(t.stature).name.replace(/^une? /, '')}${modern(t) ? `, autrefois la tribu ${t.name}` : ` de la tribu ${t.name}`}`) : t.village ? ` · ${rungOf(Math.max(1, t.stature)).name}` : ''}` : t.into >= 0 ? `N’est plus un peuple à part : ses gens vivent à ${elide(escapeHtml(v.tribes[t.into].city || v.tribes[t.into].name))}` : 'Disparue'}</p>
     ${
       t.population
         ? `<div class="acts">

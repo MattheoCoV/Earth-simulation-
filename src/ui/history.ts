@@ -12,6 +12,8 @@ interface Tribe {
   city?: string;
   ageRank?: number;
   modern?: { open: boolean };
+  /** La ville où elle est entrée tout entière (-1 : non). */
+  into?: number;
   land: number;
   skills: unknown[];
 }
@@ -416,7 +418,7 @@ export class HistoryView {
         const t = this.tribes[id];
         const c = alive ? this.change(id, tick, this.measure) : null;
         const delta = c?.delta ? `<i class="${c.delta < 0 ? 'down' : ''}" title="En un an">${c.delta > 0 ? '+' : '−'}${Math.abs(c.delta)}</i>` : '<i></i>';
-        return `<li class="${alive ? '' : 'gone'}"><button data-pick="${id}" aria-pressed="${this.picked.has(id)}"><span class="sw ${lit.has(id) ? '' : 'off'}" style="--c:${rgb(t.color)}"></span><span class="nm">${escapeHtml(shortName(t))}</span>${delta}<b>${alive ? value : 'disparue'}</b></button>${alive ? `<button class="go" data-go="${id}" aria-label="Voir ${escapeHtml(shortName(t))} sur la carte" title="Voir sur la carte">${icon('locate', 15)}</button>` : ''}</li>`;
+        return `<li class="${alive ? '' : 'gone'}"><button data-pick="${id}" aria-pressed="${this.picked.has(id)}"><span class="sw ${lit.has(id) ? '' : 'off'}" style="--c:${rgb(t.color)}"></span><span class="nm">${escapeHtml(shortName(t))}</span>${delta}<b>${alive ? value : (t.into ?? -1) >= 0 ? 'réunie' : 'disparue'}</b></button>${alive ? `<button class="go" data-go="${id}" aria-label="Voir ${escapeHtml(shortName(t))} sur la carte" title="Voir sur la carte">${icon('locate', 15)}</button>` : ''}</li>`;
       })
       .join('');
     return `<ul class="tribe-list">${rows}</ul>`;
@@ -464,7 +466,7 @@ export class HistoryView {
         const t = this.tribes[id];
         const l = this.line(id, samples, x, y);
         if (!l && !alive) return ''; // disparue avant la période affichée
-        return `<button class="card ${alive ? '' : 'gone'}" data-pick="${id}"><span class="card-head"><span class="sw" style="--c:${rgb(t.color)}"></span><span class="nm">${escapeHtml(shortName(t))}</span><b>${alive ? value : 'disparue'}</b></span>
+        return `<button class="card ${alive ? '' : 'gone'}" data-pick="${id}"><span class="card-head"><span class="sw" style="--c:${rgb(t.color)}"></span><span class="nm">${escapeHtml(shortName(t))}</span><b>${alive ? value : (t.into ?? -1) >= 0 ? 'réunie' : 'disparue'}</b></span>
           <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><line x1="0" x2="${W}" y1="${y(max)}" y2="${y(max)}" class="grid"/><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="base"/>${
             l ? `<polyline points="${l.points}" fill="none" stroke="${rgb(t.color)}" stroke-width="2" stroke-linejoin="round"/><circle cx="${l.end.x}" cy="${l.end.y}" r="3" fill="${rgb(t.color)}"/>` : ''
           }</svg></button>`;

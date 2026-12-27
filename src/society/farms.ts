@@ -31,6 +31,8 @@ export interface Farm {
   people: number;
   /** Le nom de ce petit village ('' : ce n'est encore qu'une ferme). */
   name: string;
+  /** Le petit peuple qui vivait là avant d'entrer dans la ville (voir modern/boroughs.ts). */
+  was?: number;
 }
 
 /** Une ferme commence par une maison, et finit en petit groupe de quatre. */
@@ -58,6 +60,8 @@ const FARTHER = 0.6;
 const FIRST_FARM = 45;
 /** Combien de monde nourrit une maison de paysans, au mieux (elle comprise). */
 const HOME_MOUTHS = 13;
+/** Moins de monde que cette part de ce que ses maisons peuvent loger : elles sont de trop. */
+const EMPTY = 0.45;
 /** On y pense tous les dix jours. */
 const ROUND = 10;
 
@@ -71,7 +75,7 @@ export function dailyFarms(p: People, world: World, rng: Rng, chronicle: Chronic
   for (const t of p.tribes) {
     if (t.population <= 0 || !isVillage(t)) t.farms = t.farms.length ? [] : t.farms;
     if (t.population <= 0 || (day + t.id * 7) % ROUND) continue;
-    if (t.farms.length) keep(p, t, world, chronicle, tick);
+    if (t.farms.length) keep(p, t, world, rng, chronicle, tick);
     if (isVillage(t) && !t.refuge) (spread(p, t, world, rng, chronicle, tick), foundVillage(p, t, world.width, rng, chronicle, tick));
     settleCountry(p, t, world.width, rng);
   }
@@ -110,23 +114,27 @@ function foundVillage(p: People, t: Tribe, W: number, rng: Rng, chronicle: Chron
 }
 
 /** On quitte une ferme quand un voisin en a pris la terre, ou quand il n'y a plus assez de monde. */
-function keep(p: People, t: Tribe, world: World, chronicle: Chronicle, tick: number): void {
+function keep(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number): void {
   t.farms = t.farms.filter((f) => {
     const holder = p.land ? p.land.holder(f.tile) : -1;
-    if (holder >= 0 && holder !== t.id) {
+    // (Un quartier de la ville n'est pas un champ que l'on prend en passant.)
+    const quarter = f.was !== undefined;
+    if (holder >= 0 && holder !== t.id && !quarter) {
       const B = p.tribes[holder];
       remember(t, B, 'hameau', -0.4, 'ils ont pris la terre de nos paysans', tick, 1);
       chronicle.add(tick, `Des gens de la tribu ${B.name} s'installent sur les champs d'une ferme de la tribu ${t.name}, dont les paysans doivent partir.`, t.id);
       addHomes(t, -f.homes);
       return false;
     }
-    if (p.land) holdLand(p.land, world, t.id, f.tile);
+    if (p.land) holdLand(p.land, world, t.id, f.tile, quarter);
     return true;
   });
+  // Un village dont les volets restent fermés perd ses maisons une à une : on les démonte, et l'on rebâtit en ville.
+  for (const f of t.farms) if (f.homes > FARM_HOMES && f.people < EMPTY * f.homes * PER_HOME && rng.chance(0.4)) f.homes--;
   // Moins de monde, ou des maisons tombées : on se regroupe au village, en quittant d'abord la dernière ferme.
   while (t.farms.length && farmHomes(t) > Math.max(1, (0.62 * exodus(t) * Math.min(t.population, t.homes * PER_HOME)) / PER_HOME)) {
-    // Les fermes isolées se vident avant les villages, et l'avant-port en dernier.
-    const quays = t.modern.outport.tile, last = t.farms.filter((f) => !f.name).at(-1) ?? t.farms.filter((f) => f.tile !== quays).at(-1) ?? t.farms[t.farms.length - 1];
+    // Les fermes isolées se vident avant les villages, puis ceux qui furent un peuple, et l'avant-port en dernier.
+    const quays = t.modern.outport.tile, last = t.farms.filter((f) => !f.name).at(-1) ?? t.farms.filter((f) => f.tile !== quays && f.was === undefined).at(-1) ?? t.farms.filter((f) => f.tile !== quays).at(-1) ?? t.farms[t.farms.length - 1];
     if (--last.homes <= 0) t.farms.splice(t.farms.indexOf(last), 1);
   }
 }
@@ -140,6 +148,8 @@ function spread(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicl
   const want = (share * t.population) / PER_HOME;
   const homes = farmHomes(t);
   if (homes + 1 > want || t.homes - homes < 6) return;
+  // On ne bâtit pas là où tant de maisons attendent déjà quelqu'un.
+  if (homes >= FARM_HOMES && t.farms.reduce((s, f) => s + f.people, 0) < EMPTY * homes * PER_HOME) return;
   // On rejoint plus volontiers un village, avec ses voisins et son puits, qu'une ferme isolée.
   const open = t.farms.filter((f) => f.homes < roomFor(t, f)), named = open.filter((f) => f.name), small = named.length ? named : open;
   const joined = small.length ? small[rng.int(small.length)] : null;

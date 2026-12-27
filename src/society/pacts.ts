@@ -184,6 +184,12 @@ export function adopt(p: People, A: Tribe, B: Tribe, most: number, tick: number)
   const who = (p.members[B.id] ?? []).filter((i) => p.alive[i] && p.army[i] < 0);
   if (who.length < B.population) return 0;
   for (const i of who) moveHome(p, i, B, A);
+  inherit(p, A, B, tick);
+  return who.length;
+}
+
+/** Ce que B possédait passe à A : B n'est plus un peuple à part, ses guerres et ses alliances finissent avec elle. */
+export function inherit(p: People, A: Tribe, B: Tribe, tick: number): void {
   A.grain += B.grain;
   A.store += B.store;
   A.herd += B.herd;
@@ -195,7 +201,6 @@ export function adopt(p: People, A: Tribe, B: Tribe, most: number, tick: number)
   for (const id of [...B.atWar]) endWar(B, p.tribes[id], tick);
   B.allies = [];
   for (const t of p.tribes) t.allies = t.allies.filter((id) => id !== B.id);
-  return who.length;
 }
 
 // --- S'allier contre le plus fort ---
