@@ -12,7 +12,8 @@ import { homeKind } from './town-shapes';
 import { drawBuilding } from './building-sprites';
 import { blazeOf, blazing, burningHomes, hasTiles } from './cityfire';
 import { PET_ZOOM, drawPet, pets } from './companions';
-import { tribePalette } from './materials';
+import { PORTER, porters } from './porters';
+import { clad, snowLevel, tribePalette } from './materials';
 import { townGround } from './townground';
 import { grazing, townscape } from './townscape';
 import { scapeOf } from './touched';
@@ -58,6 +59,8 @@ export interface PeopleScene {
   worldW: number;
   /** Le paysage sous un camp : il donne aux bâtiments leurs matériaux. */
   biomeAt: (x: number, y: number) => Biome;
+  /** Combien il y a de neige à cet endroit (0..255), si l'on connaît le climat. */
+  snowAt?: (x: number, y: number) => number;
   /** Rivières et lacs : aucune maison n'y est posée. */
   waters: Waterways;
   selectedId: number;
@@ -120,7 +123,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     const plan = villagePlan(t, s.waters);
     drawFields(ctx, s, t, sx, sy);
     // Une ville renouvelée a son sol peint d'avance (voir townground.ts) : ni ronde ni pointillés, ses bannières suffisent.
-    const painted = z >= DETAIL_FROM ? townGround(t, plan, s.biomeAt(t.campX, t.campY), tribePalette(t, s.biomeAt(t.campX, t.campY)), cam.viewW > 700) : null;
+    const painted = z >= DETAIL_FROM ? townGround(t, plan, s.biomeAt(t.campX, t.campY), tribePalette(t, s.biomeAt(t.campX, t.campY)), cam.viewW > 700, s.snowAt ? snowLevel(s.snowAt(t.campX, t.campY)) : 0) : null;
     if (painted) {
       const { canvas, half } = painted;
       ctx.drawImage(canvas, sx - half * z, sy - half * z, 2 * half * z, 2 * half * z);
@@ -316,14 +319,14 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
   const z = cam.zoom;
   const torches: Glow[] = [];
   if (z < PEOPLE_ZOOM) return torches;
-  const items: { y: number; draw: () => void }[] = [];
+  const items: { y: number; draw: () => void }[] = [], white = (x: number, y: number) => (s.snowAt ? snowLevel(s.snowAt(x, y)) : 0);
 
   // Les monuments restent, même quand la cité qui les a bâtis n'est plus là.
   if (z >= CAMP_ZOOM)
     for (const m of v.monuments) {
       const x = screenX(cam, m.x, worldW), y = screenY(cam, m.y);
       if (m.built < 0.02 || offscreen(cam, x, y, 0.5 * z)) continue;
-      const colors = tribePalette({ culture: m.culture, color: v.tribes[m.tribe].color }, s.biomeAt(m.x, m.y), !!m.works || (!m.ruin && tiledLand(v.tribes[m.tribe])));
+      const colors = clad(tribePalette({ culture: m.culture, color: v.tribes[m.tribe].color }, s.biomeAt(m.x, m.y), !!m.works || (!m.ruin && tiledLand(v.tribes[m.tribe]))), white(m.x, m.y));
       items.push({
         y,
         draw: () => {
@@ -344,7 +347,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       if (offscreen(cam, x, y, 0.45 * z)) continue;
       drawPit(ctx, o, x, y, z);
       if (o.owner < 0) continue;
-      const t = v.tribes[o.owner], colors = tribePalette(t, s.biomeAt(o.x, o.y), t.modern.known.manufacture !== undefined);
+      const t = v.tribes[o.owner], colors = clad(tribePalette(t, s.biomeAt(o.x, o.y), t.modern.known.manufacture !== undefined), white(o.x, o.y));
       for (const b of postParts(o, t, s.waters)) items.push({ y: y + b.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, b.kind, spotSeed(o.x + b.x, o.y + b.y)), colors, x + b.x * z, y + b.y * z, b.size * z, b.rot) });
       items.push({ y: y + 0.06 * z, draw: () => drawFlag(ctx, x + 0.07 * z, y + 0.06 * z, 0.13 * z, t.color, s.time) });
     }
@@ -355,7 +358,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       for (const h of t.hamlets) {
         const x = screenX(cam, h.x, worldW), y = screenY(cam, h.y);
         if (offscreen(cam, x, y, 0.4 * z)) continue;
-        const colors = tribePalette(t, s.biomeAt(h.x, h.y), tiledLand(t));
+        const colors = clad(tribePalette(t, s.biomeAt(h.x, h.y), tiledLand(t)), white(h.x, h.y));
         // La terre battue entre les maisons.
         ctx.fillStyle = 'rgba(176,146,102,0.8)';
         ctx.beginPath();
@@ -370,7 +373,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
       for (const f of t.farms) {
         const x = screenX(cam, f.x, worldW), y = screenY(cam, f.y);
         if (offscreen(cam, x, y, 0.4 * z)) continue;
-        const colors = tribePalette(t, s.biomeAt(f.x, f.y), tiledLand(t));
+        const colors = clad(tribePalette(t, s.biomeAt(f.x, f.y), tiledLand(t)), white(f.x, f.y));
         for (const o of farmPlan(t, f, s.waters).homes) items.push({ y: y + o.y * z, draw: () => drawBuilding(ctx, t.culture, lookNow(t, o.kind, spotSeed(f.x + o.x, f.y + o.y)), colors, x + o.x * z, y + o.y * z, o.size * z, o.rot) });
       }
 
@@ -380,18 +383,19 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     if (offscreen(cam, sx, sy, (t.reach + 1.3) * z)) continue;
     if (z >= CAMP_ZOOM) {
       const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), tiles = t.tiles > 0 || t.modern.open || tiledLand(t) ? tribePalette(t, s.biomeAt(t.campX, t.campY), true) : colors;
-      const stand = (kind: Kind, bx: number, by: number, size: number, rot: number, built = 1, look = colors) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, look, sx + bx * z, sy + by * z, size * z, rot, built) });
-      const size = HOME_SIZE, scape = townscape(t, plan, s.biomeAt(t.campX, t.campY), colors, tiles);
+      const stand = (kind: Kind, bx: number, by: number, size: number, rot: number, built = 1, look = colors) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, clad(look, snow), sx + bx * z, sy + by * z, size * z, rot, built) });
+      const snow = white(t.campX, t.campY), size = HOME_SIZE, scape = townscape(t, plan, s.biomeAt(t.campX, t.campY), colors, tiles);
       if (scape)
         for (const o of scape.things) {
           if (o.small && z < SMALL_ZOOM) continue;
           // Ce qui est posé à plat passe sous les gens.
-          items.push({ y: o.low ? sy - 9e5 + o.y * z : sy + o.y * z, draw: () => drawBuilding(ctx, t.culture, o.kind, o.look, sx + o.x * z, sy + o.y * z, o.size * z, o.rot) });
+          items.push({ y: o.low ? sy - 9e5 + o.y * z : sy + o.y * z, draw: () => drawBuilding(ctx, t.culture, o.kind, clad(o.look, snow), sx + o.x * z, sy + o.y * z, o.size * z, o.rot) });
         }
       else plan.homes.forEach((h, n) => {
         const kind = homeKind(t, n);
         stand(kind, h.x, h.y, size * h.size, h.rot, 1, hasTiles(t, n) || tiledLand(t) || isModern(kind) ? tiles : colors);
       });
+      if (scape && z >= SMALL_ZOOM) for (const o of porters(t, plan, s.time, s.tick ?? 12, worldW)) stand(o.kind, o.x, o.y, PORTER, o.rot);
       // La maison en chantier : sa charpente.
       const site = plan.next;
       if (site && !scape && raising(t)) items.push({ y: sy + site.y * z, draw: () => framework(ctx, sx + site.x * z, sy + site.y * z, size * site.size * z) });
@@ -1157,13 +1161,13 @@ export function peopleLights(s: PeopleScene, out: Light[]): void {
     if (t.population <= 0) continue;
     const f = s.now === undefined ? 0 : blazeOf(t, s.now);
     if (f > 0) out.push({ x: t.campX, y: t.campY, r: t.reach + 0.5 + 0.4 * f, minPx: 11, strength: 0.7 + 0.3 * f });
+    // Les lanternes, les seuils et les fours d'une ville renouvelée.
+    const plan = villagePlan(t, s.waters), scape = plan.town ? scapeOf(t, s.biomeAt(t.campX, t.campY), s.waters) : null;
+    if (scape) for (const [x, y, r] of scape.lights) out.push({ x: t.campX + x, y: t.campY + y, r, minPx: 0, strength: 0.55 });
     if (hasSquare(t)) {
       out.push({ x: t.campX, y: t.campY, r: 0.22, minPx: 5, strength: 0.5 });
       continue;
     }
-    // Les lanternes, les seuils et les fours d'une ville renouvelée.
-    const plan = villagePlan(t, s.waters), scape = plan.town ? scapeOf(t, s.biomeAt(t.campX, t.campY), s.waters) : null;
-    if (scape) for (const [x, y, r] of scape.lights) out.push({ x: t.campX + x, y: t.campY + y, r, minPx: 0, strength: 0.55 });
     if (t.campFire <= 0) continue;
     out.push({ x: t.campX, y: t.campY, r: 0.3 * (0.6 + 0.4 * t.campFire), minPx: 7, strength: 0.65 + 0.35 * t.campFire });
   }

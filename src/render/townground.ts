@@ -35,17 +35,40 @@ type Greens = [RGB, RGB, RGB];
 const LUSH: Greens = [[104, 126, 60], [122, 138, 70], [138, 134, 78]], DRY: Greens = [[142, 134, 76], [158, 144, 86], [170, 148, 96]], COLD: Greens = [[92, 112, 72], [108, 120, 82], [126, 124, 94]], SAND: Greens = [[176, 156, 108], [188, 166, 118], [150, 146, 92]];
 const GREENS: Partial<Record<Biome, Greens>> = { [Biome.Savanna]: DRY, [Biome.Shrubland]: DRY, [Biome.Desert]: SAND, [Biome.Tundra]: COLD, [Biome.Taiga]: COLD, [Biome.Mountain]: COLD, [Biome.Snow]: COLD, [Biome.Ice]: COLD };
 
-export function townGround(t: TribeView, plan: VillagePlan, land: Biome, look: Palette, sharp: boolean): Ground | null {
+export function townGround(t: TribeView, plan: VillagePlan, land: Biome, look: Palette, sharp: boolean, snow = 0): Ground | null {
   if (!plan.town) return null;
   let known = grounds.get(plan);
   if (!known) grounds.set(plan, (known = new Map()));
   const size = sharp ? FINE : COARSE, paving = pavingOf(t), green = gardens(t, plan), ditch = moat(t, plan), modern: Modern | null = t.modern.era >= 11 ? { slab: slabOf(t), soil: groundOf(t), much: urban(t), tar: asphalt(t), parks: green.parks, lawn: t.hall <= 0.02 } : null;
   const kept = `${ditch.length ? `${ditch.length}:${ditch.reduce((n, r) => n + r.length, 0)}` : ''}/${size}/${paving}/${modern ? `${modern.slab[0]}/${modern.much}/${modern.tar}/${green.key}/${modern.lawn}` : ''}`, old = known.get(kept);
-  if (old) return old;
+  if (old) return whitened(old, plan.town, snow);
   const half = plan.radius + (ditch.length ? 0.37 : 0.13), ground = { canvas: paint(t.id + 1, plan, plan.town, GREENS[land] ?? LUSH, paving, modern, ditch, look, half, ditch.length ? Math.round(size * 1.25) : size), half, key: `${++made}` };
   if (known.size > 3) known.delete(known.keys().next().value!);
   known.set(kept, ground);
-  return ground;
+  return whitened(ground, plan.town, snow);
+}
+const winters = new WeakMap<Ground, Ground[]>();
+/** Le même sol sous la neige, plus mince dans les rues où l'on marche et sur la place. */
+function whitened(ground: Ground, town: TownPlan, snow: number): Ground {
+  if (!snow) return ground;
+  let known = winters.get(ground);
+  if (!known) winters.set(ground, (known = []));
+  if (known[snow]) return known[snow];
+  const { half } = ground, size = ground.canvas.width, canvas = document.createElement('canvas'), c = canvas.getContext('2d')!, k = size / (2 * half);
+  canvas.width = canvas.height = size;
+  c.drawImage(ground.canvas, 0, 0);
+  c.globalCompositeOperation = 'source-atop';
+  c.setTransform(k, 0, 0, k, size / 2, size / 2);
+  (c.fillStyle = `rgba(232,237,244,${snow > 1 ? 0.66 : 0.3})`), c.fillRect(-half, -half, 2 * half, 2 * half);
+  for (let n = 0; n < 260; n++) {
+    const x = (hash(n, 51) - 0.5) * 2 * half, y = (hash(n, 52) - 0.5) * 2 * half, r = 0.03 + 0.05 * hash(n, 53), g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(242,245,250,${snow > 1 ? 0.6 : 0.4})`), g.addColorStop(1, 'rgba(242,245,250,0)'), (c.fillStyle = g), c.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  // Les pas ont fait de la boue au milieu des rues.
+  c.lineCap = c.lineJoin = 'round', (c.strokeStyle = `rgba(122,112,100,${snow > 1 ? 0.42 : 0.3})`);
+  for (const s of town.streets) c.beginPath(), s.pts.forEach(([x, y], n) => (n ? c.lineTo(x, y) : c.moveTo(x, y))), (c.lineWidth = s.w[0] * 0.62), c.stroke();
+  c.beginPath(), c.arc(town.square.x, town.square.y, town.square.r * 0.7, 0, Math.PI * 2), (c.fillStyle = `rgba(122,112,100,0.26)`), c.fill();
+  return (known[snow] = { canvas, half, key: `${ground.key}n${snow}` });
 }
 
 function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, paving: Paving, modern: Modern | null, ditch: [number, number][][], look: Palette, half: number, size: number): HTMLCanvasElement {

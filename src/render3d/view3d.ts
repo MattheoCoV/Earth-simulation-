@@ -541,7 +541,7 @@ export class View3D {
     this.armies?.end();
     const seen = (x: number, y: number) => Math.abs(y - cam.cy) < 3 && Math.abs(x - cam.cx - Math.round((x - cam.cx) / world.width) * world.width) < 3;
     const beasts = f.people && f.x.length === f.people.id.length && cam.zoom >= PET_ZOOM ? pets({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, waters, time: f.time, tick: f.tick, worldW: world.width }, seen) : [];
-    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], climate: f.climate, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
+    camp.update({ tribes, monuments: f.people?.monuments ?? [], veins: f.people?.lodes.veins ?? [], climate: f.climate, tick: f.tick, fire: f.fire, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, herdTime: f.herdTime, now: f.now, night, pets: beasts, torches: people.group.visible ? people.torches : [], facing: this.camera.quaternion });
     terrain.setFireGlow(camp.groundGlow);
     this.updateSelection(f.selected, cam.cx);
     if (this.pixel) {

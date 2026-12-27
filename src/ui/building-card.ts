@@ -102,7 +102,7 @@ export function cardOf(about: About, t: TribeView, all: TribeView[]): Card {
     case 'grenier': {
       const room = st.grainFull > 0.02 ? st.grain / st.grainFull : 0, done = t.stood.granary;
       return {
-        title: 'Grenier', role: 'Le grain de toute la ville, sur pilotis, loin des souris et de l’eau.',
+        title: t.modern.era >= 13 ? 'Silos' : 'Grenier', role: t.modern.era >= 13 ? 'Le grain de toute la ville. La fente vitrée dit jusqu’où ils sont pleins.' : 'Le grain de toute la ville, sur pilotis, loin des souris et de l’eau.',
         gauge: { words: `Plein à ${Math.round(st.grainFull * 100)} %`, full: st.grainFull, bad: st.grainFull > 1.02 || st.grainDays < 15 },
         rows: [['En réserve', st.grain < 1 ? 'Rien' : `${some(st.grain, 'mesure')} de grain`], ...(room ? [['Il peut tenir', some(room, 'mesure')] as [string, string]] : []), ['De quoi tenir', cap(lasting(st.grainDays))], ...(t.granary < 0.995 ? [['Le bâtiment', `${done ? 'En état' : 'Bâti'} à ${pct(t.granary)}${t.site === 'grenier' ? ', on y travaille' : ''}`] as [string, string]] : [])],
         lack: st.grainFull > 1.02 ? 'Il déborde : le surplus dort dehors, et une partie se perd.' : st.grainDays < 15 ? 'Il lui manque du grain : la faim n’est pas loin.' : t.granary < 0.7 ? `${done ? 'Il s’abîme' : 'Il n’est pas achevé'} : il tiendrait davantage de grain avec du bois et des bras.` : '',
@@ -115,12 +115,14 @@ export function cardOf(about: About, t: TribeView, all: TribeView[]): Card {
     case 'centre': {
       const temple = t.hallKind === 'temple', busy = t.site === t.hallKind && t.hall < 1;
       return {
-        title: temple ? 'Temple' : t.hallKind === 'palais' ? 'Palais' : 'Grande maison', role: temple ? 'On y prie et l’on s’y rassemble. Il tient la ville unie.' : 'C’est d’ici que la ville est menée.',
+        title: t.modern.era >= 12 ? 'Mairie' : temple ? 'Temple' : t.hallKind === 'palais' ? 'Palais' : 'Grande maison', role: temple && t.modern.era < 12 ? 'On y prie et l’on s’y rassemble. Il tient la ville unie.' : 'C’est d’ici que la ville est menée.',
         gauge: { words: `${t.stood.hall ? 'En état' : 'Bâti'} à ${pct(t.hall)}`, full: t.hall, bad: t.stood.hall && t.hall < 0.7 },
         rows: [['En ce moment', busy ? (t.stood.hall ? 'On le répare' : 'En chantier') : t.hall >= 0.7 ? 'Ouvert à tous' : 'Usé : personne n’y travaille']],
         lack: t.hall >= 0.7 ? '' : t.stood.hall ? 'Il lui manque des réparations : en dessous de 70 %, il ne remplit plus son rôle.' : 'Il n’est pas encore achevé.',
       };
     }
+    case 'ruine':
+      return { title: 'Maison en ruine', role: 'Plus personne n’y habite. On rebâtira ici quand il y aura du bois et des bras.', rows: [['Maisons debout', num(Math.floor(t.homes + 1e-6))], ['Sans toit', roofless(t) ? some(roofless(t), 'personne') : 'Personne']], lack: st.materials.wood.have < 5 ? 'Il lui manque du bois.' : '' };
     case 'chantier':
       return { title: 'Maison en chantier', role: 'Une maison de plus, bâtie avec ce qu’on a rapporté au tas.', gauge: { words: `Bâtie à ${pct(t.homes % 1)}`, full: t.homes % 1, bad: false }, rows: [['Bois en réserve', cap(some(st.materials.wood.have, 'charge'))], ['Sans toit', roofless(t) ? some(roofless(t), 'personne') : 'Personne']], lack: st.materials.wood.have < 1 && st.materials.clay.have < 1 ? 'Il lui manque du bois : le tas est vide.' : '' };
     case 'port': {

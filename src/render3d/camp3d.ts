@@ -17,9 +17,11 @@ import { FLUES, asphalt, greenOf, groundOf, lookNow, millSeed, slabOf, spotSeed,
 import { gardens } from '../render/pavement';
 import { homeKind } from '../render/town-shapes';
 import { isLater } from '../modern/later';
-import { tribePalette } from '../render/materials';
+import { snowLevel, tribePalette } from '../render/materials';
+import { PORTER, porters } from '../render/porters';
+import { localHour } from '../climate/sun';
 import { townGround, type Ground } from '../render/townground';
-import { grazing as grazes, townscape, type Townscape } from '../render/townscape';
+import { candles, grazing as grazes, townscape, type Townscape } from '../render/townscape';
 import { blazeOf, blazing, burningHomes, hasTiles } from '../render/cityfire';
 import { CAT, DOG, type Pet } from '../render/companions';
 import { salted } from '../render/canals';
@@ -300,6 +302,8 @@ export class Camp3D {
     monuments: Monument[];
     veins: VeinView[];
     climate: ClimateView | null;
+    /** L'heure de la partie. */
+    tick: number;
     fire: FireView | null;
     cx: number;
     cy: number;
@@ -319,6 +323,8 @@ export class Camp3D {
     const { cx, cy, time } = o;
     this.frame++;
     for (const b of this.batches) b.begin();
+    const fallen = o.climate?.snow;
+    this.buildings.snowAt = fallen ? (x, y) => snowLevel(fallen[tileIndex(world, x, y)]) : () => 0;
     this.buildings.begin();
     this.buildings.night.value = o.night;
     this.groundGlow.length = 0;
@@ -451,7 +457,7 @@ export class Camp3D {
       if (!near || d > Math.max(4, o.dist * 5)) continue;
       const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
       const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
-      const country = world.biome[tileIndex(world, t.campX, t.campY)] as Biome, painted = townGround(t, plan, country, tribePalette(t, country), this.fine);
+      const country = world.biome[tileIndex(world, t.campX, t.campY)] as Biome, painted = townGround(t, plan, country, tribePalette(t, country), this.fine, this.buildings.snowAt(t.campX, t.campY));
       if (painted) this.floor(t.id, pos, x, y, painted);
       else this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)},${groundOf(t)[0]}`, () => drape(heights, x, y, ground, ground, true, groundOf(t), true));
       const green = gardens(t, plan);
@@ -489,7 +495,7 @@ export class Camp3D {
       };
       const size = HOME_SIZE[t.village ? 'village' : 'camp'];
       // Une ville renouvelée : tout ce qui s'y dresse est décrit une fois pour les deux vues (voir render/townscape.ts).
-      const scape = townscape(t, plan, land, colors, tiled), lamp = t.modern.open ? t.modern.light : 0.3;
+      const scape = townscape(t, plan, land, colors, tiled), lamp = Math.max(t.modern.light, t.modern.light < 0.04 ? candles(localHour(o.tick, t.campX, W)) : 0);
       if (scape) {
         const alightNow = blazing() ? blazeOf(t, o.now) : 0, burning = alightNow > 0 ? new Set(burningHomes(t, plan, alightNow)) : null;
         // Chaque chose garde sa place tant que la ville ne change pas ; seul le détail suit le zoom, le même pour toutes celles d'une même forme.
@@ -500,6 +506,7 @@ export class Camp3D {
           if (level === undefined) levels.set(h.kind, (level = levelFor(h.size * o.zoom, this.fine ? 7 : 14)));
           this.buildings.add(tradition, h.kind, spots[n], h.look, motif, h.light * (LEAFY.test(h.kind) ? 0.74 : 1) * (h.home && burning?.has(h.home) ? 0.4 : 1), h.about === 'maison' || h.about === 'centre' ? lamp : 0, level);
         }
+        if (o.zoom >= (this.fine ? 110 : 170)) for (const h of porters(t, plan, time, o.tick, W)) build(h.kind, x + h.x, y + h.y, PORTER, h.rot);
         if (o.zoom >= 30) {
           for (const [n, f] of scape.fires.entries()) flameAt(x + f.x, y + f.y, f.size, t.id * 5.3 + n, f.h, 2);
           for (const [n, f] of scape.smokes.entries())

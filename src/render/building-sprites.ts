@@ -1,7 +1,7 @@
 import { building, type Kind } from './buildings';
 import { isCity } from './city-shapes';
 import type { V3 } from './shape';
-import { Mat, TEX, TEX_ONE, Tint, isTiled, textures, type Palette } from './materials';
+import { COVER, Mat, SNOW, TEX, TEX_ONE, Tint, bareOf, isTiled, snowOf, textures, type Palette } from './materials';
 import type { Culture } from '../society/culture';
 
 /**
@@ -43,9 +43,10 @@ let started = 0, spent = 0;
 const BUDGET = 9;
 
 function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, size: number): Sprite {
-  let id = paletteIds.get(palette);
-  if (!id) paletteIds.set(palette, (id = nextId++));
-  const city = isCity(kind), key = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn}`;
+  const own = bareOf(palette), snow = snowOf(palette);
+  let id = paletteIds.get(own);
+  if (!id) paletteIds.set(own, (id = nextId++));
+  const city = isCity(kind), base = `${culture.tradition}/${kind}/${culture.motif}/${id}/${turn}`, key = snow ? `${base}/n${snow}` : base;
   const level = !city ? 0 : size > 96 ? 2 : size > 46 ? 1 : 0, wanted = city ? `${key}/${level}` : key;
   const known = cache.get(wanted);
   if (known) return known;
@@ -54,6 +55,12 @@ function sprite(culture: Culture, kind: Kind, palette: Palette, turn: number, si
   if (city && spent > BUDGET)
     for (const other of level === 2 ? [1, 0] : level === 1 ? [0, 2] : [1, 2]) {
       const near = cache.get(`${key}/${other}`);
+      if (near) return sharper.ask(), near;
+    }
+  // La neige tombe ou fond toit après toit, pas sur toute la ville dans la même image.
+  if (spent > BUDGET)
+    for (const other of [0, 1, 2]) {
+      const near = other !== snow && cache.get(`${base}${other ? `/n${other}` : ''}${city ? `/${level}` : ''}`);
       if (near) return sharper.ask(), near;
     }
   if (kept > MOST) cache.clear(), (kept = 0);
@@ -92,6 +99,7 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number, fine:
     const n = spin(f.n.length > 1 ? (f.n.reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]) as V3).map((c) => c / f.n.length) as V3 : f.n[0]);
     const lit = 0.5 + 0.62 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
     const base = palette[f.tint], trim = palette[f.mat === Mat.Facade || f.mat === Mat.Curtain ? Tint.Glass : Tint.Trim];
+    const thin = snowOf(palette) === 1, white = COVER[snowOf(palette)] * Math.max(0, Math.min(1, (n[1] - 0.22) / 0.3));
     const layer = (f.mat >= Mat.Motif0 ? Mat.Motif0 + culture.motif : f.mat) * TEX * TEX * 4;
     for (const [a, b, c] of s.length === 4 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]]) {
       const A = s[a], B = s[b], C = s[c];
@@ -113,7 +121,9 @@ function draw(culture: Culture, kind: Kind, palette: Palette, yaw: number, fine:
           const t = layer + ((Math.floor((v - Math.floor(v)) * TEX) % TEX) * TEX + (Math.floor((u - Math.floor(u)) * TEX) % TEX)) * 4;
           const paint = tex[t + 3] / 255, foot = ka * w[a][1] + kb * w[b][1] + kc * w[c][1];
           const shade = lit * (foot < 0.2 ? 0.75 + 1.25 * Math.max(0, foot) : 1);
-          for (let k = 0; k < 3; k++) px[i * 4 + k] = (base[k] + (trim[k] - base[k]) * paint) * (tex[t + k] / TEX_ONE) * shade;
+          // Une couche mince est posée par plaques, et laisse voir les creux entre les tuiles.
+          const patch = Math.sin(Math.floor(u * 9) * 12.99 + Math.floor(v * 7) * 78.23) * 43758.5, cover = white && Math.max(0, Math.min(1, white * (0.55 + 0.6 * (tex[t] / TEX_ONE)) + (thin ? 0.9 * white * (patch - Math.floor(patch) - 0.5) : 0)));
+          for (let k = 0; k < 3; k++) px[i * 4 + k] = ((base[k] + (trim[k] - base[k]) * paint) * (tex[t + k] / TEX_ONE) * (1 - cover) + SNOW[k] * 0.92 * cover) * shade;
           px[i * 4 + 3] = 255;
         }
     }

@@ -4,6 +4,7 @@ import { raising } from '../society/homes';
 import { SHOPS, type Shop } from '../society/workshops';
 import { FLUES, lookNow, spotSeed } from './ages';
 import { gardens } from './pavement';
+import { ruinsOf, type Ruin } from './ruins';
 import type { Kind } from './buildings';
 import { hasTiles } from './cityfire';
 import { FIRES, type CityKind } from './city-shapes';
@@ -43,7 +44,7 @@ export interface Thing {
   /** Un petit objet que l'on ne montre que de près. */
   small?: boolean;
 }
-export type About = 'maison' | 'chantier' | 'centre' | 'grenier' | 'entrepot' | 'port' | 'puits' | 'marche' | 'enclos' | `atelier:${Shop}` | `reserve:${Store}`;
+export type About = 'maison' | 'ruine' | 'chantier' | 'centre' | 'grenier' | 'entrepot' | 'port' | 'puits' | 'marche' | 'enclos' | `atelier:${Shop}` | `reserve:${Store}`;
 /** Un feu ou une fumée, en cases par rapport au centre de la ville ; `h` : la hauteur. */
 export interface Hearth {
   x: number;
@@ -89,22 +90,29 @@ const KNOWN: Record<Tradition, CityKind[]> = { pilotis: ['palmier', 'arbreC', 'a
 
 const known = new WeakMap<VillagePlan, { key: string; colors: Palette; scape: Townscape }>();
 
+/** Celle que l'on a dessinée en dernier pour ce plan, sans la refaire. */
+export const drawnScape = (plan: VillagePlan): Townscape | null => known.get(plan)?.scape ?? null;
+
+/** Quelle part des fenêtres est encore éclairée à la chandelle à cette heure : toutes au dîner, presque aucune à minuit. */
+export const candles = (hour: number): number => (hour >= 17 && hour < 21 ? 0.85 : hour >= 21 && hour < 23 ? 0.6 : hour >= 23 || hour < 1 ? 0.35 : hour >= 5 && hour < 8 ? 0.5 : 0.15);
+
 /** `colors` : les couleurs de la tribu, `tiles` : les mêmes avec un toit de tuiles. */
 export function townscape(t: TribeView, plan: VillagePlan, land: Biome, colors: Palette, tiles: Palette): Townscape | null {
   if (!plan.town) return null;
   const stocks = reserves(t), comfort = Math.round(Math.min(1, t.goods.comfort) * 5) / 5, rise = plan.next && raising(t) ? 1 + Math.floor((t.homes % 1) * 4) : 0;
+  const ruins = ruinsOf(t, plan);
   const key = [
-    stocks.map((r) => r.bays.map((b) => b.kind).join()).join(), grainLevel(t), Math.round(t.hall * 20), Math.round(t.granary * 20), t.hallKind, t.site, comfort, rise, Math.round(t.tiles * 50), t.better.storeys, t.better.solid, t.better.mansions,
+    ruins.length ? ruins.map((r) => `${r.x.toFixed(2)},${r.y.toFixed(2)}`).join() : '', stocks.map((r) => r.bays.map((b) => b.kind).join()).join(), grainLevel(t), Math.round(t.hall * 20), Math.round(t.granary * 20), t.hallKind, t.site, comfort, rise, Math.round(t.tiles * 50), t.better.storeys, t.better.solid, t.better.mansions,
     SHOPS.map((s) => t.shops.state[s].why + Math.round(t.shops.built[s] * 5)).join(), Math.round(t.sea.port * 10), Math.round(t.money.market * 8), t.town.fair, t.well, t.patrons.statues, t.besieged >= 0, t.ageRank, t.better.manor, t.modern.era, ...['fronts', 'rows', 'flats', 'towers', 'glass', 'gardens'].map((k) => t.modern[k as 'fronts']), Object.keys(t.modern.known).length, gardens(t, plan).key,
   ].join('/');
   const old = known.get(plan);
   if (old && old.key === key && old.colors === colors) return old.scape;
-  const scape = lay(t, plan, plan.town, land, colors, tiles, stocks, comfort, rise, key);
+  const scape = lay(t, plan, plan.town, land, colors, tiles, stocks, comfort, rise, ruins, key);
   known.set(plan, { key, colors, scape });
   return scape;
 }
 
-function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, colors: Palette, tiles: Palette, stocks: ReturnType<typeof reserves>, comfort: number, rise: number, key: string): Townscape {
+function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, colors: Palette, tiles: Palette, stocks: ReturnType<typeof reserves>, comfort: number, rise: number, ruins: Ruin[], key: string): Townscape {
   const things: Thing[] = [], fires: Hearth[] = [], smokes: Hearth[] = [], lights: Townscape['lights'] = [], id = t.id + 1;
   const u = (n: number, salt: number) => hash(id * 131 + n, salt);
   const put = (kind: Kind, x: number, y: number, size: number, rot: number, about: Thing['about'], more: Partial<Thing> = {}): Thing => {
@@ -144,6 +152,8 @@ function lay(t: TribeView, plan: VillagePlan, town: TownPlan, land: Biome, color
     put(kind, h.x, h.y, HOUSE * h.size * (LARGE[kind] ?? 1), h.rot, 'maison', { look: shade(hasTiles(t, n) ? tiles : colors, Math.floor(u(n, 64) * TONES), age), tall: 0.92 + 0.2 * u(n, 65), light: 0.94 + 0.14 * u(n, 66), home: h });
     if (u(n, 67) < 0.5) lights.push([...local(h, 0, 0.055), 0.05]);
   });
+  // Celles que l'on a perdues.
+  ruins.forEach((h, n) => put(h.burnt ? 'decombres' : 'masure', h.x, h.y, HOUSE * h.size * 0.94, h.rot + 0.3 * (u(n, 68) - 0.5), 'ruine', { look: weathered(colors, 0.6) }));
   // La maison que l'on bâtit, par étapes.
   if (plan.next && rise) {
     const h = plan.next, size = HOUSE * h.size;

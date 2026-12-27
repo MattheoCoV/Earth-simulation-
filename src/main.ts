@@ -7,6 +7,8 @@ import { Camera } from './render/camera';
 import { MapView } from './render/mapView';
 import { DetailLayer } from './render/detail';
 import { blazing, forgetBlazes, noteBlazes } from './render/cityfire';
+import { forgetRuins, noteRuins, ruinsOf } from './render/ruins';
+import { villagePlan } from './render/village';
 import { drawScars, drawWarSky } from './render/modern-war';
 import { drawAvenues, drawCityLights, drawFlights, drawTracks, drawTraffic, drawWorksSmoke, type Map2D } from './render/modern-map';
 import { NightLayer, type Light } from './render/night';
@@ -427,6 +429,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     atlases = [];
     burnt = undefined;
     forgetBlazes();
+    forgetRuins();
     minimap.clear();
     spyglass.lookout.clear();
     parties.clear();
@@ -500,6 +503,9 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     const tps = msg.measuredTps > 0 ? Math.max(Math.min(msg.pace, msg.measuredTps), msg.pace * 0.25) : msg.pace;
     const now = performance.now();
     noteBlazes(msg.people.tribes, now);
+    noteRuins(msg.people.tribes, msg.tick);
+    // Une ville qui brûle hors de l'écran : on retient ses maisons pour montrer plus tard celles qu'elle a perdues.
+    for (const t of msg.people.tribes) if (t.blaze > 0 && t.village) ruinsOf(t, villagePlan(t, waterways(world)));
     motion.update(msg.seed, msg.tick, msg.people.id, msg.people.x, msg.people.y, world.width, now, ((msg.tick - prevTick) * 1000) / Math.max(0.01, tps));
     mapView.setFire(msg.fire, now);
     if (seed3d === currentSeed) view3d?.setFire(msg.fire, now);
@@ -626,6 +632,7 @@ function openVein(id: number, go = false) {
 }
 /** Le pays où se trouve un camp. */
 const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
+const campSnow = (x: number, y: number) => climate?.snow[tileIndex(world!, x, y)] ?? 0;
 
 // Un dessin plus fin vient d'être préparé à l'image d'avant : on redessine.
 sharper.ask = () => (dirty = true);
@@ -1994,7 +2001,7 @@ function drawPlanet(now: number) {
   }
   if (latest && world && (!themed || mapMode === 'diplomatie' || mapMode === 'monnaies' || mapMode === 'produits' || mapMode === 'ressources')) drawRoads(ctx, camera, latest.people.tribes, world.width, waterways(world));
   if (latest && !themed && world) drawGroves(ctx, camera, latest.people.tribes, world.width);
-  const map2d = latest && world ? { cam: camera, v: latest.people, worldW: world.width, waters: waterways(world), time: visualTime } : null;
+  const map2d = latest && world ? { cam: camera, v: latest.people, worldW: world.width, waters: waterways(world), time: visualTime, tick: motion.tick } : null;
   if (map2d && !themed) drawAvenues(ctx, map2d);
   if (map2d && (!themed || mapMode === 'produits' || mapMode === 'ressources')) drawTracks(ctx, map2d);
   if (latest && world && !themed) drawBridges(ctx, camera, latest.people.bridges, world.width);
@@ -2005,7 +2012,7 @@ function drawPlanet(now: number) {
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
     const waters = waterways(world), inSea = (x: number, y: number) => waters.inSea(x, y);
-    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters, selectedId: selectedPerson, time: visualTime, things: war.camps(tribes, inSea), now, tick: motion.tick };
+    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, snowAt: campSnow, waters, selectedId: selectedPerson, time: visualTime, things: war.camps(tribes, inSea), now, tick: motion.tick };
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
       if (map2d) drawScars(ctx, map2d, motion.tick);
@@ -2078,8 +2085,8 @@ spyglass.paint = (ctx, s, w, h) => {
   detail.draw(ctx, cam, Math.min(2, globalThis.devicePixelRatio || 1));
   detail.pending ||= waiting;
   mapView.drawOverlay(ctx, cam);
-  const map: Map2D = { cam, v, worldW: W, waters, time: visualTime };
-  const scene: PeopleScene = { ...map, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, biomeAt: (x, y) => world!.biome[tileIndex(world!, x, y)] as Biome, selectedId: -1, things: war.camps(v.tribes, (x, y) => waters.inSea(x, y)), now: performance.now(), tick: motion.tick };
+  const map: Map2D = { cam, v, worldW: W, waters, time: visualTime, tick: motion.tick };
+  const scene: PeopleScene = { ...map, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, biomeAt: (x, y) => world!.biome[tileIndex(world!, x, y)] as Biome, snowAt: campSnow, selectedId: -1, things: war.camps(v.tribes, (x, y) => waters.inSea(x, y)), now: performance.now(), tick: motion.tick };
   drawRoads(ctx, cam, v.tribes, W, waters);
   drawGroves(ctx, cam, v.tribes, W);
   drawAvenues(ctx, map);

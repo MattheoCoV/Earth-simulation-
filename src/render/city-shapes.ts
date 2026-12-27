@@ -4,7 +4,7 @@ import { awning, barrel, body, bush, chimney, crate, ember, entry, fence, hip, j
 import { faneOf, homeOf, palaceOf, sanctuaryOf, type HomeKind } from './city-homes';
 import { barrier, beams, bench, cement, coal, depot, drums, elevator, engines, flowerbed, gantry, gaslight, hangar, streetlight } from './city-modern';
 import { Mat, Tint } from './materials';
-import { B, C, D, E, F, G, H, K, M, O, P, R, S, T, V, W, Y, type Shape, type V3 } from './shape';
+import { B, C, D, E, F, G, H, K, M, N, O, P, R, S, T, V, W, Y, type Shape, type V3 } from './shape';
 
 /**
  * Les villes renouvelées : maisons qui ne se répètent pas, grands bâtiments, réserves que l'on voit se remplir, ateliers, port,
@@ -458,6 +458,30 @@ const cart = (load: 'sacs' | 'bois' | '') => () => {
   if (load === 'bois') for (const [x, y] of [[-0.12, 0], [0, 0], [0.12, 0], [-0.06, 0.1], [0.06, 0.1]]) log(s, x, 0.3 + y, -0.42, 0.44, 0.055);
   return s;
 };
+/** Quelqu'un et sa brouette, dans le sens où il marche (z). `load` : ce qu'elle porte. */
+const porter = (load: '' | 'metal' | 'argile' | 'peaux' | 'sacs' | 'jarres' | 'caisses') => () => {
+  const s = S();
+  // Les jambes, la tunique aux couleurs de la tribu, les bras tendus, la tête.
+  for (const e of [-1, 1]) s.box(e * 0.07, 0, -0.34 + e * 0.05, 0.08, 0.36, 0.09, B, Mat.Plain).pole([e * 0.12, 0.66, -0.32], [e * 0.15, 0.42, -0.02], 0.028, W);
+  s.frustum(0, 0.32, -0.34, 0.27, 0.42, 0.2, 0.2, 0.14, C, Mat.Plain).lathe(0, 0.74, -0.34, [[0.06, 0], [0.095, 0.08], [0.08, 0.17], [0, 0.22]], 7, W, Mat.Plain).lathe(0, 0.86, -0.36, [[0.105, 0], [0.08, 0.08], [0, 0.12]], 7, D, Mat.Plain);
+  for (const e of [-1, 1]) s.pole([e * 0.15, 0.42, -0.04], [e * 0.13, 0.26, 0.62], 0.022, B).pole([e * 0.15, 0.36, 0.14], [e * 0.15, 0, 0.12], 0.02, B);
+  s.box(0, 0.24, 0.3, 0.34, 0.05, 0.46, B, Mat.Planks);
+  wheel(s, 0, 0.14, 0.62, 0.14);
+  if (load === 'metal') s.lathe(0, 0.29, 0.3, [[0.2, 0], [0.12, 0.12], [0, 0.16]], 7, M, Mat.Stone);
+  if (load === 'argile') s.lathe(0, 0.29, 0.3, [[0.21, 0], [0.13, 0.13], [0, 0.18]], 7, K, Mat.Daub);
+  if (load === 'peaux') s.box(0, 0.29, 0.3, 0.32, 0.06, 0.4, O, Mat.Felt).box(0.01, 0.35, 0.3, 0.3, 0.06, 0.36, W, Mat.Felt).box(-0.01, 0.41, 0.31, 0.27, 0.05, 0.32, K, Mat.Felt);
+  if (load === 'sacs') sack(sack(sack(s, -0.08, 0.2, 0.1, 0.29), 0.08, 0.26, 0.1, 0.29), 0, 0.42, 0.1, 0.29);
+  if (load === 'jarres') for (const [x, z] of [[-0.08, 0.18], [0.08, 0.28], [-0.06, 0.42]]) s.lathe(x, 0.29, z, [[0.04, 0], [0.085, 0.1], [0.05, 0.2], [0.06, 0.24]], 7, K, Mat.Plain);
+  if (load === 'caisses') crate(crate(s, 0, 0.2, 0.22, 0.29), 0.01, 0.42, 0.18, 0.29, O);
+  return s;
+};
+/** Une camionnette, bâchée ou vide. */
+const truck = (full: boolean) => () => {
+  const s = S().box(0, 0.13, -0.05, 0.4, 0.07, 1, D, Mat.Plain).box(0, 0.2, 0.33, 0.4, 0.3, 0.26, C, Mat.Plain).box(0, 0.33, 0.35, 0.41, 0.13, 0.2, D, Mat.Plain).box(0, 0.18, 0.47, 0.38, 0.16, 0.03, M, Mat.Plain);
+  for (const e of [-1, 1]) for (const z of [-0.34, 0.3]) wheel(s, e * 0.2, 0.11, z, 0.11);
+  if (full) return s.box(0, 0.2, -0.19, 0.42, 0.42, 0.68, O, Mat.Felt);
+  return s.box(0, 0.2, -0.19, 0.42, 0.03, 0.68, B, Mat.Planks).box(-0.2, 0.2, -0.19, 0.02, 0.12, 0.68, B, Mat.Planks).box(0.2, 0.2, -0.19, 0.02, 0.12, 0.68, B, Mat.Planks);
+};
 const barrels = () => crate(barrel(barrel(barrel(S(), -0.2, 0.05, 0.14, 0.34), 0.1, -0.12, 0.14, 0.34), 0.12, 0.2, 0.12, 0.28), -0.18, -0.26, 0.24);
 const crates = () => sack(crate(crate(crate(S(), -0.18, -0.06, 0.28), 0.15, 0.04, 0.24, 0, B), -0.14, -0.05, 0.2, 0.24), 0.02, 0.3, 0.1);
 const firewood = () => {
@@ -559,6 +583,18 @@ const skeleton = () => {
   return s.pole([0, 1.09, -0.48], [0, 1.09, 0.48], 0.03);
 };
 
+/** Ce que le feu a laissé d'une maison : de la cendre, des pans de mur noircis, des poutres tombées, la cheminée debout. */
+const rubble = (burnt: boolean) => () => {
+  const s = S(), soot = burnt ? D : B, beam = burnt ? D : B;
+  s.lathe(0, 0, 0, [[0.6, 0], [0.5, 0.025], [0, 0.05]], 11, soot, Mat.Daub);
+  for (const [x, z, w, d, h] of [[-0.42, -0.12, 0.08, 0.5, 0.36], [-0.12, -0.38, 0.52, 0.08, 0.26], [0.42, 0.14, 0.08, 0.34, 0.2], [0.24, 0.38, 0.26, 0.08, 0.13]]) s.box(x, 0, z, w, h, d, P, Mat.Stone).box(x + (w > 0.1 ? 0.1 : 0), h, z + (d > 0.1 ? 0.08 : 0), w > 0.1 ? w * 0.5 : w, 0.09, d > 0.1 ? d * 0.5 : d, burnt ? K : N, Mat.Daub);
+  s.pole([-0.38, 0.4, -0.2], [0.2, 0.03, 0.26], 0.032, beam).pole([0.36, 0.26, 0.02], [-0.22, 0.03, 0.34], 0.028, beam).pole([-0.1, 0.32, -0.36], [0.3, 0.04, 0.02], 0.028, beam).pole([-0.3, 0.05, 0.36], [0.12, 0.09, 0.4], 0.026, beam);
+  if (burnt) s.box(0.3, 0, -0.32, 0.17, 0.62, 0.17, P, Mat.Stone).box(0.3, 0.62, -0.32, 0.13, 0.07, 0.17, K, Mat.Stone);
+  else for (const [x, z, r] of [[0.1, 0.1, 0.13], [-0.24, 0.16, 0.1], [0.24, -0.16, 0.11]]) s.lathe(x, 0, z, [[r, 0], [r * 0.8, r * 0.7], [0, r]], 6, G, Mat.Leaf);
+  for (let k = 0; k < 9; k++) s.box((hash(k, 91) - 0.5) * 0.9, 0.02, (hash(k, 92) - 0.5) * 0.9, 0.08, 0.05, 0.07, k % 3 ? P : K, Mat.Stone);
+  return s;
+};
+
 /** Les niveaux d'une réserve : vide, un quart, à moitié, trois quarts, pleine. */
 export const LEVELS = 4;
 const byLevel = <N extends string>(name: N, make: (level: number) => Shape) => Object.fromEntries([0, 1, 2, 3, 4].map((k) => [`${name}${k}`, () => make(k)])) as Record<`${N}${Level}`, () => Shape>;
@@ -581,9 +617,10 @@ const CITY = {
   palissade: palisade, vigie: watchtower, portail: gatehouse,
   quai: wharf, ponton: pier, grue: crane, filets: nets, barque: skiff,
   etalFruits: stall([F, Y, K, G, Y], C), etalPots: stall([K, O, K, K, O], Y), etalDraps: stall([C, F, E, O, Y], O), etalGrain: stall([Y, O, B, Y, W], F),
+  porteurVide: porter(''), porteurMetal: porter('metal'), porteurArgile: porter('argile'), porteurPeaux: porter('peaux'), porteurSacs: porter('sacs'), porteurJarres: porter('jarres'), porteurCaisses: porter('caisses'), camionPlein: truck(true), camionVide: truck(false),
   charrette: cart('sacs'), charretteBois: cart('bois'), charretteVide: cart(''),
   tonneaux: barrels, caisses: crates, buches: firewood, linge: laundry, potagerA: patch(1), potagerB: patch(2), arbreA: tree(1), arbreB: tree(2), arbreC: tree(3), palmier: palm, sapin: pine, acacia: thorn, cypres: cypress, bouleau: birch,
-  puits: wellhead, lanterne: lantern, passerelle: footbridge, echafaudage: scaffold, fondations: footing, charpente: skeleton,
+  puits: wellhead, lanterne: lantern, passerelle: footbridge, echafaudage: scaffold, fondations: footing, charpente: skeleton, decombres: rubble(true), masure: rubble(false),
 } satisfies Record<string, () => Shape>;
 export type CityKind = keyof typeof CITY;
 export const isCity = (kind: string): kind is CityKind => kind in CITY;

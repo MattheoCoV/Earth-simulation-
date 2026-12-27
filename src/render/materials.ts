@@ -212,6 +212,28 @@ export function glazed(p: Palette): Palette {
   return out;
 }
 
+// --- Neige ---
+/** De la neige sur les toits : 0 (aucune), 1 (une couche qui laisse voir les tuiles), 2 (tout est blanc). `snow` : ce que dit le climat (0..255). */
+export const snowLevel = (snow: number): number => (snow < 45 ? 0 : snow < 125 ? 1 : 2);
+/** Combien de blanc sur un pan tourné vers le ciel, à chaque niveau. */
+export const COVER = [0, 0.5, 0.88];
+export const SNOW: RGB = [236, 240, 246];
+const coats = new WeakMap<Palette, Palette[]>(), under = new WeakMap<Palette, { bare: Palette; level: number }>();
+/** Les mêmes couleurs, sous la neige : la forme est la même, seuls les pans tournés vers le ciel blanchissent. */
+export function clad(p: Palette, level: number): Palette {
+  if (!level) return p;
+  let known = coats.get(p);
+  if (!known) coats.set(p, (known = []));
+  if (!known[level]) {
+    const out = (known[level] = [...p]);
+    if (TILED.has(p)) TILED.add(out);
+    under.set(out, { bare: p, level });
+  }
+  return known[level];
+}
+export const snowOf = (p: Palette): number => under.get(p)?.level ?? 0;
+export const bareOf = (p: Palette): Palette => under.get(p)?.bare ?? p;
+
 // --- Textures ---
 
 const fract = (x: number) => x - Math.floor(x);

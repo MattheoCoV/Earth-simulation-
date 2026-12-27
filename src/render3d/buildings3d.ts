@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { building, type Kind } from '../render/buildings';
-import { BAYS, FIXED, FLOORS, Mat, MAT_COUNT, TEX, TEX_ONE, TINT_COUNT, isTiled, textures, type Palette, Tint } from '../render/materials';
+import { BAYS, COVER, FIXED, FLOORS, Mat, MAT_COUNT, TEX, TEX_ONE, SNOW, TINT_COUNT, isTiled, textures, type Palette, Tint } from '../render/materials';
 import type { Tradition } from '../society/culture';
 import { isCity } from '../render/city-shapes';
 import type { Face } from '../render/shape';
 
 /** Trop petits pour que leur ombre se voie : on ne la calcule pas. */
-const SMALL = /^(tas|jarres|peaux|outils|armes|charrette|tonneaux|caisses|buches|linge|potager|lanterne|filets|passerelle)/;
+const SMALL = /^(tas|jarres|peaux|outils|armes|charrette|tonneaux|caisses|buches|linge|potager|lanterne|filets|passerelle|porteur|futs|massif|banc)/;
 /** Les formes d'une ville renouvelée qui servent souvent ; les autres n'ont que quelques exemplaires. */
 const HOUSES = { petite: 1, galerie: 1, jumelle: 1, equerre: 1, etagee: 1, palissade: 1 };
 
@@ -15,6 +15,8 @@ const TINTS = [Tint.Wall, Tint.Roof, Tint.Wood, Tint.Stone, Tint.Trim, Tint.Clot
 
 /** Où voyage la part de fenêtres allumées. */
 const LIT = TINTS.indexOf(Tint.Cloth);
+/** Et la neige sur le toit. */
+const WHITE = TINTS.indexOf(Tint.Roof);
 /** Une couleur fixe, en lumière linéaire, pour le shader. */
 const linear = (c: readonly number[]) => `vec3(${c.map((v) => ((v / 255) ** 2.2).toFixed(4)).join(', ')})`;
 
@@ -59,25 +61,26 @@ class Buildings {
     return new Buildings(this.of, mat, this.capacity * 3, shadows, this);
   }
   /** Ce que la carte graphique a déjà : on ne lui renvoie une forme que si quelque chose y a bougé. */
-  private readonly had: { colors: Float32Array | null; light: number; lit: number }[] = [];
+  private readonly had: { colors: Float32Array | null; light: number; lit: number; snow: number }[] = [];
   private moved = true;
   begin(): void {
     this.n = 0;
     this.level = LEAST.length - 1;
   }
-  add(m: THREE.Matrix4, colors: Float32Array, light: number, lit: number, level: number): void {
+  add(m: THREE.Matrix4, colors: Float32Array, light: number, lit: number, level: number, snow: number): void {
     this.level = Math.min(this.level, level);
-    const had = (this.had[this.n] ??= { colors: null, light: 0, lit: 0 }), at = this.mesh.instanceMatrix.array, e = m.elements, from = this.n * 16;
-    if (had.colors === colors && had.light === light && had.lit === lit) {
+    const had = (this.had[this.n] ??= { colors: null, light: 0, lit: 0, snow: 0 }), at = this.mesh.instanceMatrix.array, e = m.elements, from = this.n * 16;
+    if (had.colors === colors && had.light === light && had.lit === lit && had.snow === snow) {
       let k = 0;
       while (k < 16 && at[from + k] === Math.fround(e[k])) k++;
       if (k === 16) return void this.n++;
     }
-    (had.colors = colors), (had.light = light), (had.lit = lit), (this.moved = true);
+    (had.colors = colors), (had.light = light), (had.lit = lit), (had.snow = snow), (this.moved = true);
     this.mesh.setMatrixAt(this.n, m);
     this.colors.forEach((a, k) => a.setXYZW(this.n, colors[k * 4] * light, colors[k * 4 + 1] * light, colors[k * 4 + 2] * light, colors[k * 4 + 3]));
     // Avec la couleur des tissus voyage la lumière aux fenêtres (0 : pas l'électricité).
     this.colors[LIT].setW(this.n, lit);
+    this.colors[WHITE].setW(this.n, snow);
     this.n++;
   }
   end(): void {
@@ -145,6 +148,8 @@ export class Buildings3D {
   readonly night = { value: 0 };
   private readonly tex: THREE.DataArrayTexture;
   private readonly packed = new Map<Palette, Float32Array>();
+  /** Le niveau de neige à cet endroit (voir snowLevel). */
+  snowAt: (x: number, y: number) => number = () => 0;
 
   constructor(private readonly shadows: boolean) {
     this.tex = new THREE.DataArrayTexture(textures(), TEX, TEX, MAT_COUNT);
@@ -160,7 +165,7 @@ export class Buildings3D {
       sh.uniforms.tMat = { value: this.tex };
       sh.uniforms.uNight = this.night;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec4 aInfo;\n${TINTS.map((t) => `attribute vec4 iTint${t};`).join('\n')}\nvarying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat, vLit, vSeed, vShade;\nvarying float vFoot;`)
+        .replace('#include <common>', `#include <common>\nattribute vec4 aInfo;\n${TINTS.map((t) => `attribute vec4 iTint${t};`).join('\n')}\nvarying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat, vLit, vSeed, vShade;\nvarying float vFoot, vSnow;`)
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
@@ -175,16 +180,22 @@ export class Buildings3D {
           vTex = aInfo.xy;
           // Le motif est celui de la tribu.
           vMat = aInfo.z >= ${Mat.Motif0}.0 ? ${Mat.Motif0}.0 + iTint${Tint.Wall}.w : aInfo.z;
-          vFoot = position.y;`,
+          vFoot = position.y;
+          vSnow = iTint${Tint.Roof}.w * smoothstep(0.22, 0.52, normalize(mat3(instanceMatrix) * normal).y);`,
         );
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tMat;\nvarying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat, vLit, vSeed, vShade;\nvarying float vFoot;\nuniform float uNight;')
+        .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tMat;\nvarying vec3 vTint, vTrim;\nvarying vec2 vTex;\nflat varying float vMat, vLit, vSeed, vShade;\nvarying float vFoot, vSnow;\nuniform float uNight;')
         .replace(
           '#include <color_fragment>',
           `vec4 grain = texture(tMat, vec3(vTex, vMat));
           diffuseColor.rgb = mix(vTint, vTrim, grain.a) * pow(grain.rgb * ${(255 / TEX_ONE).toFixed(4)}, vec3(1.6));
           // Le pied des murs, sali et dans l'ombre.
-          diffuseColor.rgb *= 0.6 + 0.28 * smoothstep(0.0, 0.22, vFoot);`,
+          diffuseColor.rgb *= 0.6 + 0.28 * smoothstep(0.0, 0.22, vFoot);
+          // La neige sur ce qui regarde le ciel ; mince, elle laisse voir les creux.
+          if (vSnow > 0.01) {
+            float patchy = vSnow < ${COVER[1] + 0.01} ? 0.9 * (fract(sin(dot(floor(vTex * vec2(9.0, 7.0)), vec2(12.99, 78.23))) * 43758.5) - 0.5) : 0.0;
+            diffuseColor.rgb = mix(diffuseColor.rgb, ${linear(SNOW)}, clamp(vSnow * (0.55 + 0.6 * grain.r * ${(255 / TEX_ONE).toFixed(4)} + patchy), 0.0, 1.0));
+          }`,
         )
         // La nuit, là où passe le courant : une fenêtre sur deux ou trois, jamais les mêmes.
         .replace(
@@ -232,7 +243,7 @@ export class Buildings3D {
       this.sets.set(key, (b = next));
       this.group.add(b.mesh);
     }
-    b.add(m, this.pack(palette, motif), light, lit, level);
+    b.add(m, this.pack(palette, motif), light, lit, level, COVER[this.snowAt(m.elements[12], m.elements[14])]);
   }
   end(): void {
     for (const b of this.sets.values()) b.end();
