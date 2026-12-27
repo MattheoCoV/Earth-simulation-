@@ -1,5 +1,6 @@
 import type { TribeView } from '../agents/people';
 import type { ConvoyView } from '../society/daughters';
+import type { CampThing } from './armies';
 import type { Camera } from './camera';
 import { PACK, type Pack } from './market';
 import type { Project } from './politics';
@@ -33,6 +34,10 @@ export function convoyPacks(convoys: readonly ConvoyView[], tribes: readonly Tri
   }
   return out;
 }
+
+/** Le feu autour duquel ils dorment, avec les braises de chez eux. */
+export const convoyFires = (convoys: readonly ConvoyView[]): CampThing[] =>
+  convoys.filter((c) => c.camp && !c.sea).map((c) => ({ kind: 'feu', x: c.x, y: c.y, angle: 0, seed: c.id, tribe: c.tribe }));
 
 /** Ceux qui ont pris la mer : un ou deux navires. */
 export function convoyShips(convoys: readonly ConvoyView[], tribes: readonly TribeView[], time: number, lag: number): Ship[] {

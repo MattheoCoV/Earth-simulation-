@@ -25,7 +25,7 @@ import { Mills3D } from './mills3d';
 import { Modern3D } from './modern3d';
 import { Market3D } from './market3d';
 import { voyageShips } from '../render/chart';
-import { convoyPacks, convoyShips } from '../render/convoys';
+import { convoyFires, convoyPacks, convoyShips } from '../render/convoys';
 import { fleets } from '../render/seafight';
 import { Ships3D } from './ships3d';
 import { Armies3D } from './armies3d';
@@ -536,7 +536,7 @@ export class View3D {
     if (f.people && f.x.length === f.people.id.length) {
       people.group.visible = true;
       people.update({ v: f.people, x: f.x, y: f.y, vx: f.vx, vy: f.vy, cx: cam.cx, cy: cam.cy, zoom: cam.zoom, dist, time: f.time, selectedId: f.selectedPerson, pixelRatio: this.renderer.getPixelRatio() });
-      this.armies?.camps(f.war?.camps(tribes, (x, y) => waters.inSea(x, y)) ?? [], tribes, cam.cx, cam.cy, dist, f.time, people.torches);
+      this.armies?.camps([...(f.war?.camps(tribes, (x, y) => waters.inSea(x, y)) ?? []), ...convoyFires(f.people?.convoys ?? [])], tribes, cam.cx, cam.cy, dist, f.time, people.torches);
     } else people.group.visible = false;
     this.armies?.end();
     const seen = (x: number, y: number) => Math.abs(y - cam.cy) < 3 && Math.abs(x - cam.cx - Math.round((x - cam.cx) / world.width) * world.width) < 3;

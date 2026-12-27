@@ -658,7 +658,7 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
    - *La route* : à pied (0,8 case par jour, on dort la nuit) ou en bateau ; de l'autre côté de l'océan, dans les baies que ses marins connaissent.
    - *La ville* : libre dès le premier soir, amie de sa mère. Pendant quinze ans, on y donne de la terre : des familles viennent de sa mère et des villes trop pleines, et aucun roi ne lui demande de se soumettre.
    - *Fille d'une ville moderne* : elle bâtit comme on y bâtit (`modern.lent`), et connaît les techniques, sans les usines.
-   - *À l'écran* : bœufs et charrettes sur la route, en rond la nuit, navires en mer, petit drapeau à l'arrivée ; la lunette les montre ; une ligne dans les fiches.
+   - *À l'écran* : bœufs et charrettes sur la route, en rond autour d'un feu la nuit, navires en mer, petit drapeau à l'arrivée ; la lunette les montre ; une ligne dans les fiches.
    - *Mesuré* : Eiei (2 370 habitants) fonde Noura en l'an 201 ; dix ans plus tard, 348 habitants.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)

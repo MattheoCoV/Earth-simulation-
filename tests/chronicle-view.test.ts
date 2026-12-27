@@ -9,6 +9,8 @@ describe('chronique : grands moments', () => {
     expect(isMajor('Biarthair (Sharyia) est mort de maladie à 0 ans.')).toBe(false);
     expect(isMajor('Une grande sécheresse frappe la région de la tribu Tridai : la pluie ne vient plus.')).toBe(true);
     // La mort d'une seule personne n'est jamais un grand moment : la fièvre, la famine et la mort d'un chef ont leur propre ligne.
+    expect(isMajor('Biarthair (Sharyia) est mort de maladie avant d’avoir un an.')).toBe(false);
+    expect(isMajor('Biarthair (Sharyia) est morte de maladie à 1 an.')).toBe(false);
     expect(isMajor('Kuan (Shim) est mort de la fièvre qui frappe la tribu à 4 ans.')).toBe(false);
     expect(isMajor('Yuasyuas Trois-Doigts (Yuanuat) est morte de soif à 32 ans.')).toBe(false);
     expect(isMajor('On appelle désormais Kuan « Trois-Doigts » : deux doigts perdus dans un combat.')).toBe(false);

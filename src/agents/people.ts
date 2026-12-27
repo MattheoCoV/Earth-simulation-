@@ -1413,7 +1413,7 @@ export function updatePeople(
       // Ceux de la peste aussi : il y en a trop (voir society/plague.ts). Ni celles que l'on vient de raconter autrement (voir events/telling.ts).
       if ((cause !== Cause.Fight && cause !== Cause.Told && cause !== Cause.Pest && cause !== Cause.Far && cause !== Cause.Smoke && cause !== Cause.Virus && cause !== Cause.Heat && ((cause !== Cause.Work && cause !== Cause.Road) || people.prestige[i] > 1)) || (cause === Cause.Fight && people.army[i] < 0) || tribe.ruler === i) chronicle.add(
         tick,
-        `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} à ${Math.floor(people.age[i])} ans.`,
+        `${people.names[i]} (${tribe.name}) est ${people.sex[i] ? 'mort' : 'morte'} ${CAUSE_TEXT[cause]} ${people.age[i] < 1 ? 'avant d’avoir un an' : people.age[i] < 2 ? 'à 1 an' : `à ${Math.floor(people.age[i])} ans`}.`,
         tribe.id,
       );
       if (tribe.population === 0) chronicle.add(tick, `La tribu ${tribe.name} a disparu.`, tribe.id);

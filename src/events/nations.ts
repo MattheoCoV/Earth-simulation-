@@ -20,8 +20,13 @@ export function named(list: readonly { name: string }[]): string {
   return `les tribus ${rest ? `${few.join(', ')} et ${rest} autres` : `${few.slice(0, -1).join(', ')} et ${few.at(-1)}`}`;
 }
 
+/** « Les greniers d’Eiei », et non « de Eiei ». */
+const elided = (text: string, nations: ReadonlyMap<string, string>): string =>
+  text.replace(/(?<![\p{L}])([Dd])e ([AEIOUÉÈÊ]\p{L}*)(?![\p{L}-])/gu, (all: string, d: string, name: string) => ([...nations.values()].includes(name) ? `${d}’${name}` : all));
+
 export function nationWords(text: string, nations: ReadonlyMap<string, string>): string {
-  if (!nations.size || !/[Tt]ribu|\(/.test(text)) return text;
+  if (!nations.size) return text;
+  if (!/[Tt]ribu|\(/.test(text)) return elided(text, nations);
   const NAME = '(\\p{Lu}[\\p{L}]*)', END = '(?![\\p{L}-])';
   const swap = (re: string, make: (city: string, lead: string) => string) =>
     (text = text.replace(new RegExp(re + NAME + END, 'gu'), (all: string, lead: string, name: string) => {
@@ -39,6 +44,8 @@ export function nationWords(text: string, nations: ReadonlyMap<string, string>):
     const out = `${said.slice(0, -1).join(', ')} et ${said[said.length - 1]}`;
     return /^\p{Lu}/u.test(lead) ? out.charAt(0).toUpperCase() + out.slice(1) : out;
   });
+  // « Elle part de chez la tribu A » : on part d'une ville.
+  swap('(?<![\\p{L}])([Dd])e chez la tribu ', (city, lead) => `${lead}e ${city}`);
   // « Chez la tribu A et la tribu B » : on est chez des gens, mais à une ville.
   text = text.replace(/(?<![\p{L}])([Cc])hez (la tribu \p{Lu}\p{L}*(?:(?:, | et )la tribu \p{Lu}\p{L}*)*)(?![\p{L}-])/gu, (all: string, c: string, list: string) => {
     const names = list.split(/, | et /).map((s) => s.slice('la tribu '.length));
@@ -52,7 +59,7 @@ export function nationWords(text: string, nations: ReadonlyMap<string, string>):
   swap("(?<![\\p{L}])([Dd]u|[Aa]u|[Ll]e) (?:camp|village) de la tribu ", (city, lead) => (/^[Ll]e/.test(lead) ? city : `${/^\p{Lu}/u.test(lead) ? (/^D/.test(lead) ? 'De' : 'À') : /^d/.test(lead) ? 'de' : 'à'} ${city}`));
   swap('(?<![\\p{L}])([Ll]a) tribu ', (city) => city);
   swap('(\\()', (city) => `(${city}`);
-  return text;
+  return elided(text, nations);
 }
 
 /** Les mêmes noms à l'écran : la fiche d'une ville, le bandeau d'une bataille. */

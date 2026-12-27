@@ -33,7 +33,7 @@ import { banner } from './render/labels';
 import { drawQuarters } from './render/quarters';
 import { drawTrade } from './render/trade';
 import { drawCaravans, drawPacks } from './render/market';
-import { convoyPacks, convoyShips, drawConvoys } from './render/convoys';
+import { convoyFires, convoyPacks, convoyShips, drawConvoys } from './render/convoys';
 import { MAP_MODES, faithZones, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
 import { renderMapKey } from './ui/map-key';
 import { AGES } from './mind/inventions';
@@ -1948,7 +1948,7 @@ function drawPlanet(now: number) {
   let torches: ReturnType<typeof drawStanding> = [];
   if (latest && world && motion.x.length === latest.people.id.length) {
     const waters = waterways(world), inSea = (x: number, y: number) => waters.inSea(x, y);
-    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters, selectedId: selectedPerson, time: visualTime, things: war.camps(tribes, inSea), now, tick: motion.tick };
+    scene = { cam: camera, v: latest.people, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, worldW: world.width, biomeAt: campBiome, waters, selectedId: selectedPerson, time: visualTime, things: [...war.camps(tribes, inSea), ...convoyFires(latest.people.convoys)], now, tick: motion.tick };
     // Sur une carte à thème, les gens et les bêtes n'apparaissent que de près.
     if (!themed || camera.zoom >= 60) {
       if (map2d) drawScars(ctx, map2d, motion.tick);
@@ -2022,7 +2022,7 @@ spyglass.paint = (ctx, s, w, h) => {
   detail.pending ||= waiting;
   mapView.drawOverlay(ctx, cam);
   const map: Map2D = { cam, v, worldW: W, waters, time: visualTime };
-  const scene: PeopleScene = { ...map, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, biomeAt: (x, y) => world!.biome[tileIndex(world!, x, y)] as Biome, selectedId: -1, things: war.camps(v.tribes, (x, y) => waters.inSea(x, y)), now: performance.now(), tick: motion.tick };
+  const scene: PeopleScene = { ...map, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, biomeAt: (x, y) => world!.biome[tileIndex(world!, x, y)] as Biome, selectedId: -1, things: [...war.camps(v.tribes, (x, y) => waters.inSea(x, y)), ...convoyFires(v.convoys)], now: performance.now(), tick: motion.tick };
   drawRoads(ctx, cam, v.tribes, W, waters);
   drawGroves(ctx, cam, v.tribes, W);
   drawAvenues(ctx, map);

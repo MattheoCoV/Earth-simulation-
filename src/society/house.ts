@@ -153,7 +153,7 @@ export function watchHouse(s: Simulation): void {
   for (const k of dead) {
     const i = k.id, age = Math.floor(p.age[i]), said = p.names[i] + ' (';
     // La chronique a dit de quoi, sauf pour les morts d'une bataille ou de la peste, qu'elle compte ensemble.
-    const line = s.chronicle.events.filter((e) => e.tick > s.tick - 3 * TICKS_PER_DAY && e.text.startsWith(said)).map((e) => e.text.match(/ est morte? (.+) à \d+ ans\.$/)?.[1]).find(Boolean);
+    const line = s.chronicle.events.filter((e) => e.tick > s.tick - 3 * TICKS_PER_DAY && e.text.startsWith(said)).map((e) => e.text.match(/ est morte? (.+) (?:à \d+ ans?|avant d’avoir un an)\.$/)?.[1]).find(Boolean);
     const left = h.kin.filter((c) => p.alive[c] && (p.mother[c] === i || p.father[c] === i)).length;
     tell(`${name(i)} est mort${f(i)}${k.army >= 0 ? ' à la guerre' : line ? ` ${line}` : ''} à ${age} an${age > 1 ? 's' : ''}${left ? `, et laisse ${left} enfant${left > 1 ? 's' : ''}` : ''}.`, 'skull', i, age < 5 ? 4 : 6);
   }
