@@ -78,8 +78,6 @@ export function fear(p: People, T: Tribe, O: Tribe, W: number, tick: number): Wo
   const near = between(p, T, O), kin = sameRealm(p, T, O);
   // Sous une même couronne, on ne craint que sa rivale. On ne se fera pas la guerre ; mais on aime savoir qui passe.
   if ((kin || allied(T, O)) && (near?.heat ?? 0) < 0.3) return null;
-  const d = wayTo(p, T, O, W);
-  if (d > FAR) return null;
   const heat = Math.max(near?.heat ?? 0, rivalry(p, T, O)?.heat ?? 0);
   const f = Math.max(atWar(T, O) ? 0.9 : 0, 0.75 * heat) + 0.5 * Math.max(0, -r) + 0.3 * Math.min(1, balance(T, O).grief)
     + (O.veins.aim[T.id] !== undefined ? 0.2 : 0) + (tick - T.attackedAt < 12 * YEAR ? 0.12 : 0) + Math.min(0.15, 0.05 * Math.max(0, O.population / T.population - 1))
@@ -87,7 +85,11 @@ export function fear(p: People, T: Tribe, O: Tribe, W: number, tick: number): Wo
     + (!kin && T.age >= 6 && r < 0.35 ? 0.2 : 0)
     // La tour d'en face n'est là que pour voir la nôtre. On dit la même chose de l'autre côté.
     + (p.borders.list.some((o) => o.tribe === O.id && o.over === T.id && o.fallen < 0) ? 0.14 : 0);
-  return { why: heat > 0.3 ? 'rivale' : 'voisin', over: O.id, f: clamp(f * clamp(1.25 - d / 28, 0.4, 1) * wary(p, T)) };
+  const why = heat > 0.3 ? 'rivale' : 'voisin', most = f * wary(p, T);
+  // Si peu qu'on en dormirait même porte à porte : inutile de chercher par où il viendrait.
+  if (most < ASLEEP) return { why, over: O.id, f: Math.max(0, 0.6 * most) };
+  const d = wayTo(p, T, O, W);
+  return d > FAR ? null : { why, over: O.id, f: clamp(most * clamp(1.25 - d / 28, 0.4, 1)) };
 }
 const wary = (p: People, t: Tribe) => 0.7 + 0.6 * will(p, t).caution;
 /** Tout ce qui l'inquiète, le pire d'abord. */
@@ -115,8 +117,11 @@ export function dailyBorders(p: People, world: World, rng: Rng, chronicle: Chron
       for (const o of postsOf(p, t)) abandon(p, o, tick);
       continue;
     }
-    for (const o of postsOf(p, t)) month(p, o, t, world, rng, chronicle, tick);
-    if (t.population >= FOLK && t.age >= 4 && isVillage(t) && t.besieged < 0) found(p, t, world, rng, chronicle, tick);
+    const own = postsOf(p, t), builds = t.population >= FOLK && t.age >= 4 && isVillage(t) && t.besieged < 0;
+    if (!own.length && !builds) continue;
+    const all = worries(p, t, world.width, tick);
+    for (const o of own) month(p, o, t, all, world, rng, chronicle, tick);
+    if (builds) found(p, t, all, world, rng, chronicle, tick);
   }
   if (day % 30 === 11) {
     B.list = B.list.filter((o) => o.fallen < 0 || tick - o.fallen < LASTS[o.rank] * YEAR);
@@ -128,7 +133,7 @@ export function dailyBorders(p: People, world: World, rng: Rng, chronicle: Chron
 
 /** Une planète d'avant ouvre son livre : les tours que l'on y aurait déjà bâties sont là, avec leurs gardes, et personne n'en fait une nouvelle. */
 function openBook(p: People, world: World, rng: Rng, tick: number): void {
-  const list = p.tribes.filter((t) => t.population >= FOLK && t.age >= 4 && isVillage(t) && t.besieged < 0).map((t) => ({ t, w: worst(p, t, world.width, tick) })).filter((o) => o.w && o.w.f >= AFRAID).sort((a, b) => b.w!.f - a.w!.f);
+  const list = p.tribes.filter((t) => t.population >= FOLK && t.age >= 4 && isVillage(t) && t.besieged < 0).map((t) => ({ t, w: worst(p, t, worries(p, t, world.width, tick)) })).filter((o) => o.w && o.w.f >= AFRAID).sort((a, b) => b.w!.f - a.w!.f);
   for (const { t, w } of list.slice(0, 12)) {
     const at = site(p, world, t, w!, rng), rank = bestRank(t);
     if (!at || rank < 0) continue;
@@ -140,9 +145,9 @@ function openBook(p: People, world: World, rng: Rng, tick: number): void {
 }
 
 /** Ce qui l'inquiète le plus, et qu'aucune de ses tours ne regarde encore. */
-const worst = (p: People, t: Tribe, W: number, tick: number): Worry | null => {
+const worst = (p: People, t: Tribe, all: Worry[]): Worry | null => {
   const own = postsOf(p, t);
-  return worries(p, t, W, tick).find((w) => !own.some((o) => same(o, w))) ?? null;
+  return all.find((w) => !own.some((o) => same(o, w))) ?? null;
 };
 
 const pays = (t: Tribe, rank: number, take = false): boolean => {
@@ -154,9 +159,9 @@ const pays = (t: Tribe, rank: number, take = false): boolean => {
 };
 
 /** Faut-il une tour de plus ? */
-function found(p: People, t: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number): void {
+function found(p: People, t: Tribe, all: Worry[], world: World, rng: Rng, chronicle: Chronicle, tick: number): void {
   if (postsOf(p, t).length >= room(t) || leaderOf(p, t) < 0) return;
-  const w = worst(p, t, world.width, tick);
+  const w = worst(p, t, all);
   if (!w || w.f < AFRAID || !rng.chance(0.25 * w.f) || avgHunger(p, t) > 0.45) return;
   // Si la pierre manque, on bâtit en bois : c'est toujours mieux que de regarder depuis son lit.
   let rank = bestRank(t);
@@ -342,8 +347,8 @@ function daily(p: People, o: Post, rng: Rng, tick: number): void {
 
 // --- Un mois de plus ---
 
-function month(p: People, o: Post, t: Tribe, world: World, rng: Rng, chronicle: Chronicle, tick: number): void {
-  const O = p.tribes[o.over] ?? null, W = world.width, all = worries(p, t, W, tick), f = all.find((w) => same(o, w))?.f ?? 0, R = RANKS[o.rank], hungry = avgHunger(p, t) > 0.5;
+function month(p: People, o: Post, t: Tribe, all: Worry[], world: World, rng: Rng, chronicle: Chronicle, tick: number): void {
+  const O = p.tribes[o.over] ?? null, W = world.width, f = all.find((w) => same(o, w))?.f ?? 0, R = RANKS[o.rank], hungry = avgHunger(p, t) > 0.5;
   o.toll = 0;
   if (hungry && !t.atWar.length) return void sendHome(p, o);
   if (o.men.length < 0.7 * R.men && t.besieged < 0 && !hungry) crew(p, o, t, rng, tick);

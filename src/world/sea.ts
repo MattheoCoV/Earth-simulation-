@@ -30,10 +30,12 @@ interface Reach {
 /** Tout l'océan vu d'un port : ce que coûte chaque case, et par où l'on y vient. Trop gros pour être sauvé, et vite refait. */
 export interface Ocean {
   cost: Float32Array;
-  from: Int32Array;
+  /** De quel côté est la case d'avant : 0 à 8, de haut en bas et de gauche à droite ; -1 si l'on n'y vient pas. */
+  back: Int8Array;
 }
 const oceans = new WeakMap<World, Map<number, Ocean>>();
-const OCEANS = 10;
+/** Un par port d'où l'on part au large, 650 Ko chacun. Avec dix, un monde plein de voiliers refaisait le même océan cinquante fois par mois. */
+const OCEANS = 40;
 
 const cache = new WeakMap<World, Sea>();
 
@@ -157,7 +159,7 @@ export class Sea {
       return had;
     }
     const { width: W, height: H, elevation } = this.world, n = W * H;
-    const cost = new Float32Array(n).fill(Infinity), from = new Int32Array(n).fill(-1);
+    const cost = new Float32Array(n).fill(Infinity), back = new Int8Array(n).fill(-1);
     cost[start] = 0;
     const buckets: number[][] = [[start]];
     for (let b = 0; b < buckets.length; b++)
@@ -175,12 +177,12 @@ export class Sea {
             const next = Math.fround(c + (dx && dy ? Math.SQRT2 : 1) * (this.offshore[j] > 3 ? 0.9 : 1));
             if (next >= cost[j]) continue;
             cost[j] = next;
-            from[j] = i;
+            back[j] = 4 - dx - 3 * dy;
             (buckets[Math.floor(next * 2)] ??= []).push(j);
           }
         }
       }
-    const o = { cost, from };
+    const o = { cost, back };
     known.set(start, o);
     if (known.size > OCEANS) known.delete(known.keys().next().value!);
     return o;
@@ -229,13 +231,17 @@ export class Sea {
 
   /** Le chemin d'un port à l'autre, en cases (les abscisses se suivent même par-dessus le bord de la carte). */
   path(a: number, b: number, sail: Rig): [number, number][] {
-    const far = sail === 'haute' && !this.reach(a, true).cost.has(b), near = far ? null : this.reach(a, !!sail).from, wide = far ? this.ocean(a).from : null;
-    return this.trace(a, b, (i) => (near ? near.get(i) : wide![i]) ?? -1);
+    const far = sail === 'haute' && !this.reach(a, true).cost.has(b), near = far ? null : this.reach(a, !!sail).from, wide = far ? this.ocean(a).back : null;
+    return this.trace(a, b, (i) => (near ? near.get(i) ?? -1 : this.before(wide!, i)));
   }
   /** Le chemin d'une expédition : tout l'océan, sans limite. */
   voyage(a: number, b: number): [number, number][] {
-    const { from } = this.ocean(a);
-    return this.trace(a, b, (i) => from[i]);
+    const { back } = this.ocean(a);
+    return this.trace(a, b, (i) => this.before(back, i));
+  }
+  private before(back: Int8Array, i: number): number {
+    const W = this.world.width, k = back[i], x = i % W;
+    return k < 0 ? -1 : i - x + (Math.floor(k / 3) - 1) * W + ((x + (k % 3) - 1 + W) % W);
   }
   private trace(a: number, b: number, before: (i: number) => number): [number, number][] {
     const W = this.world.width;

@@ -694,7 +694,7 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - **Et cela peut finir bien** : un ennemi commun, une noce entre les deux, des chariots de grain un mauvais hiver. Deux villes devenues de grandes puissances continuent dans `modern/concert.ts`, avec des ambassadeurs.
     - **À l'écran** : « Sa rivale » dans la fiche, « Les villes rivales » à la page Puissances de Savoirs, le trait de rivalité sur la carte diplomatique, trois pages de carnet, une ambition.
     - Réparé en chemin : les gens d'une même couronne se reprochaient sans fin de chasser les uns chez les autres, et des paires restaient ennemies pour toujours sans raison. Un bourg qui tisse depuis cent ans ne « découvre » plus le vêtement.
-146. **Les frontières gardées** (`borders/`). Les villes se craignaient sans jamais rien bâtir entre elles. Mesuré avant : zéro ou une tour par planète, parce que les royaumes couvrent des continents ; après, de deux à dix-huit.
+146. **Les frontières gardées** (`borders/`). Les villes se craignaient sans jamais rien bâtir entre elles. Mesuré avant : zéro ou une tour par planète, parce que les royaumes couvrent des continents ; après, de six à dix-neuf au bout de huit à douze ans.
     - **Quatre raisons de guetter** (`daily.ts`) : une voisine que l'on craint, une rivale, la mer d'où viennent les pirates et les flottes, la forêt d'où sortent les brigands. Entre amies, on ne bâtit rien.
     - **Cinq bâtiments, un par âge** (`ranks.ts`) : le guet en bois, la tour de pierre, la redoute et ses canons, le fort de béton, la station radar. Une redoute remplace une tour quand la poudre arrive. Chaque peuple bâtit les siens à sa manière. En ajouter un : une ligne de tableau et une forme.
     - **Ils servent** (`road.ts`) : une armée qui passe est vue, le feu s'allume, la ville s'arme et rentre ses bêtes avant l'assaut. L'ennemi perd des jours et des hommes à la prendre, ou la contourne. Moins de convois volés près d'un poste, moins de pirates près d'une vigie, une petite taxe à la barrière, un radar qui voit venir les avions.
@@ -702,6 +702,7 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - **Dix-sept petites histoires** (`scenes.ts`) : le troupeau de moutons pris pour une armée, la flûte par-dessus le ravin, le banc de sardines, l'enfant perdu dans la brume. Chacune change quelque chose, un peu.
     - **À l'écran** : à plat, en relief, sur les cartes des territoires et de la diplomatie, « Ses frontières » dans l'onglet Monde, et une fiche avec son portrait, ses gardes et son histoire.
     - Au passage, sur téléphone : la fiche ouverte cachait la ville, la personne ou le lieu que l'on regardait. La vue se décale pour qu'il paraisse au-dessus.
+    - Au passage, en mesurant le coût des tours : un monde plein de voiliers refaisait les mêmes calculs d'océan cinquante fois par mois (`OCEANS` dans `world/sea.ts`). On garde maintenant quarante océans au lieu de dix, chacun un tiers plus léger. Même histoire au bit près, et une planète de 4 700 habitants à l'âge des caravelles se calcule en 150 millisecondes par jour au lieu de 270.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 
