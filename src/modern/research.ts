@@ -80,6 +80,7 @@ export function later(id: string, was: string): boolean {
   return false;
 }
 import { STUFF } from './stuff';
+import { crowned } from '../society/laurels';
 const STUFF_WORDS = (s: Stuff) => STUFF[s].some.replace(/^du /, 'de ').replace(/^de la /, 'de ').replace(/^de l’/, 'd’').replace(/^des /, 'de ');
 const ART_NAMES: Record<string, string> = { ciel: 'mieux connaître le ciel', nombres: 'plus de mathématiques', corps: 'mieux connaître le corps', terre: 'mieux connaître les pays lointains' };
 const FOUND_NAMES: Record<string, string> = { press: 'l’imprimerie', glasses: 'les lunettes', spyglass: 'la longue-vue', clock: 'l’horloge', weave: 'le tissage', musket: 'le mousquet', wheellock: 'la platine à rouet', pike: 'la pique', rotation: 'les trois champs', iron: 'le fer', powder: 'la poudre', compass: 'la boussole' };
@@ -121,7 +122,7 @@ export function research(p: People, t: Tribe, pulls: Record<Pull, number>, rng: 
   const d = TECHS[m.study];
   // Même sans savant, des artisans finissent par copier ce qu'ils voient passer.
   const copy = copied(teachers, m.study), late = copy > 0 ? latecomer(lead(teachers, m.study) - d.era) * tutored(t, tick) : 1;
-  const wit = minds.reduce((s, k) => s + k.wit, 0) ** 0.85 * (1 + m.fx.savoir) * (0.55 + 0.9 * literacy(p, t)) * boost(t, 'savoir', 0.2) + (copy > 0 ? 0.6 + 0.0015 * t.population : 0);
+  const wit = minds.reduce((s, k) => s + k.wit, 0) ** 0.85 * (1 + m.fx.savoir) * (0.55 + 0.9 * literacy(p, t)) * boost(t, 'savoir', 0.2) * crowned(p, t, 'livre', 0.1) + (copy > 0 ? 0.6 + 0.0015 * t.population : 0);
   m.done += (TEMPO.pace * wit * (1 + 3.5 * copy * late) * (0.85 + 0.3 * spirit)) / (HARDER[d.era - FIRST_ERA] ?? 1);
   if (m.done < d.effort) return;
   for (const [s, v] of Object.entries(d.tries ?? {})) m.stock[s as Stuff] -= v;

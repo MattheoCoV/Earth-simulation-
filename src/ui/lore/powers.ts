@@ -2,6 +2,7 @@ import type { TribeView } from '../../agents/people';
 import { CAUSE_WORDS, CRISES, type Page, type RivalryView } from '../../modern/concert';
 import { REGIMES } from '../../modern/regimes';
 import { WONDER_IDS, type MarvelView } from '../../modern/wonders';
+import { LAURELS, type LaurelView } from '../../society/laurels';
 import { escapeHtml } from '../chronicle';
 import { icon } from '../icons';
 import { cap } from './model';
@@ -43,6 +44,24 @@ function rivals(l: Lore, r: RivalryView): string {
     ${past.length ? `<ul class="past">${past.map((o) => `<li><time>An ${year(o.tick)}</time>${ending(l, o)}</li>`).join('')}</ul>` : ''}</li>`;
 }
 
+const SIGNS = { or: 'coins', fer: 'shield', livre: 'book-open' } as const;
+/** La plus riche, la plus forte, la plus savante : qui porte chaque couronne, qui la veut, et qui l'a portée. */
+function crowns(l: Lore): string {
+  const { crowns: list, centuries } = l.v.laurels, tribes = l.v.tribes;
+  if (!list.length) return '';
+  const row = (c: LaurelView) => {
+    const all = [...c.past, { by: c.by, from: c.since, to: l.tick }], start = all[0].from, long = Math.max(1, l.tick - start), rival = tribes[c.rival];
+    // Un ruban : un règne après l'autre, à la couleur de celle qui la portait.
+    const ribbon = all.map((r) => `<i style="flex-grow:${((r.to - r.from) / long).toFixed(3)};background:rgb(${tribes[r.by].color.join(',')})" title="${placeName(tribes[r.by])}, an ${year(r.from)} à ${year(r.to)}"></i>`).join('');
+    return `<li>${icon(SIGNS[c.id], 22)}<div><div class="who"><b>${cap(LAURELS[c.id].name)}</b>${swatch(tribes[c.by])}</div>
+      <p>Depuis l’an ${year(c.since)}. ${cap(LAURELS[c.id].gives)}.</p>
+      ${rival ? `<p class="rival">${placeName(rival)} fait mieux depuis quelque temps. Si cela dure un an, la couronne change de tête.<span class="bar" role="img" aria-label="${width(c.near).replace('%', ' pour cent')} du chemin"><i style="width:${width(c.near)}"></i></span></p>` : ''}
+      ${c.past.length ? `<span class="reigns" role="img" aria-label="${all.map((r) => `${placeName(tribes[r.by])} dès l’an ${year(r.from)}`).join(', ')}">${ribbon}</span><span class="ends"><span>an ${year(start)}</span><span>aujourd’hui</span></span>` : ''}</div></li>`;
+  };
+  const ages = [...centuries].reverse().map((c) => `<li><time>An ${year(c.from)}</time>Le siècle de ${placeName(tribes[c.by])}${c.to < 0 ? ', en ce moment' : `, jusqu’en l’an ${year(c.to)}`}</li>`).join('');
+  return `<h4>Les trois couronnes <small>ce que disent les voyageurs</small></h4><ul class="crowns">${list.map(row).join('')}</ul>${ages ? `<ul class="past">${ages}</ul>` : ''}`;
+}
+
 /** Une seule de chaque au monde : qui l'a finie, qui la bâtit encore, et qui est arrivée trop tard. */
 function wonders(l: Lore): string {
   const list = l.v.marvels, tribes = l.v.tribes, left = WONDER_IDS.length - list.length;
@@ -62,10 +81,10 @@ function wonders(l: Lore): string {
 
 export function powersPage(l: Lore): string {
   const { powers, pairs, wars } = l.v.concert, tribes = l.v.tribes;
-  if (!powers.length) return wonders(l) + '<p class="sub">Personne ne pèse encore sur toute la planète. Une grande puissance, c’est une ville libre d’après la Renaissance, avec au moins trois cents personnes derrière elle, les siennes et celles des villages qui lui obéissent.</p>';
+  if (!powers.length) return crowns(l) + wonders(l) + '<p class="sub">Personne ne pèse encore sur toute la planète. Une grande puissance, c’est une ville libre d’après la Renaissance, avec au moins trois cents personnes derrière elle, les siennes et celles des villages qui lui obéissent.</p>';
   const most = Math.max(...powers.map((o) => o.folk)), strong = Math.max(1, ...powers.map((o) => o.might));
   const dreams = tribes.filter((t) => t.population > 0 && t.realm.overlord >= 0 && t.modern.flag > 0.15).sort((a, b) => b.modern.flag - a.modern.flag).slice(0, 8);
-  return `<h4>Celles qui comptent <small>avec tous ceux qui leur obéissent</small></h4>
+  return `${crowns(l)}<h4>Celles qui comptent <small>avec tous ceux qui leur obéissent</small></h4>
     <ul class="goods powers">${powers.map((o) => {
       const t = tribes[o.id], regime = t.modern.regime ? REGIMES[t.modern.regime][0] : '', { iron, decks, subs, by } = t.modern.navy;
       const fleet = by >= 0 && tribes[by] ? `port fermé par ${placeName(tribes[by])}` : iron + decks ? plural(iron + decks, 'grand navire', 'grands navires') : subs ? plural(subs, 'sous-marin') : '';

@@ -7,6 +7,7 @@ import { type Marvel, type MarvelView, marvelViews } from '../modern/wonders';
 import { type Concert, type ConcertView, concertView, dailyConcert, freshConcert } from '../modern/concert';
 import { MILLS, SCHOOL_AGE, millFor, benchOf, craftWords, schoolFor, shiftWords, workShift } from '../modern/industry';
 import { dailyModern, warmth } from '../modern/life';
+import { dailyLaurels, freshLaurels, laurelsOf, laurelsView, type LaurelId, type Laurels, type LaurelsView } from '../society/laurels';
 import { dailyGenius, freshGenius, geniusView, NO_GENIUS, type GeniusState, type GeniusView } from '../society/genius';
 import { dailyStature, freshStature, statureOf, type StatureState } from '../society/stature';
 import type { Virus } from '../modern/today';
@@ -716,6 +717,8 @@ export class People {
   concert: Concert = freshConcert();
   /** Les merveilles des temps modernes, finies ou en chantier (voir modern/wonders.ts). */
   marvels: Marvel[] = [];
+  /** La ville la plus riche, la plus forte et la plus savante du monde (voir society/laurels.ts). */
+  laurels: Laurels = freshLaurels();
   carbon = 0;
   /** Le virus qui fait le tour du monde, depuis quand il n'y en a plus, et depuis quand on a promis de moins salir le ciel (voir modern/today.ts). */
   virus: Virus | null = null;
@@ -1609,6 +1612,7 @@ export function updatePeople(
     dailyVeins(people, world, rng, chronicle, tick, Math.floor(day));
     dailyStature(people, chronicle, tick, Math.floor(day));
     dailyGenius(people, chronicle, tick, Math.floor(day));
+    dailyLaurels(people, chronicle, tick, Math.floor(day));
     dailyWarfare(people, world, rng, chronicle, tick, Math.floor(day));
     dailyNavy(people, world, rng, chronicle, tick, Math.floor(day));
     dailyConcert(people, world, rng, chronicle, tick, Math.floor(day));
@@ -2334,6 +2338,7 @@ export interface PeopleView {
   nations: number;
   concert: ConcertView;
   marvels: MarvelView[];
+  laurels: LaurelsView;
   torch: Uint8Array;
   /** Porte un vêtement de peau (1) ; porte un outil de pierre (1). */
   clothes: Uint8Array;
@@ -2397,6 +2402,8 @@ export interface TribeView {
   sea: SeaView;
   /** Ce pour quoi on le connaît, et sa troupe (voir society/genius.ts). */
   genius: GeniusView;
+  /** Les couronnes qu'elle porte, et depuis quand (voir society/laurels.ts). */
+  laurels: { id: LaurelId; since: number }[];
   /** Ce qu'elle veut de ses guerres, ses otages, ce que vaut sa parole. */
   pacts: PactView;
   /** Qui décide, les lois écrites, ceux qui ont perdu leur liberté. */
@@ -2557,6 +2564,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     nations: p.nations,
     concert: concertView(p, tick),
     marvels: marvelViews(p),
+    laurels: laurelsView(p),
     family: [],
     knows: [],
     fame: [],
@@ -2612,6 +2620,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       realm: NO_REALM,
       sea: NO_SEA,
       genius: NO_GENIUS,
+      laurels: [],
       pacts: NO_PACT,
       polity: NO_POLITY,
       money: NO_MONEY,
@@ -2692,6 +2701,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.realm = realmView(p, t);
     v2.sea = seaView(p, t);
     v2.genius = geniusView(t, tick);
+    v2.laurels = laurelsOf(p, t);
     v2.pacts = pactView(p, t);
     v2.polity = polityView(p, t);
     v2.money = moneyView(p, t);

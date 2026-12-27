@@ -5,6 +5,7 @@ import { EDIFICES } from '../modern/edifices';
 import type { EdificeId } from '../modern/ids';
 import type { Monument } from '../society/monuments';
 import { settle, type Box } from './labels';
+import type { LaurelId } from '../society/laurels';
 
 /**
  * Les quartiers d'une ville moderne : des bâtiments qui se touchent finissent par porter un nom.
@@ -125,6 +126,17 @@ export function sideOf(q: Quarter, t: TribeView, worldW: number): string {
   return SIDES[(Math.round(Math.atan2(q.y - t.campY, dx) / (Math.PI / 4)) + 8) % 8];
 }
 
+/** Le signe d'une couronne, à côté du nom : une pièce, un écu, un livre ouvert. */
+function sign(ctx: CanvasRenderingContext2D, id: LaurelId, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  if (id === 'or') ctx.arc(x, y, r * 0.9, 0, Math.PI * 2), ctx.moveTo(x + r * 0.36, y), ctx.arc(x, y, r * 0.36, 0, Math.PI * 2, true);
+  else if (id === 'fer') ctx.moveTo(x - r * 0.85, y - r * 0.9), ctx.lineTo(x + r * 0.85, y - r * 0.9), ctx.quadraticCurveTo(x + r * 0.9, y + r * 0.45, x, y + r), ctx.quadraticCurveTo(x - r * 0.9, y + r * 0.45, x - r * 0.85, y - r * 0.9);
+  else for (const s of [-1, 1]) ctx.moveTo(x + s * r * 0.12, y - r * 0.5), ctx.quadraticCurveTo(x + s * r * 0.6, y - r, x + s * r * 1.1, y - r * 0.6), ctx.lineTo(x + s * r * 1.1, y + r * 0.6), ctx.quadraticCurveTo(x + s * r * 0.6, y + r * 0.3, x + s * r * 0.12, y + r * 0.8), ctx.closePath();
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fill('evenodd');
+}
+
 /** Noms écrits sur la ville, comme sur un vieux plan : en petites capitales espacées, à une distance où l'on voit la ville entière. */
 const FROM = 45, FULL = 51, FADE = 150, GONE = 210;
 /** Tous les noms de la carte, les mêmes à plat et en relief : villes, tribus sans ville (`tag`), quartiers puis villages, là où il reste de la place. */
@@ -138,19 +150,21 @@ export function drawQuarters(ctx: CanvasRenderingContext2D, toScreen: (x: number
   const size = Math.round(Math.min(15, 9.5 + zoom * 0.035));
   const spaced = (px: number) => void ('letterSpacing' in ctx && (ctx.letterSpacing = `${px}px`));
   spaced(1.4);
-  const write = (text: string, x: number, y: number, a: number, size: number) => {
+  const write = (text: string, x: number, y: number, a: number, size: number, signs: TribeView['laurels'] = []) => {
     const at = toScreen(x, y);
     if (!at || at[0] < -60 || at[1] < -20 || at[0] > view[0] + 60 || at[1] > view[1] + 20) return;
     ctx.font = `600 ${size}px 'Familjen Grotesk', system-ui, sans-serif`;
-    const w = ctx.measureText(text).width + 8, spot = settle(taken, at[0] - w / 2, at[1] - size * 0.7, w, size * 1.4, [0, -1.5 * size, 1.5 * size, -3 * size]);
+    const own = ctx.measureText(text).width, r = size * 0.42, room = signs.length ? signs.length * r * 2.7 + r : 0, w = own + room + 8, spot = settle(taken, at[0] - w / 2, at[1] - size * 0.7, w, size * 1.4, [0, -1.5 * size, 1.5 * size, -3 * size]);
     if (!spot) return;
     const ty = spot[1] + size * 0.7;
     ctx.globalAlpha = a;
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(28,22,14,0.62)';
-    ctx.strokeText(text, at[0], ty);
+    ctx.strokeText(text, at[0] - room / 2, ty);
     ctx.fillStyle = '#f0e2c6';
-    ctx.fillText(text, at[0], ty);
+    ctx.fillText(text, at[0] - room / 2, ty);
+    ctx.fillStyle = '#e2ab4e';
+    signs.forEach((s, k) => sign(ctx, s.id, at[0] - room / 2 + own / 2 + r * (1.9 + 2.7 * k), ty - 0.5, r));
   };
   const near = tribes.filter((t) => {
     if (t.population <= 0) return false;
@@ -158,7 +172,7 @@ export function drawQuarters(ctx: CanvasRenderingContext2D, toScreen: (x: number
     return at !== null && at[0] > -10 * zoom && at[1] > -10 * zoom && at[0] < view[0] + 10 * zoom && at[1] < view[1] + 10 * zoom;
   });
   near.sort((a, b) => b.population - a.population);
-  for (const t of near) if (t.city) write(t.city.toUpperCase(), t.campX, t.campY - Math.max(0.45 * t.reach, 12 / zoom), far, size + 3);
+  for (const t of near) if (t.city) write(t.city.toUpperCase(), t.campX, t.campY - Math.max(0.45 * t.reach, 12 / zoom), far, size + 3, t.laurels);
   spaced(0);
   for (const t of near) if (!t.city) write(tag(t), t.campX, t.campY - Math.max(0.45 * t.reach, 12 / zoom), 0.9 * far, size);
   spaced(1.4);

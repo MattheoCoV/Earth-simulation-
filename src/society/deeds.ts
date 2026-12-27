@@ -6,6 +6,7 @@ import type { EdificeId, TechId } from '../modern/ids';
 import { warmth } from '../modern/life';
 import { ART_LIST, artSteps } from './scholars';
 import { isGrand } from './monuments';
+import { LAUREL_IDS } from './laurels';
 
 /**
  * Le carnet : ce qu'une planète peut offrir de voir. Rien n'est provoqué, on regarde seulement si c'est arrivé.
@@ -208,6 +209,8 @@ export const DEEDS: DeedDef[] = [
   { id: 'grande-guerre', group: 'monde', title: 'Rentrés pour les moissons', hint: 'Une guerre où presque tout le monde est entré.', icon: 'swords', test: (s) => s.people.concert.wars[0]?.a ?? null },
   { id: 'port-ferme', group: 'monde', title: 'L’horizon gris', hint: 'Une flotte d’acier ferme le port d’une ville.', icon: 'ship', test: some((t) => t.modern.navy.by >= 0) },
   { id: 'un-pays', group: 'monde', title: 'Il manque un hymne', hint: 'Une ville soumise devient un pays.', icon: 'flag', test: some((t) => t.modern.freed > 0 && t.overlord < 0) },
+  { id: 'page-sept', group: 'monde', title: 'En page sept', hint: 'La ville la plus riche, la plus forte ou la plus savante du monde cède sa place.', icon: 'coins', test: (s) => LAUREL_IDS.map((id) => s.people.laurels.crowns[id]).find((c) => c.past.length && c.by >= 0)?.by ?? null },
+  { id: 'siecle', group: 'monde', title: 'Jusqu’à ses chapeaux', hint: 'Une seule ville est la première en tout, et donne son nom à son siècle.', icon: 'crown', test: (s) => s.people.laurels.centuries.at(-1)?.by ?? null },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

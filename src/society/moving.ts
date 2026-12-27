@@ -14,6 +14,7 @@ import { head, will } from './polity';
 import { roadBetween } from './realm';
 import { laneBetween } from './seafaring';
 import { borrowWord } from './speech';
+import { holds } from './laurels';
 
 /**
  * Partir vivre ailleurs.
@@ -83,7 +84,7 @@ export function pull(p: People, t: Tribe, o: Tribe, why: Push, tick: number, W: 
   // Pour quitter un village où l'on mange à sa faim, il faut une vraie ville au bout du chemin.
   if (why === 'ville' && !(o.city && o.comfort > t.comfort + 0.1)) return -1;
   const crowd = o.population / Math.max(1, o.capacity);
-  return (o.city ? 0.35 : 0) + 0.4 * o.comfort + 0.04 * wonders(o) + marvellous(p, o) + 0.3 * Math.min(1, bread / 20) + 0.3 * known + 0.25 * road + (why === 'pillage' ? 0.3 * o.wall : 0) - far / 25 - 0.8 * Math.max(0, crowd - 0.9);
+  return (o.city ? 0.35 : 0) + 0.4 * o.comfort + 0.04 * wonders(o) + marvellous(p, o) + (holds(p, o, 'or') ? 0.15 : 0) + 0.3 * Math.min(1, bread / 20) + 0.3 * known + 0.25 * road + (why === 'pillage' ? 0.3 * o.wall : 0) - far / 25 - 0.8 * Math.max(0, crowd - 0.9);
 }
 
 /** Toutes les deux semaines, dans chaque tribu : des familles s'en vont, d'autres deviennent d'ici. */

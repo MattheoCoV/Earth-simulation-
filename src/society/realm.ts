@@ -23,6 +23,7 @@ import { understanding } from './speech';
 import { goesBySea, seaLeg, wayTo } from './seafaring';
 import { Job, countJob } from './trades';
 import { learnHorses, rides } from './war';
+import { holds } from './laurels';
 
 /**
  * Nature du lien : juré, imposé, gouverné de l'intérieur par quelqu'un que le suzerain a envoyé, confié à un seigneur de sa famille,
@@ -375,7 +376,7 @@ function dailyBond(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: nu
   const { grief, good } = balance(V, L);
   const faith = V.beliefs.some((b) => L.beliefs.some((c) => c.kind === b.kind && c.name === b.name)) || sameFaith(V, L);
   const heavy = 0.08 + 2.2 * V.tribute + 0.9 * avgHunger(p, V) + 0.3 * grief + 0.018 * far + (V.bond === 'conquête' ? 0.15 : 0) + (V.bond === 'fief' ? 0.45 * (1 - V.kin) : 0) + (V.bond === 'alliance' ? 0.05 * Math.min(8, V.served) : 0) + sprawl(p, L);
-  const kept = 0.35 * will(p, L).generosity + (faith ? 0.1 : 0) + 0.2 * Math.min(1, good) + (V.atWar.length ? 0.15 : 0) + (V.bond === 'fief' ? 0.3 * V.kin : 0) + (V.franchise ? 0.5 : 0) + 0.35 * V.blend;
+  const kept = 0.35 * will(p, L).generosity + (faith ? 0.1 : 0) + 0.2 * Math.min(1, good) + (V.atWar.length ? 0.15 : 0) + (V.bond === 'fief' ? 0.3 * V.kin : 0) + (V.franchise ? 0.5 : 0) + 0.35 * V.blend + (holds(p, L, 'fer') ? 0.08 : 0);
   V.strain += (Math.max(0, Math.min(1, heavy - kept)) - V.strain) * 0.003;
 
   blendDay(p, V, L, rng, chronicle, tick);

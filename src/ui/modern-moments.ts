@@ -4,6 +4,7 @@ import { FEATS } from '../modern/feats';
 import { LINES } from '../modern/lines';
 import { TECHS, type Field } from '../modern/techs';
 import { GENII } from '../society/genius';
+import { CENTURY, LAURELS } from '../society/laurels';
 import type { MomentKind } from './moments';
 
 /**
@@ -25,6 +26,8 @@ function table(): [string, MomentKind][] {
   for (const l of Object.values(LINES)) add(l.first(HOLE, HOLE), { icon: 'train', tone: 'doux', weight: 9 }), add(l.then(HOLE, HOLE), { icon: 'train', tone: '', weight: 5 });
   // (Un talent se gagne à tout âge : sa ligne aussi porte son récit.)
   for (const g of Object.values(GENII)) add(g.first(HOLE), { icon: 'flag', tone: 'doux', weight: 9 }), add(g.again(HOLE), { icon: 'flag', tone: 'doux', weight: 8 }), add(g.gone(HOLE), { icon: 'flag', tone: '', weight: 7 });
+  for (const d of Object.values(LAURELS)) for (const say of [d.first, d.heir, ...d.taken, ...d.late]) add(say(HOLE, HOLE, HOLE), { icon: 'crown', tone: 'doux', weight: 9 });
+  add(CENTURY.first(HOLE), { icon: 'crown', tone: 'doux', weight: 11 }), add(CENTURY.gone(HOLE, HOLE), { icon: 'crown', tone: '', weight: 10 });
   return out;
 }
 const MORE: [RegExp, MomentKind][] = [

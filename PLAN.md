@@ -602,6 +602,12 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
     - On ne compte plus les marchands que si leur nombre peut changer quelque chose, et les guerriers qu’une fois par conseil.
     - Mesuré à 9 500 habitants : 8 % de calcul en moins par jour simulé. Trois planètes rejouées 24 à 60 jours donnent exactement la même sauvegarde qu’avant.
     - Essayé et retiré, car sans gain mesurable : l’oubli rangé par savoir, et les rencontres limitées aux tribus proches.
+131. **Les trois couronnes** (`society/laurels.ts`). Dès qu’il y a trois villes d’au moins cent habitants, les voyageurs comparent : laquelle est la plus riche, la plus forte, la plus savante du monde ? L’idée vient des couronnes d’Empire Earth II, mais personne ne les distribue.
+    - Pour prendre une couronne, il faut faire nettement mieux que la première pendant un an. Une rivale qui faiblit se fait oublier. Si la première disparaît, la suivante prend sa place aussitôt.
+    - Chacune sert : les étals de la plus riche rapportent un septième de plus et l’on vient y vivre de loin ; les vassaux de la plus forte se révoltent moins ; la plus savante trouve et invente un dixième plus vite. Entre deux grandes puissances, une couronne disputée fait monter la tension.
+    - Une ville qui porte les trois pendant un an donne son nom à son siècle, jusqu’à la première couronne perdue.
+    - L’écran Puissances montre qui porte quoi, qui talonne qui, et un ruban des règnes aux couleurs des villes. Trois petits signes suivent le nom de la ville sur la carte. Deux pages de plus dans le carnet.
+    - Mesuré sur des planètes gardées entre l’an 220 et l’an 304 : chaque couronne passe d’une ville à l’autre deux fois, tous les quinze à cinquante ans.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

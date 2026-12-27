@@ -20,6 +20,7 @@ import { regimeOf } from './regimes';
 import { knows, useOf } from './state';
 import { TECHS } from './techs';
 import { dread, talksFirst } from './warfare';
+import { chases } from '../society/laurels';
 
 /**
  * Le concert des puissances.
@@ -41,7 +42,7 @@ const COLD = 0.35;
 /** Au-delà de tant de jours de route, une armée n'arrive pas. */
 const MARCH = 45;
 
-export type Cause = 'mines' | 'frontiere' | 'armes' | 'mers' | 'regime' | 'rancune' | 'taille' | 'merveille';
+export type Cause = 'mines' | 'frontiere' | 'armes' | 'mers' | 'regime' | 'rancune' | 'taille' | 'merveille' | 'couronne';
 /** Pourquoi elles s'en veulent, pour l'écran : « Elles… ». */
 export const CAUSE_WORDS: Record<Cause, string> = {
   mines: 'il leur faut les mêmes mines',
@@ -52,6 +53,7 @@ export const CAUSE_WORDS: Record<Cause, string> = {
   rancune: 'de vieux comptes ne sont pas réglés',
   taille: 'l’une des deux devient trop grande',
   merveille: 'elles bâtissent la même merveille, et il n’y en aura qu’une',
+  couronne: 'l’une est en train de prendre la première place à l’autre',
 };
 
 export type CrisisId = 'carte' | 'filon' | 'cargo' | 'protege' | 'espion' | 'attentat' | 'avion' | 'fusees' | 'match';
@@ -163,6 +165,7 @@ export function causesOf(p: People, A: Tribe, B: Tribe, W: number, tick: number)
     ['regime', one && two && FREE.has(one) !== FREE.has(two) ? (Math.min(A.age, B.age) >= 13 ? 0.22 : 0.14) : 0],
     ['rancune', 0.24 * Math.min(1.4, grief)],
     ['merveille', mine && mine === dream(B) ? 0.12 : 0],
+    ['couronne', chases(p, A, B) ? 0.1 : 0],
     ['taille', Math.max(a, b) > 0.42 * all && Math.max(a, b) > 1.4 * Math.min(a, b) ? 0.14 : 0],
   ] as [Cause, number][]).sort((x, y) => y[1] - x[1]);
 }

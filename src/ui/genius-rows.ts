@@ -1,9 +1,11 @@
 import type { TribeView } from '../agents/people';
 import { GENII } from '../society/genius';
+import { LAURELS } from '../society/laurels';
 
-/** Les lignes « Son génie » et « Sa troupe » de la fiche : pourquoi on connaît ce peuple, et ce que cela lui rapporte. */
+/** Les lignes « Ses couronnes », « Son génie » et « Sa troupe » de la fiche : pourquoi on connaît ce peuple, et ce que cela lui rapporte. */
 export function geniusRows(t: TribeView, year: (tick: number) => number): [string, string][] {
   const g = t.genius, rows: [string, string][] = [];
+  if (t.laurels.length) rows.push([t.laurels.length > 1 ? 'Ses couronnes' : 'Sa couronne', t.laurels.map((c) => `${cap(LAURELS[c.id].name)} du monde, depuis l’an ${year(c.since)} : ${LAURELS[c.id].gives}`).join('. ')]);
   if (g.has.length) rows.push(['Son génie', g.has.map((h) => `${GENII[h.id].name}, depuis l’an ${year(h.since)} : ${GENII[h.id].gives}`).join('. ')]);
   if (g.coming.length) {
     const [id, far] = g.coming[0];
