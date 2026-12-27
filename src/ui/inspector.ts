@@ -47,6 +47,7 @@ import { inTown } from '../render/quarters';
 import { elide, listFr } from '../core/french';
 import { convoyLines } from './convoys';
 import { designLine } from './designs';
+import { rivalBlock, rivalTrial } from './rivals';
 import { tickToDate } from '../core/time';
 
 /** Comment une tribu moud son grain, pour sa fiche. */
@@ -330,6 +331,8 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
   if (navy.by >= 0) trials.push(`<li>${icon('ship', 18)}<span>La flotte de ${escapeHtml(v.tribes[navy.by].city || `la tribu ${v.tribes[navy.by].name}`)} ferme son port depuis ${days(Math.max(1, navy.days))} : rien n’entre ni ne sort par la mer.</span></li>`);
   if (t.design) trials.push(`<li>${icon(t.design.kind === 'couronne' ? 'crown' : 'map', 18)}<span>${designLine(v, t)}</span></li>`);
+  const sour = rivalTrial(v, t);
+  if (sour) trials.push(`<li>${icon('eye', 18)}<span>${sour}</span></li>`);
   for (const l of convoyLines(v, t)) trials.push(`<li>${icon(l.icon, 18)}<span>${l.text}</span></li>`);
   for (const w of t.pacts.wars) {
     const lead = w.score >= 0.75 ? 'Elle a l’avantage' : w.score <= -0.75 ? 'Elle est en train de perdre' : 'Personne n’a encore l’avantage';
@@ -641,7 +644,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
       </ul>`
         : ''
     }${list('gens')}${skills ? `<h3>${modern(t) ? 'Ce qui entre dans la vie' : 'Ce qu’elle sait faire'}</h3><ul class="skills">${skills}</ul>` : ''}`,
-    monde: `<h3>Ses voisines</h3>
+    monde: `${rivalBlock(v, t)}<h3>Ses voisines</h3>
     ${neighbours ? `<ul class="ties">${neighbours}</ul>` : `<p class="sub">Elle n'a encore rencontré personne.</p>`}${list('monde')}`,
     histoire: `${
       saga.ai

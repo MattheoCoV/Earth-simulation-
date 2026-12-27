@@ -6,6 +6,7 @@ import { LAURELS, type LaurelView } from '../../society/laurels';
 import { escapeHtml } from '../chronicle';
 import { designLine } from '../designs';
 import { icon } from '../icons';
+import { heatBar, rivalStory } from '../rivals';
 import { cap } from './model';
 import { edificeRef, num, placeName, year, type Lore } from './sheets';
 
@@ -43,6 +44,16 @@ function rivals(l: Lore, r: RivalryView): string {
     <div class="vs">${swatch(A)}<span class="heat" role="img" aria-label="Tension ${width(r.heat).replace('%', ' sur 100')}"><i style="--h:${width(r.war >= 0 ? 1 : r.heat)}"></i></span>${swatch(B)}</div>
     <p><b>${r.mood}.</b> ${reasons(r)}${r.cold ? ' Toutes les deux ont la bombe, et font donc très attention.' : ''}</p>${now}
     ${past.length ? `<ul class="past">${past.map((o) => `<li><time>An ${year(o.tick)}</time>${ending(l, o)}</li>`).join('')}</ul>` : ''}</li>`;
+}
+
+/** Celles qui se regardent par la fenêtre, grandes ou petites. */
+function neighbours(l: Lore): string {
+  const { list, ended } = l.v.rivals, tribes = l.v.tribes, seen = list.filter((r) => tribes[r.a]?.population && tribes[r.b]?.population).sort((a, b) => Number(b.war >= 0) - Number(a.war >= 0) || b.heat - a.heat);
+  const gone = ended.filter((e) => e.how !== 'oubli' && tribes[e.a] && tribes[e.b]).slice(-5).reverse();
+  if (!seen.length && !gone.length) return '';
+  const card = (r: (typeof seen)[number]) => `<li class="${r.war >= 0 ? 'war' : ''}"><div class="vs">${swatch(tribes[r.a])}${heatBar(r.war >= 0 ? 1 : r.heat)}${swatch(tribes[r.b])}</div>${rivalStory(l.v, r, 4)}</li>`;
+  const end = gone.map((e) => `<li><time>An ${year(e.tick)}</time>${e.how === 'amies' ? `${placeName(tribes[e.a])} et ${placeName(tribes[e.b])} se réconcilient` : `Entre ${placeName(tribes[e.a])} et ${placeName(tribes[e.b])}, l’une obéit maintenant à l’autre`}${e.years > 1 ? `, après ${e.years} ans` : ''}</li>`).join('');
+  return `<h4>Les villes rivales <small>elles se voient de leur fenêtre</small></h4>${seen.length ? `<ol class="rivals">${seen.map(card).join('')}</ol>` : ''}${end ? `<ul class="past">${end}</ul>` : ''}`;
 }
 
 const SIGNS = { or: 'coins', fer: 'shield', livre: 'book-open' } as const;
@@ -89,7 +100,7 @@ function plans(l: Lore): string {
 
 export function powersPage(l: Lore): string {
   const { powers, pairs, wars } = l.v.concert, tribes = l.v.tribes;
-  if (!powers.length) return crowns(l) + plans(l) + wonders(l) + '<p class="sub">Personne ne pèse encore sur toute la planète. Une grande puissance, c’est une ville libre, à partir de la Renaissance, avec au moins trois cents personnes derrière elle, les siennes et celles des villages qui lui obéissent.</p>';
+  if (!powers.length) return crowns(l) + neighbours(l) + plans(l) + wonders(l) + '<p class="sub">Personne ne pèse encore sur toute la planète. Une grande puissance, c’est une ville libre, à partir de la Renaissance, avec au moins trois cents personnes derrière elle, les siennes et celles des villages qui lui obéissent.</p>';
   const most = Math.max(...powers.map((o) => o.folk)), strong = Math.max(1, ...powers.map((o) => o.might));
   const dreams = tribes.filter((t) => t.population > 0 && t.realm.overlord >= 0 && t.modern.flag > 0.15).sort((a, b) => b.modern.flag - a.modern.flag).slice(0, 8);
   return `${crowns(l)}<h4>Celles qui comptent <small>avec tous ceux qui leur obéissent</small></h4>
@@ -100,6 +111,7 @@ export function powersPage(l: Lore): string {
     }).join('')}</ul>
     <p class="key"><span class="folk">habitants</span><span class="army">force de combat</span></p>
     ${pairs.length ? `<h4>Entre elles</h4><ol class="rivals">${[...pairs].sort((a, b) => Number(b.war >= 0) - Number(a.war >= 0) || Number(!!b.crisis) - Number(!!a.crisis) || b.heat - a.heat).map((r) => rivals(l, r)).join('')}</ol>` : '<p class="sub">Elle est seule de sa taille : personne n’ose lui dire non.</p>'}
+    ${neighbours(l)}
     ${plans(l)}
     ${wonders(l)}
     ${dreams.length ? `<h4>Celles qui rêvent de partir</h4><ul class="goods dreams">${dreams.map((t) => `<li>${swatch(t)}<span class="bar"><i style="width:${width(t.modern.flag)}"></i></span><span class="n">${width(t.modern.flag).replace('%', '\u00a0%')}</span><span class="flow">obéit à ${tribes[t.realm.overlord] ? placeName(tribes[t.realm.overlord]) : 'une autre'}</span></li>`).join('')}</ul>` : ''}

@@ -218,6 +218,9 @@ export const DEEDS: DeedDef[] = [
   { id: 'eleve', group: 'savoir', title: 'Ce que l’on transmet', hint: 'L’élève d’une grande figure en devient une à son tour.', icon: 'book-open', test: figure((f) => f.rank >= 1 && f.master >= 0) },
   { id: 'salut', group: 'monde', title: 'Ils se sont salués', hint: 'Deux capitaines se retrouvent sur un champ de bataille.', icon: 'swords', test: (s) => { const k = Object.entries(s.people.figures.duels).find(([, n]) => n >= 2)?.[0]; return k ? s.people.tribe[Number(k.split('-')[0])] : null; } },
   { id: 'legende', group: 'monde', title: 'À trois portes de là', hint: 'Quelqu’un devient une légende, et l’on peut encore aller lui parler.', icon: 'trophy', test: figure((f) => f.rank >= 3) },
+  { id: 'fenetre', group: 'monde', title: 'Par la fenêtre', hint: 'Deux villes voisines se comparent, et n’aiment pas ce qu’elles voient.', icon: 'eye', test: (s) => s.people.rivals.list.find((r) => r.past.length)?.a ?? null },
+  { id: 'cloche', group: 'monde', title: 'Le vol dont on rit', hint: 'Une ville rentre chez elle avec ce dont sa rivale était le plus fière.', icon: 'moon', test: (s) => s.people.rivals.list.find((r) => r.trophy)?.trophy!.by ?? null },
+  { id: 'sans-rancune', group: 'monde', title: 'Sans rancune', hint: 'Deux villes rivales se réconcilient.', icon: 'handshake', test: (s) => s.people.rivals.ended.find((e) => e.how === 'amies')?.a ?? null },
   { id: 'empire', group: 'monde', title: 'L’empire', hint: 'Un peuple en gouverne beaucoup d’autres.', icon: 'crown', test: some((t) => t.empire !== '') },
 ];
 

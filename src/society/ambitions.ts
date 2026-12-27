@@ -8,6 +8,7 @@ import { atPlace } from '../veins/kinds';
 import { RATION } from './ration';
 import { isVillage } from './cohesion';
 import { renownOf } from './figures';
+import { rivalOf } from './rivals';
 import { LAUREL_IDS, LAURELS, holds } from './laurels';
 import { monumentsOf } from './monuments';
 import { vassalsOf } from './realm';
@@ -71,7 +72,7 @@ const inEra = (k: number) => (era(k).startsWith('le ') ? `au ${era(k).slice(3)}`
 
 export const AMBITION_IDS = [
   'feu', 'village', 'bouches', 'nom', 'pain', 'rempart', 'amies', 'terres', 'bannieres', 'trouvailles', 'premiere', 'rattraper', 'couronne', 'siecle', 'gisement',
-  'mer', 'rails', 'pierres', 'merveille', 'paix', 'victoire', 'liberte', 'coffres', 'ciel', 'exploit', 'genie', 'fille', 'figure',
+  'mer', 'rails', 'pierres', 'merveille', 'paix', 'victoire', 'liberte', 'coffres', 'ciel', 'exploit', 'genie', 'fille', 'figure', 'rivale',
 ] as const;
 export type AmbitionId = (typeof AMBITION_IDS)[number];
 
@@ -256,6 +257,16 @@ export const AMBITIONS: Record<AmbitionId, Ambition> = {
     tales: [
       (c) => `Un voyageur demande à ${c} la maison de quelqu’un, sans dire de qui. Tout le monde lui montre la même porte.`,
       (c) => `« Vous êtes de ${c} ? Alors vous connaissez… » On les connaît tous, maintenant, ceux qui commencent ainsi. Et l’on répond oui, même quand c’est faux.`,
+    ],
+  },
+  rivale: {
+    kind: 'monde', icon: 'eye', years: 35, breath: 3, unit: '% de ses habitants',
+    title: (p, _, a) => `Dépasser ${nameOf(p.tribes[a.of])}`, about: () => 'On la voit de sa fenêtre, et elle est un peu plus grande. Un peu. Il faut des maisons, du pain, et ne pas se battre pour un tabouret.',
+    offer: (p, t) => { const r = rivalOf(p, t), O = r && p.tribes[r.a === t.id ? r.b : r.a]; return O && O.population > t.population ? { of: O.id, to: 101 } : null; },
+    value: (p, t, a) => Math.floor((100 * t.population) / Math.max(1, p.tribes[a.of].population)), lost: (p, _, a) => p.tribes[a.of].population <= 0,
+    tales: [
+      (c) => `On a refait le compte trois fois, puis on a demandé à quelqu’un d’ailleurs de le refaire. ${cap(c)} est la plus grande des deux. On l’annonce fenêtres ouvertes, du côté où l’on nous entend.`,
+      (c) => `Depuis toujours, on disait à ${c} que la taille ne compte pas. On vient de changer d’avis : on est les plus nombreux.`,
     ],
   },
   exploit: {

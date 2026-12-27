@@ -81,6 +81,7 @@ import { type FirearmState, dailyFirearms, freshFirearms } from '../society/fire
 import { type RoamView, type Roamer, NO_ROAM, apartHour, dailyRoamers, freshRoamers, isApart, isLeper, roamView } from '../society/roamers';
 import { type Convoy, type ConvoyView, convoyViews, dailyDaughters, freshDaughters, inConvoy } from '../society/daughters';
 import { type Design, type DesignView, dailyDesigns, designView, freshDesigns } from '../society/designs';
+import { dailyRivals, freshRivals, type Rivals, rivalsView, type RivalsView } from '../society/rivals';
 import { type IntrigueView, NO_INTRIGUE, type Plot, dailyIntrigue, freshIntrigue, intrigueView } from '../society/intrigue';
 import { NO_TABLE, type Survey, type TableView, dailyTable, freshTable, tableView } from '../society/table';
 import { NO_THRONE, type ThroneView, dailyThrone, freshThrone, throneView } from '../society/throne';
@@ -742,6 +743,8 @@ export class People {
   annals: Annals = freshAnnals();
   /** Les grandes figures, celles que l'on pleure et celles qui commencent (voir society/figures.ts). */
   figures: Figures = freshFigures();
+  /** Les villes qui se comparent (voir society/rivals.ts). */
+  rivals: Rivals = freshRivals();
   /** Le peuple que l'on a choisi, ses ambitions, et l'idée soufflée à celui qui le mène (voir society/chosen.ts). */
   chosen: Chosen = freshChosen();
   carbon = 0;
@@ -1644,6 +1647,7 @@ export function updatePeople(
     dailyNavy(people, world, rng, chronicle, tick, Math.floor(day));
     dailyConcert(people, world, rng, chronicle, tick, Math.floor(day));
     dailyDesigns(people, W, rng, chronicle, tick, Math.floor(day));
+    dailyRivals(people, W, rng, chronicle, tick, Math.floor(day));
     dailyDaughters(people, world, rng, chronicle, tick, Math.floor(day));
     dailyAnnals(people, chronicle, tick);
     dailyFigures(people, chronicle, tick, Math.floor(day));
@@ -2376,6 +2380,7 @@ export interface PeopleView {
   wars: War[];
   /** Les grandes figures, en vie ou non. */
   figures: FigureView[];
+  rivals: RivalsView;
   marvels: MarvelView[];
   laurels: LaurelsView;
   torch: Uint8Array;
@@ -2656,6 +2661,7 @@ export function packPeople(p: People, detail?: number, tick = 0, kept?: Kept): P
     concert: concertView(p, tick),
     wars: p.annals.wars,
     figures: figuresView(p),
+    rivals: rivalsView(p),
     marvels: marvelViews(p),
     laurels: laurelsView(p),
     family: [],

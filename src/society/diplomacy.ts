@@ -21,6 +21,7 @@ import { type Aim, adopt, aimOf, breakWord, dailyPacts, distrust, gain, giants, 
 import { warOfNeed } from './needs';
 import { dailyFeuds } from './feuds';
 import { travelTales } from './contact';
+import { between, REASON_WORDS, SHOWN, sour } from './rivals';
 import { understanding } from './speech';
 import { gift } from './figures';
 import { honor } from './prestige';
@@ -293,7 +294,7 @@ export function dailyDiplomacy(p: People, rng: Rng, chronicle: Chronicle, tick: 
       const B = p.tribes[Number(key)];
       if (!B || B.population <= 0) continue;
       const { grief, good } = ledger(A, B);
-      const target = Math.max(-1, Math.min(1, (good - grief) * 0.6)) + (allied(A, B) ? 0.3 : 0) - (atWar(A, B) ? 0.6 : 0);
+      const target = Math.max(-1, Math.min(1, (good - grief) * 0.6)) + (allied(A, B) ? 0.3 : 0) - (atWar(A, B) ? 0.6 : 0) - 0.9 * sour(p, A, B);
       A.relations[B.id] += (target - A.relations[B.id]) * 0.01;
     }
   }
@@ -454,6 +455,8 @@ function council(p: People, A: Tribe, alive: Tribe[], rng: Rng, chronicle: Chron
     // --- Proposer une alliance ? Les bienfaits, un ennemi commun, une langue proche. ---
     if (heldBack(A, B, 'alliance', tick)) continue;
     const common = alive.some((C) => C !== A && C !== B && atWar(A, C) && atWar(B, C));
+    // On ne tend pas la main à sa rivale, sauf contre un ennemi commun.
+    if (!common && sour(p, A, B) > 0.4) continue;
     // Un voisin qui grandit trop fait oublier les vieilles querelles.
     const giant = sharedGiant(B, feared);
     const ally = good * (0.5 + soc) + (common ? 0.6 : 0) + (giant ? 0.55 : 0) - distrust(B) + Math.max(0, r) * 0.4 + understanding(A, B) * 0.2 - grief;
@@ -832,12 +835,13 @@ export function ties(p: People, A: Tribe): TieView[] {
     const B = p.tribes[Number(key)];
     if (!B || B.population <= 0) continue;
     const r = A.relations[B.id];
+    const near = between(p, A, B);
     let rival;
-    const status = A.overlord === B.id ? 'suzeraine' : B.overlord === A.id ? 'vassale' : atWar(A, B) ? 'en guerre' : A.league && A.league === B.league ? 'liguée' : allied(A, B) ? 'alliée' : (rival = p.concert.pairs.find((o) => (o.a === A.id && o.b === B.id) || (o.a === B.id && o.b === A.id))) && rival.heat >= 0.5 ? 'rivale' : r > 0.3 ? 'amicale' : r < -0.3 ? 'méfiante' : 'neutre';
+    const status = A.overlord === B.id ? 'suzeraine' : B.overlord === A.id ? 'vassale' : atWar(A, B) ? 'en guerre' : A.league && A.league === B.league ? 'liguée' : allied(A, B) ? 'alliée' : ((rival = p.concert.pairs.find((o) => (o.a === A.id && o.b === B.id) || (o.a === B.id && o.b === A.id))) && rival.heat >= 0.5) || (near && near.heat >= SHOWN) ? 'rivale' : r > 0.3 ? 'amicale' : r < -0.3 ? 'méfiante' : 'neutre';
     const sign = status === 'en guerre' || status === 'méfiante' || status === 'rivale' ? -1 : status === 'neutre' ? (r < 0 ? -1 : 1) : 1;
     const lower = status === 'suzeraine' ? A : B;
     const bond = status === 'suzeraine' || status === 'vassale' ? `${lower.bond === 'serment' ? 'Par serment' : lower.bond === 'province' ? 'Province' : lower.bond === 'fief' ? 'Confiée à un seigneur de la famille' : lower.bond === 'alliance' ? 'Lui doit des soldats' : 'Soumise par la force'}${lower.tribute ? `, ${lower === A ? 'verse' : 'elle verse'} ${Math.round(lower.tribute * 100)} % de son grain chaque année` : ''}` : '';
-    out.push({ id: B.id, status, why: bond || (status === 'liguée' ? `Ligue de ${A.league}` : '') || (status === 'rivale' && rival?.why.length ? cap(rival.why.map((c) => CAUSE_WORDS[c]).join(', ')) : '') || cap(joinReasons(reasons(A, B, sign))) });
+    out.push({ id: B.id, status, why: bond || (status === 'liguée' ? `Ligue de ${A.league}` : '') || (status === 'rivale' && (rival?.why.length || near?.why.length) ? cap((rival?.why.map((c) => CAUSE_WORDS[c]) ?? near!.why.map((c) => REASON_WORDS[c])).join(', ')) : '') || cap(joinReasons(reasons(A, B, sign))) });
   }
   const order = { suzeraine: -2, vassale: -1, 'en guerre': 0, rivale: 0.2, liguée: 0.5, alliée: 1, méfiante: 2, amicale: 3, neutre: 4 };
   return out.sort((a, b) => order[a.status] - order[b.status]);

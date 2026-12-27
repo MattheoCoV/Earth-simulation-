@@ -18,6 +18,7 @@ import type { Culture, Tradition } from './culture';
 import { faithName, mainFaith } from './faith';
 import { title } from './polity';
 import { gift } from './figures';
+import { spur } from './rivals';
 import { honor } from './prestige';
 import { Job, countJob } from './trades';
 
@@ -292,7 +293,7 @@ export const building = (t: Tribe) => t.work >= 0 && !t.atWar.length && t.besieg
 export function raiseMonument(p: People, t: Tribe, chronicle: Chronicle, tick: number): void {
   const m = p.monuments[t.work];
   if (!m) return;
-  m.built = Math.min(1, m.built + PER_HOUR * boost(t, 'pierre', 0.25) * gift(p, t, 'batisseur', 0.25));
+  m.built = Math.min(1, m.built + PER_HOUR * boost(t, 'pierre', 0.25) * gift(p, t, 'batisseur', 0.25) * spur(p, t));
   t.grain = Math.max(0, t.grain - GRAIN_PER_HOUR);
   if (m.built < 1) return;
   t.work = -1;

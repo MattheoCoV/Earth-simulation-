@@ -10,7 +10,7 @@ import { GUILD } from '../mind/invention-ids';
 import { isApart } from './roamers';
 import { isVillage } from './cohesion';
 import { knowsArt } from './scholars';
-import { guardian } from './realm';
+import { guardian, sameRealm } from './realm';
 import { trespass } from './territory';
 import { catchDisease } from './disease';
 import { wayTo } from './seafaring';
@@ -212,7 +212,7 @@ function meet(p: People, i: number, j: number, A: Tribe, B: Tribe, rng: Rng, chr
   const crowded = dist(A.campX, A.campY, B.campX, B.campY, W) < 1.5 ? (p.hunger[i] + p.hunger[j]) * 0.4 : 0;
   // Croiser des étrangers sur ses terres de chasse, ça ne plaît pas.
   const tile = Math.floor(p.y[i]) * W + (((Math.floor(p.x[i]) % W) + W) % W);
-  const [home, intrusion] = trespass(p.land, tile, A, B, r);
+  const [home, intrusion] = sameRealm(p, A, B) ? [null, 0] : trespass(p.land, tile, A, B, r); // sous la même couronne, on chasse les uns chez les autres
   if (home && intrusion > 0.2) rememberTribe(home, home === A ? B : A, 'terres', -0.03 * intrusion, 'ils chassent sur nos terres', tick, 0.8);
   catchDisease(A, B, rng, chronicle, tick, p);
   const mood = friendliness(p, i) + friendliness(p, j) + r * 0.3 - crowded - intrusion * 0.3;
