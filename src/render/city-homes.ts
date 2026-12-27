@@ -1,6 +1,6 @@
 import type { Tradition } from '../society/culture';
 import { hash } from '../core/hash';
-import { arch, awning, barrel, body, bush, chimney, cupola, entry, fence, hip, jar, kit, lean, log, pane, parapet, pinnacle, rail, raised, roof, sack, shutters, spurs, steps, teeth, crow } from './city-parts';
+import { arch, awning, barrel, body, bush, chimney, cupola, entry, fence, hip, jar, kit, lean, log, pane, parapet, pinnacle, rail, raised, roof, sack, shutters, spurs, steps, teeth, crow, crate } from './city-parts';
 import { Mat, Tint } from './materials';
 import { B, C, D, E, F, G, H, K, L, O, P, R, S, T, W, Y, type Shape, type V3 } from './shape';
 
@@ -10,8 +10,8 @@ import { B, C, D, E, F, G, H, K, L, O, P, R, S, T, W, Y, type Shape, type V3 } f
  * Trois âges pour une maison : `hutte`, `abri` et `enclos` au village ; `petite`, `jumelle`, `galerie`, `equerre` et `etagee` dans une cité ;
  * `haute` et `cour` quand la ville est riche. Toutes tiennent dans le même carré : on peut changer l'une pour l'autre sans refaire la rue.
  */
-export type HomeKind = 'hutte' | 'abri' | 'enclos' | 'petite' | 'jumelle' | 'galerie' | 'equerre' | 'etagee' | 'haute' | 'cour';
-type Homes = Record<HomeKind, () => Shape>;
+export type HomeKind = 'hutte' | 'abri' | 'enclos' | 'petite' | 'jumelle' | 'galerie' | 'equerre' | 'etagee' | 'haute' | 'cour' | 'comptoir' | 'tourelle';
+type Homes = Record<Exclude<HomeKind, 'comptoir' | 'tourelle'>, () => Shape>;
 
 /** Un mur bas autour d'une cour, d'un point à l'autre. */
 const lowWall = (s: Shape, pts: [number, number][], h = 0.16, tint: Tint = W, mat: Mat = Mat.Daub, thick = 0.05) => {
@@ -545,9 +545,39 @@ const pilotis: Omit<Homes, 'petite' | 'jumelle' | 'galerie' | 'equerre' | 'etage
     return bush(bush(steps(s, 0, 0.12, 0.13, 0.24, 2), -0.32, 0.32, 0.075), 0.32, 0.32, 0.075);
   },
 };
-const HOMES: Record<Tradition, Partial<Homes>> = { ronde, longue, terrasse, pilotis, feutre, tertre };
+/** Les maisons que chaque pays sait bâtir dès la Renaissance, avec ses murs, ses toits et ses fenêtres à lui. */
+const EVERYWHERE: Partial<Record<HomeKind, () => Shape>> = {
+  // La maison d'un marchand : des arcades de pierre où l'on vend, une loge au-dessus, le logis sous le toit.
+  comptoir: () => {
+    const { fine } = kit(), s = S().box(0, 0, 0, 1, 0.06, 0.96, P, Mat.Stone);
+    s.box(0, 0.06, -0.12, 0.92, 0.36, 0.62, P, Mat.Stone).box(0, 0.42, 0, 0.96, 0.05, 0.86, O, Mat.Stone);
+    for (const x of [-0.42, -0.14, 0.14, 0.42]) s.box(x, 0.06, 0.36, 0.09, 0.28, 0.09, O, Mat.Stone).box(x, 0.33, 0.36, 0.13, 0.09, 0.11, O, Mat.Stone);
+    for (const x of [-0.28, 0.28]) s.box(x, 0.06, 0.192, 0.17, 0.27, 0.02, D, Mat.Plain);
+    entry(s, 0, 0.06, 0.19, 0.16, 0.28, C, O);
+    s.box(0, 0.47, -0.06, 0.92, 0.36, 0.72, fine[0], fine[1]);
+    for (const x of [-0.32, 0, 0.32]) pane(s, x, 0.55, 0.3, 0.12, 0.18);
+    rail(s, [-0.46, 0.41], [0.46, 0.41], 0.47, 7, 0.1);
+    s.add(roof(0, 0.83, 0, 0.78, 1, 0.34, { solid: true, horn: 0.08 }).turn().move(0, 0, -0.06));
+    return barrel(crate(crate(awning(s, -0.28, 0.4, 0.26, 0.2, 0.36, C, 4), 0.36, 0.5, 0.11), 0.36, 0.5, 0.08, 0.1), 0.2, 0.52, 0.045, 0.12);
+  },
+  // Un logis et sa tour : de là-haut, on guette ses navires et ses rivaux.
+  tourelle: () => {
+    const { fine, tradition } = kit(), s = S().box(0, 0, 0, 0.98, 0.06, 0.94, P, Mat.Stone);
+    s.box(0.1, 0.06, 0, 0.72, 0.62, 0.78, fine[0], fine[1]).box(0.1, 0.35, 0, 0.75, 0.035, 0.81, O, Mat.Stone);
+    entry(s, 0.02, 0.06, 0.39, 0.17, 0.28, C, O);
+    for (const x of [-0.12, 0.12, 0.34]) pane(s, x, 0.44, 0.39, 0.1, 0.15);
+    pane(s, 0.32, 0.14, 0.39, 0.1, 0.15);
+    s.add(roof(0.1, 0.68, 0, 0.88, 0.94, 0.36, { solid: true, horn: 0.06 }));
+    s.box(-0.33, 0.06, 0.16, 0.32, 1.02, 0.32, fine[0], fine[1]).box(-0.33, 1.04, 0.16, 0.37, 0.05, 0.37, O, Mat.Stone).box(-0.33, 0.56, 0.16, 0.34, 0.03, 0.34, O, Mat.Stone);
+    for (const y of [0.22, 0.72]) pane(s, -0.33, y, 0.32, 0.1, 0.16);
+    s.box(-0.168, 0.76, 0.16, 0.012, 0.15, 0.1, D, Mat.Plain);
+    hip(s, -0.33, 1.09, 0.16, 0.44, 0.26, 0.44);
+    return bush(tradition === 'terrasse' ? jar(s, 0.42, 0.46, 0.05) : barrel(s, 0.42, 0.46, 0.05, 0.13), -0.2, 0.44, 0.06);
+  },
+};
+const HOMES: Record<Tradition, typeof EVERYWHERE> = { ronde, longue, terrasse, pilotis, feutre, tertre };
 /** La maison `kind`, à la façon du pays pour lequel on bâtit (undefined : elle est dans city-shapes.ts). */
-export const homeOf = (kind: HomeKind): Shape | undefined => HOMES[kit().tradition][kind]?.();
+export const homeOf = (kind: HomeKind): Shape | undefined => (HOMES[kit().tradition][kind] ?? EVERYWHERE[kind])?.();
 
 // --- Le sanctuaire d'une cité antique ---
 

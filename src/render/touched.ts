@@ -30,7 +30,7 @@ export function paints(t: TribeView, land: Biome): [Palette, Palette] {
 export function scapeOf(t: TribeView, land: Biome, water: Waterways): Townscape | null {
   if (t.population <= 0) return null;
   const plan = villagePlan(t, water);
-  return plan.town ? townscape(t, plan, ...paints(t, land)) : null;
+  return plan.town ? townscape(t, plan, land, ...paints(t, land)) : null;
 }
 
 const bulks = new Map<string, [number, number]>();

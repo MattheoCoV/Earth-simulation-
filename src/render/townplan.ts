@@ -1,5 +1,6 @@
 import { hash } from '../core/hash';
 import type { TribeView } from '../agents/people';
+import type { Tradition } from '../society/culture';
 import { SHOPS, type Shop } from '../society/workshops';
 import { seaOf } from '../world/sea';
 import type { Waterways } from '../world/waterways';
@@ -25,6 +26,8 @@ export interface Zone {
   r: number;
 }
 export interface TownPlan {
+  /** Taille du centre : 1 en ville, plus petit au village. */
+  scale: number;
   /** La place, et la cour des réserves (le grenier, l'entrepôt et ses tas). */
   square: Zone;
   yard: Zone;
@@ -45,11 +48,22 @@ export interface TownPlan {
   corners: Zone[];
 }
 
-/** Rayon de la place, taille au sol du temple et de la cour des réserves. */
-export const PLAZA = 0.15;
-const TEMPLE = 0.125, YARD = 0.128, PEN = 0.062;
+/** Rayon de la place, taille au sol du temple et de la cour des réserves, en ville. */
+const CITY_PLAZA = 0.15, TEMPLE = 0.125, YARD = 0.128, PEN = 0.062;
+/** Au village, tout le centre tient dans un mouchoir de poche. */
+const HAMLET = 0.62;
 /** Place d'un atelier, avec sa cour, en largeurs de maison ordinaire. */
 const SHOP_SIZE = 1.2;
+/** Les ateliers d'un village, du plus utile au moins utile, quand la place manque ; ceux qui restent sont dehors (voir fields.ts). */
+const FIRST: Shop[] = ['forge', 'potier', 'tannerie', 'armurerie', 'fonderie', 'tissage', 'brasserie'];
+/**
+ * Comment chacun se serre contre son voisin : l'espace entre deux maisons, le recul derrière la rue, et de combien on se tourne de travers.
+ * Les maisons à terrasse se touchent, les cases rondes et les tentes gardent leurs distances.
+ */
+const MANNER: Record<Tradition, { gap: number; back: number; skew: number }> = {
+  pilotis: { gap: 0.004, back: 0.007, skew: 0.2 }, terrasse: { gap: -0.003, back: 0.003, skew: 0.09 }, longue: { gap: 0.006, back: 0.006, skew: 0.16 },
+  tertre: { gap: 0.004, back: 0.008, skew: 0.26 }, ronde: { gap: 0.011, back: 0.01, skew: 0.5 }, feutre: { gap: 0.015, back: 0.013, skew: 0.62 },
+};
 /** Demi-longueur d'une maison ordinaire, porte comprise. */
 const DEEP = 0.052, WIDE = 0.047;
 const STEP = 0.03;
@@ -69,7 +83,7 @@ interface Site {
   yard: Zone;
   port: TownPlan['port'];
 }
-type Town = Pick<TribeView, 'id' | 'campX' | 'campY' | 'reach'> & { sea?: { port: number; harbour: number } };
+type Town = Pick<TribeView, 'id' | 'campX' | 'campY' | 'reach' | 'culture'> & { city?: string; sea?: { port: number; harbour: number } };
 
 /** Le port, là où la rue qui descend de la place rencontre la mer. */
 function portOf(t: Town, waters: Waterways): TownPlan['port'] {
@@ -84,8 +98,8 @@ function portOf(t: Town, waters: Waterways): TownPlan['port'] {
   return { shore: [(bx / far) * d, (by / far) * d], berth: [bx, by], rot: Math.atan2(q.dx, q.dy) };
 }
 
-function siteOf(t: Town, waters: Waterways): Site {
-  const seed = t.id + 1, port = portOf(t, waters);
+function siteOf(t: Town, waters: Waterways, k: number): Site {
+  const seed = t.id + 1, port = portOf(t, waters), PLAZA = CITY_PLAZA * k;
   const sea = (x: number, y: number, m = 0.03) => waters.inSea(t.campX + x, t.campY + y) || waters.lakeDistance(t.campX + x, t.campY + y) < m;
   const dry = (x: number, y: number, m: number) => !waters.afloat(t.campX + x, t.campY + y, m);
   /** Un disque à peu près sec. */
@@ -99,12 +113,12 @@ function siteOf(t: Town, waters: Waterways): Site {
       }
     return { x: wish[0][0], y: wish[0][1], r };
   };
-  const square = { x: 0, y: 0, r: PLAZA };
+  const square = { x: 0, y: 0, r: PLAZA }, near = ([x, y]: Pt): Pt => [x * k, y * k];
   // Le temple domine la place, au nord : c'est sa façade que l'on voit.
-  const temple = find([[0.015, -0.29], [-0.06, -0.3], [0.1, -0.29]], TEMPLE, [square]);
+  const temple = find(([[0.015, -0.29], [-0.06, -0.3], [0.1, -0.29]] as Pt[]).map(near), TEMPLE * k, [square]);
   // Les réserves entre la place et le port, ou au sud-est.
   const side = port && port.shore[0] > 0.02 ? 1 : hash(seed, 41) < 0.5 ? 1 : -1;
-  const yard = find([[side * 0.27, 0.17], [-side * 0.27, 0.17], [side * 0.29, 0.06], [-side * 0.29, 0.06], [0.02, 0.3]], YARD, [square, temple]);
+  const yard = find(([[side * 0.27, 0.17], [-side * 0.27, 0.17], [side * 0.29, 0.06], [-side * 0.29, 0.06], [0.02, 0.3]] as Pt[]).map(near), YARD * k, [square, temple]);
 
   // --- Les rues qui partent de la place ---
   const ray = (a0: number, k: number, strict = true): Pt[] => {
@@ -127,7 +141,7 @@ function siteOf(t: Town, waters: Waterways): Site {
     rays.push({ a: Math.atan2(sy, sx), pts });
   }
   const spin = hash(seed, 45) * tau;
-  for (let more = 0; more < 6; more++) {
+  for (let more = 0; more < (k < 1 ? 3 : 6); more++) {
     let best: { a: number; pts: Pt[]; s: number } | null = null;
     for (let k = 0; k < 40; k++) {
       const a = spin + (k * tau) / 40, gap = rays.reduce((m, o) => Math.min(m, Math.abs(turn(o.a - a))), Math.PI);
@@ -142,7 +156,7 @@ function siteOf(t: Town, waters: Waterways): Site {
 
   // --- Les ruelles qui font le tour, d'une rue à la suivante ---
   const around = [...rays].sort((p, q) => turn(p.a) - turn(q.a));
-  for (const [n, ring] of [0.375, 0.615, 0.86, 1.1, 1.35, 1.6].entries())
+  for (const [n, ring] of (k < 1 ? [0.3, 0.52, 0.74] : [0.375, 0.615, 0.86, 1.1, 1.35, 1.6]).entries())
     around.forEach((p, k) => {
       const q = around[(k + 1) % around.length], end = (o: { pts: Pt[] }, salt: number): Pt | null => {
         const d = ring + (hash(seed * 53 + n * 11 + k, salt) - 0.5) * 0.075;
@@ -198,11 +212,12 @@ function onStreet(h: Home, streets: Street[], own: Street | null): boolean {
 const sites = new WeakMap<Waterways, Map<string, Site>>();
 /** Le plan d'une ville renouvelée, à partir de l'ancien (dont on garde le rayon). `outer` : tout ce que la ville compte de maisons au bourg. */
 export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillagePlan {
-  const at = `${t.id}/${t.campX},${t.campY}/${t.sea && t.sea.port >= 0.1 ? t.sea.harbour : ''}/${t.reach.toFixed(2)}`;
+  const k = t.city ? 1 : HAMLET, { tradition } = t.culture, manner = MANNER[tradition], PLAZA = CITY_PLAZA * k;
+  const at = `${t.id}/${t.campX},${t.campY}/${t.sea && t.sea.port >= 0.1 ? t.sea.harbour : ''}/${t.reach.toFixed(2)}/${k}`;
   let known = sites.get(waters);
   if (!known || known.size > 120) sites.set(waters, (known = new Map()));
   let site = known.get(at);
-  if (!site) known.set(at, (site = siteOf(t, waters)));
+  if (!site) known.set(at, (site = siteOf(t, waters, k)));
   // (Une grande rue continue un peu après la porte : c'est là que commencent les chemins.)
   const { streets: all, temple, yard, port } = site, R = old.radius, seed = t.id + 1, dry = old.dry;
   const inside = (x: number, y: number) => Math.hypot(x, y / FLAT);
@@ -228,7 +243,7 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
     if (zones.some((z) => Math.hypot(z.x - h.x, z.y - h.y) < z.r + r * 0.95)) return false;
     if (gates.some((g) => Math.hypot(g.x - h.x, g.y - h.y) < 0.055 + r)) return false;
     const c = plot(h.x, h.y);
-    for (let dx = -1024; dx <= 1024; dx += 1024) for (let dy = -1; dy <= 1; dy++) if (plots.get(c + dx + dy)?.some((o) => clash(o, h, 'pilotis', gap))) return false;
+    for (let dx = -1024; dx <= 1024; dx += 1024) for (let dy = -1; dy <= 1; dy++) if (plots.get(c + dx + dy)?.some((o) => clash(o, h, tradition, gap))) return false;
     return !onStreet(h, streets, own);
   };
   const take = (h: Home) => {
@@ -238,7 +253,7 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
     solid.push(h);
   };
   /** Les places au bord des rues, des deux côtés, l'une contre l'autre. */
-  const row = (s: Street, n: number, width: () => number, gap: number, back: number, put: (h: Home, s: Street) => boolean) => {
+  const row = (s: Street, n: number, width: () => number, gap: number, back: number, skew: number, put: (h: Home, s: Street) => boolean) => {
     for (const side of [1, -1]) {
       let next = 0.01 + 0.03 * hash(seed * 17 + n, 50 + side), size = width(), gone = 0;
       for (let k = 1; k < s.pts.length; k++) {
@@ -247,7 +262,7 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
         while (gone + l > next) {
           const f = next - gone, nx = -uy * side, ny = ux * side, off = s.half + DEEP * size + back * (0.4 + 1.2 * hash(seed * 19 + n, Math.round(next * 100) + side));
           const x = ax + ux * f + nx * off, y = ay + uy * f + ny * off;
-          const h: Home = { x, y, rot: Math.atan2(-nx, -ny) + (hash(seed * 23 + n, Math.round(next * 100) + 7 * side) - 0.5) * 0.2, size };
+          const h: Home = { x, y, rot: Math.atan2(-nx, -ny) + (hash(seed * 23 + n, Math.round(next * 100) + 7 * side) - 0.5) * skew, size };
           if (put(h, s)) {
             const was = size;
             size = width();
@@ -260,20 +275,22 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
   };
   // Les ateliers veulent de la place, de l'eau pour les uns, et le vent dans le dos : on les groupe à l'est, au bord du ruisseau s'il y en a un.
   const shops = Object.fromEntries(SHOPS.map((s) => [s, null])) as TownPlan['shops'];
+  const bench = k < 1 ? 1.06 : SHOP_SIZE;
   let trades: Zone | null = null;
   {
-    const seats: Home[] = [];
-    streets.forEach((s, n) => row(s, n + 40, () => SHOP_SIZE, 0.012, 0.006, (h, own) => inside(h.x, h.y) > 0.36 && free(h, own, 0.004) && seats.every((o) => !clash(o, h, 'pilotis', 0.004)) && !!seats.push(h)));
+    const seats: Home[] = [], many = k < 1 ? Math.min(5, 1 + Math.round(old.homes.length / 2.5)) : SHOPS.length;
+    streets.forEach((s, n) => row(s, n + 40, () => bench, 0.012, 0.006, 0.12, (h, own) => inside(h.x, h.y) > 0.36 * k && free(h, own, 0.004) && seats.every((o) => !clash(o, h, 'pilotis', 0.004)) && !!seats.push(h)));
     const river = (x: number, y: number) => Math.min(0.5, waters.riverDistance(t.campX + x, t.campY + y));
     let best: Home[] = [], most = -Infinity;
     for (const c of seats) {
-      const near = [...seats].sort((p, q) => Math.hypot(p.x - c.x, p.y - c.y) - Math.hypot(q.x - c.x, q.y - c.y)).slice(0, SHOPS.length);
+      const near = [...seats].sort((p, q) => Math.hypot(p.x - c.x, p.y - c.y) - Math.hypot(q.x - c.x, q.y - c.y)).slice(0, many);
       const spread = Math.max(...near.map((h) => Math.hypot(h.x - c.x, h.y - c.y))), score = near.length * 0.4 - 2.2 * spread + 0.5 * c.x - 0.6 * river(c.x, c.y);
       if (score > most) (most = score), (best = near);
     }
     const byWater = [...best].sort((p, q) => river(p.x, p.y) - river(q.x, q.y));
     // Au plus près de l'eau, ceux qui lavent et qui trempent.
-    (['tannerie', 'tissage', 'brasserie', 'potier', 'armurerie', 'forge', 'fonderie'] as Shop[]).forEach((s, k) => (shops[s] = byWater[k] ?? null));
+    const kept = FIRST.slice(0, best.length);
+    (['tannerie', 'tissage', 'brasserie', 'potier', 'armurerie', 'forge', 'fonderie'] as Shop[]).filter((s) => kept.includes(s)).forEach((s, n) => (shops[s] = byWater[n]));
     for (const h of best) take(h);
     if (best.length) {
       const x = best.reduce((m, h) => m + h.x, 0) / best.length, y = best.reduce((m, h) => m + h.y, 0) / best.length;
@@ -285,7 +302,7 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
   for (let k = 0; k < 32 && !pen; k++) {
     const a = Math.PI * 0.9 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.19, r = R - PEN - 0.03, x = Math.cos(a) * r, y = Math.sin(a) * r * FLAT;
     const pt = { x, y, rot: 0, size: 1 };
-    if (dry(x, y, PEN) && !onStreet(pt, streets, null) && zones.every((z) => Math.hypot(z.x - x, z.y - y) > z.r + PEN) && solid.every((o) => !clash(o, pt, 'pilotis', 0.01)) && gates.every((g) => Math.hypot(g.x - x, g.y - y) > PEN + 0.07)) pen = { x, y, r: PEN };
+    if (dry(x, y, PEN) && !onStreet(pt, streets, null) && zones.every((z) => Math.hypot(z.x - x, z.y - y) > z.r + PEN) && solid.every((o) => !clash(o, pt, tradition, 0.01)) && gates.every((g) => Math.hypot(g.x - x, g.y - y) > PEN + 0.07)) pen = { x, y, r: PEN };
   }
   if (pen) zones.push(pen);
 
@@ -293,11 +310,11 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
   let calls = 0;
   const size = () => 0.86 + 0.3 * hash(seed * 29 + ++calls, 51) ** 1.4;
   const put = (gap: number) => (h: Home, own: Street | null) => free(h, own, gap) && (take(h), homes.push(h), true);
-  streets.forEach((s, n) => row(s, n, size, 0.004 + 0.012 * hash(seed + n, 52), 0.007, put(0.002)));
+  streets.forEach((s, n) => row(s, n, size, manner.gap + 0.012 * hash(seed + n, 52), manner.back, manner.skew, put(Math.min(0.002, manner.gap))));
   // Derrière les façades, dans les cours : on se glisse où il reste de la place, la porte vers la rue la plus proche.
   const behind = (tight: number, gap: number) => {
     for (let k = 0; k < 3400; k++) {
-      const r = 0.17 + 0.0125 * Math.sqrt(k), a = k * 2.39996 + seed, x = Math.cos(a) * r, y = Math.sin(a) * r * FLAT;
+      const r = PLAZA + 0.02 + 0.0125 * Math.sqrt(k), a = k * 2.39996 + seed, x = Math.cos(a) * r, y = Math.sin(a) * r * FLAT;
       if (r > R) break;
       if (!dry(x, y, 0.04) || zones.some((z) => Math.hypot(z.x - x, z.y - y) < z.r + 0.03)) continue;
       let to: Pt = [0, 0], near = Infinity;
@@ -315,7 +332,7 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
   const mine = homes.slice(0, old.homes.length), next = old.next ? (homes[old.homes.length] ?? old.next) : null;
 
   // --- Ce qui reste vide ---
-  const corners: Zone[] = [], built = [...mine, ...(next ? [next] : []), ...(Object.values(shops).filter(Boolean) as Spot[]).map((s) => ({ ...s, size: SHOP_SIZE }))];
+  const corners: Zone[] = [], built = [...mine, ...(next ? [next] : []), ...(Object.values(shops).filter(Boolean) as Spot[]).map((s) => ({ ...s, size: bench }))];
   for (let k = 0; k < 900; k++) {
     const r = R * 0.95 * Math.sqrt((k + 0.5) / 900), a = k * 2.39996 + seed * 2, x = Math.cos(a) * r, y = Math.sin(a) * r * FLAT;
     let room = Math.min(0.11, (R - 0.03 - inside(x, y)) * 0.9);
@@ -347,8 +364,8 @@ export function townPlan(t: Town, old: VillagePlan, waters: Waterways): VillageP
     if (best < 0.12) lanes.push({ pts: [[x, y], to], w: [0.012, 0.016] });
   }
   return {
-    ...old, homes: mine, next, lanes, hall: [temple.x, temple.y], granary: [yard.x, yard.y], well: [0.085, -0.055],
+    ...old, homes: mine, next, lanes, hall: [temple.x, temple.y], granary: [yard.x, yard.y], well: [0.085 * k, -0.055 * k],
     wall: old.wall.filter(([x, y]) => gates.every((g) => Math.hypot(g.x - x, g.y - y) > 0.058)),
-    town: { square, yard, pen, streets: streets.map((s) => ({ pts: s.pts, w: s.pts.map(() => s.half * 2) })), gates, bridges, shops, trades, port, corners },
+    town: { scale: k, square, yard, pen, streets: streets.map((s) => ({ pts: s.pts, w: s.pts.map(() => s.half * 2) })), gates, bridges, shops, trades, port, corners },
   };
 }

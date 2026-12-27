@@ -18,7 +18,7 @@ import { grazing, townscape } from './townscape';
 import { scapeOf } from './touched';
 import { drawAqueduct, drawDitches, salted } from './canals';
 import { farmstead, fieldPlan, isSown, plotColor } from './fields';
-import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor } from './village';
+import { SQUARE, STATUES, granaryLook, hallLook, hasSquare, villagePlan, wallParts, type Lane, streetColor, renewed } from './village';
 import { drawTribeMarks, type TribeMark } from './tribeMarks';
 import type { Camera } from './camera';
 import { DETAIL_FROM, hash } from './detail';
@@ -120,7 +120,7 @@ export function drawCampGrounds(ctx: CanvasRenderingContext2D, s: PeopleScene): 
     const plan = villagePlan(t, s.waters);
     drawFields(ctx, s, t, sx, sy);
     // Une ville renouvelée a son sol peint d'avance (voir townground.ts) : ni ronde ni pointillés, ses bannières suffisent.
-    const painted = z >= DETAIL_FROM ? townGround(t, plan, tribePalette(t, s.biomeAt(t.campX, t.campY)), cam.viewW > 700) : null;
+    const painted = z >= DETAIL_FROM ? townGround(t, plan, s.biomeAt(t.campX, t.campY), tribePalette(t, s.biomeAt(t.campX, t.campY)), cam.viewW > 700) : null;
     if (painted) {
       const { canvas, half } = painted;
       ctx.drawImage(canvas, sx - half * z, sy - half * z, 2 * half * z, 2 * half * z);
@@ -381,7 +381,7 @@ export function drawStanding(ctx: CanvasRenderingContext2D, s: PeopleScene): Glo
     if (z >= CAMP_ZOOM) {
       const plan = villagePlan(t, s.waters), colors = tribePalette(t, s.biomeAt(t.campX, t.campY)), tiles = t.tiles > 0 || t.modern.open || tiledLand(t) ? tribePalette(t, s.biomeAt(t.campX, t.campY), true) : colors;
       const stand = (kind: Kind, bx: number, by: number, size: number, rot: number, built = 1, look = colors) => items.push({ y: sy + by * z, draw: () => drawBuilding(ctx, t.culture, kind, look, sx + bx * z, sy + by * z, size * z, rot, built) });
-      const size = HOME_SIZE, scape = townscape(t, plan, colors, tiles);
+      const size = HOME_SIZE, scape = townscape(t, plan, s.biomeAt(t.campX, t.campY), colors, tiles);
       if (scape)
         for (const o of scape.things) {
           if (o.small && z < SMALL_ZOOM) continue;
@@ -992,7 +992,8 @@ export function drawGlows(ctx: CanvasRenderingContext2D, s: PeopleScene, torches
     const sx = screenX(cam, t.campX, worldW), sy = screenY(cam, t.campY);
     if (z < PEOPLE_ZOOM) drawFlame(ctx, sx + 9, sy - 2, 5, t.campFire, s.time);
     else if (z < CAMP_ZOOM) drawFlame(ctx, sx, sy, Math.max(7, 0.1 * z), t.campFire, s.time);
-    else drawFlame(ctx, sx, sy - 0.02 * z, 0.035 * z, t.campFire, s.time);
+    // (Sur une place pavée, un brasero suffit.)
+    else drawFlame(ctx, sx, sy - 0.02 * z, (renewed(t) ? 0.02 : 0.035) * z, t.campFire, s.time);
   }
   for (const g of torches) drawFlame(ctx, g.x, g.y, g.size, 0.8, s.time);
   drawBlazes(ctx, s);

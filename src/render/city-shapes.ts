@@ -502,6 +502,27 @@ const palm = () => {
   }
   return s;
 };
+/** Un sapin : des jupes de branches, l'une sur l'autre. */
+const pine = () => {
+  const s = S().pole([0, 0, 0], [0.02, 0.4, 0], 0.045, B, Mat.Logs);
+  for (let k = 0; k < 4; k++) s.lathe(0.01, 0.2 + k * 0.23, 0, [[0.34 - k * 0.07, 0], [0.13 - k * 0.026, 0.27], [0, 0.34]], 8, G, Mat.Turf);
+  return s;
+};
+/** Un acacia : un parasol au bout d'un tronc qui se partage. */
+const thorn = () => {
+  const s = S().pole([0, 0, 0], [0.03, 0.42, 0], 0.042, B, Mat.Logs);
+  for (const [x, y, z, r] of [[-0.24, 0.72, 0.06, 0.27], [0.24, 0.78, -0.08, 0.3], [0.02, 0.86, 0.14, 0.24]]) s.pole([0.03, 0.4, 0], [x, y, z], 0.022, B, Mat.Logs).lathe(x, y - 0.02, z, [[r * 0.5, 0], [r, 0.05], [r * 0.72, 0.13], [0, 0.17]], 8, G, Mat.Leaf);
+  return s;
+};
+/** Un cyprès, droit comme une flamme. */
+const cypress = () => S().pole([0, 0, 0], [0, 0.16, 0], 0.035, B, Mat.Logs).lathe(0, 0.1, 0, [[0.05, 0], [0.13, 0.2], [0.14, 0.45], [0.08, 0.85], [0, 1.1]], 8, G, Mat.Leaf);
+/** Un bouleau : un tronc clair, un feuillage léger. */
+const birch = () => {
+  const s = S().pole([0, 0, 0], [0.03, 0.95, 0], 0.032, O, Mat.Plain);
+  for (const y of [0.16, 0.33, 0.52]) s.box(0.008 + y * 0.03, y, 0, 0.068, 0.022, 0.068, D, Mat.Plain);
+  for (const [x, y, z, r] of [[0.16, 0.5, 0.05, 0.17], [-0.13, 0.62, -0.05, 0.18], [0.03, 0.78, 0.06, 0.2], [0.02, 1, 0, 0.13]]) s.lathe(x, y, z, [[0.05, 0], [r, 0.1], [r * 0.8, 0.24], [0, 0.34]], 7, G, Mat.Turf);
+  return s;
+};
 const wellhead = () => {
   const s = S().lathe(0, 0, 0, [[0.42, 0], [0.4, 0.07]], 12, P, Mat.Stone).lathe(0, 0, 0, [[0.3, 0], [0.29, 0.26], [0.22, 0.26], [0.22, 0.2]], 12, P, Mat.Stone).lathe(0, 0.2, 0, [[0.22, 0], [0, 0.003]], 12, E, Mat.Plain);
   for (const e of [-1, 1]) s.box(e * 0.29, 0, 0, 0.05, 0.72, 0.05, B, Mat.Plain);
@@ -547,7 +568,7 @@ const work = <N extends string>(name: N, make: (on: boolean) => Shape) => ({ [`$
 const home = <N extends HomeKind>(name: N, stilts?: () => Shape) => ({ [name]: () => homeOf(name) ?? (stilts ?? plain)() }) as Record<N, () => Shape>;
 
 const CITY = {
-  ...home('hutte'), ...home('abri'), ...home('enclos'), ...home('petite', plain), ...home('jumelle', twin), ...home('galerie', gallery), ...home('etagee', tall), ...home('equerre', corner), ...home('haute'), ...home('cour'),
+  ...home('hutte'), ...home('abri'), ...home('enclos'), ...home('petite', plain), ...home('jumelle', twin), ...home('galerie', gallery), ...home('etagee', tall), ...home('equerre', corner), ...home('haute'), ...home('cour'), ...home('comptoir'), ...home('tourelle'),
   sanctuaire: () => sanctuaryOf(false) ?? sanctuary(false), sanctuaireUse: () => sanctuaryOf(true) ?? sanctuary(true), autel: () => faneOf(false), autelUse: () => faneOf(true), palaisroyal: palaceOf, entrepot: warehouse,
   ...byLevel('silo', silo),
   ...byLevel('tasbois', wood), ...byLevel('taspierre', stone), ...byLevel('tasargile', clay),
@@ -558,7 +579,7 @@ const CITY = {
   quai: wharf, ponton: pier, grue: crane, filets: nets, barque: skiff,
   etalFruits: stall([F, Y, K, G, Y], C), etalPots: stall([K, O, K, K, O], Y), etalDraps: stall([C, F, E, O, Y], O), etalGrain: stall([Y, O, B, Y, W], F),
   charrette: cart('sacs'), charretteBois: cart('bois'), charretteVide: cart(''),
-  tonneaux: barrels, caisses: crates, buches: firewood, linge: laundry, potagerA: patch(1), potagerB: patch(2), arbreA: tree(1), arbreB: tree(2), arbreC: tree(3), palmier: palm,
+  tonneaux: barrels, caisses: crates, buches: firewood, linge: laundry, potagerA: patch(1), potagerB: patch(2), arbreA: tree(1), arbreB: tree(2), arbreC: tree(3), palmier: palm, sapin: pine, acacia: thorn, cypres: cypress, bouleau: birch,
   puits: wellhead, lanterne: lantern, passerelle: footbridge, echafaudage: scaffold, fondations: footing, charpente: skeleton,
 } satisfies Record<string, () => Shape>;
 export type CityKind = keyof typeof CITY;

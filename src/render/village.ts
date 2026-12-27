@@ -63,11 +63,10 @@ export interface VillagePlan {
 }
 
 /**
- * Les villes au nouveau graphisme. Une seule pour l'instant, la ville témoin : les peuples aux maisons sur pilotis, au Moyen Âge.
- * Ne regarde que l'affichage : pour la simulation, qui passe la tribu elle-même, rien ne change.
+ * Une ville ou un village dessiné selon un vrai plan : une place, des rues, des quartiers. Un camp de passage garde ses huttes autour du feu.
+ * Ne regarde que l'affichage : pour la simulation, qui passe la tribu elle-même (sans `ageRank`), rien ne change.
  */
-export const renewed = (t: { village: boolean; culture: { tradition: Tradition }; ageRank?: number }): boolean => t.village && t.culture.tradition === 'pilotis' && t.ageRank === MEDIEVAL;
-const MEDIEVAL = 8;
+export const renewed = (t: { village: boolean; ageRank?: number }): boolean => t.village && t.ageRank !== undefined && t.ageRank < 11;
 
 /** Un chemin : ses points (en cases, par rapport au centre du camp) et sa largeur en chacun d'eux. */
 export interface Lane {
@@ -229,14 +228,14 @@ export type Dry = (x: number, y: number, margin: number) => boolean;
 
 const plans = new WeakMap<Waterways, Map<string, VillagePlan>>();
 /** Les plans des villes renouvelées, gardés tant que l'ancien plan, le port et le terrain n'ont pas changé. */
-const renewals = new WeakMap<VillagePlan, { port: boolean; plan: VillagePlan }>();
-export function villagePlan(t: Plannable & { ageRank?: number; reach?: number; sea?: { port: number; harbour: number } }, waters: Waterways): VillagePlan {
+const renewals = new WeakMap<VillagePlan, { port: boolean; city: boolean; plan: VillagePlan }>();
+export function villagePlan(t: Plannable & { ageRank?: number; city?: string; reach?: number; sea?: { port: number; harbour: number } }, waters: Waterways): VillagePlan {
   const old = seatPlan(t, waters);
   if (!renewed(t) || t.reach === undefined) return old;
-  const port = (t.sea?.port ?? 0) >= 0.1, known = renewals.get(old);
-  if (known && known.port === port) return known.plan;
+  const port = (t.sea?.port ?? 0) >= 0.1, city = !!t.city, known = renewals.get(old);
+  if (known && known.port === port && known.city === city) return known.plan;
   const plan = townPlan({ ...t, reach: t.reach }, old, waters);
-  renewals.set(old, { port, plan });
+  renewals.set(old, { port, city, plan });
   return plan;
 }
 
@@ -388,7 +387,7 @@ export const wallFacing = ([x, y, along]: [number, number, number]) => (Math.sin
 /** Tout ce qui se dresse sur le tour du village : pieux et terre, puis pierre, tours et porte (voir society/upgrades.ts). */
 export function wallParts(t: Pick<TribeView, 'wall' | 'better'>, plan: VillagePlan): { kind: Kind; x: number; y: number; size: number; rot: number }[] {
   if (t.wall <= 0.02) return [];
-  const up = plan.wall.slice(0, Math.round(t.wall * plan.wall.length)), wooden = plan.town && t.better.masonry < 0.02;
+  const up = plan.wall.slice(0, Math.round(t.wall * plan.wall.length)), wooden = plan.town && t.better.masonry < 0.02 && !t.better.bastions;
   if (plan.town && wooden) {
     // Une vraie palissade : des guettes de loin en loin, et une porte de bois là où passe chaque grande rue.
     const out: ReturnType<typeof wallParts> = up.map((w, k) => ({ kind: (k % 12 === 7 ? 'vigie' : 'palissade') as Kind, x: w[0], y: w[1], size: k % 12 === 7 ? 0.078 : 0.054, rot: wallFacing(w) }));
@@ -399,10 +398,16 @@ export function wallParts(t: Pick<TribeView, 'wall' | 'better'>, plan: VillagePl
   if (star) return starParts(up, plan);
   const out = up.map((w, k) => {
     const solid = k < stone, high = solid && isTower(k);
-    return { kind: (high ? 'tour' : solid ? 'muraille' : 'rempart') as Kind, x: w[0], y: w[1], size: high ? 0.07 : 0.056, rot: wallFacing(w) };
+    return { kind: (high ? 'tour' : solid ? 'muraille' : plan.town ? 'palissade' : 'rempart') as Kind, x: w[0], y: w[1], size: high ? 0.07 : 0.056, rot: wallFacing(w) };
   });
   // La porte, dès que ses deux premiers pans sont en pierre.
-  if (stone >= 4 && up.length >= 4 && plan.dry(0, plan.radius * FLAT, 0.03)) out.push({ kind: 'porte', x: 0, y: plan.radius * FLAT, size: 0.09, rot: 0 });
+  if (plan.town) {
+    // Une porte là où passe chaque grande rue : de bois, puis de pierre.
+    for (const g of plan.town.gates) {
+      const n = up.findIndex(([x, y]) => Math.hypot(x - g.x, y - g.y) < 0.13);
+      if (n >= 0) out.push({ kind: n < stone ? 'porte' : 'portail', x: g.x, y: g.y, size: 0.098, rot: g.rot });
+    }
+  } else if (stone >= 4 && up.length >= 4 && plan.dry(0, plan.radius * FLAT, 0.03)) out.push({ kind: 'porte', x: 0, y: plan.radius * FLAT, size: 0.09, rot: 0 });
   return out;
 }
 
@@ -414,35 +419,47 @@ export const MOAT = 0.3;
  * et un fossé qui suit le tout. D'une pointe à l'autre, chacun couvre son voisin : aucun recoin n'est à l'abri des tirs.
  */
 function starParts(up: [number, number, number][], plan: VillagePlan): ReturnType<typeof wallParts> {
-  const out: ReturnType<typeof wallParts> = [], R = plan.radius, N = Math.max(5, Math.min(11, Math.round((R * 6.28) / 0.6)));
+  const out: ReturnType<typeof wallParts> = [], R = plan.radius, tau = Math.PI * 2, turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   const at = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r * FLAT];
   // Là où le rempart n'est pas levé, ou s'interrompt pour une rivière, il n'y a ni bastion ni fossé.
   const stands = (a: number) => up.some(([x, y]) => Math.hypot(x - Math.cos(a) * R, y - Math.sin(a) * R * FLAT) < 0.09);
   const face = (a: number) => Math.atan2(Math.cos(a) * FLAT, Math.sin(a));
-  // La porte, au sud, est au milieu d'un mur, entre deux pointes.
-  const points = Array.from({ length: N }, (_, k) => Math.PI / 2 + ((k + 0.5) * 2 * Math.PI) / N).filter(stands);
+  // Chaque porte est au milieu d'un mur, entre deux pointes : on partage le tour d'une porte à la suivante.
+  const doors = (plan.town ? plan.town.gates.map((g) => Math.atan2(g.y / FLAT, g.x)) : [Math.PI / 2]).sort((a, b) => a - b), N = Math.max(5, Math.min(11, Math.round((R * tau) / 0.6)));
+  if (!doors.length) doors.push(Math.PI / 2);
+  const tips: { a: number; half: number }[] = [], mids: number[] = [];
+  doors.forEach((from, k) => {
+    const to = k + 1 < doors.length ? doors[k + 1] : doors[0] + tau, wide = to - from, n = Math.max(wide * R > 0.34 ? 1 : 0, Math.round((wide * N) / tau));
+    for (let j = 0; j < n; j++) {
+      tips.push({ a: from + ((j + 0.5) * wide) / n, half: wide / n / 2 });
+      if (j) mids.push(from + (j * wide) / n);
+    }
+  });
+  const points = tips.filter((p) => stands(p.a)), byDoor = (b: number, room: number) => doors.some((d) => Math.abs(turn(b - d)) * R < room);
   for (const w of up) {
     const a = Math.atan2(w[1] / FLAT, w[0]);
-    if (points.some((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * R < BASTION * 0.62)) continue;
+    if (points.some((p) => Math.abs(turn(a - p.a)) * R < BASTION * 0.62) || (plan.town && byDoor(a, 0.055))) continue;
     out.push({ kind: 'glacis', x: w[0], y: w[1], size: 0.056, rot: wallFacing(w) });
   }
-  for (const b of points) {
-    const [x, y] = at(b, R + 0.012);
-    out.push({ kind: 'bastion', x, y, size: BASTION, rot: face(b) });
+  for (const { a } of points) {
+    const [x, y] = at(a, R + 0.012);
+    out.push({ kind: 'bastion', x, y, size: BASTION, rot: face(a) });
   }
-  for (let k = 1; k < N; k++) {
-    const b = Math.PI / 2 + (k * 2 * Math.PI) / N, [x, y] = at(b, R + 0.135);
+  for (const b of mids) {
+    const [x, y] = at(b, R + 0.135);
     if (stands(b)) out.push({ kind: 'ravelin', x, y, size: 0.085, rot: face(b) });
   }
   const steps = Math.round((R + MOAT) * 6.28 / 0.1);
   for (let k = 0; k < steps; k++) {
-    // On laisse le passage de la porte.
-    const b = Math.PI / 2 + ((k + 0.5) * 2 * Math.PI) / steps;
-    if (Math.abs(Math.atan2(Math.sin(b - Math.PI / 2), Math.cos(b - Math.PI / 2))) * R < 0.07 || !stands(b)) continue;
-    const [x, y] = at(b, R + 0.235 + 0.02 * Math.cos(N * (b - Math.PI / 2 - Math.PI / N)));
+    // On laisse le passage des portes. Le fossé s'écarte devant chaque pointe.
+    const b = Math.PI / 2 + ((k + 0.5) * tau) / steps, tip = tips.reduce((m, p) => Math.min(m, Math.abs(turn(b - p.a)) / p.half), 1);
+    if (byDoor(b, 0.07) || !stands(b)) continue;
+    const [x, y] = at(b, R + 0.235 + 0.02 * Math.cos(tip * Math.PI));
     out.push({ kind: 'douve', x, y, size: 0.088, rot: face(b) });
   }
-  if (up.length >= 4) out.push({ kind: 'porte', x: 0, y: R * FLAT, size: 0.09, rot: 0 });
+  if (plan.town) {
+    for (const g of plan.town.gates) if (up.some(([x, y]) => Math.hypot(x - g.x, y - g.y) < 0.13)) out.push({ kind: 'porte', x: g.x, y: g.y, size: 0.098, rot: g.rot });
+  } else if (up.length >= 4) out.push({ kind: 'porte', x: 0, y: R * FLAT, size: 0.09, rot: 0 });
   // Ce qui dépasse du mur s'arrête aussi au bord de l'eau.
   return out.filter((o) => plan.dry(o.x, o.y, o.size * 0.35));
 }

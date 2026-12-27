@@ -1,6 +1,7 @@
 import type { TribeView } from '../agents/people';
 import { hash } from '../core/hash';
 import { Tint, type Palette, type RGB } from './materials';
+import { Biome } from '../world/biomes';
 import type { TownPlan } from './townplan';
 import { FLAT, type Lane, type VillagePlan } from './village';
 
@@ -16,24 +17,32 @@ export interface Ground {
 }
 /** Finesse de la toile, en pixels par côté. */
 const FINE = 1280, COARSE = 896;
-const grounds = new WeakMap<VillagePlan, Map<number, Ground>>();
+const grounds = new WeakMap<VillagePlan, Map<string, Ground>>();
 let made = 0;
 
 const css = ([r, g, b]: RGB | number[], a = 1) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`;
 const toward = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
-export function townGround(t: TribeView, plan: VillagePlan, look: Palette, sharp: boolean): Ground | null {
+/** De la terre battue du village aux pavés de l'Antiquité, puis aux dalles bien d'équerre de la Renaissance. */
+type Paving = 'terre' | 'pavés' | 'dalles';
+const pavingOf = (t: TribeView): Paving => (t.ageRank < 6 || (t.ageRank === 6 && !t.city) ? 'terre' : t.ageRank < 9 ? 'pavés' : 'dalles');
+/** L'herbe de chaque pays : trois verts, du plus frais au plus sec. */
+type Greens = [RGB, RGB, RGB];
+const LUSH: Greens = [[104, 126, 60], [122, 138, 70], [138, 134, 78]], DRY: Greens = [[142, 134, 76], [158, 144, 86], [170, 148, 96]], COLD: Greens = [[92, 112, 72], [108, 120, 82], [126, 124, 94]], SAND: Greens = [[176, 156, 108], [188, 166, 118], [150, 146, 92]];
+const GREENS: Partial<Record<Biome, Greens>> = { [Biome.Savanna]: DRY, [Biome.Shrubland]: DRY, [Biome.Desert]: SAND, [Biome.Tundra]: COLD, [Biome.Taiga]: COLD, [Biome.Mountain]: COLD, [Biome.Snow]: COLD, [Biome.Ice]: COLD };
+
+export function townGround(t: TribeView, plan: VillagePlan, land: Biome, look: Palette, sharp: boolean): Ground | null {
   if (!plan.town) return null;
   let known = grounds.get(plan);
   if (!known) grounds.set(plan, (known = new Map()));
-  const size = sharp ? FINE : COARSE, old = known.get(size);
+  const size = sharp ? FINE : COARSE, paving = pavingOf(t), kept = `${size}/${paving}`, old = known.get(kept);
   if (old) return old;
-  const half = plan.radius + 0.13, ground = { canvas: paint(t.id + 1, plan, plan.town, look, half, size), half, key: `${++made}` };
-  known.set(size, ground);
+  const half = plan.radius + 0.13, ground = { canvas: paint(t.id + 1, plan, plan.town, GREENS[land] ?? LUSH, paving, look, half, size), half, key: `${++made}` };
+  known.set(kept, ground);
   return ground;
 }
 
-function paint(seed: number, plan: VillagePlan, town: TownPlan, look: Palette, half: number, size: number): HTMLCanvasElement {
+function paint(seed: number, plan: VillagePlan, town: TownPlan, greens: Greens, paving: Paving, look: Palette, half: number, size: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas'), c = canvas.getContext('2d')!, k = size / (2 * half);
   canvas.width = canvas.height = size;
   c.setTransform(k, 0, 0, k, size / 2, size / 2);
@@ -55,17 +64,17 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, look: Palette, h
   // L'herbe d'abord, par taches plus ou moins vertes : elle reste partout où personne ne passe.
   for (let n = 0; n < 190; n++) {
     const a = u(n, 20) * 6.283, d = plan.radius * 0.98 * Math.sqrt(u(n, 21)), v = u(n, 22);
-    soft(Math.cos(a) * d, Math.sin(a) * d, 0.05 + 0.06 * u(n, 23), v < 0.4 ? [104, 126, 60] : v < 0.75 ? [122, 138, 70] : [138, 134, 78], 0.42, 0.7);
+    soft(Math.cos(a) * d, Math.sin(a) * d, 0.05 + 0.06 * u(n, 23), greens[v < 0.4 ? 0 : v < 0.75 ? 1 : 2], 0.42, 0.7);
   }
   // La terre foulée autour de ce qui est bâti.
   for (const [n, h] of plan.homes.entries()) soft(h.x, h.y + 0.012, 0.066 + 0.02 * u(n, 1), trodden, 0.8);
   for (const s of town.streets) for (let n = 0; n < s.pts.length; n += 2) soft(...s.pts[n], 0.03 + s.w[0], trodden, 0.4);
   for (const h of Object.values(town.shops)) if (h) soft(h.x, h.y, 0.13, toward(trodden, [92, 82, 66], 0.4), 0.8);
-  soft(town.square.x, town.square.y, town.square.r * 1.55, dirt, 0.95), soft(...plan.hall, 0.2, dirt, 0.9);
+  soft(town.square.x, town.square.y, town.square.r * 1.55, dirt, 0.95), soft(...plan.hall, 0.2 * town.scale, dirt, 0.9);
   // Le pied du rempart, où l'on patrouille.
   for (const [x, y] of plan.wall) soft(x * 0.975, y * 0.975, 0.055, trodden, 0.5);
   // Des touffes plus vertes dans les coins où personne ne passe.
-  for (const [n, z] of town.corners.entries()) soft(z.x, z.y, z.r * 1.25, u(n, 2) < 0.5 ? [104, 130, 62] : [118, 138, 70], 0.6);
+  for (const [n, z] of town.corners.entries()) soft(z.x, z.y, z.r * 1.25, greens[u(n, 2) < 0.5 ? 0 : 1], 0.6);
   if (town.pen) soft(town.pen.x, town.pen.y, town.pen.r * 1.35, [122, 104, 70], 0.95);
 
   // Les rues : un bord sombre, la terre claire au milieu, et les ornières des charrettes.
@@ -78,7 +87,7 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, look: Palette, h
     run(s), (c.lineWidth = s.w[0] * 0.4), (c.strokeStyle = css(toward(dirt, [226, 200, 150], 0.34))), c.stroke();
   }
   // Des dalles posées au bord des grandes rues : là où l'on marche quand il pleut.
-  for (const [n, s] of wide.entries())
+  if (paving !== 'terre') for (const [n, s] of wide.entries())
     for (let j = 1; j < s.pts.length; j++) {
       const [ax, ay] = s.pts[j - 1], [bx, by] = s.pts[j], a = Math.atan2(by - ay, bx - ax);
       for (const side of [-1, 1]) for (const f of [0.2, 0.7]) {
@@ -94,25 +103,53 @@ function paint(seed: number, plan: VillagePlan, town: TownPlan, look: Palette, h
     c.restore();
   }
 
-  // Le parvis du temple, puis la place : des pavés en cercles autour du foyer, comme on les pose quand on part du milieu.
-  const [hx, hy] = plan.hall, steps = Math.round((Math.abs(hy) - town.square.r * 0.8) / 0.016);
-  for (let j = 0; j < steps; j++)
-    for (let i = -3; i <= 3; i++) {
-      const f = j / Math.max(1, steps - 1);
-      block(hx * f + i * 0.0172 + (j % 2) * 0.004, hy * f * 0.98 - (1 - f) * town.square.r * 0.78, 0.0079, 0.0072, 0, toward(stone, u(j * 9 + i, 5) < 0.5 ? [224, 214, 192] : [132, 124, 110], 0.34 * u(j * 9 + i, 6)));
+  const [hx, hy] = plan.hall, R0 = town.square.r;
+  if (paving === 'terre') {
+    // Une aire battue par les pas, plus claire au milieu ; le foyer dans son cercle de pierres, et le sentier jusqu'au lieu des ancêtres.
+    const light = toward(dirt, [222, 196, 148], 0.5);
+    for (let n = 0; n < 5; n++) soft((hx * n) / 5, (hy * n) / 5, 0.045, light, 0.5);
+    soft(0, 0, R0 * 1.2, light, 0.85), soft(0, 0, R0 * 0.5, [92, 78, 62], 0.5);
+    for (let n = 0; n < 60; n++) {
+      const a = u(n, 30) * 6.283, d = R0 * (0.35 + 0.75 * u(n, 31));
+      (c.strokeStyle = css(toward(dirt, [70, 54, 34], 0.5), 0.35)), (c.lineWidth = 0.0016), c.beginPath(), c.arc(0, 0, d, a, a + 0.25 + 0.4 * u(n, 32)), c.stroke();
     }
-  const edge = (a: number) => town.square.r * (0.94 + 0.045 * Math.sin(3 * a + seed) + 0.03 * Math.sin(5 * a + seed * 2));
-  c.beginPath();
-  for (let n = 0; n <= 60; n++) c.lineTo(Math.cos((n / 60) * Math.PI * 2) * (edge((n / 60) * Math.PI * 2) + 0.004), Math.sin((n / 60) * Math.PI * 2) * (edge((n / 60) * Math.PI * 2) + 0.004));
-  (c.fillStyle = css(toward(stone, [58, 48, 34], 0.62))), c.fill();
-  for (let r = 0.03, ring = 0; r < town.square.r * 1.02; r += 0.0098, ring++) {
-    const n = Math.max(6, Math.round((Math.PI * 2 * r) / 0.0145)), turn = u(ring, 7) * 6.28;
-    for (let j = 0; j < n; j++) {
-      const a = turn + (j / n) * Math.PI * 2, x = Math.cos(a) * r, y = Math.sin(a) * r;
-      if (r > edge(a) - 0.003) continue;
-      const v = u(ring * 131 + j, 8), rgb = toward(stone, v < 0.5 ? [226, 214, 190] : [116, 108, 96], 0.42 * Math.abs(v - 0.5) * 2);
-      block(x, y, (Math.PI * r) / n - 0.0009, 0.0041, a + Math.PI / 2, ring % 4 === 3 ? toward(rgb, [150, 96, 66], 0.32) : rgb);
+    for (let n = 0; n < 11; n++) block(Math.cos(n * 0.571) * 0.034, Math.sin(n * 0.571) * 0.031, 0.0062, 0.005, n * 0.571, toward(stone, [96, 88, 76], 0.5 * u(n, 33)));
+  } else if (paving === 'pavés') {
+    // Le parvis du temple, puis la place : des pavés en cercles autour du foyer, comme on les pose quand on part du milieu.
+    const steps = Math.round((Math.abs(hy) - town.square.r * 0.8) / 0.016);
+    for (let j = 0; j < steps; j++)
+      for (let i = -3; i <= 3; i++) {
+        const f = j / Math.max(1, steps - 1);
+        block(hx * f + i * 0.0172 + (j % 2) * 0.004, hy * f * 0.98 - (1 - f) * town.square.r * 0.78, 0.0079, 0.0072, 0, toward(stone, u(j * 9 + i, 5) < 0.5 ? [224, 214, 192] : [132, 124, 110], 0.34 * u(j * 9 + i, 6)));
+      }
+    const edge = (a: number) => town.square.r * (0.94 + 0.045 * Math.sin(3 * a + seed) + 0.03 * Math.sin(5 * a + seed * 2));
+    c.beginPath();
+    for (let n = 0; n <= 60; n++) c.lineTo(Math.cos((n / 60) * Math.PI * 2) * (edge((n / 60) * Math.PI * 2) + 0.004), Math.sin((n / 60) * Math.PI * 2) * (edge((n / 60) * Math.PI * 2) + 0.004));
+    (c.fillStyle = css(toward(stone, [58, 48, 34], 0.62))), c.fill();
+    for (let r = 0.03, ring = 0; r < town.square.r * 1.02; r += 0.0098, ring++) {
+      const n = Math.max(6, Math.round((Math.PI * 2 * r) / 0.0145)), turn = u(ring, 7) * 6.28;
+      for (let j = 0; j < n; j++) {
+        const a = turn + (j / n) * Math.PI * 2, x = Math.cos(a) * r, y = Math.sin(a) * r;
+        if (r > edge(a) - 0.003) continue;
+        const v = u(ring * 131 + j, 8), rgb = toward(stone, v < 0.5 ? [226, 214, 190] : [116, 108, 96], 0.42 * Math.abs(v - 0.5) * 2);
+        block(x, y, (Math.PI * r) / n - 0.0009, 0.0041, a + Math.PI / 2, ring % 4 === 3 ? toward(rgb, [150, 96, 66], 0.32) : rgb);
+      }
     }
+  } else {
+    // Des dalles d'équerre, deux tons en damier, un bord de pierre blanche et des rayons vers les grandes rues : on dessine la place avant de la bâtir.
+    const s = 0.0135, white = toward(stone, [236, 226, 204], 0.62), grey = toward(stone, [122, 112, 100], 0.5), lean = 0.12 * (u(0, 34) - 0.5), cos = Math.cos(lean), sin = Math.sin(lean);
+    const walk = Math.max(1, Math.round((Math.abs(hy) - R0 * 0.8) / s));
+    for (let j = 0; j < walk; j++) for (let i = -4; i <= 4; i++) block(hx * (j / walk) + i * s, -(R0 * 0.8 + j * s), s * 0.46, s * 0.46, 0, Math.abs(i) === 4 ? white : (i + j) % 2 ? grey : toward(stone, white, 0.4 * u(j * 9 + i, 6)));
+    c.beginPath(), c.arc(0, 0, R0 * 1.05, 0, Math.PI * 2), (c.fillStyle = css(toward(stone, [58, 48, 34], 0.55))), c.fill();
+    const many = Math.ceil(R0 / s);
+    for (let j = -many; j <= many; j++)
+      for (let i = -many; i <= many; i++) {
+        const x = (i * cos - j * sin) * s, y = (i * sin + j * cos) * s, d = Math.hypot(x, y);
+        if (d > R0 * 0.97) continue;
+        const band = Math.abs(d - R0 * 0.62) < s * 0.55, cross = i === 0 || j === 0;
+        block(x, y, s * 0.465, s * 0.465, lean, band || cross ? white : toward((i + j) % 2 ? stone : grey, [90, 82, 72], 0.25 * u(j * 71 + i, 8)));
+      }
+    for (let n = 0, all = Math.round((Math.PI * 2 * R0) / 0.017); n < all; n++) block(Math.cos((n / all) * 6.283) * R0, Math.sin((n / all) * 6.283) * R0, 0.0072, 0.0046, (n / all) * 6.283 + Math.PI / 2, white);
   }
 
   // La cour des réserves : gravier et paille, un bord de pierres plates, et les planches où roulent les brouettes.

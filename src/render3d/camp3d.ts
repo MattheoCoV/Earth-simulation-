@@ -35,6 +35,8 @@ import { terrace } from './mills3d';
 import { tileIndex, type World } from '../world/world';
 
 /** Séchoir, tas de nourriture et paniers, près du feu (en cases, par rapport à son centre) : comme sur la carte 2D. */
+/** Les arbres d'une ville : aussi sombres que ceux des bois. */
+const LEAFY = /^(arbre|palmier|sapin|acacia|cypres|bouleau)/;
 const RACK: [number, number] = [-0.085, 0.065];
 const PILE: [number, number] = [-0.07, 0.06];
 const BASKETS: [number, number] = [0.07, 0.085];
@@ -449,7 +451,7 @@ export class Camp3D {
       if (!near || d > Math.max(4, o.dist * 5)) continue;
       const pos = `${t.campX.toFixed(2)},${t.campY.toFixed(2)},${x < 0 ? -1 : x >= W ? 1 : 0}`;
       const plan = villagePlan(t, waters), ground = plan.radius - 0.04;
-      const painted = townGround(t, plan, tribePalette(t, world.biome[tileIndex(world, t.campX, t.campY)] as Biome), this.fine);
+      const country = world.biome[tileIndex(world, t.campX, t.campY)] as Biome, painted = townGround(t, plan, country, tribePalette(t, country), this.fine);
       if (painted) this.floor(t.id, pos, x, y, painted);
       else this.decal(`c${t.id}`, `${pos},${ground.toFixed(2)},${groundOf(t)[0]}`, () => drape(heights, x, y, ground, ground, true, groundOf(t), true));
       const green = gardens(t, plan);
@@ -487,7 +489,7 @@ export class Camp3D {
       };
       const size = HOME_SIZE[t.village ? 'village' : 'camp'];
       // Une ville renouvelée : tout ce qui s'y dresse est décrit une fois pour les deux vues (voir render/townscape.ts).
-      const scape = townscape(t, plan, colors, tiled), lamp = t.modern.open ? t.modern.light : 0.3;
+      const scape = townscape(t, plan, land, colors, tiled), lamp = t.modern.open ? t.modern.light : 0.3;
       if (scape) {
         const alightNow = blazing() ? blazeOf(t, o.now) : 0, burning = alightNow > 0 ? new Set(burningHomes(t, plan, alightNow)) : null;
         // Chaque chose garde sa place tant que la ville ne change pas ; seul le détail suit le zoom, le même pour toutes celles d'une même forme.
@@ -496,7 +498,7 @@ export class Camp3D {
           if (h.small && o.zoom < (this.fine ? 110 : 170)) continue;
           let level = levels.get(h.kind);
           if (level === undefined) levels.set(h.kind, (level = levelFor(h.size * o.zoom, this.fine ? 7 : 14)));
-          this.buildings.add(tradition, h.kind, spots[n], h.look, motif, h.light * (h.home && burning?.has(h.home) ? 0.4 : 1), h.about === 'maison' || h.about === 'centre' ? lamp : 0, level);
+          this.buildings.add(tradition, h.kind, spots[n], h.look, motif, h.light * (LEAFY.test(h.kind) ? 0.74 : 1) * (h.home && burning?.has(h.home) ? 0.4 : 1), h.about === 'maison' || h.about === 'centre' ? lamp : 0, level);
         }
         if (o.zoom >= 30) {
           for (const [n, f] of scape.fires.entries()) flameAt(x + f.x, y + f.y, f.size, t.id * 5.3 + n, f.h, 2);
