@@ -77,6 +77,7 @@ import { type PatronState, type PatronView, NO_PATRONS, dailyPatrons, freshPatro
 import { type ReformState, type ReformView, NO_REFORM, dailyReform, freshReform, reformView } from '../society/reform';
 import { type FirearmState, dailyFirearms, freshFirearms } from '../society/firearms';
 import { type RoamView, type Roamer, NO_ROAM, apartHour, dailyRoamers, freshRoamers, isApart, isLeper, roamView } from '../society/roamers';
+import { type Convoy, type ConvoyView, convoyViews, dailyDaughters, freshDaughters } from '../society/daughters';
 import { type Design, type DesignView, dailyDesigns, designView, freshDesigns } from '../society/designs';
 import { type IntrigueView, NO_INTRIGUE, type Plot, dailyIntrigue, freshIntrigue, intrigueView } from '../society/intrigue';
 import { NO_TABLE, type Survey, type TableView, dailyTable, freshTable, tableView } from '../society/table';
@@ -553,6 +554,10 @@ export interface Tribe extends ModernState, StatureState, GeniusState, VoyageSta
   /** Ce que veut celui qui commande, et depuis quand il n'y pense plus (voir society/designs.ts). */
   design: Design | null;
   designedAt: number;
+  /** Ceux qui partent fonder une ville, et sa jeunesse à elle (voir society/daughters.ts). */
+  convoys: Convoy[];
+  daughterAt: number;
+  cradle: number;
   plots: number;
   plottedAt: number;
   taster: number;
@@ -1633,6 +1638,7 @@ export function updatePeople(
     dailyNavy(people, world, rng, chronicle, tick, Math.floor(day));
     dailyConcert(people, world, rng, chronicle, tick, Math.floor(day));
     dailyDesigns(people, W, rng, chronicle, tick, Math.floor(day));
+    dailyDaughters(people, world, rng, chronicle, tick, Math.floor(day));
     dailyAnnals(people, chronicle, tick);
     dailyCulture(people, world, chronicle, tick);
   }
@@ -2141,6 +2147,7 @@ export function freshTribeState() {
     ...freshThrone(),
     ...freshIntrigue(),
     ...freshDesigns(),
+    ...freshDaughters(),
     ...freshTable(),
     ...freshPlague(),
     ...freshDiet(),
@@ -2376,6 +2383,8 @@ export interface PeopleView {
   /** Les expéditions en mer, et les terres qu'elles ont nommées. */
   voyages: VoyageView[];
   lands: FarLand[];
+  /** Ceux qui sont partis fonder une ville, ou en rejoindre une jeune. */
+  convoys: ConvoyView[];
 }
 
 const NO_REALM: RealmView = { overlord: -1, bond: '', tribute: 0, strain: 0, governor: '', empire: '', relays: false, lord: '', lineage: 0, kin: 0, franchise: false, lords: false, unions: [], vassals: [], kingdom: false, rank: '', custom: 'partage', league: '', roads: [] };
@@ -2505,6 +2514,8 @@ export interface TribeView {
   throne: ThroneView;
   /** Ce qu'elle prépare (voir society/designs.ts). */
   design: DesignView | null;
+  /** Fille d'une autre ville : années pendant lesquelles on y donne encore de la terre (0 : elle est grande). */
+  young: number;
   intrigue: IntrigueView;
   table: TableView;
   rooms: number;
@@ -2607,6 +2618,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     seaFights: seaFightViews(p),
     bridges: bridgeViews(p),
     voyages: voyageViews(p, tick),
+    convoys: convoyViews(p, tick),
     lands: p.lands,
     generation: new Uint16Array(n),
     leaders: p.tribes.map((t) => leaderOf(p, t)),
@@ -2701,6 +2713,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
       reform: NO_REFORM,
       throne: NO_THRONE,
       design: null,
+      young: 0,
       intrigue: NO_INTRIGUE,
       table: NO_TABLE,
       rooms: 0,
@@ -2752,6 +2765,7 @@ export function packPeople(p: People, detail?: number, tick = 0): PeopleView {
     v2.throne = throneView(p, t);
     v2.intrigue = intrigueView(p, t);
     v2.design = designView(t);
+    v2.young = t.cradle > tick ? Math.max(1, Math.round((t.cradle - tick) / TICKS_PER_YEAR)) : 0;
     v2.table = tableView(t);
     v2.rooms = t.rooms;
     v2.hardship = t.hardship.map((h) => h.kind);

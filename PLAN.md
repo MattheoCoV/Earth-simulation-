@@ -652,6 +652,14 @@ Sept âges de plus, et un moteur piloté par des tableaux (`src/modern/`) : 99 t
    - *À l'écran* : une grande flèche de la couleur de celle qui prépare, une ligne dans sa fiche, « Ce qui se prépare » dans l'onglet Puissances.
    - Le conseil « apaiser » soufflé à notre peuple lui fait ranger ses plans ; « armer » les avance.
    - Deux ennemies trop éloignées pour se voisiner peuvent maintenant faire la paix, à toutes les époques. Un village à un contre dix se défend au lieu d'ouvrir ses portes.
+140. **Les cités filles** (`society/daughters.ts`, `render/convoys.ts`, `ui/convoys.ts`). Une ville trop pleine en fonde une autre, loin d'elle.
+   - *Pourquoi* : à l'an 261, plus des deux tiers des bonnes terres étaient vides, et des continents entiers n'avaient personne. Une seule grande ville par région, donc pas de rivale.
+   - *Le départ* : quelqu'un en a envie (un cadet, un mécontent, une rêveuse), et 34 à 80 personnes suivent, avec du grain, des bêtes et des braises. Personne n'est chassé, et la ville mère garde ses neuf dixièmes.
+   - *La route* : à pied (0,8 case par jour, on dort la nuit) ou en bateau ; de l'autre côté de l'océan, dans les baies que ses marins connaissent.
+   - *La ville* : libre dès le premier soir, amie de sa mère. Pendant quinze ans, on y donne de la terre : des familles viennent de sa mère et des villes trop pleines, et aucun roi ne lui demande de se soumettre.
+   - *Fille d'une ville moderne* : elle bâtit comme on y bâtit (`modern.lent`), et connaît les techniques, sans les usines.
+   - *À l'écran* : bœufs et charrettes sur la route, en rond la nuit, navires en mer, petit drapeau à l'arrivée ; la lunette les montre ; une ligne dans les fiches.
+   - *Mesuré* : Eiei (2 370 habitants) fonde Noura en l'an 201 ; dix ans plus tard, 348 habitants.
 
 ### La ruée vers les ressources (demande de Mat du 26/12)
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TribeView } from '../agents/people';
-import { PACK, STALL, caravans, stalls } from '../render/market';
+import { PACK, STALL, type Pack, caravans, stalls } from '../render/market';
 import { waterways } from '../world/waterways';
 import type { World } from '../world/world';
 import { Batch, merge, tint } from './batch';
@@ -90,7 +90,7 @@ export class Market3D {
     for (const b of this.batches) this.group.add(b.mesh);
   }
 
-  update(tribes: TribeView[], cx: number, cy: number, dist: number, time: number): void {
+  update(tribes: TribeView[], cx: number, cy: number, dist: number, time: number, more: Pack[] = []): void {
     const W = this.world.width, waters = waterways(this.world);
     for (const b of this.batches) b.begin();
     if (dist < 14) {
@@ -112,7 +112,7 @@ export class Market3D {
           this.goods.add(m, ...s.goods);
         }
       }
-      for (const p of caravans(tribes, W, time, waters)) {
+      for (const p of [...caravans(tribes, W, time, waters), ...more]) {
         if (!seen(p.x, p.y)) continue;
         const m = this.at(near(p.x), p.y, Math.atan2(-p.dy, p.dx), PACK);
         if (p.what === 'marchand') this.robe.add(m, ...p.color), this.head.add(m);

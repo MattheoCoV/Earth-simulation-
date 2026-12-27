@@ -43,6 +43,7 @@ export function sightsOf(v: PeopleView, tick: number, own = -1): Sight[] {
     out.push({ key: `siège-${a.id}`, ...at(t), title: `Siège de ${name(a.target)}`, line: `${a.days > 1 ? `${Math.round(a.days)}e jour, ` : ''}${a.men} ${a.men > 1 ? 'hommes' : 'homme'} de ${name(a.tribe)}`, weight: 7 + mine(a.tribe, a.target), most: 25000 });
   }
   for (const r of v.raids) if (tick - r.tick < 9) out.push({ key: `raid-${r.to}-${r.tick}`, ...at(v.tribes[r.to]), title: `${SKY[r.kind]} sur ${name(r.to)}`, line: `Tout cela vient de ${name(r.from)}`, weight: 11 + mine(r.from, r.to), most: 30000 });
+  for (const c of v.convoys) if (c.goal === 'fonder') out.push({ key: `convoi-${c.id}`, x: c.x, y: c.y, span: 1.1, title: `Partis de ${name(c.tribe)}`, line: `${c.folk} personnes, encore ${c.days} jour${c.days > 1 ? 's' : ''}`, weight: 5 + mine(c.tribe), most: 15000 });
   for (const t of v.tribes) {
     if (t.population < 40) continue;
     if (t.blaze > 0.12) out.push({ key: `feu-${t.id}`, ...at(t), title: `${shortName(t)} brûle`, line: 'Le feu saute de toit en toit', weight: 9 + mine(t.id), most: 30000 });

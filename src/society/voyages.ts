@@ -231,7 +231,7 @@ function volunteers(p: People, t: Tribe, n: number, W: number): number[] {
 }
 
 /** Des familles, avec leurs enfants : ceux-là ne comptent pas revenir. */
-function families(p: People, t: Tribe, n: number): number[] {
+export function families(p: People, t: Tribe, n: number): number[] {
   const out = new Set<number>(), folk = p.members[t.id] ?? [];
   const ok = (i: number) => p.alive[i] && isFree(p, i) && p.army[i] < 0 && i !== t.chief && i !== t.ruler && p.health[i] > 0.6 && p.sick[i] <= 0 && !p.joust[i] && !isAboard(t, i) && !t.roamers.some((r) => r.who === i) && !t.lepers.includes(i) && !t.outlaws.includes(i);
   const heads = folk.filter((i) => ok(i) && p.age[i] >= 18 && p.age[i] < 42 && (!p.job[i] || p.job[i] === Job.Sailor)).sort((a, b) => p.curiosity[b] - p.caution[b] - p.curiosity[a] + p.caution[a]);

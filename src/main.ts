@@ -32,7 +32,8 @@ import { drawOres, seamsAsked } from './render/ores';
 import { banner } from './render/labels';
 import { drawQuarters } from './render/quarters';
 import { drawTrade } from './render/trade';
-import { drawCaravans } from './render/market';
+import { drawCaravans, drawPacks } from './render/market';
+import { convoyPacks, convoyShips, drawConvoys } from './render/convoys';
 import { MAP_MODES, faithZones, landColors, regions, tribeTag, type MapMode } from './render/mapModes';
 import { renderMapKey } from './ui/map-key';
 import { AGES } from './mind/inventions';
@@ -1898,6 +1899,7 @@ function drawPlanet(now: number) {
     if (!themed && latest && world) {
       const v3 = view3d;
       drawVoyages(ctx, (x, y) => v3.screenOf(x, y), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
+      drawConvoys(ctx, (x, y) => v3.screenOf(x, y), camera, latest.people.convoys, tribes, world.width, lag);
     }
     view3d.drawLabels(ctx, f, tag, mark, themed);
     if (!themed && latest && world) {
@@ -1938,8 +1940,8 @@ function drawPlanet(now: number) {
   if (map2d && !themed) drawAvenues(ctx, map2d);
   if (map2d && (!themed || mapMode === 'produits' || mapMode === 'ressources')) drawTracks(ctx, map2d);
   if (latest && world && !themed) drawBridges(ctx, camera, latest.people.bridges, world.width);
-  if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime, waterways(world));
-  if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : [...voyageShips(latest.people.voyages, tribes, herdTime, lag), ...war.ships(tribes, herdTime), ...fleets(latest.people.seaFights, tribes, motion.tick, herdTime)]);
+  if (latest && world && !themed) drawCaravans(ctx, camera, latest.people.tribes, world.width, herdTime, waterways(world), convoyPacks(latest.people.convoys, tribes, lag));
+  if (latest && world) drawSea(ctx, camera, world, latest.people.tribes, herdTime, themed, themed ? [] : [...voyageShips(latest.people.voyages, tribes, herdTime, lag), ...convoyShips(latest.people.convoys, tribes, herdTime, lag), ...war.ships(tribes, herdTime), ...fleets(latest.people.seaFights, tribes, motion.tick, herdTime)]);
   if (world && !themed) drawAnomalies(ctx, camera, anomalies, world.width);
   let scene: PeopleScene | null = null;
   const campBiome = (x: number, y: number) => world!.biome[tileIndex(world!, x, y)] as Biome;
@@ -1980,6 +1982,7 @@ function drawPlanet(now: number) {
   const written = [banner(canvas.clientWidth)];
   if (world && latest && (!themed || mapMode === 'ressources')) drawVeins(ctx, flat(camera), camera, world, latest.people, visualTime, themed, mark, written);
   if (world && latest && !themed) drawVoyages(ctx, flat(camera), camera, latest.people.voyages, latest.people.lands, tribes, world.width, lag);
+  if (world && latest && !themed) drawConvoys(ctx, flat(camera), camera, latest.people.convoys, tribes, world.width, lag);
   if (scene) drawLabels(ctx, scene, tag, mark, themed);
   if (world && latest && !themed) drawQuarters(ctx, flat(camera), camera.zoom, tribes, latest.people.monuments, world.width, [canvas.clientWidth, canvas.clientHeight], tag, written);
   if (world && (!themed || mapMode === 'diplomatie')) drawArmies(ctx, flat(camera), camera, war, tribes, world.width, visualTime);
@@ -2026,7 +2029,8 @@ spyglass.paint = (ctx, s, w, h) => {
   drawTracks(ctx, map);
   drawBridges(ctx, cam, v.bridges, W);
   const lag = motion.tick - latest.tick;
-  drawSea(ctx, cam, world, v.tribes, herdTime, false, [...voyageShips(v.voyages, v.tribes, herdTime, lag), ...war.ships(v.tribes, herdTime), ...fleets(v.seaFights, v.tribes, motion.tick, herdTime)]);
+  drawPacks(ctx, cam, convoyPacks(v.convoys, v.tribes, lag), W);
+  drawSea(ctx, cam, world, v.tribes, herdTime, false, [...voyageShips(v.voyages, v.tribes, herdTime, lag), ...convoyShips(v.convoys, v.tribes, herdTime, lag), ...war.ships(v.tribes, herdTime), ...fleets(v.seaFights, v.tribes, motion.tick, herdTime)]);
   drawScars(ctx, map, motion.tick);
   drawCampGrounds(ctx, scene);
   drawTraffic(ctx, map);

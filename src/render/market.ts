@@ -118,10 +118,18 @@ export function caravans(tribes: TribeView[], W: number, time: number, water: Wa
 /** À partir de ce zoom, on distingue une caravane sur son chemin. */
 const PACK_ZOOM = 40;
 
-export function drawCaravans(ctx: CanvasRenderingContext2D, cam: Camera, tribes: TribeView[], W: number, time: number, water: Waterways): void {
+/** @param more ceux qui partent fonder une ville, avec leurs charrettes (voir convoys.ts). */
+export function drawCaravans(ctx: CanvasRenderingContext2D, cam: Camera, tribes: TribeView[], W: number, time: number, water: Waterways, more: Pack[] = []): void {
   const z = cam.zoom;
   if (z < PACK_ZOOM) return;
-  for (const p of caravans(tribes, W, time, water).sort((a, b) => a.y - b.y)) {
+  drawPacks(ctx, cam, [...caravans(tribes, W, time, water), ...more], W);
+}
+
+/** Ces bêtes et ces charrettes-là, celles du fond d'abord. */
+export function drawPacks(ctx: CanvasRenderingContext2D, cam: Camera, packs: Pack[], W: number): void {
+  const z = cam.zoom;
+  if (z < PACK_ZOOM) return;
+  for (const p of packs.sort((a, b) => a.y - b.y)) {
     const x = cam.viewW / 2 + (p.x - cam.cx - Math.round((p.x - cam.cx) / W) * W) * z, y = cam.viewH / 2 + (p.y - cam.cy) * z;
     if (x > -20 && y > -20 && x < cam.viewW + 20 && y < cam.viewH + 20) drawPack(ctx, x, y, Math.max(5, PACK * z), p);
   }

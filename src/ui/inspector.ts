@@ -44,6 +44,7 @@ import { geniusRows } from './genius-rows';
 import { modernRows } from './modern-rows';
 import { inTown } from '../render/quarters';
 import { elide, listFr } from '../core/french';
+import { convoyLines } from './convoys';
 import { designLine } from './designs';
 import { tickToDate } from '../core/time';
 
@@ -325,6 +326,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
   if (t.sick) trials.push(`<li>${icon('biohazard', 18)}<span>La fièvre court dans le camp : ${t.sick} malade${t.sick > 1 ? 's' : ''}.</span></li>`);
   if (navy.by >= 0) trials.push(`<li>${icon('ship', 18)}<span>La flotte de ${escapeHtml(v.tribes[navy.by].city || `la tribu ${v.tribes[navy.by].name}`)} ferme son port depuis ${days(Math.max(1, navy.days))} : rien n’entre ni ne sort par la mer.</span></li>`);
   if (t.design) trials.push(`<li>${icon(t.design.kind === 'couronne' ? 'crown' : 'map', 18)}<span>${designLine(v, t)}</span></li>`);
+  for (const l of convoyLines(v, t)) trials.push(`<li>${icon(l.icon, 18)}<span>${l.text}</span></li>`);
   for (const w of t.pacts.wars) {
     const lead = w.score >= 0.75 ? 'Elle a l’avantage' : w.score <= -0.75 ? 'Elle est en train de perdre' : 'Personne n’a encore l’avantage';
     trials.push(`<li>${icon('swords', 18)}<span>En guerre contre la tribu ${v.tribes[w.id].name}, ${w.aim}. ${lead}.</span></li>`);
@@ -536,7 +538,7 @@ export function renderTribe(el: HTMLElement, v: PeopleView, id: number, extras: 
     rows.push([spans.length > 1 ? 'Ses ponts' : 'Son pont', text[0].toUpperCase() + text.slice(1)]);
   }
   if (t.sea.mother >= 0) rows.push(['Sa cité mère', `${short(t.sea.mother)}, d’où ses fondateurs ont apporté le feu`]);
-  if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses colonies' : 'Sa colonie', listFr(t.sea.colonies.map(short))]);
+  if (t.sea.colonies.length) rows.push([t.sea.colonies.length > 1 ? 'Ses cités filles' : 'Sa cité fille', listFr(t.sea.colonies.map(short))]);
   // La haute mer (voir society/voyages.ts et exchange.ts).
   const vy = t.voyages, ex = t.exchange, pa = t.patrons, rf = t.reform;
   for (const e of v.voyages.filter((o) => o.tribe === id)) {
@@ -743,6 +745,7 @@ export function renderLegend(): string {
       ${row(line('rgb(217,105,74)', true), 'Deux tribus en guerre.')}
       ${row(line('rgb(222,178,92)', false), 'Une vassale et sa suzeraine (la flèche va vers celle qui reçoit le tribut).')}
       ${row(icon('crown', 16), 'Une grande flèche entre deux villes : ce que l’on prépare. Une couronne, c’est un seigneur qui ne veut plus obéir ; des épées, une ville qui en veut une autre. Elle est pleine le jour où l’on se bat.')}
+      ${row(icon('footprints', 16), 'Une charrette bâchée, ou une voile, et un chemin en pointillé : des familles parties fonder une ville. Le petit drapeau dit où.')}
       ${row(line('rgb(176,146,106)', false), 'Un chemin, ou une route s’il est large.')}
       ${row(line('rgb(150,116,74)', false), 'Sur une rivière, un pont de planches ou une arche de pierre. On le coupe quand une armée arrive.')}
       ${row(icon('paw-print', 16), 'Un chien qui suit les chasseurs, un chat près du grenier.')}

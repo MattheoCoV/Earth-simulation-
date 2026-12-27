@@ -25,6 +25,7 @@ import { Mills3D } from './mills3d';
 import { Modern3D } from './modern3d';
 import { Market3D } from './market3d';
 import { voyageShips } from '../render/chart';
+import { convoyPacks, convoyShips } from '../render/convoys';
 import { fleets } from '../render/seafight';
 import { Ships3D } from './ships3d';
 import { Armies3D } from './armies3d';
@@ -517,8 +518,8 @@ export class View3D {
     if (cleared) flora.setRoads(cleared);
     flora.setGroves(tribes, paved.filter(({ t }) => t.modern.era >= 11), green);
     this.bridges?.update(f.people?.bridges ?? [], world.width, cam.cx, cam.cy, dist);
-    this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, [...voyageShips(f.people?.voyages ?? [], tribes, f.herdTime, f.lag), ...(f.war?.ships(tribes, f.herdTime) ?? []), ...(f.people ? fleets(f.people.seaFights, tribes, f.tick, f.herdTime) : [])]);
-    this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime);
+    this.ships?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, [...voyageShips(f.people?.voyages ?? [], tribes, f.herdTime, f.lag), ...convoyShips(f.people?.convoys ?? [], tribes, f.herdTime, f.lag), ...(f.war?.ships(tribes, f.herdTime) ?? []), ...(f.people ? fleets(f.people.seaFights, tribes, f.tick, f.herdTime) : [])]);
+    this.market?.update(tribes, cam.cx, cam.cy, dist, f.herdTime, convoyPacks(f.people?.convoys ?? [], tribes, f.lag));
     this.mills?.update(tribes, f.people?.monuments ?? [], cam.cx, cam.cy, dist, f.time);
     if (f.people) this.modern?.update({ v: f.people, waters, cx: cam.cx, cy: cam.cy, dist, zoom: cam.zoom, time: f.time, tick: f.tick, night, facing: this.camera.quaternion });
     this.canals?.update(farmed, tribes, cam.cx, cam.cy, dist);

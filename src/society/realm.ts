@@ -241,7 +241,7 @@ export function demandSubmission(p: People, A: Tribe, B: Tribe, W: number, alive
   if (!canRule(A) || !isVillage(B) || B.population < 15 || !inReach(p, A, B, W) || allied(A, B) || atWar(A, B) || sameRealm(p, A, B) || guardian(p, A)) return false;
   if (A.atWar.length || tick < (A.truce[B.id] ?? -1e9) || tick - (A.demanded[B.id] ?? -1e9) < 8 * YEAR) return false;
   // Un pays tout neuf : le monde entier regarde.
-  if (tick - B.modern.freed < 15 * YEAR) return false;
+  if (tick - B.modern.freed < 15 * YEAR || B.cradle > tick) return false;
   const ca = leaderOf(p, A), cb = leaderOf(p, B);
   if (ca < 0 || cb < 0) return false;
   const asks = A.rule === 'chef' ? 'une part des récoltes' : 'des soldats';
@@ -694,7 +694,7 @@ export function hegemony(p: People, A: Tribe, B: Tribe, d: number, rng: Rng, chr
   const ratio = strength(p, A) / Math.max(1, strength(p, B));
   if (ca < 0 || cb < 0 || ratio < 1.8 || tick - (A.demanded[B.id] ?? -1e9) < 8 * YEAR) return false;
   // Un pays tout neuf : le monde entier regarde.
-  if (tick - B.modern.freed < 15 * YEAR) return false;
+  if (tick - B.modern.freed < 15 * YEAR || B.cradle > tick) return false;
   const greed = 1 - will(p, A).generosity;
   if (!rng.chance(0.012 * (0.3 + greed) * Math.min(2, ratio - 1))) return false;
   A.demanded[B.id] = tick;

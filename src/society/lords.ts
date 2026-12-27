@@ -160,7 +160,8 @@ function homage(p: People, V: Tribe, L: Tribe, rng: Rng, chronicle: Chronicle, t
 /** Un village né du royaume, mené par quelqu'un de la famille : il reconnaît le roi comme l'aîné. */
 function cousins(p: People, V: Tribe, rng: Rng, chronicle: Chronicle, tick: number): void {
   const L = V.stem >= 0 ? p.tribes[V.stem] : null;
-  if (!L || L.population <= V.population || !reigns(L) || V.league || V.rule !== 'chef' || atWar(V, L) || sameRealm(p, V, L) || (V.relations[L.id] ?? 0) < 0.2 || !rng.chance(0.15)) return;
+  // (Une cité fille est partie pour ne plus obéir à personne : on attend au moins qu'elle soit grande.)
+  if (!L || L.population <= V.population || !reigns(L) || V.cradle >= 0 || V.league || V.rule !== 'chef' || atWar(V, L) || sameRealm(p, V, L) || (V.relations[L.id] ?? 0) < 0.2 || !rng.chance(0.15)) return;
   const king = leaderOf(p, L), lord = leaderOf(p, V);
   if (king < 0 || lord < 0 || !isKin(p, lord, king)) return;
   submit(p, V, L, 'serment', tick);

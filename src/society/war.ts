@@ -46,6 +46,7 @@ import { STEPS, burnBooks, knowsArt } from './scholars';
 import { Job } from './trades';
 import { inHunt } from './court';
 import { isOutlaw } from './outlaws';
+import { sailing } from './daughters';
 import { isApart } from './roamers';
 import { SERVICE_DUE, holdsOut, keepWorth, mounted, paysToStay, sackCastle, takeKnights } from './castles';
 import { cutAqueduct, pipedWater } from './water';
@@ -1641,6 +1642,7 @@ export function gearOf(p: People, tick: number): Map<number, number> {
   }
   // Ceux qui sont en mer : on voit le navire, pas eux.
   for (const t of p.tribes) for (const e of t.expeditions) if (e.state === 'mer') for (const i of e.crew) out.set(i, Gear.Aboard);
+  for (const t of p.tribes) for (const c of t.convoys) if (sailing(c, tick)) for (const i of c.folk) out.set(i, Gear.Aboard);
   for (const t of p.tribes) {
     if (t.population <= 0) continue;
     // En temps de paix, un chevalier s'exerce autour du village, et la troupe dont on est fier fait briller ses armes.
