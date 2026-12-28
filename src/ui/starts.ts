@@ -59,6 +59,9 @@ const row = (key: string, sign: string, title: string, year: number, about: stri
 /** Les planètes déjà vécues, une ligne chacune. */
 export const startRows = () => STARTS.map((s) => row(s.id, s.sign, s.title, s.year, s.about)).join('');
 
+/** Le mode Conquête est une page à part (voir src/rts/) : la planète en cours se garde avant qu'on la quitte. */
+export const conquestLink = () => `<a class="conquest" href="./conquete.html">${icon('swords', 24)}<span><b>Conquête<i>À l’essai</i></b>Commandez une armée contre une autre. Première étape : la bataille seule, sans ville.</span></a>`;
+
 /** Le premier écran, pour qui n'a encore aucune planète : par où commencer ? */
 export class Welcome {
   /** null : depuis le tout début. */
@@ -78,7 +81,7 @@ export class Welcome {
       <img src="./icones/icone-512.png" alt="" width="150" height="150">
       <h1>Earth simulation</h1>
       <p>Une planète, quelques tribus, et l’histoire qu’elles se font toutes seules. À quel moment voulez-vous arriver ?</p>
-      <div class="starts">${row('', 'flame', 'Avant le premier feu', 1, 'Une planète neuve et quelques bandes de chasseurs. Personne ne sait ce qui va leur arriver.')}${startRows()}</div>
+      <div class="starts">${row('', 'flame', 'Avant le premier feu', 1, 'Une planète neuve et quelques bandes de chasseurs. Personne ne sait ce qui va leur arriver.')}${startRows()}${conquestLink()}</div>
       <p class="sub">Les autres planètes ont déjà vécu, sans que personne y touche. On peut en changer à tout moment avec le bouton Planètes.</p>
     </div>`;
     this.el.hidden = false;

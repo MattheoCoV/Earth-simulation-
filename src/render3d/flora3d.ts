@@ -319,6 +319,15 @@ export class Flora3D {
     this.stale = true;
   }
 
+  /** Un champ de bataille (voir rts/field.ts) : l'herbe et les pierres restent, les arbres ne poussent que dans les bosquets (x, y, rayon). */
+  setMeadow(meadow: [number, number, number] | null, woods: { x: number; y: number; r: number }[]): void {
+    this.meadow = meadow;
+    this.woods = woods;
+    this.stale = true;
+  }
+  private meadow: [number, number, number] | null = null;
+  private woods: { x: number; y: number; r: number }[] = [];
+
   /** Ajoute au shader l'effacement des arbres qui cachent l'endroit regardé. */
   private addSight(shader: THREE.WebGLProgramParametersWithUniforms): void {
     shader.uniforms.uSight = this.sight;
@@ -436,6 +445,8 @@ export class Flora3D {
         if (dx > W / 2) dx = W - dx;
         if (dx < c[2] && Math.hypot(dx, c[1] - y) < c[2]) return;
       }
+      const mead = this.meadow;
+      if (mead && !planted && shape !== GRASS && shape !== 4 && Math.hypot(mead[0] - x, mead[1] - y) < mead[2]) return;
       const s = size * edge;
       pos.set(x, h - s * 0.05, y);
       q.setFromAxisAngle(up, seed * 6.283);
@@ -539,6 +550,16 @@ export class Flora3D {
         if (Math.abs(x - cx) > radius || Math.abs(s.y - cy) > radius) continue;
         put(0, x, s.y, (s.town ? 0.026 : 0.03) * s.size + 0.008, s.town ? SLIM : 1.4, 96 + 30 * hash(s.seed, 4), 146 + 30 * hash(s.seed, 3), 66, hash(s.seed, 5), s.town);
       }
+    for (const w of this.woods) {
+      if (Math.hypot(w.x - cx, w.y - cy) > radius + w.r) continue;
+      const i = Math.floor(w.y) * W + (((Math.floor(w.x) % W) + W) % W), kind = FLORA[world.biome[i] as Biome], f = kind && kind.shape !== 'bush' ? kind : FLORA[Biome.TemperateForest]!;
+      const n = Math.round((w.r * w.r) / (f.r * f.r * 0.75)), id = Math.round(w.x * 997 + w.y * 7919);
+      for (let k = 0; k < n; k++) {
+        // En tournesol : serrés, sans rangs, et jamais l'un dans l'autre.
+        const a = k * 2.39996, d = w.r * Math.sqrt((k + 0.5) / n), hx = hash(id, k * 3), hy = hash(id, k * 3 + 1), hv = hash(id, k * 3 + 2), lum = 0.95 + 0.3 * hv;
+        put(SHAPES.indexOf(f.shape), w.x + Math.cos(a) * d + (hx - 0.5) * f.r * 0.6, w.y + Math.sin(a) * d + (hy - 0.5) * f.r * 0.6, f.r * (0.75 + 0.5 * hv), f.tall * (0.85 + 0.3 * hy), f.color[0] * lum * (0.9 + 0.3 * hx), f.color[1] * lum * (0.92 + 0.16 * hy), f.color[2] * lum, hv, true);
+      }
+    }
     this.meshes.forEach((m, k) => {
       m.count = counts[k];
       m.instanceMatrix.needsUpdate = true;

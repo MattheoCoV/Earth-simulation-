@@ -785,6 +785,22 @@ Au premier regard : l'époque, la culture, la richesse et le rôle de chaque qua
 - **F. La vitesse** : images de bâtiments gardées par finesse (`building-sprites.ts`), objets regroupés et détails selon la distance en relief (`buildings3d.ts`).
 - *Limites* : la simulation n'a pas d'entrepôt ni de caserne à part ; la cour montre donc les réserves de la tribu, et le râtelier ses armes. Les ruines ne sont retenues que le temps de la visite. Les camps de nomades gardent leur dessin.
 
+---
+
+### Le mode Conquête (demande de Mat du 27/12)
+
+Un jeu de stratégie en temps réel, « style Age of Empires pour les troupes », où il faut battre un adversaire. C'est une page à part (`conquete.html`, code dans `src/rts/`) : la planète et ses habitants autonomes ne changent pas. Six étapes prévues : la bataille seule, la ville et le siège, l'économie, l'adversaire, le contenu, la finition.
+
+**Étape 1, le bac à sable de bataille.** Deux armées égales, de 25 à 100 soldats par camp, sur un vrai coin de planète.
+
+- **Un combat à part** (`battle.ts`). Celui de la planète (`society/war.ts`) avance d'heure en heure et ne peut pas obéir à un ordre direct. Celui-ci avance vingt fois par seconde ; mêmes ordres, même bataille.
+- **Les troupes sont un tableau** (`units.ts`) : lancier, archer, cavalier et trébuchet au Moyen Âge ; piquier, mousquetaire, cavalier et canon à l'âge de la poudre. La lance arrête le cheval, le cheval rattrape le tireur, le tireur use la ligne de loin, l'engin punit les rangs serrés.
+- **De vrais projectiles** : la corde se tire, la flèche part, vole, puis touche quelqu'un, un bouclier ou la terre. Un boulet rebondit. Rien n'est joué en boucle (`motion.ts`, `troops3d.ts`).
+- **Des ordres** : avancer en combattant ou marcher, attaquer, tenir, s'arrêter, se replier. Les troupes gardent leurs rangs (`ranks.ts`) et contournent l'eau et les bois (`field.ts`).
+- **L'adversaire** (`captain.ts`) donne les mêmes ordres que le joueur, sans tricher. Il est simple : le vrai adversaire est l'étape 4.
+- **La fluidité se mesure sur l'appareil** (`meter.ts`) : la fin de bataille donne la moyenne et les pires moments. Le but est 200 soldats à l'écran à 30 images par seconde sur le téléphone de Mat. En dessous, on allège le dessin, puis on essaie WebGPU.
+- *Limites* : pas de moral ni de fuite, pas de brouillard, le relief du champ est aplati pour que rien ne se cache derrière une bosse, et les hauteurs ne donnent aucun avantage.
+
 ## 6. Décisions prises (20/12/2026)
 
 | Question | Décision | Conséquence dans le plan |

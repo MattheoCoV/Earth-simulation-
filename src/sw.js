@@ -31,7 +31,9 @@ self.addEventListener('activate', (e) => {
 
 /** La page : la plus récente si le réseau répond, sinon celle qu'on a gardée. */
 async function page(request) {
-  const kept = await (await caches.open(SITE)).match('./', { ignoreVary: true });
+  const site = await caches.open(SITE);
+  // Le jeu a deux pages : la planète, et le mode Conquête (conquete.html).
+  const kept = (await site.match(request, { ignoreSearch: true, ignoreVary: true })) ?? (await site.match('./', { ignoreVary: true }));
   const late = new Promise((ok) => setTimeout(ok, kept ? PATIENCE_MS : 60000));
   const fresh = await Promise.race([fetch(request).catch(() => undefined), late]);
   return fresh?.ok ? fresh : (kept ?? fresh ?? Response.error());
